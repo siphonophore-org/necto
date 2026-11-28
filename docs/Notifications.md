@@ -26,7 +26,7 @@ A test of **Browser notifications**, **Jellyfin messages**, or **Administrators*
 
 ## Send Log
 
-**Send log**, at the end of **Settings > Notifications**, lists the latest 200 sends, newest first, each with its channel, what happened, and **Sent** or **Failed**. Search it, or filter it to **Sent** or **Failed**. It starts empty when the server starts. **Browsers**, under it, lists the browsers with notifications on, by user, and the count of Jellyfin messages waiting for an app while any wait.
+**Send log**, at the end of **Settings > Notifications**, lists the sends of the last **Keep sends for (days)**, 30 by default, newest first, each with its channel, what happened, and **Sent** or **Failed**. Search it, or filter it to **Sent** or **Failed**. It is kept in a file beside the plugin's settings, so it lasts across restarts. **Browsers**, under it, lists the browsers with notifications on, by user, and the count of Jellyfin messages waiting for an app while any wait.
 
 ## Who Gets an Event
 
@@ -57,6 +57,7 @@ The SMTP password, the VAPID private key, and each channel's address, headers, a
 
 ### Email Server
 
+* **Send email** turns email on. The server's fields show only while it is on, and email channels send nothing while it is off.
 * **SMTP host** and **SMTP port** name the server. 587 is the usual port with STARTTLS.
 * **Use STARTTLS** encrypts the connection.
 * **SMTP user name** and **SMTP password** sign in. Leave the user name blank to send without signing in. The password is stored encrypted.
@@ -64,7 +65,7 @@ The SMTP password, the VAPID private key, and each channel's address, headers, a
 
 ### Administrators' Channels
 
-Each channel opens in a sidecar. **Add Discord**, **Add webhook**, and **Add email** start a new one, and **Done** keeps it until the section's **Save**.
+The channels are a table, each row with its kind, its events, **On** or **Off**, and a **Test** button. Each channel opens in a sidecar. **Add channel** asks for **Discord**, **Webhook**, or **Email**, then opens a new one, and **Done** keeps it until the section's **Save**.
 
 * **Name** names an added channel. **Administrators** and **Activity log** keep their names and cannot be removed.
 * **Send to this channel** turns the channel on or off.
@@ -215,7 +216,6 @@ A test checks that every key a tool sends is in a list, so no event is left out 
 ## Limitations
 
 * Email uses STARTTLS. A server that only takes TLS from the start, usually on port 465, cannot be used.
-* The send log lives in memory, so a restart clears it.
 
 ## API
 

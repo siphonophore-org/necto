@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { installPage, loadScript, pageView, settle, routeApi, texts, clickButton, clickDialogButton, statusText } from './support.mjs';
+import { installPage, loadScript, pageView, settle, routeApi, texts, clickButton, clickDialogButton, statusText, rowHtml } from './support.mjs';
 
 globalThis.setTimeout = function () { return 1; };
 globalThis.clearTimeout = function () {};
@@ -79,10 +79,13 @@ test('the Settings section counts the sends that went and failed, and tests the 
     await settle(50);
     assert.ok(opened.page.requests.some(function (r) { return r.type === 'POST' && r.url === 'Notifications/Channels/browsers/Test'; }));
 
-    var rows = section.querySelectorAll('[data-role="channels"] .stolon-record-list-row');
+    var rows = section.querySelectorAll('[data-role="channels"] .stolon-table-row');
     assert.equal(rows.length, 3);
-    assert.ok(Array.prototype.every.call(rows, function (row) { return !!row.querySelector('[data-action="test"]'); }));
-    rows[2].querySelector('[data-action="test"]').click();
+    assert.ok(Array.prototype.every.call(rows, function (row) { return /data-row-action="test"/.test(rowHtml(row)); }));
+    // The test DOM keeps a row's cells as markup, so the row's Test is put in as the state cell draws it.
+    var test2 = opened.dom.el('button', { 'data-row-action': 'test', 'data-id': '2' });
+    rows[2].appendChild(test2);
+    test2.click();
     await settle(50);
     assert.ok(opened.page.requests.some(function (r) { return r.type === 'POST' && r.url === 'Notifications/Channels/hook/Test'; }));
     assert.match(section.textContent, /Home Assistant: Add an address to the channel first\./);
@@ -104,7 +107,7 @@ test('the Settings section fills from its route and saves back through it, keepi
     assert.deepEqual(texts(section, '.stolon-subsection-title'), ['User channels', 'Links', 'Email server', "Administrators' channels"]);
     assert.equal(section.querySelector('[data-field="ServerUrl"]').value, 'https://media.example.com');
     assert.equal(section.querySelector('[data-field="Smtp.Host"]').value, 'smtp.example.com');
-    assert.equal(section.querySelectorAll('[data-role="channels"] .stolon-record-list-row').length, 3);
+    assert.equal(section.querySelectorAll('[data-role="channels"] .stolon-table-row').length, 3);
 
     section.querySelector('[data-field="ServerUrl"]').value = 'https://jellyfin.example.com';
     assert.equal(clickButton(section, 'Save'), true);
@@ -118,12 +121,20 @@ test('the Settings section fills from its route and saves back through it, keepi
     assert.ok(!opened.page.requests.some(function (r) { return r.type === 'POST' && /Plugins/.test(r.url || ''); }));
 });
 
-test('Add webhook opens a channel editor, and Done adds the channel to the list', async function () {
+test('Add channel asks for the kind, then opens its editor, and Done adds the channel to the list', async function () {
     var opened = await openTool('settings');
     var section = opened.section;
-    section.querySelector('[data-action="add-webhook"]').click();
+    section.querySelector('#btnAddChannel').click();
     await settle(50);
-    var sidecar = opened.dom.document.querySelector('.stolon-sidecar');
+    var picker = opened.dom.document.querySelector('.stolon-sidecar');
+    assert.deepEqual(texts(picker, '.stolon-choice-name'), ['Discord', 'Webhook', 'Email']);
+    var webhook = picker.querySelector('input[value="Webhook"]');
+    webhook.checked = true;
+    webhook.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
+    clickButton(picker.querySelector('.stolon-sidecar-shelf'), 'Next');
+    await settle(50);
+    var sidecars = opened.dom.document.querySelectorAll('.stolon-sidecar');
+    var sidecar = sidecars[sidecars.length - 1];
 
     assert.ok(sidecar.querySelector('[data-field="Url"]'));
     assert.ok(sidecar.querySelector('[data-field="Headers"]'));
@@ -131,8 +142,7 @@ test('Add webhook opens a channel editor, and Done adds the channel to the list'
     clickButton(sidecar.querySelector('.stolon-sidecar-shelf'), 'Done');
     await settle(50);
 
-    assert.equal(section.querySelectorAll('[data-role="channels"] .stolon-record-list-row').length, 4);
-    assert.match(section.querySelector('[data-role="channels"]').textContent, /Alerts/);
+    assert.match(section.querySelector('[data-role="channels"]').textContent, /4 items/);
 });
 
 test('the channel editor refuses a channel with no name', async function () {

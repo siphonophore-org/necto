@@ -30,6 +30,9 @@ public class NotificationSettings
     /// <summary>Gets or sets the SMTP server email channels send through.</summary>
     public SmtpSettings Smtp { get; set; } = new();
 
+    /// <summary>Gets or sets how many days the send log keeps each send.</summary>
+    public int LogDays { get; set; } = 30;
+
     /// <summary>Gets or sets the administrators' channels, the built in Administrators and Activity log first.</summary>
     public List<NotificationChannel> Channels { get; set; } = new();
 }

@@ -7,6 +7,9 @@ namespace Jellyfin.Plugin.Necto.Configuration.Notifications;
 /// </summary>
 public class SmtpSettings
 {
+    /// <summary>Gets or sets a value indicating whether email is sent, or null for a server set before the switch, which sends while a server is set.</summary>
+    public bool? Enabled { get; set; }
+
     /// <summary>Gets or sets the server's host name.</summary>
     public string Host { get; set; } = string.Empty;
 
@@ -29,6 +32,6 @@ public class SmtpSettings
     /// <summary>Gets or sets the name email comes from. Blank is Jellyfin.</summary>
     public string FromName { get; set; } = string.Empty;
 
-    /// <summary>Gets a value indicating whether a server and a sender are set, so email can be sent.</summary>
-    public bool IsSet => !string.IsNullOrWhiteSpace(Host) && !string.IsNullOrWhiteSpace(FromAddress);
+    /// <summary>Gets a value indicating whether email is on and a server and a sender are set, so email can be sent.</summary>
+    public bool IsSet => Enabled != false && !string.IsNullOrWhiteSpace(Host) && !string.IsNullOrWhiteSpace(FromAddress);
 }

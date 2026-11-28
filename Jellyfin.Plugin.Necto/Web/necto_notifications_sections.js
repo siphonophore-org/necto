@@ -12,7 +12,13 @@ var KIND_NAMES = ['Discord', 'Webhook', 'Email', 'Administrators', 'ActivityLog'
 // KIND_KEYS
 // The string key of each kind's name, and of the button that adds one.
 export var KIND_KEYS = { Discord: 'NotificationsKindDiscord', Webhook: 'LabelWebhook', Email: 'NotificationsKindEmail', Administrators: 'NotificationsKindAdministrators', ActivityLog: 'NotificationsKindActivityLog' };
-var ADD_KEYS = { Discord: 'NotificationsButtonAddDiscord', Webhook: 'NotificationsButtonAddWebhook', Email: 'NotificationsButtonAddEmail' };
+// CHOICE_HELP
+// The line under each kind of channel when Add channel asks which to add.
+var CHOICE_HELP = { Discord: 'NotificationsChoiceDiscordHelp', Webhook: 'NotificationsChoiceWebhookHelp', Email: 'NotificationsChoiceEmailHelp' };
+
+// KIND_ICONS
+// The icon of each kind of channel's row.
+var KIND_ICONS = { Discord: 'forum', Webhook: 'webhook', Email: 'mail', Administrators: 'admin_panel_settings', ActivityLog: 'history' };
 
 // kindName
 // Reads a channel's kind, which the server may send as its number or its name.
@@ -132,20 +138,35 @@ export function sendCards(log, t) {
 // Output
 // [HTMLButtonElement]: The button.
 export function testButton(shared, text, channelId, name, report) {
-    var t = shared.t;
     var button = h('button', { is: 'emby-button', type: 'button', class: 'raised stolon-button stolon-secondary', 'data-action': 'test' }, [h('span', { text: text })]);
     button.addEventListener('click', function (e) {
         e.stopPropagation();
-        var id = channelId();
-        if (!id) { report(t.tr('NotificationsErrorTestUnsaved'), true); return; }
-        button.disabled = true;
-        shared.request('Notifications/Channels/' + encodeURIComponent(id) + '/Test', 'POST').then(function (result) {
-            report(name() + ': ' + ((result && result.Message) || ''), !(result && result.Ok));
-        }).catch(function (err) {
-            return shared.errorText(err, t.tr('NotificationsErrorTest')).then(function (msg) { report(msg, true); });
-        }).then(function () { button.disabled = false; });
+        sendTest(shared, channelId(), name(), report, button);
     });
     return button;
+}
+
+// sendTest
+// Sends a test through a saved channel and reports what came of it, with the button off while it goes.
+//
+// Inputs
+// shared [object]: The Necto helper bag.
+// id [string]: The channel's id, or empty while it is not saved.
+// name [string]: The channel's name, for the report.
+// report [function]: Shows a result, with true for a failure.
+// button [HTMLButtonElement]: The button that sent it, or null.
+//
+// Output
+// [Promise]: Resolves once the result shows.
+export function sendTest(shared, id, name, report, button) {
+    var t = shared.t;
+    if (!id) { report(t.tr('NotificationsErrorTestUnsaved'), true); return Promise.resolve(); }
+    if (button) button.disabled = true;
+    return shared.request('Notifications/Channels/' + encodeURIComponent(id) + '/Test', 'POST').then(function (result) {
+        report(name + ': ' + ((result && result.Message) || ''), !(result && result.Ok));
+    }).catch(function (err) {
+        return shared.errorText(err, t.tr('NotificationsErrorTest')).then(function (msg) { report(msg, true); });
+    }).then(function () { if (button) button.disabled = false; });
 }
 
 // buildSettings
@@ -178,6 +199,7 @@ function buildSettings(content, ctx) {
     var apps = nectoModule.createCheckboxField({ label: t.tr('NotificationsChannelApps'), help: t.tr('NotificationsAppsHelp'), field: 'JellyfinMessages' });
     var server = nectoModule.createInputField({ label: t.tr('NotificationsLabelServerUrl'), help: t.tr('NotificationsServerUrlHelp'), placeholder: 'https://jellyfin.example.com', field: 'ServerUrl' });
     var contact = nectoModule.createInputField({ label: t.tr('NotificationsLabelPushContact'), help: t.tr('NotificationsPushContactHelp'), placeholder: 'mailto:admin@example.com', field: 'PushContact' });
+    var smtpOn = nectoModule.createCheckboxField({ label: t.tr('NotificationsLabelSmtpEnabled'), help: t.tr('NotificationsSmtpEnabledHelp'), field: 'Smtp.Enabled' });
     var host = nectoModule.createInputField({ label: t.tr('NotificationsLabelSmtpHost'), placeholder: 'smtp.example.com', field: 'Smtp.Host' });
     var port = nectoModule.createInputField({ label: t.tr('NotificationsLabelSmtpPort'), type: 'number', min: '1', field: 'Smtp.Port', help: t.tr('NotificationsSmtpPortHelp') });
     var tls = nectoModule.createCheckboxField({ label: t.tr('NotificationsLabelSmtpTls'), help: t.tr('NotificationsSmtpTlsHelp'), field: 'Smtp.UseTls' });
@@ -186,15 +208,12 @@ function buildSettings(content, ctx) {
     password.clear.addEventListener('click', function () { changed(); });
     var from = nectoModule.createInputField({ label: t.tr('NotificationsLabelFromAddress'), type: 'email', placeholder: 'jellyfin@example.com', field: 'Smtp.FromAddress' });
     var fromName = nectoModule.createInputField({ label: t.tr('NotificationsLabelFromName'), placeholder: 'Jellyfin', field: 'Smtp.FromName' });
-    var listBox = h('div', { 'data-role': 'channels' });
-    var addRow = h('div', { class: 'stolon-card-list-actions' }, ['Discord', 'Webhook', 'Email'].map(function (kind) {
-        var button = h('button', { is: 'emby-button', type: 'button', class: 'raised stolon-button stolon-secondary', 'data-action': 'add-' + kind.toLowerCase() }, [
-            h('span', { class: 'material-icons', 'aria-hidden': 'true', text: 'add' }),
-            h('span', { text: t.tr(ADD_KEYS[kind]) })
-        ]);
-        button.addEventListener('click', function () { openChannel(newChannel(kind, t.tr(KIND_KEYS[kind])), true); });
-        return button;
-    }));
+    // The server's fields show only while email is on.
+    var smtpFields = h('div', { class: 'stolon-stack stolon-indent', 'data-role': 'smtp-fields' }, [host.element, port.element, tls.element, user.element, password.element, from.element, fromName.element]);
+    smtpOn.input.addEventListener('change', function () { shared.setVisible(smtpFields, smtpOn.input.checked); });
+    var logDays = nectoModule.createInputField({ label: t.tr('NotificationsLabelLogDays'), type: 'number', min: '1', max: '365', field: 'LogDays', help: t.tr('NotificationsLogDaysHelp') });
+    var listBox = h('div', { id: 'notificationChannels', 'data-role': 'channels' });
+    var rows = [];
 
     // A browser offers notifications only over HTTPS, so the option shows only there.
     var secure = nectoModule.isSecurePage();
@@ -213,11 +232,11 @@ function buildSettings(content, ctx) {
         h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderLinks') }),
         server.element, contact.element,
         h('h3', { class: 'stolon-subsection-title', text: t.tr('NotificationsHeaderEmail') }),
-        host.element, port.element, tls.element, user.element, password.element, from.element, fromName.element,
+        smtpOn.element, smtpFields,
         h('h3', { class: 'stolon-subsection-title', text: t.tr('NotificationsHeaderChannels') }),
         h('div', { class: 'fieldDescription', text: t.tr('NotificationsChannelsHelp') }),
-        listBox, addRow
-    ].concat(sendLog.elements).forEach(function (node) { content.appendChild(node); });
+        listBox
+    ].concat(sendLog.elements, [logDays.element]).forEach(function (node) { content.appendChild(node); });
 
     // changed
     // Tells the section's Save Bar that something changed outside its fields.
@@ -226,27 +245,62 @@ function buildSettings(content, ctx) {
     }
 
     // drawChannels
-    // Draws the administrators' channels, each opening its editor.
+    // Draws the administrators' channels in a table like every other list, each row with its kind, its events, On
+    // or Off, and Test, and opening its editor. Add channel asks for the kind first.
     function drawChannels() {
-        var items = (settings.Channels || []).map(function (c, i) {
-            var tags = [{ label: t.tr(KIND_KEYS[kindName(c.Kind)]), icon: 'send' }];
-            if (!c.Enabled) tags.push({ label: t.tr('Off'), color: 'gray', off: true });
-            var aside = h('div', { class: 'necto-row-aside', 'data-role': 'channel-aside' }, [
-                testButton(shared, t.tr('ButtonTest'), function () { return c.Id; }, function () { return channelTitle(c, t); }, report)
-            ]);
-            return { id: String(i), title: channelTitle(c, t), secondary: eventsLine(c, shared), tags: tags, aside: aside, channel: c };
+        rows = (settings.Channels || []).map(function (c, i) {
+            return { id: String(i), channel: c };
         });
-        if (list) list.setItems(items);
-        else {
-            list = nectoModule.createRecordList({ items: items, label: t.tr('NotificationsHeaderChannels'), onOpen: function (item) { openChannel(item.channel, false); } });
-            listBox.appendChild(list.element);
-        }
+        if (list) { list.refresh(); return; }
+        list = nectoModule.createToolTable(content, shared, {
+            containerId: 'notificationChannels',
+            rows: function () { return rows; },
+            idKey: 'id',
+            search: t.tr('NotificationsSearchChannels'),
+            empty: { message: t.tr('NotificationsEmptyChannels'), filteredMessage: t.tr('NotificationsEmptyChannelsMatch') },
+            title: function (row) { return channelTitle(row.channel, t); },
+            lines: function (row) { return [t.tr(KIND_KEYS[kindName(row.channel.Kind)]), eventsLine(row.channel, shared)]; },
+            icon: function (row) { return KIND_ICONS[kindName(row.channel.Kind)] || 'send'; },
+            status: function (row) { return row.channel.Enabled ? { label: t.tr('StateOn'), color: 'green' } : { label: t.tr('Off'), color: 'gray' }; },
+            buttons: function () { return [{ action: 'test', icon: 'send', label: t.tr('ButtonTest') }]; },
+            onButton: function (action, row, button) { sendTest(shared, row.channel.Id, channelTitle(row.channel, t), report, button); },
+            add: [{ id: 'btnAddChannel', icon: 'add', text: t.tr('NotificationsButtonAddChannel'), onClick: pickKind }],
+            onRowClick: function (row) { openChannel(row.channel, false); }
+        });
+        list.load();
+    }
+
+    // pickKind
+    // Asks which kind of channel to add, the way Add script asks how a script starts, then opens its editor.
+    function pickKind() {
+        var group = h('div', { class: 'stolon-choice-group', role: 'radiogroup', 'aria-label': t.tr('NotificationsButtonAddChannel') });
+        ['Discord', 'Webhook', 'Email'].forEach(function (kind, i) {
+            group.appendChild(h('label', { class: 'stolon-choice' }, [
+                h('input', { type: 'radio', name: 'necto-channel-kind', value: kind, checked: i === 0 }),
+                h('span', { class: 'stolon-choice-name', text: t.tr(KIND_KEYS[kind]) }),
+                h('span', { class: 'stolon-choice-text', text: t.tr(CHOICE_HELP[kind]) })
+            ]));
+        });
+        var choices = nectoModule.createChoiceGroup(group);
+        nectoModule.openSidecar({
+            title: t.tr('NotificationsButtonAddChannel'),
+            body: group,
+            page: ctx.page,
+            buttons: [{
+                text: t.tr('Next'), className: 'raised stolon-button stolon-primary', action: function (close) {
+                    var kind = choices.get() || 'Discord';
+                    close();
+                    openChannel(newChannel(kind, t.tr(KIND_KEYS[kind])), true);
+                }
+            }],
+            onClose: function () { choices.destroy(); }
+        });
     }
 
     // openChannel
     // Opens a channel in an editor sidecar. Done keeps the changes in the section until Save.
     function openChannel(channel, isNew) {
-        var editor = createChannelEditor(JSON.parse(JSON.stringify(channel)), { shared: shared, events: events, smtpSet: !!(host.input.value && from.input.value) });
+        var editor = createChannelEditor(JSON.parse(JSON.stringify(channel)), { shared: shared, events: events, smtpSet: !!(smtpOn.input.checked && host.input.value && from.input.value) });
         nectoModule.openEditorSidecar({
             title: isNew ? t.tr('NotificationsTitleNewChannel') : channelTitle(channel, t),
             body: editor.element,
@@ -287,6 +341,10 @@ function buildSettings(content, ctx) {
         server.input.value = settings.ServerUrl || '';
         contact.input.value = settings.PushContact || '';
         var smtp = settings.Smtp || {};
+        // A server set before the switch counts as on while it has a host.
+        smtpOn.input.checked = smtp.Enabled === true || (smtp.Enabled == null && !!smtp.Host);
+        shared.setVisible(smtpFields, smtpOn.input.checked);
+        logDays.input.value = String(settings.LogDays || 30);
         host.input.value = smtp.Host || '';
         port.input.value = String(smtp.Port || 587);
         tls.input.checked = smtp.UseTls !== false;
@@ -305,7 +363,9 @@ function buildSettings(content, ctx) {
         out.JellyfinMessages = !!apps.input.checked;
         out.ServerUrl = server.input.value.trim();
         out.PushContact = contact.input.value.trim();
+        out.LogDays = Math.min(365, Math.max(1, parseInt(logDays.input.value, 10) || 30));
         out.Smtp = {
+            Enabled: !!smtpOn.input.checked,
             Host: host.input.value.trim(),
             Port: parseInt(port.input.value, 10) || 587,
             UseTls: !!tls.input.checked,
@@ -663,7 +723,7 @@ function buildTroubleshooting(content, ctx) {
     var shared = ctx.shared;
     var t = shared.t;
     var status = h('div', { class: 'stolon-status-text', role: 'status', 'data-role': 'status' });
-    var clearLogRow = nectoModule.createResetRow({ icon: 'clear_all', label: t.tr('NotificationsClearLog'), help: t.tr('NotificationsClearLogHelp'), button: t.tr('ButtonClear'), action: 'clear-log', destructive: true });
+    var clearLogRow = nectoModule.createResetRow({ icon: 'delete_forever', label: t.tr('NotificationsClearLog'), help: t.tr('NotificationsClearLogHelp'), button: t.tr('ButtonClear'), action: 'clear-log', destructive: true });
     var clearHeldRow = nectoModule.createResetRow({ icon: 'speaker_notes_off', label: t.tr('NotificationsClearHeld'), help: t.tr('NotificationsClearHeldHelp'), button: t.tr('ButtonClear'), action: 'clear-held', destructive: true });
     var keysRow = nectoModule.createResetRow({ icon: 'vpn_key', label: t.tr('NotificationsResetKeys'), help: t.tr('NotificationsResetKeysHelp'), button: t.tr('WireGuardButtonReplace'), action: 'reset-keys', destructive: true });
 

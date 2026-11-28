@@ -25,6 +25,7 @@ public static class NotificationNormalizer
         settings.PushContact = (settings.PushContact ?? string.Empty).Trim();
         settings.PushPublicKey ??= string.Empty;
         settings.PushPrivateKey ??= string.Empty;
+        settings.LogDays = Math.Clamp(settings.LogDays, 1, 365);
         var smtp = settings.Smtp ??= new SmtpSettings();
         smtp.Host = (smtp.Host ?? string.Empty).Trim();
         smtp.Port = smtp.Port is > 0 and <= 65535 ? smtp.Port : 587;
