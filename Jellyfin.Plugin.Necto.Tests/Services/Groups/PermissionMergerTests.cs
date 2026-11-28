@@ -62,11 +62,10 @@ public class PermissionMergerTests
     [Fact]
     public void Merge_Lists_HoldTheGroupsEntries()
     {
-        var target = Guid.NewGuid();
         var a = TestGroups.Make("A", p =>
         {
             p.CustomPages.PageIds.Add("news"); p.CustomPages.PageIds.Add("rules"); p.CustomPages.PageIds.Add("news");
-            p.Invites.MayCreate = true; p.Invites.TargetGroupIds.Add(target);
+            p.Invites.MayCreate = true;
             p.Notifications.ByMethod = true; p.Notifications.BrowserEventKeys = new() { "requests.created" };
         }, User);
 
@@ -77,8 +76,7 @@ public class PermissionMergerTests
         Assert.False(merged.MayOpenPage("other"));
         Assert.True(merged.GetsInBrowsers("requests.created"));
         Assert.False(merged.GetsAsMessage("requests.created"));
-        Assert.True(merged.MayInviteTo(target));
-        Assert.False(merged.MayInviteTo(Guid.NewGuid()));
+        Assert.True(merged.Invites.MayCreate);
     }
 
     /// <summary>
@@ -159,7 +157,7 @@ public class PermissionMergerTests
         Assert.True(merged.Issues.MayReport && merged.Issues.MayManage);
         Assert.True(merged.WireGuard.MayHavePeers);
         Assert.Equal(0, merged.WireGuard.MaxPeers);
-        Assert.True(merged.MayOpenPage("any") && merged.GetsInBrowsers("any") && merged.MayInviteTo(Guid.NewGuid()));
+        Assert.True(merged.MayOpenPage("any") && merged.GetsInBrowsers("any") && merged.Invites.MayCreate);
         Assert.Null(merged.Accounts.Password);
     }
 

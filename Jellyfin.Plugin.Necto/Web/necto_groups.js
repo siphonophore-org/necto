@@ -274,10 +274,7 @@ export function sectionSpecs() {
         {
             key: 'invites', title: 'TabInvites', icon: 'mail', grants: ['Invites.MayCreate'], fields: [
                 { path: 'Invites.MayCreate', kind: 'check', label: 'LabelMayCreateInvites', reveals: [
-                    { path: 'Invites.MaxInvites', kind: 'number', label: 'LabelMaxInvites', help: 'MaxInvitesHelp', min: 0 },
-                    { path: 'Invites.AnyGroup', kind: 'scope', label: 'LabelInviteGroups', allText: 'GroupsInvitesPermissiveHelp', someText: 'GroupsInvitesRestrictiveHelp', picks: [
-                        { path: 'Invites.TargetGroupIds', kind: 'groups', label: 'LabelInviteGroups' }
-                    ] }
+                    { path: 'Invites.MaxInvites', kind: 'number', label: 'LabelMaxInvites', help: 'MaxInvitesHelp', min: 0 }
                 ] }
             ]
         },
@@ -1151,7 +1148,7 @@ export function newGroup() {
         MemberIds: [],
         Permissions: {
             CustomPages: { AllPages: true, PageIds: [] },
-            Invites: { AnyGroup: true, TargetGroupIds: [] },
+            Invites: {},
             Notifications: { ByMethod: true, BrowserEventKeys: OWN_UPDATES.slice(), MessageEventKeys: OWN_UPDATES.slice() }
         }
     };

@@ -66,11 +66,4 @@ public sealed class EffectivePermissions
     /// <param name="eventKey">The event.</param>
     /// <returns><c>true</c> when an administrator, or when the user's group sends the event as a message.</returns>
     public bool GetsAsMessage(string eventKey) => IsAdministrator || (Notifications.MessageEventKeys?.Contains(eventKey) ?? false);
-
-    /// <summary>
-    /// Works out whether the user's invites may target a group.
-    /// </summary>
-    /// <param name="groupId">The group.</param>
-    /// <returns><c>true</c> when the user may create invites and the group is one they may target.</returns>
-    public bool MayInviteTo(Guid groupId) => IsAdministrator || (Invites.MayCreate && (Invites.AnyGroup || Invites.TargetGroupIds.Contains(groupId)));
 }

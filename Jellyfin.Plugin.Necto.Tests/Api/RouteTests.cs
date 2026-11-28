@@ -201,7 +201,7 @@ public sealed class RouteTests : IDisposable
         var target = TestGroups.Make("Guests");
         var member = _h.Users.Add("member");
         _h.Config.Configuration.Groups.Add(target);
-        _h.Config.Configuration.Groups.Add(TestGroups.Make("Inviters", p => { p.Invites.MayCreate = true; p.Invites.MaxInvites = 0; p.Invites.TargetGroupIds.Add(target.Id); }, member.Id));
+        _h.Config.Configuration.Groups.Add(TestGroups.Make("Inviters", p => { p.Invites.MayCreate = true; p.Invites.MaxInvites = 0; }, member.Id));
         _h.Service.Create(new InviteRequest(), Guid.Empty, null);
         _h.Service.CreateForMember(member.Id, new InviteRequest { GroupId = target.Id }, null);
 

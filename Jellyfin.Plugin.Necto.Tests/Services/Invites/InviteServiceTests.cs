@@ -364,7 +364,7 @@ public sealed class InviteServiceTests : IDisposable
         var family = TestGroups.Make("Family");
         var staff = TestGroups.Make("Staff");
         var member = _h.Users.Add("member");
-        var inviters = TestGroups.Make("Inviters", p => { p.Invites.MayCreate = true; p.Invites.MaxInvites = 0; p.Invites.TargetGroupIds.Add(staff.Id); }, member.Id);
+        var inviters = TestGroups.Make("Inviters", p => { p.Invites.MayCreate = true; p.Invites.MaxInvites = 0; }, member.Id);
         _h.Config.Configuration.Groups.AddRange(new[] { family, staff, inviters });
         _h.Config.Configuration.GroupSettings.NewUserGroupId = family.Id;
 

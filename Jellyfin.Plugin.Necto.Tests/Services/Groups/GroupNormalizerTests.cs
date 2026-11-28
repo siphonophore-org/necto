@@ -142,14 +142,12 @@ public class GroupNormalizerTests
     public void Normalize_SettingsNamingAMissingGroup_AreCleared()
     {
         var family = TestGroups.Make("Family");
-        family.Permissions.Invites.TargetGroupIds.AddRange(new[] { family.Id, Guid.NewGuid() });
         var config = TestGroups.Config(family);
         config.GroupSettings.NewUserGroupId = Guid.NewGuid();
 
         GroupNormalizer.Normalize(config);
 
         Assert.Null(config.GroupSettings.NewUserGroupId);
-        Assert.Equal(new[] { family.Id }, config.Groups[0].Permissions.Invites.TargetGroupIds);
     }
 
     /// <summary>

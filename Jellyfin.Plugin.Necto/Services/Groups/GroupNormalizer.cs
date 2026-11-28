@@ -115,11 +115,6 @@ public static class GroupNormalizer
             config.GroupSettings.NewUserGroupId = null;
         }
 
-        foreach (var group in config.Groups.Append(config.Everyone))
-        {
-            group.Permissions.Invites.TargetGroupIds = group.Permissions.Invites.TargetGroupIds.Where(ids.Contains).Distinct().ToList();
-        }
-
         Invites.InviteNormalizer.Normalize(config);
 
         return !string.Equals(before, Snapshot(config), StringComparison.Ordinal);
@@ -149,8 +144,7 @@ public static class GroupNormalizer
 
         p.Requests ??= new RequestPermissions();
         p.Issues ??= new IssuePermissions();
-        var invites = p.Invites ??= new InvitePermissions();
-        invites.TargetGroupIds ??= new List<Guid>();
+        p.Invites ??= new InvitePermissions();
         p.WireGuard ??= new WireGuardPermissions();
         var scripts = p.Scripts ??= new ScriptPermissions();
         scripts.ScriptIds = Clean(scripts.ScriptIds);

@@ -49,9 +49,7 @@ public static class PermissionMerger
             Invites = new InvitePermissions
             {
                 MayCreate = invites.MayCreate,
-                MaxInvites = invites.MayCreate ? Limit(invites.MaxInvites) : 0,
-                AnyGroup = invites.MayCreate && invites.AnyGroup,
-                TargetGroupIds = invites.MayCreate ? invites.TargetGroupIds.Distinct().ToList() : new List<Guid>()
+                MaxInvites = invites.MayCreate ? Limit(invites.MaxInvites) : 0
             },
             WireGuard = new WireGuardPermissions
             {
@@ -93,7 +91,7 @@ public static class PermissionMerger
             MayRequest = true, AutoApproveMovies = true, AutoApproveSeries = true, MaxOpenRequests = 0, MaySeeOthers = true, MaySeeRequesters = true, MayManage = true
         },
         Issues = new IssuePermissions { MayReport = true, Limit = 0, MayManage = true },
-        Invites = new InvitePermissions { MayCreate = true, MaxInvites = 0, AnyGroup = true },
+        Invites = new InvitePermissions { MayCreate = true, MaxInvites = 0 },
         WireGuard = new WireGuardPermissions { MayHavePeers = true, MaxPeers = 0 },
         Scripts = new ScriptPermissions { AllScripts = true },
         CustomPages = new CustomPagePermissions { AllPages = true },
