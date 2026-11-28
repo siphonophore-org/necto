@@ -130,7 +130,7 @@ Necto makes its VAPID key pair the first time a page needs it, and keeps the pri
 A request's or an issue's notification shows its poster, and a newer one about the same request or issue replaces the older one on a device. Other events replace the last one of the same kind.
 
 !!! info "HTTPS"
-    Browsers allow notifications only on a page served over HTTPS, or on localhost. So every browser notifications option, **Browser notifications** and its test in **Settings > Notifications**, the switch on the members' invites page, and **Notifications** in the request page's user menu, shows only on such a page. On an iPhone or iPad the page must be added to the home screen first.
+    Browsers allow notifications only on a page served over HTTPS, or on localhost. So every browser notifications option, **Browser notifications** and its test in **Settings > Notifications**, and **Notifications** in the user menu of the request page and the members' invites page, shows only on such a page. On an iPhone or iPad the page must be added to the home screen first.
 
 ## Events
 
@@ -207,7 +207,7 @@ A test checks that every key a tool sends is in a list, so no event is left out 
 
 | Reason | What to do |
 | :--- | :--- |
-| "No browser has notifications on. Turn them on from a user page first." | Open a user page, such as `/invites`, in that browser and select **Turn on notifications** |
+| "No browser has notifications on. Turn them on from a user page first." | Open a user page, such as `/invites`, in that browser, select **Notifications** in its user menu, and turn on **Notify me in this browser** |
 | "Set the SMTP server in Settings first." | Fill **SMTP host** and **From address** in **Settings > Notifications** |
 | "Add an address to the channel first." | Add an address to the email channel |
 | "Could not send the email. Check the SMTP settings." | Check the host, port, STARTTLS, and sign in, then select **Test** |

@@ -134,14 +134,67 @@ public class InvitesController : ControllerBase
     }
 
     /// <summary>
-    /// Makes a new invite with another's settings and a new link.
+    /// Lists the invite presets, by name.
     /// </summary>
-    /// <param name="id">The invite to copy.</param>
-    /// <returns>The copy, or 404.</returns>
-    [HttpPost("{id:guid}/Duplicate")]
+    /// <returns>The presets.</returns>
+    [HttpGet("Presets")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult<List<InvitePreset>> Presets() => Ok(_invites.Presets());
+
+    /// <summary>
+    /// Makes an invite preset.
+    /// </summary>
+    /// <param name="request">What it holds.</param>
+    /// <returns>The preset, or 400 with the reason.</returns>
+    [HttpPost("Presets")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public ActionResult<InvitePreset> CreatePreset([FromBody] InvitePresetRequest request)
+    {
+        if (request is null)
+        {
+            return BadRequest();
+        }
+
+        var (preset, error) = _invites.CreatePreset(request, StolonTranslations.RequestLanguage(Request));
+        return error is null ? Ok(preset) : BadRequest(new ApiError(error));
+    }
+
+    /// <summary>
+    /// Changes an invite preset.
+    /// </summary>
+    /// <param name="id">The preset.</param>
+    /// <param name="request">What it holds.</param>
+    /// <returns>The preset, 400 with the reason, or 404.</returns>
+    [HttpPut("Presets/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult<InviteSummary> Duplicate([FromRoute] Guid id) => _invites.Duplicate(id) is { } copy ? Ok(copy) : NotFound();
+    public ActionResult<InvitePreset> UpdatePreset([FromRoute] Guid id, [FromBody] InvitePresetRequest request)
+    {
+        if (request is null)
+        {
+            return BadRequest();
+        }
+
+        var (preset, error) = _invites.UpdatePreset(id, request, StolonTranslations.RequestLanguage(Request));
+        if (error is not null)
+        {
+            return BadRequest(new ApiError(error));
+        }
+
+        return preset is null ? NotFound() : Ok(preset);
+    }
+
+    /// <summary>
+    /// Deletes an invite preset.
+    /// </summary>
+    /// <param name="id">The preset.</param>
+    /// <returns>204, or 404.</returns>
+    [HttpDelete("Presets/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult DeletePreset([FromRoute] Guid id) => _invites.DeletePreset(id) ? NoContent() : NotFound();
 
     /// <summary>
     /// Deletes an invite.

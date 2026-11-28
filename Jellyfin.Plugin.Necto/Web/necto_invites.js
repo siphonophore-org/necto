@@ -1,7 +1,8 @@
 // necto_invites.js
 // The Invites tool. It counts the invites by state and lists them with search and a state filter, each row with its
 // state, Copy link, and its QR code, and enables, disables, or removes the rows picked. Each invite opens in an editor
-// sidecar with its link, its group, limits, PIN, message, and links, with Enable or Disable, Duplicate, and Remove.
+// sidecar with its link, its group, limits, PIN, message, and links, with Enable or Disable, Save as preset, and
+// Remove. Add invite starts a blank invite or one filled from a preset, and the Presets tab lists the presets.
 
 import * as nectoModule from './configurationpage?name=necto_shared.js';
 
@@ -185,6 +186,92 @@ export function inviteRequest(form) {
     };
 }
 
+// dayText
+// Writes a day as the date input holds it, in the viewer's own time zone.
+//
+// Inputs
+// d [Date]: The day.
+//
+// Output
+// [string]: Such as 2026-12-31.
+function dayText(d) {
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
+// presetRequest
+// Builds what a preset holds from what the invite editor sends: everything but the name, the link, and the PIN. An
+// expiry date becomes the days from today to it, at least 1.
+//
+// Inputs
+// value [object]: The invite request, as inviteRequest builds it.
+// name [string]: The preset's name.
+// today [Date]: Today.
+//
+// Output
+// [object]: The request for Invites/Presets.
+export function presetRequest(value, name, today) {
+    var days = 0;
+    if (value.ExpiresAt) {
+        var due = new Date(String(value.ExpiresAt).slice(0, 10) + 'T00:00:00');
+        var start = new Date(dayText(today) + 'T00:00:00');
+        days = isNaN(due) ? 0 : Math.max(1, Math.round((due - start) / 86400000));
+    }
+    return {
+        Name: String(name || '').trim(),
+        Message: value.Message || '',
+        GroupId: value.GroupId || null,
+        ExpiryDays: days,
+        MaxUses: value.MaxUses || 0,
+        Resources: (value.Resources || []).slice()
+    };
+}
+
+// inviteFromPreset
+// Fills a new invite from a preset, with its expiry the preset's days from today.
+//
+// Inputs
+// preset [object]: The preset.
+// today [Date]: Today.
+//
+// Output
+// [object]: The invite the editor opens with.
+export function inviteFromPreset(preset, today) {
+    var due = null;
+    if (preset.ExpiryDays > 0) {
+        due = new Date(today.getFullYear(), today.getMonth(), today.getDate() + preset.ExpiryDays);
+    }
+    return {
+        Label: '',
+        Message: preset.Message || '',
+        GroupId: preset.GroupId || null,
+        MaxUses: preset.MaxUses || 0,
+        ExpiresAt: due ? dayText(due) : null,
+        Resources: (preset.Resources || []).slice()
+    };
+}
+
+// presetLine
+// Writes the line under a preset's name: its group, its uses, and its expiry.
+//
+// Inputs
+// preset [object]: The preset.
+// groups [object[]]: The groups from Groups.
+// t [object]: The strings.
+//
+// Output
+// [string]: The line, such as "Family · Up to 5 uses · Expires after 7 days".
+export function presetLine(preset, groups, t) {
+    var group = preset.GroupId === EVERYONE_ID
+        ? t.tr('GroupEveryone')
+        : (preset.GroupId ? ((groups || []).find(function (g) { return g.Id === preset.GroupId; }) || {}).Name : t.tr('LabelNewUserGroup'));
+    return [
+        group,
+        preset.MaxUses > 0 ? t.format('InvitesPresetUses', preset.MaxUses) : t.tr('InvitesPresetAnyUses'),
+        preset.ExpiryDays > 0 ? t.format('InvitesPresetExpiresAfter', preset.ExpiryDays) : t.tr('InvitesNeverExpires')
+    ].filter(Boolean).join(' · ');
+}
+
 // groupChoices
 // Lists the groups an invite may join: the group for new users, Everyone, then each group by name, without the
 // groups that disallow password changes.
@@ -207,17 +294,20 @@ export function groupChoices(groups, t) {
 }
 
 // createInviteEditor
-// Builds the body of an invite's sidecar: its link and QR code once it exists, then its fields.
+// Builds the body of an invite's sidecar: its link and QR code once it exists, then its fields. A preset's editor
+// holds its name, the days a new invite lasts in place of the expiry date, and no PIN.
 //
 // Inputs
-// invite [object]: The invite, or a new one.
-// ctx [object]: shared is the Necto helper bag, groups every group, and link the invite's link or empty.
+// invite [object]: The invite, a new one, or a preset.
+// ctx [object]: shared is the Necto helper bag, groups every group, link the invite's link or empty, and preset true
+//   for a preset.
 //
 // Output
 // [object]: A handle with element, getValue, validate, setStatus, and destroy.
 export function createInviteEditor(invite, ctx) {
     var shared = ctx.shared;
     var t = shared.t;
+    var isPreset = !!ctx.preset;
     var handles = [];
     var status = h('div', { class: 'stolon-status-text', role: 'status', 'data-role': 'status' });
     var root = h('div', { class: 'stolon-stack', 'data-role': 'invite-editor' }, [status]);
@@ -256,9 +346,11 @@ export function createInviteEditor(invite, ctx) {
         handles.push(qr);
         step(t.tr('InvitesHeaderLink'), 'link').appendChild(h('div', { 'data-role': 'link' }, [qr.element]));
     }
-    step(t.tr('InvitesHeaderSettings'), 'mail');
+    step(t.tr(isPreset ? 'ProxyLabelPreset' : 'InvitesHeaderSettings'), isPreset ? 'bookmark' : 'mail');
 
-    var label = input(t.tr('LabelName'), 'text', invite.Label, 'Label', t.tr('InvitesNameAdminHelp'));
+    var label = isPreset
+        ? input(t.tr('LabelName'), 'text', invite.Name, 'Name', t.tr('InvitesPresetNameHelp'))
+        : input(t.tr('LabelName'), 'text', invite.Label, 'Label', t.tr('InvitesNameAdminHelp'));
     var message = input(t.tr('InvitesLabelMessage'), 'textarea', invite.Message, 'Message', t.tr('InvitesMessageHelp'));
 
     var groupId = nextId('group');
@@ -283,16 +375,20 @@ export function createInviteEditor(invite, ctx) {
     checkGroup();
 
     var uses = input(t.tr('InvitesLabelMaxUses'), 'number', invite.MaxUses == null ? 1 : invite.MaxUses, 'MaxUses', t.tr('HelpZeroNoLimit'));
-    var expiry = input(t.tr('LabelExpiryDate'), 'date', invite.ExpiresAt ? String(invite.ExpiresAt).slice(0, 10) : '', 'ExpiresAt', t.tr('InvitesExpiryAdminHelp'));
-    var pinField = nectoModule.createSecretField({
-        label: t.tr('InvitesLabelPin'), help: t.tr('InvitesPinHelp'), id: nextId('Pin'), field: 'Pin',
-        stored: !!invite.HasPin, clearText: t.tr('InvitesButtonRemovePin'), allowExpose: true
-    });
-    handles.push(pinField);
-    var pin = pinField.input;
-    pin.setAttribute('inputmode', 'numeric');
-    pin.setAttribute('maxlength', '6');
-    target.appendChild(pinField.element);
+    var expiry = isPreset
+        ? input(t.tr('InvitesLabelExpiryDays'), 'number', invite.ExpiryDays || 0, 'ExpiryDays', t.tr('InvitesExpiryDaysHelp'))
+        : input(t.tr('LabelExpiryDate'), 'date', invite.ExpiresAt ? String(invite.ExpiresAt).slice(0, 10) : '', 'ExpiresAt', t.tr('InvitesExpiryAdminHelp'));
+    var pinField = null;
+    if (!isPreset) {
+        pinField = nectoModule.createSecretField({
+            label: t.tr('InvitesLabelPin'), help: t.tr('InvitesPinHelp'), id: nextId('Pin'), field: 'Pin',
+            stored: !!invite.HasPin, clearText: t.tr('InvitesButtonRemovePin'), allowExpose: true
+        });
+        handles.push(pinField);
+        pinField.input.setAttribute('inputmode', 'numeric');
+        pinField.input.setAttribute('maxlength', '6');
+        target.appendChild(pinField.element);
+    }
 
     step(t.tr('InvitesHeaderResources'), 'menu_book').appendChild(h('div', { class: 'fieldDescription', text: t.tr('InvitesResourcesHelp') }));
     var resources = nectoModule.createRepeater({
@@ -310,13 +406,21 @@ export function createInviteEditor(invite, ctx) {
     return {
         element: root,
         getValue: function () {
+            if (isPreset) {
+                var request = inviteRequest({ message: message.value, group: group.value, uses: uses.value, resources: resources.getValue() });
+                var days = parseInt(expiry.value, 10);
+                return { Name: label.value.trim(), Message: request.Message, GroupId: request.GroupId, ExpiryDays: isNaN(days) || days < 0 ? 0 : days, MaxUses: request.MaxUses, Resources: request.Resources };
+            }
             var raw = pinField.getValue();
             var kept = raw === nectoModule.SECRET_KEPT;
             return inviteRequest({ label: label.value, message: message.value, group: group.value, expiry: expiry.value, uses: uses.value, pin: kept ? '' : raw, pinKept: kept, resources: resources.getValue() });
         },
-        validate: function () {
+        // validate
+        // Names the first thing to fix, or null. skipPin leaves the PIN out, for Save as preset.
+        validate: function (skipPin) {
             var value = this.getValue();
-            if (value.Pin && !/^\d{6}$/.test(value.Pin)) return 'InvitesErrorPin';
+            if (isPreset && !value.Name) return 'ErrorEnterName';
+            if (!skipPin && value.Pin && !/^\d{6}$/.test(value.Pin)) return 'InvitesErrorPin';
             if (value.Resources.some(function (r) { return !r.Title || !/^https?:\/\//i.test(r.Url); })) return 'InvitesErrorResource';
             return null;
         },
@@ -335,6 +439,9 @@ export default function (view) {
     var groups = [];
     var linkUrl = '';
     var newUserGroupId = '';
+    var presets = [];
+    var presetTable = null;
+    var presetStatus = null;
     var loadSeq = 0;
 
     // report
@@ -400,7 +507,7 @@ export default function (view) {
                 return invite.Token ? [{ action: 'copy-link', icon: 'content_copy', label: t.tr('InvitesButtonCopyLink') }, { action: 'show-qr', icon: 'qr_code_2', label: t.tr('InvitesButtonShowQr') }] : [];
             },
             onButton: rowAction,
-            add: [{ id: 'btnAddInvite', icon: 'add', text: t.tr('InvitesButtonAdd'), onClick: function () { openInvite(null); } }],
+            add: [{ id: 'btnAddInvite', icon: 'add', text: t.tr('InvitesButtonAdd'), onClick: function () { pickStart(); } }],
             bulk: [{ verb: 'enable', text: t.tr('EnablePlugin'), variant: 'primary' }, { verb: 'disable', text: t.tr('DisablePlugin') }, { verb: 'remove', text: t.tr('ButtonRemove'), variant: 'destructive' }],
             onBulk: function (verb) { bulk(verb); },
             onRowClick: function (invite) { openInvite(invite); },
@@ -472,12 +579,135 @@ export default function (view) {
         };
     }
 
+    // saveAsPreset
+    // Asks for a name, then saves the editor's settings, without the name, link, or PIN, as a preset.
+    function saveAsPreset(editor, invite) {
+        var t = shared.t;
+        var problem = editor.validate(true);
+        if (problem) { editor.setStatus(t.tr(problem), true); return Promise.resolve(false); }
+        return nectoModule.promptSidecar([{ name: 'name', label: t.tr('LabelName'), value: invite.Label || '', description: t.tr('InvitesPresetNameHelp'), required: true }], { title: t.tr('InvitesButtonSaveAsPreset'), submitText: t.tr('Save') }).then(function (values) {
+            if (!values) return false;
+            return shared.request('Invites/Presets', 'POST', presetRequest(editor.getValue(), values.name, new Date())).then(function () {
+                editor.setStatus(t.tr('InvitesPresetSaved'), false);
+                loadPresets();
+                return true;
+            });
+        }).catch(fail(editor, 'InvitesErrorSavePreset'));
+    }
+
+    // pickStart
+    // Asks how a new invite starts, blank or from a preset, and opens the editor. With no presets the blank editor
+    // opens at once.
+    function pickStart() {
+        var t = shared.t;
+        return shared.request('Invites/Presets').catch(function () { return []; }).then(function (list) {
+            presets = Array.isArray(list) ? list : [];
+            if (!presets.length) { openInvite(null); return; }
+            var group = h('div', { class: 'stolon-choice-group', role: 'radiogroup', 'aria-label': t.tr('InvitesButtonAdd') });
+            var cards = [{ value: '', name: t.tr('InvitesMemberNew'), text: t.tr('InvitesChoiceBlankHelp') }].concat(presets.map(function (p) {
+                return { value: p.Id, name: p.Name, text: presetLine(p, groups, t) };
+            }));
+            cards.forEach(function (c, i) {
+                group.appendChild(h('label', { class: 'stolon-choice' }, [
+                    h('input', { type: 'radio', name: 'necto-invite-start', value: c.value, checked: i === 0 }),
+                    h('span', { class: 'stolon-choice-name', text: c.name }),
+                    h('span', { class: 'stolon-choice-text', text: c.text })
+                ]));
+            });
+            var choices = nectoModule.createChoiceGroup(group);
+            nectoModule.openSidecar({
+                title: t.tr('InvitesButtonAdd'),
+                body: group,
+                page: page,
+                buttons: [{
+                    text: t.tr('Next'), className: 'raised stolon-button stolon-primary', action: function (close) {
+                        var id = choices.get() || '';
+                        var preset = presets.find(function (p) { return p.Id === id; }) || null;
+                        close();
+                        openInvite(null, preset);
+                    }
+                }],
+                onClose: function () { choices.destroy(); }
+            });
+        });
+    }
+
+    // loadPresets
+    // Reads the presets and draws them in the Presets tab.
+    function loadPresets() {
+        return shared.request('Invites/Presets').then(function (list) {
+            presets = Array.isArray(list) ? list : [];
+            if (presetTable) return presetTable.setRows(presets);
+        }).catch(function (err) {
+            return shared.errorText(err, shared.t.tr('InvitesErrorLoadPresets')).then(function (text) { shared.setStatus(presetStatus, text, true); });
+        });
+    }
+
+    // createPresetTab
+    // Builds the Presets tab: a table of the presets, each opening its editor, with the tab's help under it.
+    function createPresetTab() {
+        var t = shared.t;
+        presetStatus = h('div', { class: 'stolon-status-text', role: 'status' });
+        presetTable = nectoModule.createRowsTable(shared, {
+            search: { enabled: true, placeholder: t.tr('InvitesPresetsSearch') },
+            text: function (row) { return row.Name; },
+            emptyState: { message: t.tr('InvitesPresetsEmpty'), filteredMessage: t.tr('InvitesPresetsEmptyMatch') },
+            columns: [{
+                key: 'Name', type: 'custom', label: t.tr('LabelName'),
+                render: function (row) { return nectoModule.tableInfoHtml(row.Name, presetLine(row, groups, t), 'bookmark'); }
+            }],
+            actions: { onRowClick: function (row) { openPreset(row); } }
+        });
+        return h('div', { class: 'stolon-stack', 'data-role': 'invite-presets' }, [
+            presetTable.element,
+            h('div', { class: 'fieldDescription', text: t.tr('InvitesPresetsHelp') }),
+            presetStatus
+        ]);
+    }
+
+    // openPreset
+    // Opens a preset in the editor sidecar, with Remove and Save.
+    function openPreset(preset) {
+        var t = shared.t;
+        var editor = createInviteEditor(preset, { shared: shared, groups: groups, newUserGroupId: newUserGroupId, preset: true });
+        nectoModule.openEditorSidecar({
+            title: preset.Name,
+            body: editor.element,
+            page: page,
+            isNew: false,
+            serialize: function () { return JSON.stringify(editor.getValue()); },
+            saveText: t.tr('Save'),
+            deleteText: t.tr('ButtonRemove'),
+            onSave: function () {
+                var problem = editor.validate();
+                if (problem) { editor.setStatus(t.tr(problem), true); return Promise.resolve(false); }
+                return shared.request('Invites/Presets/' + preset.Id, 'PUT', editor.getValue()).then(function () {
+                    shared.setStatus(presetStatus, t.tr('InvitesPresetSaved'), false, { timeout: 10000 });
+                    loadPresets();
+                    return true;
+                }).catch(fail(editor, 'InvitesErrorSavePreset'));
+            },
+            onDelete: function (close) {
+                nectoModule.confirmDialog(t.tr('InvitesConfirmRemovePreset'), { title: t.format('TitleRemoveName', preset.Name), confirmText: t.tr('ButtonRemove'), destructive: true }).then(function (ok) {
+                    if (!ok) return;
+                    shared.request('Invites/Presets/' + preset.Id, 'DELETE').then(function () {
+                        close('deleted');
+                        shared.setStatus(presetStatus, t.tr('InvitesPresetRemoved'), false, { timeout: 10000 });
+                        loadPresets();
+                    }).catch(fail(editor, 'InvitesErrorRemovePreset'));
+                });
+            },
+            onClose: function () { editor.destroy(); }
+        });
+    }
+
     // openInvite
-    // Opens an invite, or a new one, in the editor sidecar.
-    function openInvite(invite) {
+    // Opens an invite, or a new one filled from a preset or blank, in the editor sidecar.
+    function openInvite(invite, preset) {
         var t = shared.t;
         var isNew = !invite;
-        var editor = createInviteEditor(invite || { MaxUses: 1 }, { shared: shared, groups: groups, newUserGroupId: newUserGroupId, link: isNew ? '' : linkOf(invite) });
+        var start = invite || (preset ? inviteFromPreset(preset, new Date()) : { MaxUses: 1 });
+        var editor = createInviteEditor(start, { shared: shared, groups: groups, newUserGroupId: newUserGroupId, link: isNew ? '' : linkOf(invite) });
         var actions = isNew ? [] : [
             { text: t.tr(invite.Enabled ? 'DisablePlugin' : 'EnablePlugin'), onClick: function (handle) {
                 shared.request('Invites/' + invite.Id + '/Enabled', 'POST', { Enabled: !invite.Enabled }).then(function () {
@@ -486,13 +716,7 @@ export default function (view) {
                     loadInvites();
                 }).catch(fail(editor, 'InvitesErrorSave'));
             } },
-            { text: t.tr('ButtonDuplicate'), onClick: function (handle) {
-                shared.request('Invites/' + invite.Id + '/Duplicate', 'POST').then(function () {
-                    handle.close('saved');
-                    report(t.tr('InvitesDuplicated'), false);
-                    loadInvites();
-                }).catch(fail(editor, 'InvitesErrorSave'));
-            } }
+            { text: t.tr('InvitesButtonSaveAsPreset'), onClick: function () { saveAsPreset(editor, invite); } }
         ];
         nectoModule.openEditorSidecar({
             title: isNew ? t.tr('InvitesMemberNew') : (invite.Label || t.tr('InvitesUntitled')),
@@ -528,15 +752,33 @@ export default function (view) {
         });
     }
 
+    var presetTab = null;
     var made = nectoModule.createNectoPage(view, {
         page: 'necto_invites',
+        bind: function (bag, pg) {
+            // Invites holds the list, and Presets each saved preset.
+            shared = bag;
+            presetTab = createPresetTab();
+            var holder = view.querySelector('#invitesTabs');
+            if (holder) {
+                nectoModule.createToolTabs(holder, {
+                    label: bag.t.tr('TabInvites'),
+                    tabs: [
+                        { id: 'invites', label: bag.t.tr('TabInvites') },
+                        { id: 'presets', label: bag.t.tr('InvitesTabPresets'), element: presetTab, open: loadPresets }
+                    ]
+                });
+            }
+            pg.addCleanup(function () { if (presetTable) presetTable.destroy(); });
+        },
         load: function () {
             page.addCleanup(destroyTable);
+            if (presetTab && presetTab.parentNode) loadPresets();
             return loadInvites();
         }
     });
     shared = made.shared;
     page = made.page;
 
-    return { reload: function () { return loadInvites(); }, bulk: function (verb) { return bulk(verb); }, showQr: function (invite) { return showQr(invite); } };
+    return { reload: function () { return loadInvites(); }, pickStart: function () { return pickStart(); }, bulk: function (verb) { return bulk(verb); }, showQr: function (invite) { return showQr(invite); } };
 }

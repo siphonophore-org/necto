@@ -10,7 +10,8 @@ namespace Jellyfin.Plugin.Necto.Services.Invites;
 
 /// <summary>
 /// Keeps the invites to what Necto relies on: every invite has an id and a token, and an invite whose group
-/// disallows password changes is turned off, since a group like that is managed by its administrators.
+/// disallows password changes is turned off, since a group like that is managed by its administrators. Every preset
+/// has an id, and a preset whose group is gone names none.
 /// </summary>
 public static class InviteNormalizer
 {
@@ -48,6 +49,29 @@ public static class InviteNormalizer
             invite.PinHash ??= string.Empty;
             invite.Resources = (invite.Resources ?? new List<InviteResource>()).Where(r => r is not null).ToList();
             invite.MaxUses = Math.Max(0, invite.MaxUses);
+        }
+
+        var presetIds = new HashSet<Guid>();
+        config.InvitePresets = (config.InvitePresets ?? new List<InvitePreset>()).Where(p => p is not null).ToList();
+        foreach (var preset in config.InvitePresets)
+        {
+            if (preset.Id == Guid.Empty || !presetIds.Add(preset.Id))
+            {
+                preset.Id = Guid.NewGuid();
+                presetIds.Add(preset.Id);
+            }
+
+            preset.Name ??= string.Empty;
+            preset.Message ??= string.Empty;
+            preset.Resources = (preset.Resources ?? new List<InviteResource>()).Where(r => r is not null).ToList();
+            preset.MaxUses = Math.Max(0, preset.MaxUses);
+            preset.ExpiryDays = Math.Max(0, preset.ExpiryDays);
+
+            // A preset whose group was deleted falls back to the group set for new users.
+            if (preset.GroupId is { } gid && gid != Group.EveryoneId && (config.Groups ?? new List<Group>()).All(g => g.Id != gid))
+            {
+                preset.GroupId = null;
+            }
         }
 
         var disabled = 0;

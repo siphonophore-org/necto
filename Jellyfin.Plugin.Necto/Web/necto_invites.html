@@ -1,5 +1,6 @@
 <!-- necto_invites.html -->
-<!-- The Invites tool. It counts the invites by state and lists them, and each opens a sidecar that edits it. -->
+<!-- The Invites tool. It counts the invites by state and lists them, and each opens a sidecar that edits it. A Presets -->
+<!-- tab lists the saved presets. -->
 
 <div id="NectoInvitesPage" data-role="page" class="page type-interior pluginConfigurationPage"
      data-require="emby-input,emby-button,emby-select,emby-checkbox"
@@ -15,9 +16,14 @@
 
                 <div id="invitesStatus" class="stolon-status-text" role="status"></div>
 
+                <!-- Tabs -->
+                <!-- Invites holds the list below, and Presets each saved preset, built in script. -->
+                <div id="invitesTabs" class="stolon-stack">
+
                 <!-- Invites -->
                 <!-- Every invite, oldest first, with search, a state filter, Add invite, and bulk actions on the rows picked. -->
                 <div id="invitesTable"></div>
+                </div>
             </div>
         </div>
     </div>

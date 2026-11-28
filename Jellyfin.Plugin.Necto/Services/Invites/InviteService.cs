@@ -243,7 +243,8 @@ public sealed class InviteService : IDisposable
     }
 
     /// <summary>
-    /// Makes a member's invite, within what their groups allow.
+    /// Makes a member's invite, within what their groups allow. It always joins the group set for new users, whatever
+    /// group the request names.
     /// </summary>
     /// <param name="userId">The member.</param>
     /// <param name="request">What it holds.</param>
@@ -258,13 +259,13 @@ public sealed class InviteService : IDisposable
             return (null, StolonTranslations.Get(TranslationKeys.InvitesErrorNotAllowed, language));
         }
 
+        request.GroupId = null;
         var isAdmin = user.HasPermission(Jellyfin.Database.Implementations.Enums.PermissionKind.IsAdministrator);
-        var (permissions, target, open) = _store.Read(c =>
+        var (permissions, open) = _store.Read(c =>
         {
             var p = PermissionService.Resolve(c, userId, isAdmin);
-            var group = InviteNormalizer.TargetGroup(c, new Invite { GroupId = request.GroupId });
             var mine = c.Invites.Count(i => i.CreatedBy == userId && StateOf(c, i, _status.Find(i.Id), Now) == InviteState.Active);
-            return (p, group, mine);
+            return (p, mine);
         });
 
         if (!permissions.Invites.MayCreate)
@@ -275,11 +276,6 @@ public sealed class InviteService : IDisposable
         if (permissions.Invites.MaxInvites > 0 && open >= permissions.Invites.MaxInvites)
         {
             return (null, StolonTranslations.Format(TranslationKeys.InvitesErrorLimit, language, permissions.Invites.MaxInvites));
-        }
-
-        if (!permissions.MayInviteTo(target.Id))
-        {
-            return (null, StolonTranslations.Get(TranslationKeys.InvitesErrorGroupNotAllowed, language));
         }
 
         return Create(request, userId, language);
@@ -340,32 +336,88 @@ public sealed class InviteService : IDisposable
     }
 
     /// <summary>
-    /// Makes a new invite with another invite's settings, PIN included, and a new link.
+    /// Lists the invite presets, by name.
     /// </summary>
-    /// <param name="id">The invite to copy.</param>
-    /// <returns>The copy, or <c>null</c> when no invite has the id.</returns>
-    public InviteSummary? Duplicate(Guid id)
+    /// <returns>The presets.</returns>
+    public List<InvitePreset> Presets()
+        => _store.Read(c => (c.InvitePresets ?? new List<InvitePreset>())
+            .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(p => SecretJson.Copy(p))
+            .ToList());
+
+    /// <summary>
+    /// Makes an invite preset.
+    /// </summary>
+    /// <param name="request">What it holds.</param>
+    /// <param name="language">The language of a refusal.</param>
+    /// <returns>The preset, or why it was refused.</returns>
+    public (InvitePreset? Preset, string? Error) CreatePreset(InvitePresetRequest request, string? language)
     {
-        Invite? copy = null;
+        ArgumentNullException.ThrowIfNull(request);
+        var preset = new InvitePreset { Id = Guid.NewGuid() };
+        var error = FillPreset(preset, request, language);
+        if (error is not null)
+        {
+            return (null, error);
+        }
+
         _store.Mutate(c =>
         {
-            var stored = c.Invites.FirstOrDefault(i => i.Id == id);
-            if (stored is null)
+            c.InvitePresets ??= new List<InvitePreset>();
+            c.InvitePresets.Add(preset);
+            return true;
+        });
+        return (SecretJson.Copy(preset), null);
+    }
+
+    /// <summary>
+    /// Changes an invite preset.
+    /// </summary>
+    /// <param name="id">The preset.</param>
+    /// <param name="request">What it holds.</param>
+    /// <param name="language">The language of a refusal.</param>
+    /// <returns>The preset, or why it was refused, or both <c>null</c> when no preset has the id.</returns>
+    public (InvitePreset? Preset, string? Error) UpdatePreset(Guid id, InvitePresetRequest request, string? language)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var changed = new InvitePreset { Id = id };
+        var error = FillPreset(changed, request, language);
+        if (error is not null)
+        {
+            return (null, error);
+        }
+
+        var found = false;
+        _store.Mutate(c =>
+        {
+            var presets = c.InvitePresets ??= new List<InvitePreset>();
+            var index = presets.FindIndex(p => p.Id == id);
+            if (index < 0)
             {
                 return false;
             }
 
-            copy = SecretJson.Copy(stored);
-            copy.Id = Guid.NewGuid();
-            copy.Token = NewToken();
-            copy.CreatedAt = Now;
-            copy.Enabled = true;
-            c.Invites.Add(copy);
-            InviteNormalizer.Normalize(c);
+            found = true;
+            presets[index] = changed;
             return true;
         });
+        return found ? (SecretJson.Copy(changed), null) : (null, null);
+    }
 
-        return copy is null ? null : Summaries(i => i.Id == copy.Id).First();
+    /// <summary>
+    /// Deletes an invite preset. The invites made from it stay as they are.
+    /// </summary>
+    /// <param name="id">The preset.</param>
+    /// <returns><c>true</c> when it was deleted.</returns>
+    public bool DeletePreset(Guid id)
+    {
+        var removed = false;
+        _store.Mutate(c =>
+        {
+            removed = (c.InvitePresets ?? new List<InvitePreset>()).RemoveAll(p => p.Id == id) > 0;
+            return removed;
+        });
+        return removed;
     }
 
     /// <summary>
@@ -914,28 +966,13 @@ public sealed class InviteService : IDisposable
             return StolonTranslations.Get(TranslationKeys.InvitesErrorPin, language);
         }
 
-        var resources = new List<InviteResource>();
-        foreach (var resource in request.Resources ?? new List<InviteResource>())
+        var resources = ReadResources(request.Resources);
+        if (resources is null)
         {
-            var title = resource?.Title?.Trim() ?? string.Empty;
-            if (resource is null || title.Length == 0 || !IsValidResourceUrl(resource.Url))
-            {
-                return StolonTranslations.Get(TranslationKeys.InvitesErrorResource, language);
-            }
-
-            resources.Add(new InviteResource { Title = title, Url = resource.Url.Trim() });
+            return StolonTranslations.Get(TranslationKeys.InvitesErrorResource, language);
         }
 
-        var error = _store.Read(c =>
-        {
-            if (request.GroupId is { } gid && gid != Group.EveryoneId && c.Groups.All(g => g.Id != gid))
-            {
-                return StolonTranslations.Get(TranslationKeys.InvitesErrorGroupMissing, language);
-            }
-
-            var target = InviteNormalizer.TargetGroup(c, new Invite { GroupId = request.GroupId });
-            return InviteNormalizer.BlocksInvites(target) ? StolonTranslations.Get(TranslationKeys.InvitesErrorGroupBlocks, language) : null;
-        });
+        var error = GroupError(request.GroupId, language);
         if (error is not null)
         {
             return error;
@@ -955,6 +992,65 @@ public sealed class InviteService : IDisposable
 
         return null;
     }
+
+    private string? FillPreset(InvitePreset preset, InvitePresetRequest request, string? language)
+    {
+        var name = (request.Name ?? string.Empty).Trim();
+        if (name.Length == 0)
+        {
+            return StolonTranslations.Get(TranslationKeys.ErrorEnterName, language);
+        }
+
+        var resources = ReadResources(request.Resources);
+        if (resources is null)
+        {
+            return StolonTranslations.Get(TranslationKeys.InvitesErrorResource, language);
+        }
+
+        var error = GroupError(request.GroupId, language);
+        if (error is not null)
+        {
+            return error;
+        }
+
+        preset.Name = name.Length > 100 ? name[..100] : name;
+        preset.Message = (request.Message ?? string.Empty).Trim();
+        preset.Resources = resources;
+        preset.GroupId = request.GroupId;
+        preset.ExpiryDays = Math.Max(0, request.ExpiryDays);
+        preset.MaxUses = Math.Max(0, request.MaxUses);
+        return null;
+    }
+
+    // Trims each link, or gives null when one has no title or no web address.
+    private static List<InviteResource>? ReadResources(List<InviteResource>? incoming)
+    {
+        var resources = new List<InviteResource>();
+        foreach (var resource in incoming ?? new List<InviteResource>())
+        {
+            var title = resource?.Title?.Trim() ?? string.Empty;
+            if (resource is null || title.Length == 0 || !IsValidResourceUrl(resource.Url))
+            {
+                return null;
+            }
+
+            resources.Add(new InviteResource { Title = title, Url = resource.Url.Trim() });
+        }
+
+        return resources;
+    }
+
+    // Says why a group cannot take invites: it is gone, or it disallows password changes.
+    private string? GroupError(Guid? groupId, string? language) => _store.Read(c =>
+    {
+        if (groupId is { } gid && gid != Group.EveryoneId && c.Groups.All(g => g.Id != gid))
+        {
+            return StolonTranslations.Get(TranslationKeys.InvitesErrorGroupMissing, language);
+        }
+
+        var target = InviteNormalizer.TargetGroup(c, new Invite { GroupId = groupId });
+        return InviteNormalizer.BlocksInvites(target) ? StolonTranslations.Get(TranslationKeys.InvitesErrorGroupBlocks, language) : null;
+    });
 
     private List<InviteSummary> Summaries(Func<Invite, bool> which)
     {

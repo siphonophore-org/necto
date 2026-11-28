@@ -14,18 +14,13 @@
 </div>
 
 <!-- New invite -->
-<!-- A settings form, shown while the member's groups allow invites. -->
+<!-- A settings form, shown while the member's groups allow invites. Each invite joins the group set for new users. -->
 <form class="verticalSection verticalSection-extrabottompadding" id="newInviteForm" novalidate hidden>
     <h2 class="sectionTitle" data-str="InvitesMemberNew">New invite</h2>
     <div class="inputContainer">
         <label class="inputLabel inputLabelUnfocused" for="inviteLabel" data-str="LabelName">Name</label>
         <input is="emby-input" class="emby-input" id="inviteLabel" type="text" maxlength="100" />
         <div class="fieldDescription" data-str="InvitesNameHelp">Only you and administrators see it.</div>
-    </div>
-    <div class="selectContainer">
-        <label class="selectLabel" for="inviteGroup" data-str="LabelGroup">Group</label>
-        <select is="emby-select" class="emby-select emby-select-withcolor" id="inviteGroup"></select>
-        <div class="selectArrowContainer"><span class="selectArrow material-icons keyboard_arrow_down" aria-hidden="true"></span></div>
     </div>
     <div class="inputContainer">
         <label class="inputLabel inputLabelUnfocused" for="inviteUses" data-str="InvitesLabelMaxUses">Uses</label>
@@ -39,13 +34,6 @@
     </div>
     <button is="emby-button" type="submit" class="raised button-submit block emby-button" id="createInvite"><span data-str="InvitesButtonAdd">Add invite</span></button>
 </form>
-
-<!-- Notifications -->
-<!-- The browser notification switch every user page shares, hidden while the server offers none. -->
-<div class="verticalSection verticalSection-extrabottompadding" id="pushSection" hidden>
-    <h2 class="sectionTitle" data-str="LabelBrowserNotifications">Browser notifications</h2>
-    <div id="pushRow"></div>
-</div>
 
 </div>
 </div>

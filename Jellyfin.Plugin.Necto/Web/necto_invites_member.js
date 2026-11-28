@@ -1,9 +1,9 @@
 // necto_invites_member.js
 // The script of a member's invite page at /invites, in the web client's signed in shell. It lists the member's invites
-// with their links, makes new ones within what the member's groups allow, and holds the page's browser notification
-// switch.
+// with their links and makes new ones within what the member's groups allow. Every invite a member makes joins the
+// group set for new users. Browser notifications sit in the user menu's Notifications item, as on the request page.
 
-import { startWebClientShell, loadTranslations, createTranslations, createQrCode, webConfirm, createWebPushToggle, webEmptyState, h, copyToClipboard } from './configurationpage?name=necto_shared.js';
+import { startWebClientShell, loadTranslations, createTranslations, createQrCode, webConfirm, webEmptyState, h, copyToClipboard, browserNotificationsItem } from './configurationpage?name=necto_shared.js';
 import { STATE_KEYS, stateName } from './configurationpage?name=necto_invites.js';
 
 // inviteLink
@@ -22,10 +22,11 @@ export function inviteLink(token, linkUrl, baseHref) {
 }
 
 // memberRequest
-// Builds what the new invite form sends.
+// Builds what the new invite form sends. It names no group, since the server puts every member invite in the group
+// set for new users.
 //
 // Inputs
-// form [object]: label, group, uses, and expiry as the form holds them.
+// form [object]: label, uses, and expiry as the form holds them.
 //
 // Output
 // [object]: The request for Invites/Mine.
@@ -33,7 +34,6 @@ export function memberRequest(form) {
     var uses = parseInt(form.uses, 10);
     return {
         Label: String(form.label || '').trim(),
-        GroupId: form.group || null,
         MaxUses: isNaN(uses) || uses < 0 ? 0 : uses,
         ExpiresAt: form.expiry ? form.expiry + 'T00:00:00' : null,
         Resources: []
@@ -71,40 +71,6 @@ function iconButton(icon, title, action, onClick) {
     ]);
     button.addEventListener('click', onClick);
     return button;
-}
-
-// bindPushRow
-// Draws the browser notification switch as a checkbox row of the web client's settings pages. The section stays
-// hidden while the server offers no web push, and the toggle hides itself on a page that is not HTTPS.
-//
-// Inputs
-// doc [Document]: The page.
-// session [object]: The viewer's session from startWebClientShell.
-// t [object]: The page's translations.
-//
-// Output
-// [object]: The toggle's handle.
-export function bindPushRow(doc, session, t) {
-    var section = doc.getElementById('pushSection');
-    // The one service worker Notifications serves, at the server's root, so a browser keeps one subscription for
-    // every user page.
-    var toggle = createWebPushToggle({
-        look: 'settings',
-        id: 'chkBrowserNotifications',
-        label: t.tr('RequestsLabelNotifyInThisBrowser'),
-        keyUrl: 'Notifications/Push/Key',
-        subscribeUrl: 'Notifications/Push/Subscribe',
-        unsubscribeUrl: 'Notifications/Push/Unsubscribe',
-        workerUrl: 'Notifications/Push/Worker.js',
-        request: session.request,
-        failedText: t.tr('NotificationsErrorPush'),
-        onChange: function () { sync(); }
-    });
-    // The toggle hides itself off HTTPS, and its section with its heading goes with it.
-    var sync = function () { var state = toggle.getState(); section.hidden = state === null || state === 'insecure'; };
-    doc.getElementById('pushRow').appendChild(toggle.element);
-    toggle.refresh().then(sync, sync);
-    return toggle;
 }
 
 // SIGNED_OUT_FRAME
@@ -148,16 +114,18 @@ export function followSignInFrame(doc) {
 export async function start(doc) {
     var t = await loadTranslations('Necto/Translations').catch(function () { return createTranslations({}); });
     t.apply(doc.body);
-    var started = startWebClientShell({ translations: 'Necto/Translations' });
+    var session = null;
+    var started = startWebClientShell({
+        translations: 'Necto/Translations',
+        menuItems: browserNotificationsItem(t, function (path, init) { return session.request(path, init); })
+    });
     followSignInFrame(doc);
-    var session = await started;
+    session = await started;
     if (!session) return;
     var byId = function (id) { return doc.getElementById(id); };
     var toast = function (text) { session.toast.show(text); };
     var handles = [];
     var mine = null;
-
-    bindPushRow(doc, session, t);
 
     // load
     // Reads the member's invites and draws them, with the form when the groups allow invites.
@@ -187,9 +155,6 @@ export async function start(doc) {
         }
 
         byId('newInviteForm').hidden = !mine.MayCreate;
-        var select = byId('inviteGroup');
-        select.textContent = '';
-        (mine.Groups || []).forEach(function (g) { select.appendChild(h('option', { value: g.Id, text: g.Name })); });
 
         // With no invites the lead already says the groups allow none, so the empty state shows only for a member who may make one.
         byId('memberEmpty').innerHTML = webEmptyState(t.tr('InvitesEmpty'), '');
@@ -227,7 +192,7 @@ export async function start(doc) {
 
     byId('newInviteForm').addEventListener('submit', function (e) {
         e.preventDefault();
-        var request = memberRequest({ label: byId('inviteLabel').value, group: byId('inviteGroup').value, uses: byId('inviteUses').value, expiry: byId('inviteExpiry').value });
+        var request = memberRequest({ label: byId('inviteLabel').value, uses: byId('inviteUses').value, expiry: byId('inviteExpiry').value });
         byId('createInvite').disabled = true;
         session.request('Invites/Mine', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) }).then(function (r) {
             return r.json().catch(function () { return null; }).then(function (answer) {

@@ -50,6 +50,10 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>Gets or sets the invites.</summary>
     public List<Invites.Invite> Invites { get; set; } = new();
+
+    /// <summary>Gets or sets the invite presets Add invite offers.</summary>
+    public List<Invites.InvitePreset> InvitePresets { get; set; } = new();
+
     /// <summary>Gets or sets the DDNS records and settings.</summary>
     public DdnsSettings Ddns { get; set; } = new();
 

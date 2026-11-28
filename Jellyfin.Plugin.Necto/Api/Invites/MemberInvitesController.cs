@@ -68,7 +68,7 @@ public class MemberInvitesController : ControllerBase, IActionFilter
     }
 
     /// <summary>
-    /// Gives a signed in member their invites, what their groups let them do, and the groups they may invite to.
+    /// Gives a signed in member their invites and what their groups let them do.
     /// </summary>
     /// <returns>The member's invites and limits.</returns>
     [HttpGet]
@@ -84,22 +84,17 @@ public class MemberInvitesController : ControllerBase, IActionFilter
         }
 
         var admin = user.HasPermission(PermissionKind.IsAdministrator);
-        var language = StolonTranslations.RequestLanguage(Request);
         var view = _store.Read(c =>
         {
             var p = PermissionService.Resolve(c, userId, admin);
-            var groups = new[] { c.Everyone ?? PluginConfiguration.NewEveryone() }
-                .Concat(c.Groups)
-                .Where(g => p.MayInviteTo(g.Id) && !InviteNormalizer.BlocksInvites(g))
-                .Select(g => new InviteGroupView(g.Id, g.IsEveryone ? StolonTranslations.Get(TranslationKeys.GroupEveryone, language) : g.Name))
-                .ToList();
-            return new MemberInvitesView(p.Invites.MayCreate, p.Invites.MaxInvites, groups, InvitesController.LinkBase(c), new List<InviteSummary>());
+            return new MemberInvitesView(p.Invites.MayCreate, p.Invites.MaxInvites, InvitesController.LinkBase(c), new List<InviteSummary>());
         });
         return Ok(view with { Invites = _invites.SummariesOf(userId) });
     }
 
     /// <summary>
-    /// Makes an invite for the signed in member, within what their groups allow.
+    /// Makes an invite for the signed in member, within what their groups allow. The invite always joins the group set
+    /// for new users, and any group the request names is ignored.
     /// </summary>
     /// <param name="request">What it holds.</param>
     /// <returns>The invite, or 400 with the reason.</returns>
