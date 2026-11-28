@@ -1,5 +1,5 @@
 // necto_wireguard.js
-// The WireGuard tool. It counts the peers and connections, lists them with their state, usage, and limits, and opens
+// The WireGuard tool. It counts the tunnels, lists them with their state, usage, and limits, and opens
 // each in a sidecar with its details, config file, and QR code, and an editor sidecar to add or change one. Who may
 // have peers, how many, and their data limit are set on groups, and the tool's settings are in Settings.
 

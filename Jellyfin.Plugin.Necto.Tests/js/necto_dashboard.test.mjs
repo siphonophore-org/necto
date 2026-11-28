@@ -257,7 +257,7 @@ test('the WireGuard card counts the rows as the VPN tool does, the host among th
     assert.deepEqual([quiet.status, quiet.statusColor, quiet.value], ['Offline', 'gray', 0]);
     assert.deepEqual(quiet.segments.map(function (s) { return s.value; }), [5]);
     var none = dashboard.wireGuardCard(t, { Tunnels: [] });
-    assert.deepEqual([none.status, none.detail], ['Idle', 'No peers yet']);
+    assert.deepEqual([none.status, none.detail], ['Idle', 'No tunnels yet']);
 });
 
 test('the Scripts, Storage, and Notifications cards show failures first', async function () {

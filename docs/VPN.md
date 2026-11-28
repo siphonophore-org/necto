@@ -84,7 +84,7 @@ When the host cannot start, the reason shows at the top. The cards under it coun
 
 Below the cards are two tabs, **Tunnels** and **Usage**. **Usage** is a table with **Search users** that lists each user's peers against what their groups give, such as "2 of 3 peers", with **Allowed**, **Not allowed**, or **Over peer count**. **Tunnels** holds the table below.
 
-One table lists this server, the peers, and the connections, each with its type's icon and its state. Search it with **Search peers and connections**, and filter it by **Status**. **Add tunnel** in its toolbar asks for a **Peer** or a **Connection** while both **Host peers** and **Connect to hosts** are on, and opens the one that is on otherwise. It hides while both are off. Picked rows can be enabled, disabled, or removed together. With nothing to list it reads "No peers or connections yet."
+One table lists this server, the peers, and the connections, each with its type's icon and its state. Search it with **Search tunnels**, and filter it by **Status**. **Add tunnel** in its toolbar asks for a **Peer** or a **Connection** while both **Host peers** and **Connect to hosts** are on, and opens the one that is on otherwise. It hides while both are off. Picked rows can be enabled, disabled, or removed together. With nothing to list it reads "No tunnels yet.", and "No tunnels match." while a search or filter finds none.
 
 ### Peers
 
