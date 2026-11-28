@@ -505,3 +505,47 @@ test('a new group starts with the updates about members own requests and issues,
     assert.equal(group.Permissions.Invites.AnyGroup, true);
     assert.equal(group.Permissions.Invites.MayCreate, undefined);
 });
+
+test('a session rule for all clients hides its client fields and saves no client list', async function () {
+    var list = groups();
+    list[1].Permissions.Accounts.Sessions = { Enabled: true, Rules: [{ Mode: 'All', Clients: ['Infuse'], Days: 30 }, { Mode: 'Only', Clients: ['Infuse'], Days: 7 }] };
+    var opened = await openPage({ 'GET Groups': list, ['PUT Groups/' + FAMILY]: function (o) { return JSON.parse(o.data); } });
+    var sidecar = await openRow(opened, 1);
+    var cards = sidecar.querySelectorAll('[data-field="Accounts.Sessions.Rules"] .stolon-field-cell[data-key="clients"]');
+
+    assert.equal(cards.length, 2);
+    assert.equal(cards[0].hidden, true);
+    assert.equal(cards[1].hidden, false);
+    assert.match(cards[1].textContent, /Other clients/);
+
+    var mode = sidecar.querySelectorAll('[data-field="Accounts.Sessions.Rules"] .stolon-field-cell[data-key="mode"] select')[1];
+    mode.value = 'All';
+    mode.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
+    await settle();
+    assert.equal(cards[1].hidden, true);
+
+    clickButton(sidecar.querySelector('.stolon-sidecar-shelf'), 'Save');
+    await settle(50);
+    var body = JSON.parse(sent(opened)[0].data);
+    assert.deepEqual(body.Permissions.Accounts.Sessions.Rules.map(function (r) { return [r.Mode, r.Clients]; }), [['All', []], ['All', []]]);
+});
+
+test('the sections of Account rules, Access, and Preferences sit indented under their part', async function () {
+    var opened = await openPage();
+    var sidecar = await openRow(opened, 1);
+
+    ['accounts', 'template-access', 'template-preferences'].forEach(function (key) {
+        var nested = sidecar.querySelector('[data-section="' + key + '"] [data-role="subsections"]');
+        assert.ok(nested.classList.contains('stolon-indent'), key);
+        assert.ok(nested.querySelectorAll('.stolon-collapsible-section').length > 0, key);
+    });
+    assert.equal(sidecar.querySelector('[data-section="requests"] [data-role="subsections"]'), null);
+});
+
+test('Profile offers no public sharing row, since Jellyfin shows no such setting', async function () {
+    var opened = await openPage();
+    var sidecar = await openRow(opened, 1);
+
+    assert.equal(sidecar.querySelector('[data-field="Access.EnablePublicSharing"]'), null);
+    assert.ok(sidecar.querySelector('[data-field="Access.EnableContentDownloading"]'));
+});

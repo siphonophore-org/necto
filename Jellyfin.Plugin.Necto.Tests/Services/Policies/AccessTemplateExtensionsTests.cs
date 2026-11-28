@@ -76,22 +76,6 @@ public class AccessTemplateExtensionsTests
     }
 
     /// <summary>
-    /// Merge managed public sharing overwrites policy.
-    /// True: the template writes only the values it manages, as User Management did.
-    /// False: a member's own setting would be lost, or a managed one ignored.
-    /// </summary>
-    [Fact]
-    public void Merge_ManagedPublicSharing_OverwritesPolicy()
-    {
-        var policy = new UserPolicy { EnablePublicSharing = true };
-        var perms = new AccessTemplate { ManageEnablePublicSharing = true, EnablePublicSharing = false };
-
-        perms.ApplyTo(policy, Guid.NewGuid());
-
-        Assert.False(policy.EnablePublicSharing);
-    }
-
-    /// <summary>
     /// Merge unmanaged new permissions leave policy untouched.
     /// True: the template writes only the values it manages, as User Management did.
     /// False: a member's own setting would be lost, or a managed one ignored.
@@ -99,14 +83,13 @@ public class AccessTemplateExtensionsTests
     [Fact]
     public void Merge_UnmanagedNewPermissions_LeavePolicyUntouched()
     {
-        var policy = new UserPolicy { EnableUserPreferenceAccess = false, EnableSyncTranscoding = false, EnablePublicSharing = false };
+        var policy = new UserPolicy { EnableUserPreferenceAccess = false, EnableSyncTranscoding = false };
         var perms = new AccessTemplate();
 
         perms.ApplyTo(policy, Guid.NewGuid());
 
         Assert.False(policy.EnableUserPreferenceAccess);
         Assert.False(policy.EnableSyncTranscoding);
-        Assert.False(policy.EnablePublicSharing);
     }
 
     /// <summary>

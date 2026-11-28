@@ -144,7 +144,6 @@ export function accessSpecs(t) {
             { key: 'EnableContentDownloading', type: 'bool', label: t.tr('OptionAllowContentDownload') },
             { key: 'EnableMediaConversion', type: 'bool', label: t.tr('AllowMediaConversion') },
             { key: 'EnableSyncTranscoding', type: 'bool', label: t.tr('OptionAllowSyncTranscoding') },
-            { key: 'EnablePublicSharing', type: 'bool', label: t.tr('OptionAllowLinkSharing') },
             { key: 'IsDisabled', type: 'bool', label: t.tr('OptionDisableUser'), help: t.tr('GroupsTemplateDisableHelp') },
             { key: 'IsHidden', type: 'bool', label: t.tr('OptionHideUser') },
             { key: 'LoginAttemptsBeforeLockout', type: 'int', label: t.tr('LabelUserLoginAttemptsBeforeLockout'), min: -1, help: t.tr('GroupsTemplateLockoutHelp') },
@@ -412,6 +411,9 @@ export function drawTemplateSections(section, draft, ctx, readers, handles) {
     // A template stored with its rows off sets nothing, so every row shows as the member's.
     var stored = template.Enabled !== false;
 
+    // Each part's sections sit indented under it, so they read as its parts.
+    var accessSections = h('div', { class: 'stolon-indent stolon-stack', 'data-role': 'subsections' });
+    var prefsSections = h('div', { class: 'stolon-indent stolon-stack', 'data-role': 'subsections' });
     var accessBody = h('div', { class: 'stolon-stack' }, [h('div', { class: 'fieldDescription', text: t.tr('GroupsTemplateAccessHelp') })]);
     var prefsBody = h('div', { class: 'stolon-stack' }, [h('div', { class: 'fieldDescription', text: t.tr('GroupsTemplatePreferencesHelp') })]);
     var access = section(t.tr('TabAccess'), 'admin_panel_settings', accessBody);
@@ -431,6 +433,8 @@ export function drawTemplateSections(section, draft, ctx, readers, handles) {
     });
     mode.element.setAttribute('data-field', 'Template.PreferencesMode');
     prefsBody.appendChild(mode.element);
+    accessBody.appendChild(accessSections);
+    prefsBody.appendChild(prefsSections);
     handles.push(mode);
     readers.push(function (out) { out.Template = out.Template || {}; out.Template.PreferencesMode = mode.get() || 'Maintain'; });
 
@@ -458,8 +462,8 @@ export function drawTemplateSections(section, draft, ctx, readers, handles) {
     paint();
 
     return loadSources(shared).then(function (sources) {
-        parts.push({ handle: access, sections: drawPart(accessBody, accessSpecs(t), 'Access', template.Access, sources) });
-        parts.push({ handle: prefs, sections: drawPart(prefsBody, preferenceSpecs(t), 'Preferences', template.Preferences, sources) });
+        parts.push({ handle: access, sections: drawPart(accessSections, accessSpecs(t), 'Access', template.Access, sources) });
+        parts.push({ handle: prefs, sections: drawPart(prefsSections, preferenceSpecs(t), 'Preferences', template.Preferences, sources) });
         paint();
     });
 

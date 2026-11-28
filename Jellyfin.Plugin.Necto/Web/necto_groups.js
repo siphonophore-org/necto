@@ -821,7 +821,8 @@ export function createGroupEditor(group, ctx) {
                     { value: 'Only', label: t.tr('OptionOnlyTheseClients') },
                     { value: 'AllExcept', label: t.tr('OptionAllExceptTheseClients') }
                 ] },
-                { key: 'clients', label: t.tr('LabelClients'), type: 'custom', render: clientField },
+                // A rule for all clients names none, so the client fields show only for a rule that picks clients.
+                { key: 'clients', label: t.tr('LabelClients'), type: 'custom', render: clientField, visible: function (item) { return enumName(item.mode, SESSION_MODES) !== 'All'; } },
                 { key: 'days', label: t.tr('LabelDaysBeforeLogout'), type: 'number', min: 1, placeholder: '30' }
             ],
             value: rules.map(function (r) {
@@ -842,8 +843,10 @@ export function createGroupEditor(group, ctx) {
         readers.push(function (out) { setPath(out.Permissions, spec.path, read()); });
     }
 
-    // Account rules, one section per rule, each tile following the switch that turns the rule on.
-    var accountsContent = h('div', { class: 'stolon-stack' }, [h('div', { class: 'fieldDescription', text: t.tr('HelpAccountRulesMerge') })]);
+    // Account rules, one section per rule, each tile following the switch that turns the rule on. The rules sit
+    // indented under Account rules, so they read as its parts.
+    var accountRules = h('div', { class: 'stolon-indent stolon-stack', 'data-role': 'subsections' });
+    var accountsContent = h('div', { class: 'stolon-stack' }, [h('div', { class: 'fieldDescription', text: t.tr('HelpAccountRulesMerge') }), accountRules]);
     var accounts = section(t.tr('HeaderAccountRules'), 'manage_accounts', accountsContent);
     accounts.element.setAttribute('data-section', 'accounts');
     var ruleSwitches = accountSpecs().map(function (sub) {
@@ -851,7 +854,7 @@ export function createGroupEditor(group, ctx) {
         sub.fields.forEach(function (spec) { drawField(spec, content); });
         var rule = nectoModule.createCollapsibleSection({ title: t.tr(sub.title), icon: sub.icon, collapsed: true, content: content });
         rule.element.setAttribute('data-section', 'accounts-' + sub.key);
-        accountsContent.appendChild(rule.element);
+        accountRules.appendChild(rule.element);
         handles.push(rule);
         var lead = content.querySelector('[data-field="' + sub.fields[0].path + '"]');
         handles.push(nectoModule.bindTileToSwitch(rule.element, lead));

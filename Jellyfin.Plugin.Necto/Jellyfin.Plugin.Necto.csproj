@@ -181,7 +181,6 @@
     <JellyfinString Include="HeaderAccessScheduleHelp" />
     <JellyfinString Include="AllowRemoteAccessHelp" />
     <JellyfinString Include="OptionAllowSyncTranscoding" />
-    <JellyfinString Include="OptionAllowLinkSharing" />
     <JellyfinString Include="RememberSubtitleSelectionsHelp" />
     <JellyfinString Include="RememberAudioSelectionsHelp" />
     <JellyfinString Include="DisplayMissingEpisodesWithinSeasonsHelp" />

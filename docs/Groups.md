@@ -14,7 +14,7 @@ Cards at the top count the **Groups** besides **Everyone**, the **Members** in o
 
 **Groups** lists every group, **Everyone** first. Each row shows how many members the group has and which account rules it has on. Select a row to open the group in a sidecar, or select **Add group** to start a new one.
 
-The sidecar holds the group's name, then a collapsible section for each part, closed until opened except **Members**.
+The sidecar holds the group's name, then a collapsible section for each part, closed until opened except **Members**. **Account rules**, **Access**, and **Preferences** each hold sections of their own, drawn indented under them.
 
 | Section | What it holds |
 | :--- | :--- |
@@ -73,7 +73,8 @@ A refused change shows the reason on the password form, and writes "Password cha
 ### Session Management
 
 * **Clean up old sessions** logs out members' devices that go too long without checking in, each time **Clean expired sessions** runs.
-* Each rule sets **Applies to**, its **Clients**, and **Days before logout**. **All clients** covers every client, **Only these clients** covers the picked ones, and **All except these clients** covers the rest.
+* Each rule sets **Applies to** and **Days before logout**. **All clients** covers every client, **Only these clients** covers the picked ones, and **All except these clients** covers the rest.
+* **Clients** and **Other clients** show only while a rule picks clients, and a rule for **All clients** saves no client list.
 * **Clients** lists the clients seen on the server, from its devices and sessions, and the common Jellyfin clients, to pick from. **Other clients** takes any other name.
 * Where several rules of one group cover a client, the shortest window wins, and the editor names the clients that overlap.
 
@@ -84,7 +85,7 @@ A refused change shows the reason on the password form, and writes "Password cha
 
 ## Jellyfin Settings
 
-**Access** and **Preferences** write Jellyfin's own user settings onto members, with Jellyfin's own words.
+**Access** and **Preferences** write Jellyfin's own user settings onto members, with Jellyfin's own words. Every **Access** row is a setting of Jellyfin's user policy, and every **Preferences** row a setting of the user's configuration, except **Home screen sections**, which is kept in the user's display preferences.
 
 ![Group access](screenshots/Group%20Access.png)
 
