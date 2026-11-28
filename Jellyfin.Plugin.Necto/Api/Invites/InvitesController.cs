@@ -249,10 +249,11 @@ public class InvitesController : ControllerBase
     [Produces("text/html")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult MemberInvites() => ToolSwitches.IsOn(ToolSwitches.Invites) ? MemberPage.Serve(this) : NotFound();
+    public ActionResult MemberInvites() => ToolSwitches.IsOn(ToolSwitches.Invites) ? MemberPage.Serve(this) : StatusPage.ServeWebClient(this, "necto", StatusPageScreen.NotFound);
 
     /// <summary>
-    /// Serves the signup page an invite link opens. Its script reads the invite and makes the account.
+    /// Serves the signup page an invite link opens. Its script reads the invite and makes the account. While Invites is
+    /// off it is the not found screen, which goes back to Jellyfin.
     /// </summary>
     /// <param name="token">The token in the link.</param>
     /// <returns>The page.</returns>
@@ -260,7 +261,7 @@ public class InvitesController : ControllerBase
     [AllowAnonymous]
     [Produces("text/html")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public ContentResult Signup([FromRoute] string token) => SignupPage.Serve(this);
+    public ContentResult Signup([FromRoute] string token) => ToolSwitches.IsOn(ToolSwitches.Invites) ? SignupPage.Serve(this) : StatusPage.ServeWebClient(this, "necto", StatusPageScreen.NotFound);
 
     /// <summary>
     /// Says whether an invite can be used, without saying why when it cannot. The invite's name stays private.

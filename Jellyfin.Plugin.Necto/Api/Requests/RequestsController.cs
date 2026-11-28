@@ -2102,9 +2102,11 @@ public partial class RequestsController : ControllerBase, IActionFilter
         PublicPage.ApplyHardeningHeaders(context.HttpContext.Response);
 
         // The issue page and everything under it are not there while issues are off.
+        // The page itself is the not found screen, which goes back to Jellyfin, and its assets and routes answer 404.
+        var isPage = context.ActionDescriptor is Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor action && action.ActionName == nameof(Page);
         if (context.HttpContext.Request.Path.StartsWithSegments("/issues", StringComparison.OrdinalIgnoreCase) && !IssueService.Enabled)
         {
-            context.Result = NotFound();
+            context.Result = isPage ? StatusPage.ServeWebClient(this, "necto", StatusPageScreen.NotFound) : NotFound();
             return;
         }
 
@@ -2116,7 +2118,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
             if (context.ActionDescriptor.AttributeRouteInfo?.Template?.StartsWith("requests", StringComparison.Ordinal) == true
                 && !IsIssuesPath)
             {
-                context.Result = NotFound();
+                context.Result = isPage ? StatusPage.ServeWebClient(this, "necto", StatusPageScreen.NotFound) : NotFound();
                 return;
             }
 
