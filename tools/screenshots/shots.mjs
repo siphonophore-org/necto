@@ -119,7 +119,8 @@ shots['Script Steps'] = {
   path: tool('scripts'), vp: { width: 800, height: 1600 }, act: async (p) => {
     await row(p, 'Too many streams');
     await section(p, 'Triggers');
-    await element(p, await section(p, 'Steps'), 'Script Steps.png');
+    // The editor scrolls inside its sidecar, so the section is taken by itself, scrolled into view.
+    await alone(await section(p, 'Steps'), 'Script Steps.png');
   }
 };
 for (const s of SECTIONS) {

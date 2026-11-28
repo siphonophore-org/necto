@@ -4,9 +4,12 @@ The server is Living Room, run by alex. Its people are jordan, sam, riley, casey
 and Kids groups. Every address is under example.com, and every webhook points at example.com.
 """
 import base64
+import json
 import secrets
+import threading
 import time
 import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PLUGIN_ID = 'a8b5ecb0-fc00-428b-85e8-74b85820166d'
 EVERYONE_ID = '5a1f0c7e-0000-4000-8000-000000000001'
@@ -275,27 +278,49 @@ def notifications(api):
     api.put('/Notifications/Settings', settings, ok=None)
 
 
-def arr_servers(api):
-    """A Radarr and a Sonarr, since a type is requestable only while a server takes it. Their addresses are demo ones."""
+class _EmptyArr(BaseHTTPRequestHandler):
+    """A stand-in Radarr and Sonarr that holds nothing, so a request can be checked against it while the kit seeds."""
+
+    def do_GET(self):
+        body = json.dumps([]).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+def arr_servers(api, url=None):
+    """A Radarr and a Sonarr, since a type is requestable only while a server takes it. url points both at a stand-in
+    while requests are seeded, and the demo addresses show otherwise."""
     cfg = config(api)
     requests = cfg.setdefault('Requests', {})
-    if requests.get('ArrServers'):
-        return
+    radarr = url or 'http://radarr.example.com:7878'
+    sonarr = url or 'http://sonarr.example.com:8989'
     requests['ArrServers'] = [
-        {'Name': 'Radarr', 'Type': 'Movie', 'Url': 'http://radarr.example.com:7878', 'ApiKey': 'demo', 'IsDefault': True,
+        {'Name': 'Radarr', 'Type': 'Movie', 'Url': radarr, 'ApiKey': 'demo', 'IsDefault': True,
          'Profiles': [{'Name': 'HD', 'QualityProfileId': 1, 'RootFolder': '/movies'}]},
-        {'Name': 'Sonarr', 'Type': 'Series', 'Url': 'http://sonarr.example.com:8989', 'ApiKey': 'demo', 'IsDefault': True,
+        {'Name': 'Sonarr', 'Type': 'Series', 'Url': sonarr, 'ApiKey': 'demo', 'IsDefault': True,
          'Profiles': [{'Name': 'HD', 'QualityProfileId': 1, 'RootFolder': '/tv'}]},
     ]
     save_config(api, cfg)
 
 
 def requests_and_issues(api_class, api, state, items):
-    arr_servers(api)
     if not api.get('/Requests/All').get('Items'):
-        for who, kind, title, year, tmdb, overview in REQUESTS:
-            member = sign_in(api_class, api.base, state, who)
-            member.post('/Requests', {'Type': kind, 'Title': title, 'Year': year, 'Overview': overview, 'ProviderIds': {'Tmdb': tmdb}, 'Note': ''}, ok=None)
+        stand_in = ThreadingHTTPServer(('0.0.0.0', 0), _EmptyArr)
+        threading.Thread(target=stand_in.serve_forever, daemon=True).start()
+        arr_servers(api, 'http://host.docker.internal:%d' % stand_in.server_address[1])
+        try:
+            for who, kind, title, year, tmdb, overview in REQUESTS:
+                member = sign_in(api_class, api.base, state, who)
+                member.post('/Requests', {'Type': kind, 'Title': title, 'Year': year, 'Overview': overview, 'ProviderIds': {'Tmdb': tmdb}, 'Note': ''}, ok=None)
+        finally:
+            stand_in.shutdown()
+    arr_servers(api)
     if not (api.get('/Issues/All') or {}).get('Items'):
         reports = [('jordan', 'Harbor Lights', 'Audio', 'The sound drifts out of sync after ten minutes.'),
                    ('sam', 'Northern Line', 'Subtitles', 'English subtitles are missing.'),

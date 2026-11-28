@@ -165,7 +165,8 @@ def up():
 
     port = free_port()
     log('== starting %s on port %s' % (NAME, port))
-    docker('create', '--name', NAME, '-p', '127.0.0.1:%s:8096' % port, IMAGE)
+    # The seed's stand-in Radarr and Sonarr run on the host, which the container reaches by this name.
+    docker('create', '--name', NAME, '--add-host=host.docker.internal:host-gateway', '-p', '127.0.0.1:%s:8096' % port, IMAGE)
     docker('cp', staged, '%s:/config/' % NAME)
     docker('start', NAME)
 
