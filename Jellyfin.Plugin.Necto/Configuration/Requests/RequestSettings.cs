@@ -25,7 +25,7 @@ public class RequestSettings
     public int RetentionDays { get; set; } = 90;
 
     /// <summary>Gets or sets what Jellyfin scans once Radarr or Sonarr has new files for an open request.</summary>
-    public LibraryRefresh RefreshOnAvailable { get; set; } = LibraryRefresh.ItemFolder;
+    public LibraryRefresh RefreshOnAvailable { get; set; } = LibraryRefresh.Disabled;
 
     /// <summary>
     /// Gets or sets age ratings (such as G, PG, TV-Y) whose titles are approved as soon as anyone requests

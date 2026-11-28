@@ -12,23 +12,23 @@ namespace Jellyfin.Plugin.Necto.Tests.Configuration.Requests;
 public class RequestSettingsTests
 {
     /// <summary>
-    /// Refreshing on arrival defaults to the item's folder, and another choice survives the settings file.
-    /// True: an arrival scans only its folder unless Settings says otherwise.
-    /// False: arrivals would scan whole libraries, or the choice would be lost.
+    /// Refreshing on arrival defaults to no scan, and another choice survives the settings file.
+    /// True: an arrival scans nothing unless Settings says otherwise.
+    /// False: arrivals would scan without being asked to, or the choice would be lost.
     /// </summary>
     [Fact]
-    public void RefreshOnAvailable_Default_IsTheItemFolder()
+    public void RefreshOnAvailable_Default_IsNoScan()
     {
         var config = new PluginConfiguration();
-        config.Requests.RefreshOnAvailable = LibraryRefresh.Disabled;
+        config.Requests.RefreshOnAvailable = LibraryRefresh.ItemFolder;
         var serializer = new XmlSerializer(typeof(PluginConfiguration));
         using var buffer = new MemoryStream();
 
         serializer.Serialize(buffer, config);
         buffer.Position = 0;
 
-        Assert.Equal(LibraryRefresh.ItemFolder, new RequestSettings().RefreshOnAvailable);
-        Assert.Equal(LibraryRefresh.Disabled, ((PluginConfiguration)serializer.Deserialize(buffer)!).Requests.RefreshOnAvailable);
+        Assert.Equal(LibraryRefresh.Disabled, new RequestSettings().RefreshOnAvailable);
+        Assert.Equal(LibraryRefresh.ItemFolder, ((PluginConfiguration)serializer.Deserialize(buffer)!).Requests.RefreshOnAvailable);
     }
 
     /// <summary>

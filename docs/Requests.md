@@ -125,7 +125,7 @@ A movie Radarr monitors or has the file for cannot be requested, and neither can
 
 | Setting | What it does | Default |
 | :--- | :--- | :--- |
-| **Scan library after download** | Sets what Jellyfin scans when Radarr or Sonarr has new files: the title's folder, all libraries, or nothing | The title's folder |
+| **Scan library after download** | Sets what Jellyfin scans when Radarr or Sonarr has new files: the title's folder, all libraries, or nothing | Do not scan |
 | **Keep finished requests (days)** | Removes rejected and available requests after this long. 0 keeps them | 90 |
 
 Requests a quota still counts are kept until they leave its window.

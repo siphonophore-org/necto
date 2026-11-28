@@ -117,7 +117,7 @@ public static class RequestSettingsNormalizer
         incoming.AgingAfterDays = Math.Clamp(incoming.AgingAfterDays, 0, 3650);
         if (!Enum.IsDefined(incoming.RefreshOnAvailable))
         {
-            incoming.RefreshOnAvailable = LibraryRefresh.ItemFolder;
+            incoming.RefreshOnAvailable = LibraryRefresh.Disabled;
         }
 
         incoming.AutoDeclineReason = Clip(incoming.AutoDeclineReason, 500);
