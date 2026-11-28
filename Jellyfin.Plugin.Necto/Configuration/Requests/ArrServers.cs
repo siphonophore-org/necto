@@ -133,7 +133,7 @@ public static class ArrServers
     internal static IEnumerable<(ArrServer Server, ArrProfileOption Profile)> Usable(RequestSettings config, RequestType type, bool defaultFirst = true)
     {
         var servers = (config.ArrServers ?? new())
-            .Where(s => s is not null && s.Type == type && !string.IsNullOrWhiteSpace(s.Url) && !string.IsNullOrEmpty(s.ApiKey));
+            .Where(s => s is not null && s.Type == RequestTypes.ServerOf(type) && !string.IsNullOrWhiteSpace(s.Url) && !string.IsNullOrEmpty(s.ApiKey));
 
         // OrderBy keeps the listed order among equals, so with no default marked (an older configuration) the first stays first.
         return (defaultFirst ? servers.OrderBy(s => s.IsDefault ? 0 : 1) : servers)

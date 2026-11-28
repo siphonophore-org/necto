@@ -3262,8 +3262,19 @@
   "RequestsButtonAddLidarr": "Add Lidarr",
   "RequestsChoiceRadarrHelp": "Downloads the movies requested.",
   "RequestsChoiceSonarrHelp": "Downloads the shows requested.",
-  "RequestsChoiceLidarrHelp": "Downloads the music artists requested.",
+  "RequestsChoiceLidarrHelp": "Downloads the artists and albums requested.",
   "RequestsLabelMetadataProfile": "Metadata profile",
   "RequestsErrorChooseMetadataProfile": "Choose a metadata profile.",
-  "RequestsErrorTestThenChooseMusic": "Test, then choose a quality profile, metadata profile, and root folder."
+  "RequestsErrorTestThenChooseMusic": "Test, then choose a quality profile, metadata profile, and root folder.",
+  "RequestsErrorArrAlbumNotFound": "{0} could not find this album.",
+  "RequestsQuotaUsedMusicOne": "You have used your 1 music request for the last {0} days.",
+  "RequestsQuotaUsedMusic": "You have used your {0} music requests for the last {1} days.",
+  "RequestsRequestStatusWaitingFor": "Waiting for {0}",
+  "RequestsHelpWaitingFor": "{0} did not answer. The request goes on once it does.",
+  "LabelMusicQuota": "Music quota",
+  "RequestsHelpMusicQuota": "Sets how many artists and albums a member may request in the window set in Settings. 0 is no limit.",
+  "RequestsLabelAutoApproveMusic": "Auto approve music",
+  "RequestsLabelMusicProfiles": "Music profiles",
+  "RequestsLabelMusicQuotaDays": "Music quota window (days)",
+  "RequestsHelpMusicQuotaDays": "Counts artist and album requests over this many days."
 }

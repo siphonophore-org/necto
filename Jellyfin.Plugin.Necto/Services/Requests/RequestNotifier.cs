@@ -299,7 +299,7 @@ public sealed partial class RequestNotifier
             ["title"] = RequestService.Describe(request),
             ["name"] = request.Title ?? string.Empty,
             ["year"] = request.Year?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-            ["type"] = ServerWording.Get(request.Type switch { RequestType.Series => TranslationKeys.LabelShow, RequestType.Music => TranslationKeys.MusicArtist, _ => TranslationKeys.Movie }),
+            ["type"] = ServerWording.Get(request.Type switch { RequestType.Series => TranslationKeys.LabelShow, RequestType.Music => TranslationKeys.MusicArtist, RequestType.Album => TranslationKeys.MusicAlbum, _ => TranslationKeys.Movie }),
             ["seasons"] = request.Type == RequestType.Series ? RequestService.DescribeSeasons(request.Seasons) : string.Empty,
             ["user"] = string.IsNullOrEmpty(request.UserName) ? UnnamedRequester : request.UserName,
             ["joined"] = (request.Joined?.Count ?? 0).ToString(CultureInfo.InvariantCulture),
@@ -372,7 +372,8 @@ public sealed partial class RequestNotifier
             ("tmdb", ids.GetValueOrDefault(ProviderIds.Tmdb)),
             ("tvdb", ids.GetValueOrDefault(ProviderIds.Tvdb)),
             ("imdb", ids.GetValueOrDefault(ProviderIds.Imdb)),
-            ("mbid", ids.GetValueOrDefault(ProviderIds.MusicBrainzArtist))
+            ("mbid", ids.GetValueOrDefault(ProviderIds.MusicBrainzArtist)),
+            ("rgid", ids.GetValueOrDefault(ProviderIds.MusicBrainzReleaseGroup))
         };
         return "requests/#/details?" + string.Join('&', parts.Where(p => !string.IsNullOrEmpty(p.Value)).Select(p => p.Key + "=" + Uri.EscapeDataString(p.Value!).Replace("%20", "+", StringComparison.Ordinal)));
     }

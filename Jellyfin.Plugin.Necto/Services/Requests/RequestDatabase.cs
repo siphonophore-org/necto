@@ -35,9 +35,9 @@ public sealed partial class RequestDatabase : IDisposable
     // 9 AgingNotifiedUtc, ExpiringNotifiedDays and the held messages' OneDevice, 10 DecidedUtc, 11 Joined, 12 SeasonProgress, 13 Genres,
     // 14 MarkedAvailable and DownloadDoneUtc, 15 indexes for the library item, the date and the per-requester counts,
     // 16 Specials, 17 the browsers signed up for notifications, 18 the Issues table, 19 drops the held messages and the
-    // browsers, which Notifications keeps.
+    // browsers, which Notifications keeps, 20 WaitingForServer, HeldApprover and ArtistName.
     // Older builds name their columns, so they can still read what this one writes.
-    private const int SchemaVersion = 19;
+    private const int SchemaVersion = 20;
 
     // Version 4 renamed the Kind column, so older builds can't read it.
     private const int MinReaderSchemaVersion = 4;
@@ -48,7 +48,8 @@ public sealed partial class RequestDatabase : IDisposable
     // Column order must match Read.
     private const string Columns = "Id, Type, Title, Year, Overview, PosterUrl, ProviderIds, Seasons, UserId, UserName, RequesterNote, "
         + "CreatedUtc, UpdatedUtc, Status, Note, DecidedBy, LibraryItemId, AvailableSeasons, ArrId, Progress, ProgressText, SendFailures, RetryAfterUtc, BackdropUrl, ExpectedEpisodes, ServerId, ProfileId, QuotaCost, RemovedFromArr, "
-        + "AgingNotifiedUtc, ExpiringNotifiedDays, DecidedUtc, Joined, SeasonProgress, Genres, MarkedAvailable, DownloadDoneUtc, Specials";
+        + "AgingNotifiedUtc, ExpiringNotifiedDays, DecidedUtc, Joined, SeasonProgress, Genres, MarkedAvailable, DownloadDoneUtc, Specials, "
+        + "WaitingForServer, HeldApprover, ArtistName";
 
     private const string Schema = @"
         CREATE TABLE IF NOT EXISTS Requests (
@@ -89,7 +90,10 @@ public sealed partial class RequestDatabase : IDisposable
             Genres TEXT,
             MarkedAvailable INTEGER NOT NULL DEFAULT 0,
             DownloadDoneUtc TEXT,
-            Specials TEXT
+            Specials TEXT,
+            WaitingForServer INTEGER NOT NULL DEFAULT 0,
+            HeldApprover TEXT,
+            ArtistName TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_requests_user ON Requests(UserId, CreatedUtc);" + Indexes + IssuesSchema;
 
@@ -745,6 +749,13 @@ public sealed partial class RequestDatabase : IDisposable
             Run(connection, "DROP TABLE IF EXISTS HeldMessages; DROP TABLE IF EXISTS PushSubscriptions;");
         }
 
+        if (from < 20)
+        {
+            Run(connection, "ALTER TABLE Requests ADD COLUMN WaitingForServer INTEGER NOT NULL DEFAULT 0");
+            Run(connection, "ALTER TABLE Requests ADD COLUMN HeldApprover TEXT");
+            Run(connection, "ALTER TABLE Requests ADD COLUMN ArtistName TEXT");
+        }
+
         return true;
     }
 
@@ -994,7 +1005,10 @@ public sealed partial class RequestDatabase : IDisposable
             ("@Genres", r.Genres is null ? DBNull.Value : JsonSerializer.Serialize(r.Genres, GenreJson)),
             ("@MarkedAvailable", r.MarkedAvailable ? 1 : 0),
             ("@DownloadDoneUtc", r.DownloadDoneUtc is { } done ? UtcTime.Format(done) : DBNull.Value),
-            ("@Specials", r.Specials is null ? DBNull.Value : JsonSerializer.Serialize(r.Specials, GenreJson))
+            ("@Specials", r.Specials is null ? DBNull.Value : JsonSerializer.Serialize(r.Specials, GenreJson)),
+            ("@WaitingForServer", r.WaitingForServer ? 1 : 0),
+            ("@HeldApprover", (object?)r.HeldApprover ?? DBNull.Value),
+            ("@ArtistName", (object?)r.ArtistName ?? DBNull.Value)
         };
     }
 
@@ -1041,7 +1055,10 @@ public sealed partial class RequestDatabase : IDisposable
             Genres = r.IsDBNull(34) ? null : JsonSerializer.Deserialize<List<string>>(r.GetString(34)),
             MarkedAvailable = r.GetInt32(35) != 0,
             DownloadDoneUtc = r.IsDBNull(36) ? null : UtcTime.Parse(r.GetString(36)),
-            Specials = r.IsDBNull(37) ? null : JsonSerializer.Deserialize<List<SpecialEpisode>>(r.GetString(37))
+            Specials = r.IsDBNull(37) ? null : JsonSerializer.Deserialize<List<SpecialEpisode>>(r.GetString(37)),
+            WaitingForServer = r.GetInt32(38) != 0,
+            HeldApprover = Text(39),
+            ArtistName = Text(40)
         };
     }
 }

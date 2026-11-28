@@ -26,7 +26,10 @@ public static class ProviderIds
     /// <summary>The MusicBrainz artist id key, as Jellyfin and Lidarr know an artist by.</summary>
     public const string MusicBrainzArtist = "MusicBrainzArtist";
 
-    private static readonly string[] _keys = { Tmdb, Imdb, Tvdb, MusicBrainzArtist };
+    /// <summary>The MusicBrainz release group id key, as Jellyfin and Lidarr know an album by.</summary>
+    public const string MusicBrainzReleaseGroup = "MusicBrainzReleaseGroup";
+
+    private static readonly string[] _keys = { Tmdb, Imdb, Tvdb, MusicBrainzArtist, MusicBrainzReleaseGroup };
 
     /// <summary>
     /// Keeps only the ids requests are matched by, trimmed, with empty and oversized values dropped.
@@ -57,11 +60,42 @@ public static class ProviderIds
 
     // Whether a value looks like an id of its kind (one of _keys).
     private static bool IsWellFormed(string key, string value)
-        => string.Equals(key, MusicBrainzArtist, StringComparison.OrdinalIgnoreCase)
+        => IsMusicBrainz(key)
             ? value.Length == 36 && Guid.TryParseExact(value, "D", out _)
             : string.Equals(key, Imdb, StringComparison.OrdinalIgnoreCase)
             ? value.Length > 2 && value.StartsWith("tt", StringComparison.OrdinalIgnoreCase) && value[2..].All(char.IsAsciiDigit)
             : value.Length <= 32 && value.All(char.IsAsciiDigit);
+
+    private static bool IsMusicBrainz(string key)
+        => string.Equals(key, MusicBrainzArtist, StringComparison.OrdinalIgnoreCase) || string.Equals(key, MusicBrainzReleaseGroup, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Keeps only the ids a type of title is known by, cleaned: TMDb, IMDb and TVDB for movies and shows, the artist's
+    /// MusicBrainz id for an artist, and the release group's for an album. So an album is never matched to another by
+    /// the artist they share.
+    /// </summary>
+    /// <param name="type">The title's type.</param>
+    /// <param name="ids">The ids to keep from.</param>
+    /// <returns>The cleaned ids of that type, possibly empty.</returns>
+    public static Dictionary<string, string> ForType(RequestType type, IReadOnlyDictionary<string, string>? ids)
+    {
+        var clean = Clean(ids);
+        foreach (var key in clean.Keys.ToList())
+        {
+            var kept = type switch
+            {
+                RequestType.Music => string.Equals(key, MusicBrainzArtist, StringComparison.OrdinalIgnoreCase),
+                RequestType.Album => string.Equals(key, MusicBrainzReleaseGroup, StringComparison.OrdinalIgnoreCase),
+                _ => !IsMusicBrainz(key)
+            };
+            if (!kept)
+            {
+                clean.Remove(key);
+            }
+        }
+
+        return clean;
+    }
 
     // An id as its provider writes it, so the same title is never known by two spellings (603 and 0603), which would
     // slip past the blocklist and the check for a request already made: a number without leading zeros, and IMDb's
@@ -73,7 +107,7 @@ public static class ProviderIds
             return "tt" + value[2..];
         }
 
-        if (string.Equals(key, MusicBrainzArtist, StringComparison.OrdinalIgnoreCase))
+        if (IsMusicBrainz(key))
         {
             return value.ToLowerInvariant();
         }

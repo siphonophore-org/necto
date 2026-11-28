@@ -751,7 +751,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
             return Forbid();
         }
 
-        var types = ArrClient.Types.Where(t => access.May(t) && (type is null || type == t)).ToList();
+        var types = RequestTypes.All.Where(t => access.May(t) && (type is null || type == t)).ToList();
 
         var trimmed = (searchTerm ?? query ?? string.Empty).Trim();
         var results = await _search.SearchAsync(trimmed.Length > 200 ? trimmed[..200] : trimmed, types, cancellationToken, access).ConfigureAwait(false);
@@ -902,7 +902,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         }
 
         if (!Enum.IsDefined(type) || string.IsNullOrEmpty(tmdbId) || tmdbId.Length > 10 || !tmdbId.All(char.IsAsciiDigit)
-            || type == RequestType.Music || !access.May(type)
+            || RequestTypes.IsMusic(type) || !access.May(type)
             || await _search.TitleAsync(type, new Dictionary<string, string> { [ProviderIds.Tmdb] = tmdbId }, access, cancellationToken).ConfigureAwait(false) is not { } title)
         {
             return NotFound();
@@ -935,6 +935,37 @@ public partial class RequestsController : ControllerBase, IActionFilter
 
         var items = access.May(lookup.Type)
             ? await _search.SimilarAsync(lookup.Type, lookup.ProviderIds ?? new Dictionary<string, string>(), access, cancellationToken, filters?.ToFilter()).ConfigureAwait(false)
+            : new List<SearchResult>();
+        var shown = _items.For(Outsiders(items, access), access.User);
+        return Ok(new RequestsQueryResult<SearchItemDto>(0, shown.Count, shown));
+    }
+
+    /// <summary>
+    /// Returns an artist's albums as Lidarr knows them, newest first, marked as search results are: an artist page's
+    /// Albums, each requestable on its own.
+    /// </summary>
+    /// <param name="lookup">The artist: its MusicBrainz id.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The albums, as a page of search results; empty when there are none or Lidarr can't be asked.</returns>
+    [HttpPost("/Requests/Titles/Albums")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<RequestsQueryResult<SearchItemDto>>> Albums([FromBody] DetailsLookup lookup, CancellationToken cancellationToken)
+    {
+        if (GetAccess() is not { CanRequest: true } access)
+        {
+            return Forbid();
+        }
+
+        if (lookup is null || lookup.Type != RequestType.Music)
+        {
+            return BadRequest();
+        }
+
+        var items = access.May(RequestType.Album)
+            ? await _search.ArtistAlbumsAsync(lookup.ProviderIds ?? new Dictionary<string, string>(), access, cancellationToken).ConfigureAwait(false)
             : new List<SearchResult>();
         var shown = _items.For(Outsiders(items, access), access.User);
         return Ok(new RequestsQueryResult<SearchItemDto>(0, shown.Count, shown));
@@ -1437,7 +1468,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     // when it's more than one.
     private static RequestType? OnlyType(UserAccess access)
     {
-        var may = ArrClient.Types.Where(access.May).ToList();
+        var may = RequestTypes.All.Where(access.May).ToList();
         return may.Count == 1 ? may[0] : null;
     }
 

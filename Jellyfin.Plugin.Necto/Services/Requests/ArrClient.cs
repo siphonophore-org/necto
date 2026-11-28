@@ -23,7 +23,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
 /// <summary>
-/// Talks to Radarr (movies) and Sonarr (shows) through their v3 APIs, and Lidarr (music) through its v1 API: adding
+/// Talks to Radarr (movies) and Sonarr (shows) through their v3 APIs, and Lidarr (artists and albums) through its v1 API: adding
 /// approved requests, listing a show's seasons, and reading back how a download is going. Transient failures are retried, and a server
 /// that keeps failing is left alone for a while so the status sync does not hammer it.
 /// </summary>
@@ -135,15 +135,19 @@ public class ArrClient : IDisposable
     public static string NameFor(RequestType type) => type switch
     {
         RequestType.Movie => "Radarr",
-        RequestType.Music => "Lidarr",
+        RequestType.Music or RequestType.Album => "Lidarr",
         _ => "Sonarr"
     };
+
+    // The types each server's library is read for: Lidarr's artists and its albums apart.
+    private static readonly RequestType[] LibraryTypes = { RequestType.Movie, RequestType.Series, RequestType.Music, RequestType.Album };
 
     /// <summary>Gets every type a server can be set up for, in the order Settings lists them.</summary>
     internal static readonly RequestType[] Types = { RequestType.Movie, RequestType.Series, RequestType.Music };
 
     /// <summary>
-    /// Gets the id a server keeps a title by: TMDb for Radarr, TVDB for Sonarr, MusicBrainz for Lidarr.
+    /// Gets the id a server keeps a title by: TMDb for Radarr, TVDB for Sonarr, MusicBrainz for Lidarr's artists and
+    /// albums.
     /// </summary>
     /// <param name="type">The request type.</param>
     /// <returns>The provider id's key.</returns>
@@ -151,17 +155,19 @@ public class ArrClient : IDisposable
     {
         RequestType.Movie => ProviderIds.Tmdb,
         RequestType.Music => ProviderIds.MusicBrainzArtist,
+        RequestType.Album => ProviderIds.MusicBrainzReleaseGroup,
         _ => ProviderIds.Tvdb
     };
 
     // Where a type's server keeps its API: Lidarr's is v1, Radarr's and Sonarr's v3.
-    private static string Api(RequestType type) => type == RequestType.Music ? "/api/v1" : "/api/v3";
+    private static string Api(RequestType type) => RequestTypes.IsMusic(type) ? "/api/v1" : "/api/v3";
 
-    // What a type's server calls its titles in its API: movie, series or artist.
+    // What a type's server calls its titles in its API: movie, series, artist or album.
     private static string Titles(RequestType type) => type switch
     {
         RequestType.Movie => "/movie",
         RequestType.Music => "/artist",
+        RequestType.Album => "/album",
         _ => "/series"
     };
 
@@ -170,16 +176,22 @@ public class ArrClient : IDisposable
     {
         RequestType.Movie => "/api/v3/movie?tmdbId=",
         RequestType.Music => "/api/v1/artist?mbId=",
+        RequestType.Album => "/api/v1/album?foreignAlbumId=",
         _ => "/api/v3/series?tvdbId="
     };
 
-    // Whether a title a server holds has any files: a movie's file, a show's episodes, an artist's tracks.
+    // Whether a title a server holds has any files: a movie's file, a show's episodes, an artist's or album's tracks.
     private static bool HasFiles(JsonObject title, RequestType type) => type switch
     {
         RequestType.Movie => title["hasFile"]?.GetValueKind() == JsonValueKind.True,
-        RequestType.Music => (Int(title["statistics"]?["trackFileCount"]) ?? 0) > 0,
+        RequestType.Music or RequestType.Album => (Int(title["statistics"]?["trackFileCount"]) ?? 0) > 0,
         _ => (Int(title["statistics"]?["episodeFileCount"]) ?? 0) > 0
     };
+
+    // Whether a server holds a title as it lists it: an album only while it's monitored or has tracks, as Lidarr lists
+    // every album of each artist it has, wanted or not.
+    private static bool Holds(JsonObject title, RequestType type)
+        => type != RequestType.Album || title["monitored"]?.GetValueKind() == JsonValueKind.True || HasFiles(title, type);
 
     // Looks a request's title up on a server of its type.
     private Task<(JsonObject? Item, string? Error)> LookUpAsync(Target target, MediaRequest request, CancellationToken cancellationToken, bool forRequester = false)
@@ -187,6 +199,7 @@ public class ArrClient : IDisposable
         {
             RequestType.Movie => LookUpMovieAsync(target, request, cancellationToken, forRequester),
             RequestType.Music => LookUpArtistAsync(target, request.ProviderIds, cancellationToken, forRequester),
+            RequestType.Album => LookUpAlbumAsync(target, request.ProviderIds, cancellationToken, forRequester),
             _ => LookUpSeriesAsync(target, request.Title, request.Year, request.ProviderIds, cancellationToken, forRequester)
         };
 
@@ -234,7 +247,7 @@ public class ArrClient : IDisposable
         {
             // None set up: approved without being sent. One set up that this request's server can't be reached
             // through for now (its key being re-entered, say) is a failed send, retried, not a sent one.
-            var anySetUp = RequestConfig.Instance?.ReadConfiguration(c => (c.ArrServers ?? new()).Any(s => s?.Type == request.Type)) == true;
+            var anySetUp = RequestConfig.Instance?.ReadConfiguration(c => (c.ArrServers ?? new()).Any(s => s?.Type == RequestTypes.ServerOf(request.Type))) == true;
             return anySetUp ? (null, ServerWording.Format(TranslationKeys.RequestsErrorArrUnavailable, NameFor(request))) : (null, null);
         }
 
@@ -320,7 +333,7 @@ public class ArrClient : IDisposable
     private async Task<int> ReadLibrariesAsync(CancellationToken cancellationToken)
     {
         var answered = 0;
-        foreach (var type in Types)
+        foreach (var type in LibraryTypes)
         {
             foreach (var target in Target.AllFor(type))
             {
@@ -358,7 +371,7 @@ public class ArrClient : IDisposable
     /// nothing needs reading on startup.
     /// </summary>
     internal bool LibrariesAreCurrent
-        => Types.All(type => Target.AllFor(type).All(target =>
+        => LibraryTypes.All(type => Target.AllFor(type).All(target =>
             _libraries.TryGetValue(LibraryKey(target, type), out var read) && DateTime.UtcNow - read.AtUtc < TimeSpan.FromDays(1)));
 
     /// <summary>
@@ -403,7 +416,7 @@ public class ArrClient : IDisposable
             return;
         }
 
-        var keys = Types
+        var keys = LibraryTypes
             .SelectMany(type => Target.AllFor(type).Where(target => target.ServerId is not null).Select(target => LibraryKey(target, type)))
             .ToHashSet(StringComparer.Ordinal);
         var kept = _libraries.Where(l => keys.Contains(l.Key))
@@ -468,6 +481,10 @@ public class ArrClient : IDisposable
                 {
                     RequestType.Movie => title?.TmdbId is > 0 and var tmdb ? tmdb.ToString(CultureInfo.InvariantCulture) : null,
                     RequestType.Music => ProviderIds.Clean(new Dictionary<string, string> { [ProviderIds.MusicBrainzArtist] = title?.ForeignArtistId ?? string.Empty }).GetValueOrDefault(ProviderIds.MusicBrainzArtist),
+                    // An album only while it's wanted or has tracks: Lidarr lists every album of the artists it has.
+                    RequestType.Album when title?.Monitored == true || (title?.Statistics?.TrackFileCount ?? 0) > 0
+                        => ProviderIds.Clean(new Dictionary<string, string> { [ProviderIds.MusicBrainzReleaseGroup] = title?.ForeignAlbumId ?? string.Empty }).GetValueOrDefault(ProviderIds.MusicBrainzReleaseGroup),
+                    RequestType.Album => null,
                     _ => title?.TvdbId is > 0 and var tvdb ? tvdb.ToString(CultureInfo.InvariantCulture) : null
                 };
                 if (title is null || key is null)
@@ -478,7 +495,7 @@ public class ArrClient : IDisposable
                 var hasFiles = type switch
                 {
                     RequestType.Movie => title.HasFile == true,
-                    RequestType.Music => (title.Statistics?.TrackFileCount ?? 0) > 0,
+                    RequestType.Music or RequestType.Album => (title.Statistics?.TrackFileCount ?? 0) > 0,
                     _ => (title.Statistics?.EpisodeFileCount ?? 0) > 0
                 };
                 files[key] = files.GetValueOrDefault(key) || hasFiles;
@@ -518,6 +535,10 @@ public class ArrClient : IDisposable
         public int? TvdbId { get; set; }
 
         public string? ForeignArtistId { get; set; }
+
+        public string? ForeignAlbumId { get; set; }
+
+        public bool? Monitored { get; set; }
 
         public bool? HasFile { get; set; }
 
@@ -650,7 +671,7 @@ public class ArrClient : IDisposable
             var result = await SendAsync(target, HttpMethod.Get, HeldQuery(type) + Uri.EscapeDataString(id), CancellationToken.None, forRequester: true, forMarking: true).ConfigureAwait(false);
             foreach (var title in result.Ok ? (Parse(result.Body) as JsonArray)?.OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>() : Enumerable.Empty<JsonObject>())
             {
-                has = true;
+                has |= Holds(title, type);
                 files |= HasFiles(title, type);
             }
 
@@ -759,7 +780,7 @@ public class ArrClient : IDisposable
             return monitored || (item["hasFile"] is JsonValue f && f.TryGetValue<bool>(out var has) && has);
         }
 
-        if (type == RequestType.Music)
+        if (RequestTypes.IsMusic(type))
         {
             return monitored;
         }
@@ -851,10 +872,12 @@ public class ArrClient : IDisposable
 
         var isMovie = request.Type == RequestType.Movie;
         var isMusic = request.Type == RequestType.Music;
+        var isAlbum = request.Type == RequestType.Album;
         var queuePath = request.Type switch
         {
             RequestType.Movie => "/api/v3/queue/details?movieId=",
             RequestType.Music => "/api/v1/queue/details?artistId=",
+            RequestType.Album => "/api/v1/queue/details?albumIds=",
             _ => "/api/v3/queue/details?includeEpisode=true&seriesId="
         };
         var queue = await SendAsync(target, HttpMethod.Get, queuePath + arrId.Value.ToString(CultureInfo.InvariantCulture), cancellationToken, retries: 1).ConfigureAwait(false);
@@ -864,7 +887,7 @@ public class ArrClient : IDisposable
         }
 
         var records = (Parse(queue.Body) as JsonArray)?.OfType<JsonObject>()
-            .Where(r => isMovie || isMusic || request.Seasons is null || request.Seasons.Contains(Int(r["seasonNumber"]) ?? Int(r["episode"]?["seasonNumber"]) ?? -1))
+            .Where(r => isMovie || isMusic || isAlbum || request.Seasons is null || request.Seasons.Contains(Int(r["seasonNumber"]) ?? Int(r["episode"]?["seasonNumber"]) ?? -1))
             .ToList() ?? new List<JsonObject>();
         if (records.Count > 0)
         {
@@ -884,7 +907,7 @@ public class ArrClient : IDisposable
                 "queued" or "delay" => "Queued",
                 _ => progress is { } p ? "Downloading " + (p * 100).ToString("0", CultureInfo.InvariantCulture) + "%" : "Downloading"
             };
-            if (isMovie)
+            if (isMovie || isAlbum)
             {
                 return new ArrStatus(arrId, progress, text) { DoneUtc = done };
             }
@@ -927,9 +950,9 @@ public class ArrClient : IDisposable
             };
         }
 
-        if (isMusic)
+        if (isMusic || isAlbum)
         {
-            // An artist's tracks as Lidarr counts them: those it has files for, of those its monitored albums want.
+            // An artist's or album's tracks as Lidarr counts them: those it has files for, of those it wants.
             var tracks = Int(found["statistics"]?["trackFileCount"]) ?? 0;
             var wantedTracks = Int(found["statistics"]?["trackCount"]) ?? 0;
             return new ArrStatus(
@@ -939,7 +962,7 @@ public class ArrClient : IDisposable
                     : tracks > 0 ? tracks.ToString(CultureInfo.InvariantCulture) + "/" + wantedTracks.ToString(CultureInfo.InvariantCulture) + " tracks"
                     : "Searching")
             {
-                Folder = Text(found["path"]),
+                Folder = isAlbum ? null : Text(found["path"]),
                 Files = tracks
             };
         }
@@ -1094,20 +1117,130 @@ public class ArrClient : IDisposable
     }
 
     /// <summary>
-    /// Looks an artist up in the default Lidarr by its MusicBrainz id, as a request describes it.
+    /// Searches the default Lidarr for albums, as Lidarr looks them up in MusicBrainz, each with its artist, marked with
+    /// whether Lidarr wants it and has its tracks. Empty when no Lidarr is set up or it doesn't answer.
+    /// </summary>
+    /// <param name="query">The album's or artist's name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The albums, in Lidarr's order.</returns>
+    public async Task<List<SearchResult>> SearchAlbumsAsync(string query, CancellationToken cancellationToken)
+    {
+        if (Target.For(RequestType.Album) is not { } target || string.IsNullOrWhiteSpace(query))
+        {
+            return new List<SearchResult>();
+        }
+
+        var result = await SendAsync(target, HttpMethod.Get, "/api/v1/album/lookup?term=" + Uri.EscapeDataString(query.Trim()), cancellationToken, forRequester: true).ConfigureAwait(false);
+        return result.Ok ? MapAlbums(result.Body) : new List<SearchResult>();
+    }
+
+    /// <summary>
+    /// Looks an artist or album up in the default Lidarr by its MusicBrainz id, as a request describes it.
+    /// </summary>
+    /// <param name="type">Music for an artist, Album for an album.</param>
+    /// <param name="ids">Its ids.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The artist or album, or null; and whether Lidarr answered, so null with an answer is one it can't find.</returns>
+    public async Task<(SearchResult? Found, bool Answered)> DescribeMusicAsync(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
+    {
+        if (Target.For(type) is not { } target)
+        {
+            return (null, false);
+        }
+
+        var clean = ProviderIds.Clean(ids);
+        var (item, error) = type == RequestType.Album
+            ? await LookUpAlbumAsync(target, clean, cancellationToken, forRequester: true).ConfigureAwait(false)
+            : await LookUpArtistAsync(target, clean, cancellationToken, forRequester: true).ConfigureAwait(false);
+        if (item is null)
+        {
+            return (null, error is null);
+        }
+
+        var body = new JsonArray(item.DeepClone()).ToJsonString();
+        return ((type == RequestType.Album ? MapAlbums(body) : MapArtists(body)).FirstOrDefault(), true);
+    }
+
+    /// <summary>
+    /// Lists an artist's albums as the default Lidarr knows them: every album of one it has, as its metadata profile
+    /// keeps them, or else those Lidarr's album search finds by the artist's name, newest first.
     /// </summary>
     /// <param name="ids">The artist's ids.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The artist, or null when no Lidarr is set up or it can't find it.</returns>
-    public async Task<SearchResult?> ArtistAsync(IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
+    /// <returns>The albums; empty when no Lidarr is set up, it doesn't answer, or the artist has none.</returns>
+    public async Task<List<SearchResult>> ArtistAlbumsAsync(IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
-        if (Target.For(RequestType.Music) is not { } target)
+        var clean = ProviderIds.ForType(RequestType.Music, ids);
+        if (Target.For(RequestType.Album) is not { } target || !clean.TryGetValue(ProviderIds.MusicBrainzArtist, out var mbid))
         {
-            return null;
+            return new List<SearchResult>();
         }
 
-        var (item, _) = await LookUpArtistAsync(target, ProviderIds.Clean(ids), cancellationToken, forRequester: true).ConfigureAwait(false);
-        return item is null ? null : MapArtists(new JsonArray(item.DeepClone()).ToJsonString()).FirstOrDefault();
+        var (artist, _) = await LookUpArtistAsync(target, clean, cancellationToken, forRequester: true).ConfigureAwait(false);
+        if (artist is null)
+        {
+            return new List<SearchResult>();
+        }
+
+        var albums = Int(artist["id"]) is > 0 and var artistId
+            ? await SendAsync(target, HttpMethod.Get, "/api/v1/album?artistId=" + artistId.ToString(CultureInfo.InvariantCulture), cancellationToken, forRequester: true).ConfigureAwait(false)
+            : Text(artist["artistName"]) is { } name
+                ? await SendAsync(target, HttpMethod.Get, "/api/v1/album/lookup?term=" + Uri.EscapeDataString(name), cancellationToken, forRequester: true).ConfigureAwait(false)
+                : null;
+        if (albums is not { Ok: true })
+        {
+            return new List<SearchResult>();
+        }
+
+        // Only this artist's: the search by name finds others' albums of that name too.
+        var own = new JsonArray((Parse(albums.Body) as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+            .Where(a => string.Equals(Text(a["artist"]?["foreignArtistId"]) ?? Text(a["foreignArtistId"]), mbid, StringComparison.OrdinalIgnoreCase)
+                || (Int(a["artistId"]) is > 0 && Int(a["artistId"]) == Int(artist["id"])))
+            .Select(a => (JsonNode?)a.DeepClone())
+            .ToArray());
+        return MapAlbums(own.ToJsonString()).OrderByDescending(a => a.ReleaseDate ?? DateTime.MinValue).ToList();
+    }
+
+    /// <summary>
+    /// Maps Lidarr's albums to search results, each album once, by its release group's MusicBrainz id, with its artist's
+    /// name, and whether Lidarr wants it (monitored) and has its tracks.
+    /// </summary>
+    /// <param name="body">Lidarr's answer: a JSON array of albums.</param>
+    /// <returns>The albums.</returns>
+    internal static List<SearchResult> MapAlbums(string body)
+    {
+        var results = new List<SearchResult>();
+        foreach (var album in (Parse(body) as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+        {
+            var ids = ProviderIds.ForType(RequestType.Album, new Dictionary<string, string> { [ProviderIds.MusicBrainzReleaseGroup] = Text(album["foreignAlbumId"]) ?? string.Empty });
+            var title = Text(album["title"]);
+            if (ids.Count == 0 || title is null || results.Any(r => ProviderIds.Overlap(r.ProviderIds, ids)))
+            {
+                continue;
+            }
+
+            var images = (album["images"] as JsonArray)?.OfType<JsonObject>().ToList() ?? new List<JsonObject>();
+            string? Image(string kind) => images.Where(i => string.Equals(Text(i["coverType"]), kind, StringComparison.OrdinalIgnoreCase))
+                .Select(i => Text(i["remoteUrl"]) ?? Text(i["url"])).FirstOrDefault(u => u is not null);
+            var released = DateTime.TryParse(Text(album["releaseDate"]), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var at) ? at : (DateTime?)null;
+            var held = Int(album["id"]) is > 0 && Holds(album, RequestType.Album);
+            results.Add(new SearchResult
+            {
+                Type = RequestType.Album,
+                Title = title,
+                ArtistName = Text(album["artist"]?["artistName"]) ?? Text(album["artistName"]),
+                Year = released?.Year is > 1800 and < 3000 ? released.Value.Year : null,
+                ReleaseDate = released,
+                Overview = Text(album["overview"]),
+                PosterUrl = RequestService.SafePosterUrl(Image("cover") ?? Image("poster")),
+                ProviderIds = ids,
+                Genres = (album["genres"] as JsonArray)?.Select(Text).OfType<string>().Take(6).ToList() ?? new List<string>(),
+                InArr = held,
+                ArrHasFiles = HasFiles(album, RequestType.Album)
+            });
+        }
+
+        return results;
     }
 
     /// <summary>Maps Lidarr's artist lookup to search results, each artist once, by its MusicBrainz id.</summary>
@@ -1179,10 +1312,15 @@ public class ArrClient : IDisposable
             return new ArrLink(target.Link + "/movie/" + tmdb, target.Name);
         }
 
-        // Lidarr's artist pages go by the artist's MusicBrainz id.
+        // Lidarr's artist pages go by the artist's MusicBrainz id, and its album pages by the release group's.
         if (request.Type == RequestType.Music)
         {
             return request.ProviderIds.TryGetValue(ProviderIds.MusicBrainzArtist, out var mbid) ? new ArrLink(target.Link + "/artist/" + mbid, target.Name) : null;
+        }
+
+        if (request.Type == RequestType.Album)
+        {
+            return request.ProviderIds.TryGetValue(ProviderIds.MusicBrainzReleaseGroup, out var rgid) ? new ArrLink(target.Link + "/album/" + rgid, target.Name) : null;
         }
 
         // Its own record when it was sent to this server, else whatever the server finds by its ids. Read as a lookup,
@@ -1216,9 +1354,9 @@ public class ArrClient : IDisposable
     public async Task<ArrLink?> HoldingLinkAsync(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ids);
-        if (type == RequestType.Music)
+        if (RequestTypes.IsMusic(type))
         {
-            return await HoldingArtistLinkAsync(ids, cancellationToken).ConfigureAwait(false);
+            return await HoldingMusicLinkAsync(type, ids, cancellationToken).ConfigureAwait(false);
         }
 
         var key = HeldIdKey(type);
@@ -1246,21 +1384,21 @@ public class ArrClient : IDisposable
         return null;
     }
 
-    // Where an administrator opens an artist in the Lidarr that has it: its page by its MusicBrainz id.
-    private async Task<ArrLink?> HoldingArtistLinkAsync(IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
+    // Where an administrator opens an artist or album in the Lidarr that has it: its page by its MusicBrainz id.
+    private async Task<ArrLink?> HoldingMusicLinkAsync(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
         var clean = ProviderIds.Clean(ids);
-        if (!clean.TryGetValue(ProviderIds.MusicBrainzArtist, out var mbid))
+        if (!clean.TryGetValue(HeldIdKey(type), out var mbid))
         {
             return null;
         }
 
-        foreach (var target in Target.AllFor(RequestType.Music))
+        foreach (var target in Target.AllFor(type))
         {
-            var answer = await SendAsync(target, HttpMethod.Get, HeldQuery(RequestType.Music) + Uri.EscapeDataString(mbid), cancellationToken, forRequester: true).ConfigureAwait(false);
-            if (answer.Ok && (Parse(answer.Body) as JsonArray)?.OfType<JsonObject>().Any() == true)
+            var answer = await SendAsync(target, HttpMethod.Get, HeldQuery(type) + Uri.EscapeDataString(mbid), cancellationToken, forRequester: true).ConfigureAwait(false);
+            if (answer.Ok && (Parse(answer.Body) as JsonArray)?.OfType<JsonObject>().Any(t => Holds(t, type)) == true)
             {
-                return new ArrLink(target.Link + "/artist/" + mbid, target.Name);
+                return new ArrLink(target.Link + (type == RequestType.Album ? "/album/" : "/artist/") + mbid, target.Name);
             }
         }
 
@@ -1309,6 +1447,12 @@ public class ArrClient : IDisposable
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(add);
+        if (type == RequestType.Album)
+        {
+            PrepareAlbum(item, qualityProfileId, rootFolder, add);
+            return;
+        }
+
         item["qualityProfileId"] = qualityProfileId;
         item["rootFolderPath"] = rootFolder;
         item["monitored"] = true;
@@ -1354,6 +1498,24 @@ public class ArrClient : IDisposable
         }
     }
 
+    // An album is added with its artist, which Lidarr adds too when it doesn't have it: the artist with the profile's
+    // settings and nothing of its own monitored, not even albums released later, and the album monitored, with a search
+    // when the server searches on add. An artist Lidarr already has keeps what it monitors.
+    private static void PrepareAlbum(JsonObject item, int qualityProfileId, string rootFolder, AddSettings add)
+    {
+        var artist = item["artist"] as JsonObject ?? new JsonObject();
+        artist["qualityProfileId"] = qualityProfileId;
+        artist["metadataProfileId"] = add.MetadataProfileId;
+        artist["rootFolderPath"] = rootFolder;
+        artist["monitored"] = true;
+        artist["monitorNewItems"] = "none";
+        artist["tags"] = MergeTags(artist["tags"], add.Tags);
+        artist["addOptions"] = new JsonObject { ["monitor"] = "none", ["searchForMissingAlbums"] = false };
+        item["artist"] = artist;
+        item["monitored"] = true;
+        item["addOptions"] = new JsonObject { ["searchForNewAlbum"] = add.Search };
+    }
+
     /// <summary>A title's tags with more added: the ones it has, in their order, then each new one it lacks.</summary>
     /// <param name="existing">The title's tags as the server gave them, or null.</param>
     /// <param name="add">The tags to add.</param>
@@ -1386,6 +1548,11 @@ public class ArrClient : IDisposable
             return new List<JsonObject> { new() { ["name"] = "ArtistSearch", ["artistId"] = id } };
         }
 
+        if (type == RequestType.Album)
+        {
+            return new List<JsonObject> { new() { ["name"] = "AlbumSearch", ["albumIds"] = new JsonArray(id) } };
+        }
+
         return seasons is null
             ? new List<JsonObject> { new() { ["name"] = "SeriesSearch", ["seriesId"] = id } }
             : seasons.Distinct().OrderBy(n => n).Select(n => new JsonObject { ["name"] = "SeasonSearch", ["seriesId"] = id, ["seasonNumber"] = n }).ToList();
@@ -1404,7 +1571,8 @@ public class ArrClient : IDisposable
         // An unmonitored movie would be searched once and then ignored by RSS sync, so it's monitored first, and given
         // the profile's tags. A show always is: its requested seasons are switched on without turning off any the
         // administrator already monitors. Tags are only ever added; ones it has stay.
-        var missingTags = target.Add.Tags.Any(t => !(item["tags"] as JsonArray ?? new JsonArray()).Select(Int).Contains(t));
+        // An album has no tags of its own: only whether it's monitored matters.
+        var missingTags = request.Type != RequestType.Album && target.Add.Tags.Any(t => !(item["tags"] as JsonArray ?? new JsonArray()).Select(Int).Contains(t));
         if (isShow || item["monitored"]?.GetValue<bool>() != true || missingTags)
         {
             var current = await SendAsync(target, HttpMethod.Get, path, cancellationToken, retries: 1).ConfigureAwait(false);
@@ -1414,7 +1582,11 @@ public class ArrClient : IDisposable
             }
 
             title["monitored"] = true;
-            title["tags"] = MergeTags(title["tags"], target.Add.Tags);
+            if (request.Type != RequestType.Album)
+            {
+                title["tags"] = MergeTags(title["tags"], target.Add.Tags);
+            }
+
             if (isShow && request.Specials is null)
             {
                 MonitorSeasons(title, request.Seasons, keepMonitored: true);
@@ -1589,6 +1761,7 @@ public class ArrClient : IDisposable
             {
                 RequestType.Movie => TranslationKeys.RequestsErrorArrMovieNotFound,
                 RequestType.Music => TranslationKeys.RequestsErrorArrArtistNotFound,
+                RequestType.Album => TranslationKeys.RequestsErrorArrAlbumNotFound,
                 _ => TranslationKeys.RequestsErrorArrShowNotFound
             },
             target.Name);
@@ -1608,6 +1781,35 @@ public class ArrClient : IDisposable
         }
 
         return ((Parse(result.Body) as JsonArray)?.OfType<JsonObject>().FirstOrDefault(a => SameId(a, "foreignArtistId", ids, ProviderIds.MusicBrainzArtist)), null);
+    }
+
+    // Lidarr finds an album it already has by its release group id, with its id; one it doesn't is looked up with the
+    // lidarr: term, its artist with it.
+    private async Task<(JsonObject? Item, string? Error)> LookUpAlbumAsync(Target target, Dictionary<string, string> ids, CancellationToken cancellationToken, bool forRequester = false)
+    {
+        if (!ids.TryGetValue(ProviderIds.MusicBrainzReleaseGroup, out var rgid))
+        {
+            return (null, null);
+        }
+
+        var held = await SendAsync(target, HttpMethod.Get, HeldQuery(RequestType.Album) + Uri.EscapeDataString(rgid), cancellationToken, retries: 1, forRequester: forRequester).ConfigureAwait(false);
+        if (!held.Ok && held.Status != 404)
+        {
+            return (null, Describe(target.Name, held));
+        }
+
+        if ((Parse(held.Body) as JsonArray)?.OfType<JsonObject>().FirstOrDefault(a => SameId(a, "foreignAlbumId", ids, ProviderIds.MusicBrainzReleaseGroup)) is { } kept)
+        {
+            return (kept, null);
+        }
+
+        var result = await SendAsync(target, HttpMethod.Get, "/api/v1/album/lookup?term=" + Uri.EscapeDataString("lidarr:" + rgid), cancellationToken, retries: 1, forRequester: forRequester).ConfigureAwait(false);
+        if (!result.Ok && result.Status != 404)
+        {
+            return (null, Describe(target.Name, result));
+        }
+
+        return ((Parse(result.Body) as JsonArray)?.OfType<JsonObject>().FirstOrDefault(a => SameId(a, "foreignAlbumId", ids, ProviderIds.MusicBrainzReleaseGroup)), null);
     }
 
     private async Task<(JsonObject? Item, string? Error)> LookUpSeriesAsync(Target target, string title, int? year, Dictionary<string, string> ids, CancellationToken cancellationToken, bool forRequester = false)
@@ -1760,11 +1962,11 @@ public class ArrClient : IDisposable
 
         // Every server set up for a type, each once (with its first profile), the default first.
         public static IReadOnlyList<Target> AllFor(RequestType type)
-            => Read() is { } read && read.All.TryGetValue(type, out var all) ? all : Array.Empty<Target>();
+            => Read() is { } read && read.All.TryGetValue(RequestTypes.ServerOf(type), out var all) ? all : Array.Empty<Target>();
 
         // The default server and its first profile for a type, for searching and looking titles up.
         public static Target? For(RequestType type)
-            => Read() is { } read ? read.Defaults.GetValueOrDefault(type) : null;
+            => Read() is { } read ? read.Defaults.GetValueOrDefault(RequestTypes.ServerOf(type)) : null;
 
         // The servers of the configuration in use, as targets: kept for it while its servers stay the same list.
         private static ReadTargets? Read()
@@ -1814,7 +2016,7 @@ public class ArrClient : IDisposable
                     return mine[0];
                 }
 
-                var stillThere = request.ServerId is not null && (c.ArrServers ?? new()).Any(s => s?.Id == request.ServerId && s.Type == request.Type);
+                var stillThere = request.ServerId is not null && (c.ArrServers ?? new()).Any(s => s?.Id == request.ServerId && s.Type == RequestTypes.ServerOf(request.Type));
                 var sentUnrecorded = request.ServerId is null && request.ArrId is not null;
                 return stillThere ? null : ArrServers.Resolve(c, request.Type, request.ProfileId, defaultFirst: !sentUnrecorded);
             });

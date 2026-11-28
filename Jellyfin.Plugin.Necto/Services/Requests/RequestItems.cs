@@ -160,6 +160,7 @@ public class RequestItems
     {
         RequestType.Series => BaseItemKind.Series,
         RequestType.Music => BaseItemKind.MusicArtist,
+        RequestType.Album => BaseItemKind.MusicAlbum,
         _ => BaseItemKind.Movie
     };
 

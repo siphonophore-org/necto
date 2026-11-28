@@ -19,6 +19,9 @@ public class NewMediaRequest
     /// <summary>Gets or sets the title.</summary>
     public string Title { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets, for an album, its artist's name, kept only while Lidarr can't be asked for it.</summary>
+    public string? ArtistName { get; set; }
+
     /// <summary>Gets or sets the release year.</summary>
     public int? Year { get; set; }
 
