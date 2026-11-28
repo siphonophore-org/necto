@@ -303,6 +303,41 @@ export function spaceOf(used) {
     };
 }
 
+// parentOnDisk
+// Gives the folder above a path while it stays on the disk, or null at the disk itself, so browsing for where a new
+// folder goes never leaves the disk.
+//
+// Inputs
+// mountPoint [string]: The disk's mount point.
+// path [string]: The folder.
+//
+// Output
+// [string|null]: The folder above, or null at the top.
+export function parentOnDisk(mountPoint, path) {
+    var trim = function (p) { return String(p || '').replace(/[\\/]+$/, '') || '/'; };
+    var root = trim(mountPoint);
+    var here = trim(path);
+    if (!here || here === root || here.length <= root.length) return null;
+    var cut = Math.max(here.lastIndexOf('/'), here.lastIndexOf('\\'));
+    var up = cut > 0 ? here.slice(0, cut) : '/';
+    return up.length < root.length ? root : up;
+}
+
+// insideDisk
+// Lists the folders in a folder on a disk, the disk's own folders at the top level, through the dashboard's
+// Environment route.
+//
+// Inputs
+// disk [object]: The disk.
+// path [string]: The folder, or empty for the disk itself.
+//
+// Output
+// [Promise]: Resolves with the folders, each { Name, Path, Type }.
+function insideDisk(disk, path) {
+    var url = ApiClient.getUrl('Environment/DirectoryContents', { path: path || disk.MountPoint, includeDirectories: true, includeFiles: false });
+    return Promise.resolve(ApiClient.getJSON(url));
+}
+
 // librariesOf
 // Lists the library names a disk or folder can join, without Collections, which Jellyfin keeps for itself.
 //
@@ -613,6 +648,15 @@ export default function (view) {
             var id = 'necto-storage-folder-' + Math.random().toString(36).slice(2, 8);
             var input = h('input', { is: 'emby-input', type: 'text', id: id, maxlength: '100' });
             var library = librarySelect(librariesOf(found));
+            // Where the folder goes: the disk itself, or a folder on it, browsed without leaving the disk.
+            var parent = nectoModule.createFolderPicker({
+                value: disk.MountPoint,
+                label: t.tr('StorageLabelFolderParent'),
+                description: t.tr('StorageHelpFolderParent'),
+                listFolders: function (path) { return insideDisk(disk, path); },
+                parentPath: function (path) { return parentOnDisk(disk.MountPoint, path); }
+            });
+            part.content.appendChild(parent.element);
             part.content.appendChild(h('div', { class: 'stolon-field-row necto-storage-folder-fields' }, [
                 h('div', { class: 'inputContainer' }, [
                     h('label', { class: 'inputLabel inputLabelUnfocused', for: id, text: t.tr('StorageLabelFolderName') }),
@@ -632,7 +676,7 @@ export default function (view) {
                 }
                 row.fail('');
                 row.button.disabled = true;
-                shared.request('Storage/Folders', 'POST', { MountPoint: disk.MountPoint, Name: name, Library: library.select.value || null }).then(function (outcome) {
+                shared.request('Storage/Folders', 'POST', { MountPoint: disk.MountPoint, Name: name, Library: library.select.value || null, Parent: parent.getValue() || disk.MountPoint }).then(function (outcome) {
                     if (outcome && outcome.Created && outcome.ErrorKey) {
                         // Made, but the library refused it, so the sidecar stays to say so.
                         check();

@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Necto.Configuration.Storage;
 using Microsoft.Extensions.Logging;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Storage;
 
@@ -62,10 +63,24 @@ public sealed class FolderCreator
         var disks = _storage.Last.Count > 0 ? _storage.Last : await _storage.CheckAsync(cancellationToken).ConfigureAwait(false);
         var disk = disks.FirstOrDefault(d => d.State == DiskState.Available && !string.IsNullOrEmpty(d.MountPoint)
             && string.Equals(d.MountPoint, MountPaths.Normalize(request.MountPoint ?? string.Empty), MountPaths.Comparison));
-        var path = disk is null ? null : FolderNames.PathOn(disk.MountPoint, name);
-        if (disk is null || path is null)
+        if (disk is null)
         {
             return new FolderOutcome(false, ErrorKey: "ErrorFolderDisk");
+        }
+
+        // A folder may go inside another on the same disk, which must already be there.
+        var parent = string.IsNullOrWhiteSpace(request.Parent) ? disk.MountPoint : Path.GetFullPath(request.Parent.Trim());
+        var onDisk = string.Equals(Path.TrimEndingDirectorySeparator(parent), Path.TrimEndingDirectorySeparator(Path.GetFullPath(disk.MountPoint)), MountPaths.Comparison)
+            || PathContainment.IsStrictlyUnder(parent, disk.MountPoint, MountPaths.Comparison);
+        if (!onDisk || !Directory.Exists(parent))
+        {
+            return new FolderOutcome(false, ErrorKey: "ErrorFolderParent");
+        }
+
+        var path = FolderNames.PathOn(parent, name);
+        if (path is null)
+        {
+            return new FolderOutcome(false, ErrorKey: "ErrorFolderName");
         }
 
         // The disk must still be mounted now, or the folder would land on the disk under it, often the system disk.

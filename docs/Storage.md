@@ -133,7 +133,7 @@ A share, and a disk that is missing, shows its **Share address**, where it is mo
 
 ### New Folder
 
-A mounted disk has a **New folder** form. Enter a **Folder name**, such as `Movies`, select a library under **Add to library** or leave **None**, then select **Create folder**. The folder is made at the top of the disk as Jellyfin's own user. A folder that is already there is left alone.
+A mounted disk has a **New folder** form. **Inside** starts at the disk itself, and **Browse** picks a folder on the disk to make it in, never one off the disk. Enter a **Folder name**, such as `Movies`, select a library under **Add to library** or leave **None**, then select **Create folder**. The folder is made as Jellyfin's own user. A folder that is already there is left alone.
 
 ## Missing Disks
 

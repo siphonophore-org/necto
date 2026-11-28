@@ -408,7 +408,7 @@ test('a missing share takes a share address, saved for its mount point', async f
 test('New folder refuses a bad name before sending, then posts the name and library', async function () {
     var opened = await openStorage([disk()], { answers: { 'POST Storage/Folders': { Created: true, Path: '/mnt/media/Shows' } } });
     var part = opened.sidecar.querySelector('[data-role="new-folder"]');
-    var input = part.querySelector('input');
+    var input = part.querySelector('.necto-storage-folder-fields input');
     var select = part.querySelector('select');
     assert.deepEqual(texts(select, 'option'), ['None', 'Movies']);
     input.value = 'a/b';
@@ -422,13 +422,13 @@ test('New folder refuses a bad name before sending, then posts the name and libr
     select.value = 'Movies';
     clickButton(part, 'Create folder');
     await settle(50);
-    assert.deepEqual(JSON.parse(posts(opened, 'Storage/Folders')[0].data), { MountPoint: '/mnt/media', Name: 'Shows', Library: 'Movies' });
+    assert.deepEqual(JSON.parse(posts(opened, 'Storage/Folders')[0].data), { MountPoint: '/mnt/media', Name: 'Shows', Library: 'Movies', Parent: '/mnt/media' });
 });
 
 test('a folder the library refused keeps the sidecar open with the reason', async function () {
     var opened = await openStorage([disk()], { answers: { 'POST Storage/Folders': { Created: true, ErrorKey: 'ErrorAddToLibrary' } } });
     var part = opened.sidecar.querySelector('[data-role="new-folder"]');
-    part.querySelector('input').value = 'Shows';
+    part.querySelector('.necto-storage-folder-fields input').value = 'Shows';
 
     clickButton(part, 'Create folder');
     await settle(50);
@@ -509,4 +509,14 @@ test('the tool page holds no settings, only the disks', async function () {
 
     assert.doesNotMatch(html, /Save|saveBar|emby-checkbox|Settings/);
     assert.match(html, /storageDisks/);
+});
+
+test('browsing for where a new folder goes never leaves the disk', async function () {
+    installPage({});
+    var storage = await loadScript('necto_storage.js');
+
+    assert.equal(storage.parentOnDisk('/mnt/media', '/mnt/media'), null);
+    assert.equal(storage.parentOnDisk('/mnt/media', '/mnt/media/Movies'), '/mnt/media');
+    assert.equal(storage.parentOnDisk('/mnt/media', '/mnt/media/Movies/Kids'), '/mnt/media/Movies');
+    assert.equal(storage.parentOnDisk('/mnt/media/', '/mnt/media/Movies/'), '/mnt/media');
 });
