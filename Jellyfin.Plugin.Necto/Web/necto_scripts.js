@@ -253,7 +253,7 @@ export default function (view) {
     var STATE_BADGES = {
         Succeeded: { key: 'ScriptsStatusSucceeded', color: 'green' },
         Failed: { key: 'LabelFailed', color: 'red' },
-        NotRun: { key: 'ScriptsStateNotRun', color: 'purple' },
+        NotRun: { key: 'ScriptsStateNotRun', color: 'gray' },
         Disabled: { key: 'Disabled', color: 'gray' }
     };
 

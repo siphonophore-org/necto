@@ -18,10 +18,13 @@ Each card leads with one number and the word for what it counts, such as "1 pend
 | **Error** | Red | The card could not read its tool |
 | **Offline** | Red | The proxy is on but not running |
 | **Warning** | Orange | Something needs a look soon, such as a certificate close to expiry or a disk running low |
-| **Pending** | Purple | Something waits for an administrator, such as a request or an issue report |
+| **Pending** | Purple | A request waits for an administrator |
 | **Active** | Green | The tool is doing its work |
 | **Off** | Gray | Everything the tool holds is turned off |
 | **Idle** | Gray | The tool has nothing yet |
+| **Not run** | Gray | No script ran in the last 14 days |
+
+**Issues** and **VPN** take their pill from their own states, in the words and colors their tool uses. **Issues** shows **Reported** while any issue is reported, else **Confirmed** while any is confirmed. **VPN** shows the first of **Failed**, **Connected**, and **Offline** that any row holds.
 
 | Card | Number | Bar |
 | :--- | :--- | :--- |
@@ -31,7 +34,7 @@ Each card leads with one number and the word for what it counts, such as "1 pend
 | **Invites** | Active invites | A part per invite state |
 | **Proxy** | Routes on HTTPS | **HTTPS**, **HTTP**, **Incomplete**, **Untrusted**, and **Off** routes. A certificate that expires within 14 days names its date in place of the line |
 | **DDNS** | Records up to date, counting each name a record follows | Up to date, not checked yet, warning, failed, and off records |
-| **VPN** | Connected peers and connections | A part per peer and connection state |
+| **VPN** | Connected rows, this server's host among them | A part per state, counted as the **VPN** tool counts its rows |
 | **Scripts** | Runs in the last 14 days | A column per day, red on a day with a failed run |
 | **Pages** | Published pages | Published and unpublished pages |
 | **Storage** | Disks Jellyfin uses, as the **Storage** tool counts them | A part per disk state |
