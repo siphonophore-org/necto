@@ -133,12 +133,6 @@ public class AccessTemplate
     /// <summary>Gets or sets the content downloading value.</summary>
     public bool EnableContentDownloading { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether the group manages public sharing.</summary>
-    public bool ManageEnablePublicSharing { get; set; }
-
-    /// <summary>Gets or sets a value indicating whether members may create public share links.</summary>
-    public bool EnablePublicSharing { get; set; } = true;
-
     /// <summary>Gets or sets a value indicating whether the group manages the disabled flag.</summary>
     public bool ManageIsDisabled { get; set; }
 

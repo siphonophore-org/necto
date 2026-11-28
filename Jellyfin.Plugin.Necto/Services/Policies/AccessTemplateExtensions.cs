@@ -127,11 +127,6 @@ public static class AccessTemplateExtensions
             policy.EnableContentDownloading = p.EnableContentDownloading;
         }
 
-        if (p.ManageEnablePublicSharing)
-        {
-            policy.EnablePublicSharing = p.EnablePublicSharing;
-        }
-
         if (p.ManageIsDisabled)
         {
             policy.IsDisabled = p.IsDisabled;
