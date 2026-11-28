@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
@@ -8,6 +9,7 @@ using Jellyfin.Plugin.Necto.Services.Requests;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
 using Jellyfin.Plugin.Necto.Tests.Fakes;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
@@ -90,6 +92,32 @@ public class LibraryMatcherTests
     [Fact]
     public void SameTitle_ItemNamedAfterItsFolder_Matches()
         => Assert.True(LibraryMatcher.SameTitle(new Movie { Name = "The Matrix (1999) [tmdbid-603]", ProductionYear = 1999 }, "The Matrix", 1999));
+
+    /// <summary>
+    /// Read into memory, the library finds an album by its release group alone, while a movie is still found by its
+    /// title and year.
+    /// True: an album request is fulfilled only by that album, however the library is searched.
+    /// False: another album of the same name and year would fulfil the request, or hide it from requesters.
+    /// </summary>
+    [Fact]
+    public void Find_Indexed_AlbumByReleaseGroupAlone()
+    {
+        var namesake = new MusicAlbum { Id = Guid.NewGuid(), Name = "Greatest Hits", ProductionYear = 1999 };
+        var album = new MusicAlbum { Id = Guid.NewGuid(), Name = "Other", ProductionYear = 2001, ProviderIds = new() { [ProviderIds.MusicBrainzReleaseGroup] = "6c8fbcb3-48d4-4d0e-8c4a-6b5d6b0c6f11" } };
+        var movie = new Movie { Id = Guid.NewGuid(), Name = "Dune", ProductionYear = 2021 };
+        _items.Add(namesake);
+        _items.Add(album);
+        _items.Add(movie);
+        var matcher = Matcher();
+
+        matcher.WarmIndex();
+        Assert.True(SpinWait.SpinUntil(() => matcher.Indexed, TimeSpan.FromSeconds(30)));
+
+        var wanted = new Dictionary<string, string> { [ProviderIds.MusicBrainzReleaseGroup] = "1dc4c347-a1db-32aa-b14f-bc9cc507b843" };
+        Assert.Null(matcher.Find(RequestType.Album, wanted, "Greatest Hits", 1999));
+        Assert.Same(album, matcher.Find(RequestType.Album, album.ProviderIds, "Other", 2001));
+        Assert.Same(movie, matcher.Find(RequestType.Movie, new Dictionary<string, string>(), "Dune", 2021));
+    }
 
     /// <summary>
     /// A title match needs the name and year, and no id that conflicts.
@@ -238,6 +266,12 @@ public class LibraryMatcherTests
         if (query.IsFavorite == true)
         {
             return _favourites;
+        }
+
+        // The whole library, as the matcher reads it into memory.
+        if (query.Recursive && kinds.Contains(BaseItemKind.MusicAlbum) && query.HasAnyProviderId is null && query.SearchTerm is null)
+        {
+            return _items.Where(i => i is Movie or Series or MusicAlbum).ToList();
         }
 
         if (query.OrderBy.Count == 0)

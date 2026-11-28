@@ -43,6 +43,9 @@ public sealed class RequestHarness : IDisposable
 
     public const string LidarrUrl = "http://lidarr.test";
 
+    /// <summary>A second Radarr's address, which never answers, as one long offline.</summary>
+    public const string OfflineRadarrUrl = "http://radarr4k.test";
+
     /// <summary>The fake server's id, which the request page is served with.</summary>
     public const string ServerId = "5e1f0c2a9b8d4e7f8a6b3c2d1e0f9a8b";
 
@@ -240,6 +243,25 @@ public sealed class RequestHarness : IDisposable
             return false;
         });
 
+    /// <summary>Adds a second Radarr, 4K Radarr, that never answers, beside the one set up, as a settings save would.</summary>
+    public void AddOfflineRadarr()
+        => Plugin.MutateConfiguration(c =>
+        {
+            c.Requests.ArrServers = new List<ArrServer>(c.Requests.ArrServers)
+            {
+                new()
+                {
+                    Id = "radarr4k",
+                    Name = "4K Radarr",
+                    Type = RequestType.Movie,
+                    Url = OfflineRadarrUrl,
+                    ApiKey = "key",
+                    Profiles = new List<ArrProfileOption> { new() { Id = "uhd", Name = "4K", QualityProfileId = 5, RootFolder = "/movies4k" } }
+                }
+            };
+            return false;
+        });
+
     /// <summary>Adds one Lidarr with one profile to the servers set up, answered by the fake.</summary>
     public void UseLidarr()
         => Plugin.MutateConfiguration(c =>
@@ -301,18 +323,67 @@ public sealed class RequestHarness : IDisposable
             return Json(HttpStatusCode.OK, new JsonArray(LidarrAlbums.GetValueOrDefault(rgid)?.DeepClone() ?? NewAlbum(rgid)));
         }
 
+        if (request.Method == HttpMethod.Get && path == "/api/v1/album" && int.TryParse(query["artistId"], out var ofArtist))
+        {
+            return Json(HttpStatusCode.OK, new JsonArray(LidarrAlbums.Values.Where(a => a["artistId"]?.GetValue<int>() == ofArtist).Select(a => (JsonNode?)a.DeepClone()).ToArray()));
+        }
+
         if (request.Method == HttpMethod.Get && path == "/api/v1/album")
         {
             return Json(HttpStatusCode.OK, LidarrAlbums.TryGetValue(query["foreignAlbumId"] ?? string.Empty, out var held) ? new JsonArray(held.DeepClone()) : new JsonArray());
         }
 
+        // An album is added with its artist, which Lidarr adds too when it doesn't have it, as the album says.
         if (request.Method == HttpMethod.Post && path == "/api/v1/album")
         {
             var album = JsonNode.Parse(body!)!.AsObject();
             album["id"] = 700 + LidarrAlbums.Count;
+            if (album["artist"] is JsonObject artist && artist["foreignArtistId"]?.GetValue<string>() is { } artistMbid)
+            {
+                var kept = LidarrArtists.GetOrAdd(artistMbid, _ =>
+                {
+                    var added = artist.DeepClone().AsObject();
+                    added["id"] = 900 + LidarrArtists.Count;
+                    return added;
+                });
+                album["artistId"] = kept["id"]!.GetValue<int>();
+            }
+
             LidarrAlbums[album["foreignAlbumId"]!.GetValue<string>()] = album;
             LidarrPosts.Enqueue((path, album.DeepClone()));
             return Json(HttpStatusCode.Created, album.DeepClone());
+        }
+
+        if (request.Method == HttpMethod.Put && path == "/api/v1/album/monitor")
+        {
+            var change = JsonNode.Parse(body!)!.AsObject();
+            var ids = change["albumIds"]!.AsArray().Select(i => i!.GetValue<int>()).ToHashSet();
+            foreach (var album in LidarrAlbums.Values.Where(a => ids.Contains(a["id"]!.GetValue<int>())))
+            {
+                album["monitored"] = change["monitored"]!.GetValue<bool>();
+            }
+
+            LidarrPosts.Enqueue(("PUT " + path, change));
+            return Json(HttpStatusCode.Accepted, new JsonArray());
+        }
+
+        if (path.StartsWith("/api/v1/artist/", StringComparison.Ordinal) && int.TryParse(path["/api/v1/artist/".Length..], out var artistId))
+        {
+            var held = LidarrArtists.Values.FirstOrDefault(a => a["id"]?.GetValue<int>() == artistId);
+            if (held is null)
+            {
+                return Json(HttpStatusCode.NotFound, null);
+            }
+
+            if (request.Method == HttpMethod.Put)
+            {
+                var changed = JsonNode.Parse(body!)!.AsObject();
+                LidarrArtists[changed["foreignArtistId"]!.GetValue<string>()] = changed;
+                LidarrPosts.Enqueue(("PUT " + path, changed.DeepClone()));
+                return Json(HttpStatusCode.Accepted, changed.DeepClone());
+            }
+
+            return Json(HttpStatusCode.OK, held.DeepClone());
         }
 
         if (request.Method == HttpMethod.Get && path == "/api/v1/artist/lookup")
@@ -384,6 +455,16 @@ public sealed class RequestHarness : IDisposable
             return Lidarr(request, body);
         }
 
+        if (uri.Host == "api.themoviedb.org")
+        {
+            return Tmdb(uri);
+        }
+
+        if (uri.Host == "radarr4k.test")
+        {
+            return Json(HttpStatusCode.ServiceUnavailable, new JsonObject { ["message"] = "Down" });
+        }
+
         if (uri.Host != "radarr.test")
         {
             return Json(HttpStatusCode.NotFound, null);
@@ -444,6 +525,23 @@ public sealed class RequestHarness : IDisposable
         }
 
         return Json(HttpStatusCode.NotFound, null);
+    }
+
+    /// <summary>Gives the fake TMDb a key, so the services ask it.</summary>
+    public void UseTmdb()
+        => Plugin.MutateConfiguration(c =>
+        {
+            c.Requests.TmdbApiKey = RequestSecrets.Current.Protect("tmdb-key");
+            return false;
+        });
+
+    // Answers as TMDb would: every movie is a drama, and nothing else is known.
+    private static HttpResponseMessage Tmdb(Uri uri)
+    {
+        const string movie = "/3/movie/";
+        return uri.AbsolutePath.StartsWith(movie, StringComparison.Ordinal) && int.TryParse(uri.AbsolutePath[movie.Length..], out var id)
+            ? Json(HttpStatusCode.OK, new JsonObject { ["id"] = id, ["title"] = "Movie " + id, ["genres"] = new JsonArray(new JsonObject { ["id"] = 18, ["name"] = "Drama" }) })
+            : Json(HttpStatusCode.NotFound, new JsonObject { ["status_message"] = "Not found" });
     }
 
     /// <summary>Gets the shows the fake Sonarr holds, by TVDB id.</summary>
