@@ -61,12 +61,12 @@ public class CommandRunnerTests
         }
 
         var watch = Stopwatch.StartNew();
-        var result = await CommandRunner.RunAsync(Shell("echo started; sleep 8 & exit 0"), TimeSpan.FromSeconds(6), CancellationToken.None);
+        var result = await CommandRunner.RunAsync(Shell("echo started; sleep 30 & exit 0"), TimeSpan.FromSeconds(20), CancellationToken.None);
 
         Assert.False(result.TimedOut);
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("started", result.Output, StringComparison.Ordinal);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), "took " + watch.Elapsed);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), "took " + watch.Elapsed);
     }
 
     [Fact]

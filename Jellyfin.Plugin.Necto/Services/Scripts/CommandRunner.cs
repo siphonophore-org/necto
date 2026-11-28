@@ -16,7 +16,7 @@ public static class CommandRunner
     public const int MaxOutputChars = 64 * 1024;
 
     /// <summary>How long output may keep arriving after the process exits.</summary>
-    public static readonly TimeSpan OutputGrace = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan OutputGrace = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Starts a process and waits for it to exit or time out. On timeout the whole process tree is killed.
@@ -36,9 +36,11 @@ public static class CommandRunner
 
         var output = new OutputBuffer();
         var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var outputClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var errorClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-        process.OutputDataReceived += (_, e) => output.Append(e.Data);
-        process.ErrorDataReceived += (_, e) => output.Append(e.Data);
+        process.OutputDataReceived += (_, e) => Receive(output, e.Data, outputClosed);
+        process.ErrorDataReceived += (_, e) => Receive(output, e.Data, errorClosed);
         process.Exited += (_, _) => exited.TrySetResult();
 
         try
@@ -73,19 +75,29 @@ public static class CommandRunner
             throw;
         }
 
-        // Gives the output that is still in the pipes a moment to arrive, without waiting on a background child.
-        using var drain = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        drain.CancelAfter(OutputGrace);
+        // Waits for both pipes to close, so every line is read even on a busy machine. A background child keeps
+        // the pipes open, so the wait stops after the grace period. The script itself has finished.
         try
         {
-            await process.WaitForExitAsync(drain.Token).ConfigureAwait(false);
+            await Task.WhenAll(outputClosed.Task, errorClosed.Task).WaitAsync(OutputGrace, cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (TimeoutException)
         {
-            // A background child still holds the pipes. The script itself has finished.
         }
 
         return new CommandResult(process.ExitCode, false, output.ToString(), null);
+    }
+
+    private static void Receive(OutputBuffer output, string? line, TaskCompletionSource closed)
+    {
+        // A null line means the pipe closed.
+        if (line is null)
+        {
+            closed.TrySetResult();
+            return;
+        }
+
+        output.Append(line);
     }
 
     private static void Kill(Process process)

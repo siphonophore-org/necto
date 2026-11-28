@@ -1,5 +1,7 @@
 name: '📚 Publish Docs'
 
+# Publishes the docs from the repository's default branch, the one its readers follow.
+
 on:
   push:
     branches:
@@ -23,6 +25,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
