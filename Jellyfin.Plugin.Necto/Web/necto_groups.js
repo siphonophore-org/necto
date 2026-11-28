@@ -249,7 +249,7 @@ export function sectionSpecs() {
             key: 'requests', title: 'TabRequests', icon: 'movie_filter', grants: ['Requests.MayRequest', 'Requests.MayManage'], fields: [
                 { path: 'Requests.MayRequest', kind: 'check', label: 'LabelMayRequest', reveals: [
                     { path: 'Requests.Movies', kind: 'check', label: 'Movies', fallback: true, server: 'Movie' },
-                    { path: 'Requests.Series', kind: 'check', label: 'Series', fallback: true, server: 'Series' },
+                    { path: 'Requests.Series', kind: 'check', label: 'Shows', fallback: true, server: 'Series' },
                     { path: 'Requests.Music', kind: 'check', label: 'TabMusic', fallback: true, server: 'Music' },
                     { path: 'Requests.Unreleased', kind: 'check', label: 'RequestsLabelUnreleasedTitles', help: 'RequestsHelpUnreleasedTitles', fallback: true },
                     { path: 'Requests.AutoApproveMovies', kind: 'check', label: 'RequestsLabelAutoApproveMovies', server: 'Movie' },

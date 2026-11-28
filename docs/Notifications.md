@@ -39,7 +39,7 @@ A test of **Browser notifications**, **Jellyfin messages**, or **Administrators*
 
 ## Settings
 
-**Settings > Notifications** holds the settings, under the send cards, in parts that each fold and lead with an icon tile. They are **User channels**, **Links**, **Email server**, **Administrators' channels**, **Send log**, and **Browsers**. It saves through its own route, so no stored address, header, or password reaches the page.
+**Settings > Notifications** holds the settings, under the send cards, in parts that each fold and lead with an icon tile. They are **User channels**, **Links**, **Email server**, **Admin channels**, **Send log**, and **Browsers**. It saves through its own route, so no stored address, header, or password reaches the page.
 
 The SMTP password, the VAPID private key, and each channel's address, headers, and email addresses live encrypted in their own file, `Jellyfin.Plugin.Necto.Notifications.Secrets.json`, beside the configuration and readable by Jellyfin's account alone. The plugin configuration Jellyfin hands out holds none of them, and saving another page never changes them.
 
