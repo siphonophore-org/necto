@@ -9,24 +9,24 @@ Necto is a Jellyfin plugin with tools to keep your server reachable, secure and 
 
 ## The Page
 
-Necto is one page, **Dashboard > Plugins > Necto**, with a sidebar of tools: [Dashboard](Dashboard.md), [Groups](Groups.md), [Requests](Requests.md), [Issues](Issues.md), [Invites](Invites.md), [Proxy](Proxy.md), [DDNS](DDNS.md), [VPN](VPN.md), [Scripts](Scripts.md), [Pages](Pages.md), [Storage](Storage.md), **Settings**, and **Troubleshooting**. **Dashboard** is home, with a card for each tool that is on. **Settings** holds its sections in two groups. **System** holds what applies across Necto, the Groups settings, [Notifications](Notifications.md), and [Menu links](MenuLinks.md) for the web client's side menu. **Services** holds a section for each tool. **Troubleshooting** holds a section of resets, tests, and repairs for each, in the same two groups.
+Necto is one page, **Dashboard > Plugins > Necto**, with a sidebar of tools: [Dashboard](Dashboard.md), [Groups](Groups.md), [Requests](Requests.md), [Issues](Issues.md), [Invites](Invites.md), [Proxy](Proxy.md), [DDNS](DDNS.md), [VPN](VPN.md), [Scripts](Scripts.md), [Pages](Pages.md), [Storage](Storage.md), **Settings**, and **Troubleshooting**. **Dashboard** is home, with a card for each tool that is on. **Settings** holds its sections in two groups. **System** holds what applies across Necto, the Groups settings, [Notifications](Notifications.md), and [Menu links](MenuLinks.md) for the web client's side menu. **Services** holds a section for each tool. **Troubleshooting** holds a section of resets, tests, and repairs for each, in the same two groups. Each tool and each of its tabs loads behind one spinner, and shows once its data is in.
 
 ## Turning Tools On and Off
 
 Dashboard, Groups, Notifications, Settings, and Troubleshooting are always on. Every other tool has a switch named **Enable** and the tool's name, such as **Enable storage**, the first checkbox of its section in **Settings**, and is off on a fresh install. Its tile is green while it is on and gray while it is off.
 
-While a tool is off, it leaves the sidebar, its card leaves the Dashboard, and its section leaves the group editor and Troubleshooting. Its pages answer as off, and its routes, scheduled tasks, and background work do nothing. Turning it off deletes nothing, so turning it on again finds everything as it was.
+While a tool is off, it leaves the sidebar, its card leaves the Dashboard, and its section leaves the group editor and Troubleshooting. Its user pages show Jellyfin's not found page, which goes back to Jellyfin after a few seconds, and its routes, scheduled tasks, and background work do nothing. Turning it off deletes nothing, so turning it on again finds everything as it was.
 
 | Tool | While it is off |
 | :--- | :--- |
-| [Requests](Requests.md) | `/requests/` answers 404, no request can be made, and the **Requests** menu link comes out |
-| [Issues](Issues.md) | `/issues/` answers 404, and the **Issues** menu link comes out |
-| [Invites](Invites.md) | Invite links say the invite is unavailable, and `/invites` answers 404 |
+| [Requests](Requests.md) | `/requests/` shows the not found page, no request can be made, and the **Requests** menu link comes out |
+| [Issues](Issues.md) | `/issues/` shows the not found page, and the **Issues** menu link comes out |
+| [Invites](Invites.md) | Invite links and `/invites` show the not found page |
 | [Proxy](Proxy.md) | Nothing listens on the proxy's ports |
 | [DDNS](DDNS.md) | No record is updated |
 | [VPN](VPN.md) | WireGuard does not run |
 | [Scripts](Scripts.md) | No script runs |
-| [Pages](Pages.md) | Every `/pages` address answers 404 |
+| [Pages](Pages.md) | Every `/pages` address shows the not found page |
 | [Storage](Storage.md) | No disk is checked, no alert is sent, and no scan is blocked |
 
 | Settings | Troubleshooting |

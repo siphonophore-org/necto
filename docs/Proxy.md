@@ -18,7 +18,9 @@ The page reads the proxy's status and routes again every 10 seconds, and the vis
 
 ## Routes
 
-Each row shows the route's host name, where it forwards with a Jellyfin route's local address, and **Local only** where it applies. Its state sits at the row's end, **Off** for a route that is off, else its certificate's, such as **HTTPS ready**, **Expires soon**, or **Certificate failed**. Select a row to open the route in a sidecar. **Add route** starts from a template: **Jellyfin**, with your domain for the internet and `home` under it as its local address, or **Other service**, for any other web app on your network.
+The table has **Search routes**, a **Status** filter by state, and **Add route**. Each row shows the route's host name, then a line with where it forwards, with a Jellyfin route's local address, **Local only** where it applies, and what is not finished or soon due, such as **Expires soon**, **Requesting**, **No certificate yet**, or **Certificate failed**. Its state sits at the row's end, **Untrusted**, **HTTP**, **Incomplete**, **HTTPS**, or **Off**, as the cards count them. Picked rows can be enabled, disabled, or removed together. With no routes the table says "No routes yet."
+
+Select a row to open the route in a sidecar, with its state badge beside the title. The sidecar holds the parts **Route**, **Forwarding**, and **Certificate**, each led by its icon tile, and a route to Jellyfin also holds [Trust](#trust). **Add route** asks for a template first, then opens the sidecar: **Jellyfin**, with your **Domain** for the internet and `home` under it as its local address, or **Other service**, for any other web app on your network.
 
 ![Route editor](screenshots/Route%20Editor.png)
 
@@ -117,11 +119,11 @@ Nothing is asked of Let's Encrypt until **Settings > Proxy > Accept the Let's En
 
 **Test route** sends one request through the running proxy for the route's name and says whether its service answered.
 
-## Jellyfin
+## Trust
 
-The **Jellyfin** section sets Jellyfin to trust the proxy, so Jellyfin sees each visitor's real address and its own remote access rules and bitrate limits apply. Internet visitors cannot reach a Jellyfin route until it does. Routes to other services do not wait for it.
+The **Trust** part of a route to Jellyfin's sidecar sets Jellyfin to trust the proxy, so Jellyfin sees each visitor's real address and its own remote access rules and bitrate limits apply. Internet visitors cannot reach a Jellyfin route until it does. Routes to other services do not wait for it.
 
-**Trust the proxy** asks first. It then starts a test copy of the proxy and checks it reaches this Jellyfin, writes Jellyfin's network settings, and restarts Jellyfin once. Forward only ports 80 and 443 to this server, since anyone who reaches Jellyfin's own ports gets past the proxy. **Undo trusting the proxy** shows once Jellyfin trusts the proxy. It asks first, then puts them back as they were, and keeps anything an administrator changed since. Jellyfin keeps its own ports throughout, so a proxy that fails to start never locks anyone out. Uninstalling Necto also puts them back.
+Its badge says **Trusted**, **Restarting**, or **Not trusted**. **Trust the proxy** asks first. It then starts a test copy of the proxy and checks it reaches this Jellyfin, writes Jellyfin's network settings, and restarts Jellyfin once. Forward only ports 80 and 443 to this server, since anyone who reaches Jellyfin's own ports gets past the proxy. **Undo trusting the proxy** shows under it once Jellyfin trusts the proxy. Its **Undo** asks first, then puts them back as they were, and keeps anything an administrator changed since. Jellyfin keeps its own ports throughout, so a proxy that fails to start never locks anyone out. Uninstalling Necto also puts them back.
 
 ## Protection
 
@@ -136,7 +138,7 @@ Every response drops the `Server`, `X-Powered-By`, and timing headers, and gets 
 
 ## Visitors
 
-The **Visitors** tab shows what each address did with **Block**, **Unblock**, or **Unblock** for its country, then under **Banned** the banned addresses with when each ban began and ends and **Unban**. The totals by country are on the [Dashboard](Dashboard.md)'s **Locations**. With **Location lookup** set to **Country and city**, the activity table also shows each visitor's city.
+The **Visitors** tab opens with what each address did, a table with **Search visitors** and filters by **Kind** and **Country**. Each row is a **Sign-in**, **Failed**, **Refused**, or **Visit**, and ends with one button, **Block**, **Unblock**, **Unblock** for its country, or **Unban**. Under **Banned** a second table, with **Search addresses**, lists the banned addresses with when each ban began and ends. Picked bans can be unbanned together. The totals by country are on the [Dashboard](Dashboard.md)'s **Locations**. With **Location lookup** set to **Country and city**, the activity table also shows each visitor's city.
 
 **Block** and unblocking a country ask first, since a country rule covers many people. Unblocking a country lets its addresses through, and addresses blocked one by one stay blocked. Your network and trusted networks are never blocked, so their **Block** is off. An address blocked by a range in the block list has its **Unblock** off, since the range is changed in **Settings**. Hover a button that is off to see why.
 
@@ -146,9 +148,9 @@ The [Dashboard](Dashboard.md) map shows the same totals by country, through `GET
 
 ## Checks
 
-**Checks**, the page's third tab after **Routes** and **Visitors**, lists what the proxy runs with in a table: the addresses it listens on, the Jellyfin it forwards to, the LAN address, the location database, the server's country, and which defaults the server's memory picks. While a country rule refused anyone, **Refused by country** counts them since Jellyfin started. With a public name, it also shows the name, the addresses it points to, and this server's public address, and after a **Test from outside** in Troubleshooting, when it ran and which places connected.
+**Checks**, the page's third tab after **Routes** and **Visitors**, lists what the proxy runs with in a table without search. It shows the addresses it listens on, the Jellyfin it forwards to, the LAN address, the location database, the server's country, and under **Memory** which defaults the server's memory picks. While a country rule refused anyone, **Refused by country** counts them since Jellyfin started. With a public name, it also shows the name, the addresses it points to, and this server's public address, and after a **Test from outside** in Troubleshooting, when it ran and which places connected.
 
-To turn the proxy off without the dashboard, create an empty file named `DISABLE` in the proxy's folder, `plugins/configurations/Jellyfin.Plugin.Necto.Proxy` in Jellyfin's data folder, and restart Jellyfin. **Troubleshooting > Proxy > Turn off without the dashboard** shows the full path, and **Copy path** copies it.
+To turn the proxy off without the dashboard, create an empty file named `DISABLE` in the proxy's folder, `plugins/configurations/Jellyfin.Plugin.Necto.Proxy` in Jellyfin's data folder, and restart Jellyfin. **Troubleshooting > Proxy > Turn off without the dashboard** shows the full path. While the file is there the page says so in a notice.
 
 ## Settings
 
@@ -158,19 +160,22 @@ To turn the proxy off without the dashboard, create an empty file named `DISABLE
 
 * **Enable proxy** starts the proxy on its ports. It is off on a fresh install, and while it is off **Proxy** leaves the sidebar, the Dashboard, and the group editor.
 * **Accept the Let's Encrypt terms** lets Necto ask Let's Encrypt for certificates.
-Every setting but the first two shows while **Enable proxy** is on, each group in its own part.
+
+Every setting under **Enable proxy** shows while it is on. The rest sit in foldable parts, each led by its icon tile.
 
 * **Visitors**: **Record visitors**, **Keep history (days)**, and **Location lookup** set the visitor history.
 * **Listener**: **HTTP port** (80), **HTTPS port** (443), **LAN address**, and **HTTP/2**.
 * **Jellyfin**: **Only through the proxy**, which binds Jellyfin to this machine so every client goes through the proxy, and **Trusted networks**. Turning on **Only through the proxy** asks before it saves, since apps, casting, and DLNA that use the server's own address stop working.
 * **Security headers**: **HSTS**, **HSTS age (days)**, and **Same origin frames only**.
-* **Restrictions**, **Locations**, **Rate limits**, and **Timeouts** as described above.
+* **Restrictions**: **Block list**, **Ban after failures**, **Count failures over (minutes)**, and **Ban length (minutes)**.
+* **Locations**: **Country rule**, **Countries**, **Refuse unknown places**, and **Refuse without the database**.
+* **Rate limits** and **Timeouts**, as [Protection](#protection) describes.
 
 The description under **Country rule** says what the picked rule does and, for **This server's country**, where this server is. It warns while the location database is missing, when country rules either let everyone through or, with **Refuse without the database**, refuse every internet connection. **Countries** hides while the rule is **Off**. The description under **Location lookup** says what each choice costs, and **Country and city** downloads a database of about 130 MB.
 
 ## Troubleshooting
 
-**Troubleshooting > Proxy** holds the check from outside, the tasks, and the repairs. What they find shows on the Proxy page's **Checks** tab.
+**Troubleshooting > Proxy** holds the check from outside and the tasks under **Checks**, and the repairs under **Repairs**. What they find shows on the Proxy page's **Checks** tab.
 
 ![Proxy troubleshooting](screenshots/troubleshooting/Proxy.png)
 
@@ -179,6 +184,7 @@ The description under **Country rule** says what the picked rule does and, for *
 * **Restart the proxy** stops it and starts it again, such as after a port was freed.
 * **Reset to defaults** puts every listener and protection value back to its default. It lists the settings that change and asks first. The routes, **Trusted networks**, the block list, and the country rule with its countries stay.
 * **Clear visitor history** asks first. Bans stay.
+* **Turn off without the dashboard** shows the path of the `DISABLE` file, and **Copy path** copies it.
 
 ## Scheduled Tasks
 
@@ -212,6 +218,7 @@ Every route needs an administrator.
 | :--- | :--- |
 | `GET /Proxy/Settings` and `POST /Proxy/Settings` | Read and save the settings. The routes stay as they are. |
 | `GET /Proxy/Routes` | Lists the routes and their status. Certificate passwords come back as a marker. |
+| `GET /Proxy/Routes/All` | Gives one page of route rows with each state, for the table and the cards. |
 | `POST /Proxy/Routes`, `PUT /Proxy/Routes/{id}`, `DELETE /Proxy/Routes/{id}` | Add, save, and remove a route. |
 | `GET /Proxy/Templates` | Gives the templates under the domain the DDNS records suggest. |
 | `POST /Proxy/Routes/{id}/Certificate` | Uploads a certificate, as `multipart/form-data` with `certificate`, `key`, and `password`. |

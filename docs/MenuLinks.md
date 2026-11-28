@@ -4,7 +4,7 @@
 
 ## The List
 
-Each link shows as a row with its icon, its name, and its address, in the order the menu shows them. The arrows on a row move it up and down. **Add menu link** opens a new link, and the **Edit link** button on a row opens that link. **Save** at the end of the section writes the list.
+Each link shows as a row with its icon, its name, and its address, in the order the menu shows them, or "No menu links yet. Add one below." while there are none. The arrows on a row move it up and down. **Add menu link** opens a new link, and the **Edit link** button on a row opens that link. **Save** at the end of the section writes the list.
 
 A link opens in a sidecar with three fields.
 

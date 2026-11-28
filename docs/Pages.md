@@ -14,7 +14,7 @@
 
 ## The Pages Tool
 
-**Pages** opens with one line on where pages are served, then cards that count the pages each tier may open, **Anyone**, **Signed in**, and **Admins**, and the **Unpublished** ones. Under them are three tabs, **Pages**, **Images**, and **Stores**, each holding a table. Each table opens a record in a sidecar, whose shelf holds **Remove** and **Save**, or **Delete** for a store, since its records go with it. A save asks the server first whether it would take the change, so a refused save shows its reason, such as "Two pages use the slug rules.". The tool holds no settings, which are in **Settings > Pages**.
+**Pages** opens with one line on where pages are served, then cards that count the pages each tier may open, **Anyone**, **Signed in**, and **Admins**, and the **Unpublished** ones. Under them are three tabs, **Pages**, **Images**, and **Stores**, each holding a table with search, a filter, and an Add button in its toolbar. Select rows to **Enable**, **Disable**, or **Remove** them together, and images to **Remove** them. Select a row to open it in a sidecar, with the row's badge beside its title and **Remove** and **Save** on its shelf. A save asks the server first whether it would take the change, so a refused save shows its reason, such as "Two pages use the slug rules.". The tool holds no settings, which are in **Settings > Pages**.
 
 | Pages | Pages on a phone |
 | :---: | :---: |
@@ -22,7 +22,7 @@
 
 ## Pages
 
-**Pages** counts the pages by tier and lists each by its title over its address, with a **System access** tag where it applies, and ends each row with its tier, or **Unpublished** while it is off. A page with no title is listed by its address. Select **Add page** for a new one.
+**Pages** lists each page by its title over its address, with a **System access** tag where it applies, and ends each row with its tier, or **Unpublished** while it is off. A page with no title is listed by its address. Filter the table by **Visibility**, or select **Add page** for a new one.
 
 ![Page editor](screenshots/Page%20Editor.png)
 
@@ -63,7 +63,7 @@ A group gives pages in **Groups > Pages**. **Permissive** opens every **Signed i
 
 ## Images
 
-**Images** hosts images for the pages, one table row each with its thumbnail, its path, and its tier. **Add images** in the toolbar uploads them, up to 5 MB each. An upload with the name of an image already there replaces it and keeps its tier. **Remove** asks first, and pages that use the image show a broken image.
+**Images** hosts images for the pages, one table row each with its thumbnail, its name over its path and size, and its tier. Filter the table by **Visibility**. **Add images** in the toolbar uploads them, up to 5 MB each. An upload with the name of an image already there replaces it and keeps its tier. Select an image to open it with its picture, its **Path** to copy, and its **Visibility**. **Remove** asks first, and pages that use the image show a broken image.
 
 ![Pages images](screenshots/Pages%20Images.png)
 
@@ -121,7 +121,7 @@ pageStore.remove('queue', id);
 
 `write` takes a record id or an object with `id` and `label` as its third argument. Without an id it adds a record, and with one it replaces that record's data. The label names the record in the activity log. The server sets each record's `id`, `createdUtc`, `updatedUtc`, and `userId`, so a page cannot forge them. The shape of `data` is the page's own.
 
-**Stores** counts the stores, their **Records**, and the stores **Open to writes** from anyone. Select **Add store** for a new one. The store sidecar holds:
+**Stores** lists each store by its name over how many records it holds of its limit, with its **Read by** and **Written by** tiers, and ends each row with **On**, or **Off** while it does not accept calls. Filter the table by **Status**, or select **Add store** for a new one. The store sidecar holds:
 
 * **Name** sets the store's address, `/pages/store/{name}`.
 * **Accept calls** answers pages that call the store. A store that does not answers as not found.
@@ -138,7 +138,7 @@ The sidecar shows how full the store is, and a notice when **Write** is **Anyone
 !!! warning "Scope All records lets every writer change every record"
     With **All records**, anyone who clears both tiers may change or delete any record, and **Writers edit own records** has no effect.
 
-Records live in `data/necto/pages/stores/{name}.json` under Jellyfin's data folder, not in the settings, so a settings backup does not hold them. Removing a store keeps its file, and a store added with the same name finds its records again. A file that cannot be read is left alone, and the store answers as empty and refuses writes until the file is repaired or removed and Jellyfin restarts.
+Records live in `data/necto/pages/stores/{name}.json` under Jellyfin's data folder, not in the settings, so a settings backup does not hold them. **Remove** on a store asks first and keeps its file, and a store added with the same name finds its records again. A file that cannot be read is left alone, and the store answers as empty and refuses writes until the file is repaired or removed and Jellyfin restarts.
 
 | Answer | When |
 | :--- | :--- |
@@ -153,7 +153,7 @@ An API key reads and writes a store as an administrator with no user, so it owns
 
 ## Settings
 
-**Settings > Pages** sets what a new store starts with.
+**Settings > Pages** holds **Enable pages** above one part, **New stores**, which sets what a new store starts with.
 
 ![Pages settings](screenshots/settings/Pages.png)
 
@@ -170,9 +170,9 @@ An API key reads and writes a store as an administrator with no user, so it owns
 
 ![Pages troubleshooting](screenshots/troubleshooting/Pages.png)
 
-* **Stores** has a row for each store with its records and limit. **Clear** asks first, then deletes every record in the store. A settings backup cannot bring them back.
-* **Run now** beside **Apply page store retention** runs the retention task.
-* **Check now** beside **Check the settings** asks the server whether the saved pages, images, and stores would save again, and why not.
+* **Stores** has a row for each store with its records and limit. **Clear** asks first, then deletes every record in the store. A settings backup cannot bring them back. A store that does not accept calls cannot be counted or cleared.
+* **Scheduled checks** has **Run now** beside **Apply page store retention**, which runs the retention task.
+* **Settings check** has **Check now** beside **Check the settings**, which asks the server whether the saved pages, images, and stores would save again, and why not.
 
 | Reason | What to do |
 | :--- | :--- |

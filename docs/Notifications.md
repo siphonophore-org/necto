@@ -26,7 +26,7 @@ A test of **Browser notifications**, **Jellyfin messages**, or **Administrators*
 
 ## Send Log
 
-**Send log**, at the end of **Settings > Notifications**, lists the sends of the last **Keep sends for (days)**, 30 by default, newest first, each with its channel, what happened, and **Sent** or **Failed**. Search it, or filter it to **Sent** or **Failed**. It is kept in a file beside the plugin's settings, so it lasts across restarts. **Browsers**, under it, lists the browsers with notifications on, by user, and the count of Jellyfin messages waiting for an app while any wait.
+**Send log**, a part near the end of **Settings > Notifications**, holds **Keep sends for (days)**, 30 by default, over a table of the sends in that time, newest first. Each row holds the event, its time, its channel, **Test** for a test, what happened, and **Sent** or **Failed**. **Search sends** finds sends, and the status filter shows **Sent** or **Failed**. With none the table says "No sends yet.", and "No sends match." while a search or filter finds none. It is kept in a file beside the plugin's settings, so it lasts across restarts. **Browsers**, the last part, lists the browsers with notifications on, by user, or says "No browser has notifications on." Under it is the count of Jellyfin messages waiting for an app while any wait.
 
 ## Who Gets an Event
 
@@ -39,7 +39,7 @@ A test of **Browser notifications**, **Jellyfin messages**, or **Administrators*
 
 ## Settings
 
-**Settings > Notifications** holds the settings. It saves through its own route, so no stored address, header, or password reaches the page.
+**Settings > Notifications** holds the settings, under the send cards, in parts that each fold and lead with an icon tile. They are **User channels**, **Links**, **Email server**, **Administrators' channels**, **Send log**, and **Browsers**. It saves through its own route, so no stored address, header, or password reaches the page.
 
 The SMTP password, the VAPID private key, and each channel's address, headers, and email addresses live encrypted in their own file, `Jellyfin.Plugin.Necto.Notifications.Secrets.json`, beside the configuration and readable by Jellyfin's account alone. The plugin configuration Jellyfin hands out holds none of them, and saving another page never changes them.
 
@@ -65,7 +65,7 @@ The SMTP password, the VAPID private key, and each channel's address, headers, a
 
 ### Administrators' Channels
 
-The channels are a table, each row with its kind, its events, **On** or **Off**, and a **Test** button. Each channel opens in a sidecar. **Add channel** asks for **Discord**, **Webhook**, or **Email**, then opens a new one, and **Done** keeps it until the section's **Save**.
+The channels are a table with **Search channels**, each row with its icon, its name, its kind and events, **On** or **Off**, and a **Test** button. Select a row to open the channel in a sidecar. **Add channel** asks for **Discord**, **Webhook**, or **Email**, then **Next** opens a new one. **Done** keeps a channel until the section's **Save**, and **Remove** asks first.
 
 * **Name** names an added channel. **Administrators** and **Activity log** keep their names and cannot be removed.
 * **Send to this channel** turns the channel on or off.
@@ -73,10 +73,10 @@ The channels are a table, each row with its kind, its events, **On** or **Off**,
 * **Post as** and **Avatar address** set who a Discord post comes from.
 * **Headers** sends one `Name: value` header a line, such as a token. They are stored encrypted, and kept only while the address stays the same.
 * **Use a custom body** sends your own body in place of the one Necto builds. **Body** takes placeholders, and JSON is sent as JSON.
-* **Addresses** lists an email channel's recipients, one a line.
+* **Addresses** lists an email channel's recipients, one a line. A warning shows over it while the email server is not set.
 * **What posts carry** sets what a Discord, webhook, or email post about a request or an issue carries. See [What Posts Carry](#what-posts-carry).
 * **Every event** sends every event, or the list below it picks them.
-* **Preview** shows what the channel would get for the test event.
+* **Preview** shows what the channel would get for the test event. **Administrators** has no **Preview**.
 
 | Placeholder | Holds |
 | :--- | :--- |
@@ -197,7 +197,7 @@ A test checks that every key a tool sends is in a list, so no event is left out 
 
 ## Troubleshooting
 
-**Troubleshooting > Notifications** holds the repairs. The send log, the browsers, and the tests are in **Settings > Notifications**.
+**Troubleshooting > Notifications** holds three rows under **Repairs**. The send log, the browsers, and the tests are in **Settings > Notifications**.
 
 ![Notifications troubleshooting](screenshots/troubleshooting/Notifications.png)
 

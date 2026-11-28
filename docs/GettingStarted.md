@@ -1,6 +1,6 @@
 # Getting Started
 
-This page sets up remote access with **DDNS** and **Proxy**, through the three route templates. Each template only fills in a new route, and every field can be changed after.
+This page sets up remote access with **DDNS** and **Proxy**, through the two route templates. Each template only fills in a new route, and every field can be changed after.
 
 ## Before You Start
 
@@ -13,7 +13,7 @@ This page sets up remote access with **DDNS** and **Proxy**, through the three r
 1. Open **DDNS** and select **Add record**.
 2. Pick your **Provider**, enter the account details it asks for, and set **Zone** to `example.com`.
 3. Turn on **Follow the proxy's host names**, so every internet route you add later is kept pointed at this server.
-4. Select **Save**. To send it at once, select **Update every record** in **Troubleshooting > DDNS**. The row shows **Updated** once the provider took the address.
+4. Select **Save**. To send it at once, select **Update now** beside **Update every record** in **Troubleshooting > DDNS**. The row shows **Up to date** once the provider took the address.
 
 ## 2. Turn the Proxy On
 
@@ -34,9 +34,9 @@ Open **Proxy** and select **Add route**. The picker suggests your domain from th
 * **Certificate** is **Let's Encrypt** with **Pick for me**, which uses a DNS challenge through a DDNS record that covers both names. Let's Encrypt never reaches a local name, so a local address needs one.
 * Turn on **Wildcard certificate** to cover `example.com` and every name under it, so every other route under `example.com` shares the one certificate.
 
-Once saved, the row shows **HTTPS ready** within a minute or two. Then trust the proxy, below, so visitors from the internet get in.
+Once saved, the row shows **HTTPS** within a minute or two. Then trust the proxy, below, so visitors from the internet get in.
 
-### Blank
+### Other Service
 
 An empty route for any other service on your network.
 
@@ -46,11 +46,11 @@ An empty route for any other service on your network.
 
 ## 4. Trust the Proxy
 
-Open **Proxy**, then the **Jellyfin** section, and select **Trust the proxy**. Necto checks that the proxy reaches this Jellyfin, then sets Jellyfin to trust it and restarts Jellyfin once. Jellyfin then sees each visitor's real address, and internet visitors can reach the Jellyfin routes. **Undo** puts Jellyfin's network settings back.
+Open **Proxy**, select the Jellyfin route, and in its **Trust** part select **Trust the proxy**. Necto checks that the proxy reaches this Jellyfin, then sets Jellyfin to trust it and restarts Jellyfin once. Jellyfin then sees each visitor's real address, and internet visitors can reach the Jellyfin routes. **Undo** under **Undo trusting the proxy** puts Jellyfin's network settings back.
 
 ## 5. Check From Outside
 
-Open **Troubleshooting**, then **Proxy**, and select **Test from outside**. A few places on the internet try the first internet route's HTTPS port, and the Proxy page's **Checks** tab lists which connected. The **Check from the internet** task runs the same check every hour, and logs when access is lost.
+Open **Troubleshooting**, then **Proxy**, and under **Checks** select **Test connection** beside **Test from outside**. A few places on the internet try the first internet route's HTTPS port, and the Proxy page's **Checks** tab lists which connected. The **Check from the internet** task runs the same check every hour, and logs when access is lost.
 
 ## Next Steps
 
