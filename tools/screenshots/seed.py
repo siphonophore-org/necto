@@ -279,7 +279,7 @@ def notifications(api):
 
 
 class _EmptyArr(BaseHTTPRequestHandler):
-    """A stand-in Radarr and Sonarr that holds nothing, so a request can be checked against it while the kit seeds."""
+    """A stand-in Radarr, Sonarr and Lidarr that holds nothing, so a request can be checked against it while the kit seeds."""
 
     def do_GET(self):
         body = json.dumps([]).encode()
@@ -294,17 +294,20 @@ class _EmptyArr(BaseHTTPRequestHandler):
 
 
 def arr_servers(api, url=None):
-    """A Radarr and a Sonarr, since a type is requestable only while a server takes it. url points both at a stand-in
+    """A Radarr, a Sonarr and a Lidarr, since a type is requestable only while a server takes it. url points both at a stand-in
     while requests are seeded, and the demo addresses show otherwise."""
     cfg = config(api)
     requests = cfg.setdefault('Requests', {})
     radarr = url or 'http://radarr.example.com:7878'
     sonarr = url or 'http://sonarr.example.com:8989'
+    lidarr = url or 'http://lidarr.example.com:8686'
     requests['ArrServers'] = [
         {'Name': 'Radarr', 'Type': 'Movie', 'Url': radarr, 'ApiKey': 'demo', 'IsDefault': True,
          'Profiles': [{'Name': 'HD', 'QualityProfileId': 1, 'RootFolder': '/movies'}]},
         {'Name': 'Sonarr', 'Type': 'Series', 'Url': sonarr, 'ApiKey': 'demo', 'IsDefault': True,
          'Profiles': [{'Name': 'HD', 'QualityProfileId': 1, 'RootFolder': '/tv'}]},
+        {'Name': 'Lidarr', 'Type': 'Music', 'Url': lidarr, 'ApiKey': 'demo', 'IsDefault': True,
+         'Profiles': [{'Name': 'Lossless', 'QualityProfileId': 1, 'MetadataProfileId': 1, 'RootFolder': '/music'}]},
     ]
     save_config(api, cfg)
 

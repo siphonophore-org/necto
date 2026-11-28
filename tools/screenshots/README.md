@@ -52,7 +52,7 @@ Each shot prints `ok`, or the errors the page logged. Look at every PNG it write
 * `seed` seeds again on a running server, for data added to `seed.py`.
 * The kit points DDNS's address lookups at `example.com` before Jellyfin first starts, and writes the DDNS status with the demo address while Jellyfin is stopped, so the real public address never shows.
 * Each WireGuard peer brings its own public key, since the kit does not download wireguard-go.
-* Requests are seeded against a stand-in Radarr and Sonarr the seed runs on the host, which the container reaches as `host.docker.internal`, since a type is requestable only while a server takes it. The servers then show demo addresses.
+* Requests are seeded against a stand-in Radarr, Sonarr and Lidarr the seed runs on the host, which the container reaches as `host.docker.internal`, since a type is requestable only while a server takes it. The servers then show demo addresses.
 * Proxy routes use self-signed certificates, so no certificate authority is asked about `example.com`.
 * Notification channels are added last, after the demo events. Their made up addresses fail any later send.
 * The live updates socket cannot follow the demo address, so its errors are left out of what each shot prints.
