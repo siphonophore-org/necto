@@ -32,7 +32,7 @@ A section's tile is green while the group gives members anything in it, such as 
 
 ## Members
 
-A user is in one group at most. The member list names the group a user is in now, and saving moves them here. Administrators may do everything in Necto, so no group holds them, and Necto never writes their Jellyfin settings. A member promoted to administrator leaves their group on the next group save or server start, and a deleted user leaves at once.
+A user is in one group at most. The member list names the group each user is in, and saving moves them here. Administrators may do everything in Necto, so no group holds them, and Necto never writes their Jellyfin settings. A member promoted to administrator leaves their group on the next group save or server start, and a deleted user leaves at once.
 
 **Settings > Groups > Group for new users** sets the group a new user joins. With **Everyone** picked, a new user joins no group.
 
