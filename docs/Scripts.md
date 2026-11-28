@@ -272,7 +272,7 @@ Fill in the method, URL, headers, content type, and body for the service, as in 
 
 Placeholders may fill the command, but a value holding a path (a `/`, a `\`, or `..`) is refused there, so an event value such as a device name can never change which program runs. Pass such values as arguments.
 
-Use **Check path** to confirm the server can see the file and that it is executable. The server runs it as the account Jellyfin runs under, in the folder that holds the script unless you set a working folder. It is stopped after its **Timeout**, a duration in minutes and seconds. A timeout of 0 uses the **Default command timeout** in **Settings > Scripts**. A script may start a background process and exit. The step reports the script's own exit code as soon as it finishes.
+Use **Check path** to confirm the server can see the file and that it is executable. The server runs it as the account Jellyfin runs under, in the folder that holds the script unless you set a working folder. It is stopped after its **Timeout**, a duration in minutes and seconds. A timeout of 0 uses the **Default command timeout** in **Settings > Scripts**. A script may start a background process and exit. The step reports the script's own exit code, at most 5 seconds after it finishes while the background process still holds its output. Send a background process's output to a file, such as `notify > /tmp/notify.log 2>&1 &`, since the step stops reading it once it reports.
 
 **Run directly** passes each line of **Arguments** as exactly one argument, with placeholders filled, so a value containing spaces or quotes never splits into more.
 

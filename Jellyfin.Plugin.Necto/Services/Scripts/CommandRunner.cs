@@ -67,6 +67,7 @@ public static class CommandRunner
         catch (TimeoutException)
         {
             Kill(process);
+            await WaitForPipes(outputClosed, errorClosed).ConfigureAwait(false);
             return new CommandResult(null, true, output.ToString(), null);
         }
         catch (OperationCanceledException)
@@ -77,15 +78,21 @@ public static class CommandRunner
 
         // Waits for both pipes to close, so every line is read even on a busy machine. A background child keeps
         // the pipes open, so the wait stops after the grace period. The script itself has finished.
+        await WaitForPipes(outputClosed, errorClosed).ConfigureAwait(false);
+
+        return new CommandResult(process.ExitCode, false, output.ToString(), null);
+    }
+
+    // The script has already finished, so a cancel here would only lose its result. The wait is bounded instead.
+    private static async Task WaitForPipes(TaskCompletionSource outputClosed, TaskCompletionSource errorClosed)
+    {
         try
         {
-            await Task.WhenAll(outputClosed.Task, errorClosed.Task).WaitAsync(OutputGrace, cancellationToken).ConfigureAwait(false);
+            await Task.WhenAll(outputClosed.Task, errorClosed.Task).WaitAsync(OutputGrace).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
         }
-
-        return new CommandResult(process.ExitCode, false, output.ToString(), null);
     }
 
     private static void Receive(OutputBuffer output, string? line, TaskCompletionSource closed)
