@@ -40,13 +40,27 @@ public sealed class WaitingChecker : IHostedService, IDisposable
         return Task.CompletedTask;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Stops the checks. The check under way ends after the request it is on, and stopping waits for it only as long as
+    /// the host allows.
+    /// </summary>
+    /// <param name="cancellationToken">Ends the wait when the host stops waiting.</param>
+    /// <returns>A task that completes once the checks stopped, or the host stopped waiting.</returns>
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         await _stopping.CancelAsync().ConfigureAwait(false);
-        if (_checking is { } checking)
+        if (_checking is not { } checking)
         {
-            await checking.ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            await checking.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The host stopped waiting: the check under way is left to end on its own.
         }
     }
 
