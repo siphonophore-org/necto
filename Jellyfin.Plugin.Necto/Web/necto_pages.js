@@ -1237,10 +1237,6 @@ export default function (view) {
             render: renderTab
         });
         view.querySelector('#pagesTabs').appendChild(tabs.element);
-        page.addCleanup(function () {
-            Object.keys(tables).forEach(function (key) { tables[key].destroy(); });
-            tables = {};
-        });
     }
 
     // loadPage

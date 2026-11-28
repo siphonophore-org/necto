@@ -727,12 +727,6 @@ export default function (view) {
                     ]
                 });
             }
-            p.addCleanup(function () {
-                if (table) table.destroy();
-                table = null;
-                if (peersByUser) peersByUser.destroy();
-                peersByUser = null;
-            });
         },
         load: function () {
             load();

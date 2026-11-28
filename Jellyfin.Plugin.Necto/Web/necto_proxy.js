@@ -1322,17 +1322,11 @@ export default function (view) {
                 render: function (tab, panel) {
                     panel.classList.add('stolon-stack');
                     if (tab.id === 'routes') panel.appendChild(view.querySelector('#proxyRoutes'));
-                    else if (tab.id === 'visitors') { visitors = createVisitors(panel); visitors.load(); }
-                    else { details = createProxyDetails(shared); panel.appendChild(details.element); details.load(); }
+                    else if (tab.id === 'visitors') { visitors = createVisitors(panel); return Promise.resolve(visitors.load()); }
+                    else { details = createProxyDetails(shared); panel.appendChild(details.element); return Promise.resolve(details.load()); }
                 }
             });
             view.querySelector('#proxyTabs').appendChild(tabs.element);
-            pg.addCleanup(function () {
-                if (visitors) visitors.destroy();
-                visitors = null;
-                if (details) details.destroy();
-                details = null;
-            });
         },
         load: function (bag, pg) {
             loadAll();

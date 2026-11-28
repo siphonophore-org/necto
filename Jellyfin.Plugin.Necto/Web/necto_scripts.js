@@ -296,7 +296,6 @@ export default function (view) {
             onRowClick: function (script) { selectScript(script.Id); },
             onReload: function () { reloadScripts(); }
         });
-        page.addCleanup(function () { if (table) { table.destroy(); table = null; } });
     }
 
     // renderTable
@@ -413,10 +412,6 @@ export default function (view) {
             fold.element.setAttribute('data-fold', section.getAttribute('data-fold'));
             section.parentNode.replaceChild(fold.element, section);
             folds[section.getAttribute('data-fold')] = fold;
-        });
-        page.addCleanup(function () {
-            Object.keys(folds).forEach(function (key) { folds[key].destroy(); });
-            folds = {};
         });
     }
 
@@ -1699,7 +1694,6 @@ export default function (view) {
                 ]
             });
         }
-        page.addCleanup(function () { history.destroy(); });
         el('btnRenameScript').addEventListener('click', renameScript);
         el('btnRemoveScript').addEventListener('click', removeScript);
         el('btnSaveScript').addEventListener('click', function () {
@@ -1723,7 +1717,7 @@ export default function (view) {
             },
             onClose: function (value) { if (value !== 'saved' && value !== 'removed' && tracker && tracker.isDirty()) discard(); }
         });
-        page.addCleanup(function () { if (sidecar) sidecar.destroy(); });
+        page.addCleanup(function () { if (sidecar) sidecar.close(); });
         createTable();
 
         el('scriptDescription').addEventListener('input', function () { current().Description = this.value; edited(); });

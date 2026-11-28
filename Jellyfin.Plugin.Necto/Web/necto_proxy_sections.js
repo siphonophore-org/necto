@@ -507,11 +507,9 @@ export function createProxyDetails(shared) {
     var t = shared.t;
     var esc = nectoModule.escapeHtml;
     var status = h('div', { class: 'stolon-status-text', role: 'status' });
-    var recoveryPath = h('pre', { class: 'stolon-code stolon-code-block', 'data-role': 'recovery-path' });
     var table = nectoModule.createRowsTable(shared, {
-        search: { enabled: true, placeholder: t.tr('ProxySearchChecks') },
-        text: function (row) { return row.label + ' ' + row.value; },
-        emptyState: { message: t.tr('ProxyErrorLoad'), filteredMessage: t.tr('ProxyEmptyChecksMatch') },
+        search: { enabled: false },
+        emptyState: { message: t.tr('ProxyErrorLoad') },
         columns: [{
             key: 'label', type: 'custom', label: t.tr('LabelName'),
             render: function (row) {
@@ -520,12 +518,7 @@ export function createProxyDetails(shared) {
             }
         }]
     });
-    var element = h('div', { class: 'stolon-stack', 'data-role': 'proxy-details' }, [
-        table.element,
-        status,
-        h('div', { class: 'fieldDescription', text: t.tr('ProxyRecoveryHelp') }),
-        recoveryPath
-    ]);
+    var element = h('div', { class: 'stolon-stack', 'data-role': 'proxy-details' }, [table.element, status]);
 
     return {
         element: element,
@@ -535,7 +528,6 @@ export function createProxyDetails(shared) {
                 shared.request('Proxy/Defaults'),
                 shared.request('Proxy/Visitors').catch(function () { return null; })
             ]).then(function (answers) {
-                recoveryPath.textContent = (answers[0] && answers[0].DisableFlagPath) || 'DISABLE';
                 return table.setRows(detailRows(answers[0], answers[1], answers[2], shared));
             }).catch(function (err) {
                 return shared.errorText(err, t.tr('ProxyErrorLoad')).then(function (text) { shared.setStatus(status, text, true); });
@@ -546,7 +538,8 @@ export function createProxyDetails(shared) {
 }
 
 // buildTroubleshooting
-// Fills the Proxy section of Troubleshooting: the check from outside, the tasks, and the repairs. What the proxy runs
+// Fills the Proxy section of Troubleshooting: the check from outside, the tasks, and the repairs, with the path of the
+// file that turns the proxy off without the dashboard. What the proxy runs
 // with shows in Details on the Proxy page.
 //
 // Inputs
@@ -560,6 +553,12 @@ function buildTroubleshooting(content, ctx) {
     var t = shared.t;
     var pollers = [];
     var status = h('div', { class: 'stolon-status-text', role: 'status', 'data-role': 'status' });
+    // Turning the proxy off from the server itself, for when the proxy keeps the dashboard out: the file's path shows
+    // under the row's help, and Copy path copies it.
+    var recovery = nectoModule.createResetRow({ icon: 'power_settings_new', label: t.tr('ProxyRecoveryLabel'), help: t.tr('ProxyRecoveryHelp'), button: t.tr('PagesCopyPath'), action: 'copy-recovery' });
+    var recoveryPath = h('code', { class: 'stolon-mono', 'data-role': 'recovery-path' });
+    var recoveryHelp = recovery.element.querySelector('.fieldDescription');
+    if (recoveryHelp) recoveryHelp.appendChild(h('div', {}, [recoveryPath]));
     [
         status,
         h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderChecks') }),
@@ -573,7 +572,8 @@ function buildTroubleshooting(content, ctx) {
         nectoModule.createResetGroup([
             nectoModule.createResetRow({ icon: 'restart_alt', label: t.tr('ProxyRestart'), help: t.tr('ProxyRestartHelp'), button: t.tr('Restart'), action: 'restart' }),
             nectoModule.createResetRow({ icon: 'settings_backup_restore', label: t.tr('ProxyResetDefaults'), help: t.tr('ProxyResetDefaultsHelp'), button: t.tr('Reset'), action: 'reset', destructive: true }),
-            nectoModule.createResetRow({ icon: 'delete_sweep', label: t.tr('ProxyClearHistory'), help: t.tr('ProxyClearHistoryHelp'), button: t.tr('ButtonClear'), action: 'clear', destructive: true })
+            nectoModule.createResetRow({ icon: 'delete_sweep', label: t.tr('ProxyClearHistory'), help: t.tr('ProxyClearHistoryHelp'), button: t.tr('ButtonClear'), action: 'clear', destructive: true }),
+            recovery
         ]).element
     ].forEach(function (n) { content.appendChild(n); });
 
@@ -648,8 +648,16 @@ function buildTroubleshooting(content, ctx) {
         });
     });
 
+    button('copy-recovery').addEventListener('click', function () {
+        shared.copyToClipboard(recoveryPath.textContent).then(function (ok) { report(t.tr(ok ? 'ProxyToastPathCopied' : 'ProxyErrorCopyPath'), !ok); });
+    });
+
     return {
-        load: function () {},
+        load: function () {
+            return shared.request('Proxy/Status').then(function (s) {
+                recoveryPath.textContent = (s && s.DisableFlagPath) || 'DISABLE';
+            }).catch(function () { recoveryPath.textContent = 'DISABLE'; });
+        },
         destroy: function () {
             pollers.splice(0).forEach(function (p) { if (p && p.cancel) p.cancel(); });
         }

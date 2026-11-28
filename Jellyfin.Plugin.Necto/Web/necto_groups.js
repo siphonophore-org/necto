@@ -1122,7 +1122,6 @@ export default function (view) {
                     ]
                 });
             }
-            pg.addCleanup(function () { resets.destroy(); });
         },
         load: function () {
             loadGroups();

@@ -322,13 +322,14 @@ test('Troubleshooting holds only the Proxy and DDNS rows, one Reset per DDNS rec
     await settle();
 
     var section = view.querySelector('[data-tool="proxy"]');
-    // What the proxy runs with shows in Details on the Proxy page, and Trust and Undo there too.
+    // What the proxy runs with shows in Checks on the Proxy page, and Trust and Undo there too. The file that turns
+    // the proxy off without the dashboard is a repair here.
     assert.equal(section.textContent.indexOf('http://[::]:80'), -1);
-    assert.equal(section.textContent.indexOf('DISABLE'), -1);
+    assert.equal(section.querySelector('[data-role="recovery-path"]').textContent, '/config/Jellyfin.Plugin.Necto.Proxy/DISABLE');
     assert.equal(section.querySelector('.stolon-definition-list, pre'), null);
     assert.equal(section.querySelector('[data-action="undo"]'), null);
     assert.deepEqual(Array.prototype.map.call(section.querySelectorAll('[data-action]'), function (b) { return b.getAttribute('data-action'); }),
-        ['reach', 'task-external', 'task-certificates', 'task-locations', 'restart', 'reset', 'clear']);
+        ['reach', 'task-external', 'task-certificates', 'task-locations', 'restart', 'reset', 'clear', 'copy-recovery']);
     var ddns = view.querySelector('[data-tool="ddns"]');
     // Update now and why the public IP was not found live on the DDNS page.
     assert.equal(ddns.querySelector('[data-action="update-now"]'), null);
@@ -336,7 +337,7 @@ test('Troubleshooting holds only the Proxy and DDNS rows, one Reset per DDNS rec
     assert.deepEqual(texts(ddns, '[data-record] .stolon-reset-info > div:first-child'), ['home.example.com', 'media.example.com']);
 });
 
-test('the Checks tab of the Proxy page lists what the proxy runs with in a table, and the recovery file', async function () {
+test('the Checks tab of the Proxy page lists what the proxy runs with in a table with no search', async function () {
     var page = installPage({});
     routeApi(page, {
         'GET Proxy/Status': { Addresses: ['http://[::]:80'], Backend: 'http://127.0.0.1:8096/', DisableFlagPath: '/config/Jellyfin.Plugin.Necto.Proxy/DISABLE', Reachability: { CheckedUtc: '2026-11-26T12:00:00Z', Reachable: true, Nodes: [] } },
@@ -356,7 +357,8 @@ test('the Checks tab of the Proxy page lists what the proxy runs with in a table
     assert.match(cells, /Listening on[\s\S]*http:\/\/\[::\]:80/);
     assert.match(cells, /The location database is downloading\./);
     assert.match(cells, /Reachable[\s\S]*Yes/);
-    assert.equal(details.element.querySelector('[data-role="recovery-path"]').textContent, '/config/Jellyfin.Plugin.Necto.Proxy/DISABLE');
+    assert.equal(details.element.querySelector('[data-role="recovery-path"]'), null);
+    assert.equal(details.element.querySelector('.stolon-table-controls input'), null);
 });
 
 // openProxyPage

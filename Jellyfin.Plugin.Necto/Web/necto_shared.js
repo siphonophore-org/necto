@@ -353,8 +353,9 @@ export function createNectoPage(view, opts) {
                 if (opts.bind) opts.bind(bag, page);
             });
         },
+        // The first load returns its promise, so Stolon holds the page behind a spinner until its data is in.
         load: function () {
-            bound.then(function () { if (opts.load) opts.load(bag, page); });
+            return bound.then(function () { return opts.load ? opts.load(bag, page) : undefined; });
         },
         onHide: pass(opts.onHide)
     });
@@ -817,12 +818,13 @@ export function createToolTabs(host, options) {
     var tabs = createSubTabs({
         label: options.label,
         tabs: options.tabs.map(function (tab) { return { id: tab.id, label: tab.label }; }),
+        // A later tab's first open returns its load, so Stolon holds the tab behind a spinner until its data is in.
         render: function (tab, panel) {
             panel.classList.add('stolon-stack');
             var spec = specs[tab.id];
             if (spec === options.tabs[0]) first.forEach(function (node) { panel.appendChild(node); });
             else if (spec.element) panel.appendChild(spec.element);
-            if (spec.open) spec.open();
+            return spec.open ? Promise.resolve(spec.open()) : undefined;
         }
     });
     tabs.element.setAttribute('data-role', 'tool-tabs');

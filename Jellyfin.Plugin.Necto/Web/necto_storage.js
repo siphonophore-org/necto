@@ -1029,10 +1029,8 @@ export default function (view) {
                 this.title = checkedAt ? t.format('StorageLastChecked', shared.formatRelativeTime(checkedAt)) : t.tr('Refresh');
             });
         }
-        page.addCleanup(function () {
-            closeDisk();
-            if (table) { table.destroy(); table = null; }
-        });
+        // The table lives as long as the page, which Jellyfin keeps, so leaving the tool closes only the sidecar.
+        page.addCleanup(closeDisk);
     }
 
     nectoModule.createNectoPage(view, { page: 'necto_storage', bind: bindPage, load: function () { check(); } });
