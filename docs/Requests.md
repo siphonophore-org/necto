@@ -204,7 +204,7 @@ Requests also turn available as soon as their titles are scanned in.
 
 ## Troubleshooting
 
-**Troubleshooting > Requests** runs each scheduled task now. **Verify requests** and then **Refresh status** check every open request against the library, Radarr, and Sonarr at once.
+**Troubleshooting > Requests** runs each scheduled task now. **Verify requests** and then **Refresh status** check every open request against the library, Radarr, Sonarr, and Lidarr at once.
 
 ![Requests troubleshooting](screenshots/troubleshooting/Requests.png)
 
@@ -216,7 +216,7 @@ Requests also turn available as soon as their titles are scanned in.
 | A title is in the library but the request is not available | Run **Verify requests**, or select **Mark available** on the request |
 | The request page's rows are empty | Check that TMDb can be reached, then run **Refresh discovery** |
 | A user cannot request | Check that one of their groups has **Allow requests** and the type they want |
-| The request page looks off after a Jellyfin update | The server log names the classes the web client no longer styles |
+| The request page looks off after a Jellyfin update | The server log names the classes the web client does not style |
 
 ## Security
 
