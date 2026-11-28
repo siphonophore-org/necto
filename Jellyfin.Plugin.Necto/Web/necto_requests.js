@@ -797,8 +797,16 @@ export default function (view) {
             items.push({ label: t.tr('LabelJellyfin'), value: library });
         }
         var details = nectoModule.createDefinitionList({ items: items });
+        // Where it goes, its seasons, its links, and its overview sit in Details, led by its tile.
+        var detailSection = nectoModule.createCollapsibleSection({
+            title: t.tr('LabelDetails'), icon: 'info', collapsible: false,
+            content: h('div', { class: 'stolon-stack', 'data-role': 'details' }, [
+                details.element,
+                r.Overview ? h('div', { class: 'fieldDescription', text: r.Overview }) : null
+            ])
+        });
         var status = h('div', { class: 'stolon-status-text', role: 'alert', 'data-role': 'status' });
-        var parts = [card, details];
+        var parts = [card, details, detailSection];
 
         // The requester with their picture, then the notes on the request.
         var requester = nectoModule.createUserChip({ name: r.UserName, image: userImage(r.UserId, imageTags), text: t.format('RequestsValueRequestedOn', when(r.CreatedUtc)) });
@@ -825,8 +833,7 @@ export default function (view) {
 
         var body = h('div', { class: 'stolon-stack', 'data-role': 'request-detail' }, [
             card.element,
-            details.element,
-            r.Overview ? h('div', { class: 'fieldDescription', text: r.Overview }) : null,
+            detailSection.element,
             requesterSection.element,
             joinedSection ? joinedSection.element : null,
             status

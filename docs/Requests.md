@@ -5,7 +5,7 @@ Requests lets users search for movies, shows, artists, and albums, see what the 
 ## How It Works
 
 1. A user finds a title on the request page at `/requests` and requests it, picking a profile, such as 1080p or 4K, and for a show its seasons.
-2. An administrator, or a member of a group with **Manage requests**, approves or rejects it on the **Requests** tool or on the request page. A group with **Auto approve movies**, **Auto approve series**, or **Auto approve music** skips that step, and so does a title whose rating is listed in **Auto approve when rated**.
+2. An administrator, or a member of a group with **Manage requests**, approves or rejects it on the **Requests** tool or on the request page. A group with **Auto approve movies**, **Auto approve shows**, or **Auto approve music** skips that step, and so does a title whose rating is listed in **Auto approve when rated**.
 3. An approved request goes to Radarr (movies), Sonarr (shows), or Lidarr (artists and albums), which downloads it. The download's progress shows on the request.
 4. Once the title is in the library, the request turns available and the requester hears of it through **Notifications**.
 
@@ -88,7 +88,7 @@ The settings below show while **Enable requests** is on. Each group, from **Rule
 | **Remind administrators after (days)** | Sends the "Aging request" event once for a request waiting this long. 0 turns it off | 0 |
 | **Reject after (days)** | Rejects requests waiting this long. 0 turns it off | 0 |
 | **Auto reject reason** | Tells the requester why such a request was rejected | Not approved in time. Request it again if you still want it. |
-| **Full series only** | Requests a show whole, so no one picks seasons. Shows with a Sonarr | Off |
+| **Whole shows only** | Requests a show whole, so no one picks seasons. Shows with a Sonarr | Off |
 | **Allow specials** | Lets a show's specials be requested, each on its own. Shows with a Sonarr | Off |
 
 With **Reject after (days)** set, the "Expiring request" event is sent on each of the last three days.
@@ -98,7 +98,7 @@ With **Reject after (days)** set, the "Expiring request" event is sent on each o
 | Setting | What it does | Default |
 | :--- | :--- | :--- |
 | **Movie quota window (days)** | Sets how many days back a group's **Movie quota** counts. Shows with a Radarr | 7 |
-| **Series quota window (days)** | Sets how many days back a group's **Series quota** counts. A show counts once, however many of its seasons. Shows with a Sonarr | 7 |
+| **Show quota window (days)** | Sets how many days back a group's **Show quota** counts. A show counts once, however many of its seasons. Shows with a Sonarr | 7 |
 | **Music quota window (days)** | Sets how many days back a group's **Music quota** counts, artists and albums together. Shows with a Lidarr | 7 |
 
 The part shows while any of its windows does.
@@ -152,18 +152,18 @@ Each group's **Requests** section sets what its members may do. A user is in one
 | Permission | What it does |
 | :--- | :--- |
 | **Allow requests** | Lets members request. The fields below apply while it is on |
-| **Movies**, **Series**, **Music** | Sets which types members may request. **Music** covers artists and albums |
+| **Movies**, **Shows**, **Music** | Sets which types members may request. **Music** covers artists and albums |
 | **Unreleased titles** | Lets members request titles that are not out yet |
-| **Auto approve movies**, **Auto approve series**, **Auto approve music** | Approves members' requests of that type at once |
+| **Auto approve movies**, **Auto approve shows**, **Auto approve music** | Approves members' requests of that type at once |
 | **Open requests at once** | Sets the most requests a member may have open. 0 is no limit |
-| **Movie quota**, **Series quota**, **Music quota** | Sets how many a member may request in the window set in **Settings**. **Music quota** counts artists and albums together. 0 is no limit |
-| **Seasons per series** | Sets the most seasons of one show a member may request. 0 is no limit |
-| **Movie profiles**, **Series profiles**, **Music profiles** | Sets the profiles members pick from. None ticked is every profile |
+| **Movie quota**, **Show quota**, **Music quota** | Sets how many a member may request in the window set in **Settings**. **Music quota** counts artists and albums together. 0 is no limit |
+| **Seasons per show** | Sets the most seasons of one show a member may request. 0 is no limit |
+| **Movie profiles**, **Show profiles**, **Music profiles** | Sets the profiles members pick from. None ticked is every profile |
 | **See all requests** | Lets members open anyone's request, without notes or rejection reasons |
 | **See requesters** | Shows who made other people's requests |
 | **Manage requests** | Lets members approve, reject, edit, and remove anyone's requests, on the request page and through the API |
 
-A permission for one type shows only while a server for it is set up: movies with a Radarr, series with a Sonarr, and music with a Lidarr. A hidden one keeps its value, and the server never applies it while the type has no server.
+A permission for one type shows only while a server for it is set up: movies with a Radarr, shows with a Sonarr, and music with a Lidarr. A hidden one keeps its value, and the server never applies it while the type has no server.
 
 Administrators may do everything, with no limit. A member of a group with **Manage requests** acts as an administrator within Requests, so their own requests skip approval and limits, and they see every library item a request names.
 
