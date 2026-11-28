@@ -921,7 +921,7 @@
   "NotificationsLabelSmtpTls": "Use STARTTLS",
   "NotificationsLabelSmtpUser": "SMTP user name",
   "NotificationsLogCleared": "Log cleared.",
-  "NotificationsLogHelp": "Lists the latest sends, newest first, since the server started.",
+  "NotificationsLogHelp": "Lists each send, newest first.",
   "NotificationsMethodBrowser": "Browser",
   "NotificationsNoEvents": "No events",
   "NotificationsNoEventsListed": "No events match.",

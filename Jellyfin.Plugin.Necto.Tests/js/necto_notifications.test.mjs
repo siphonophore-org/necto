@@ -104,7 +104,7 @@ test('the Settings section fills from its route and saves back through it, keepi
     var opened = await openTool('settings', { 'PUT Notifications/Settings': function (o) { return JSON.parse(o.data); } });
     var section = opened.section;
 
-    assert.deepEqual(texts(section, '.stolon-subsection-title'), ['User channels', 'Links', 'Email server', "Administrators' channels"]);
+    assert.deepEqual(texts(section, '.stolon-subsection-title'), ['User channels', 'Links', 'Email server', "Administrators' channels", 'Send log', 'Browsers']);
     assert.equal(section.querySelector('[data-field="ServerUrl"]').value, 'https://media.example.com');
     assert.equal(section.querySelector('[data-field="Smtp.Host"]').value, 'smtp.example.com');
     assert.equal(section.querySelectorAll('[data-role="channels"] .stolon-table-row').length, 3);
@@ -187,7 +187,7 @@ test('Settings ends with the send log and the browsers in tables, and Troublesho
     assert.match(cells('log'), /Invite used[\s\S]*Could not send\.[\s\S]*Failed/);
     assert.match(cells('browsers'), /viewer[\s\S]*Safari/);
     assert.equal(settings.section.querySelector('[data-role="held"]').textContent, '2 Jellyfin messages wait for an app to come online.');
-    var titles = texts(settings.section, '.stolon-collapsible-section .stolon-collapsible-title');
+    var titles = texts(settings.section, '.stolon-subsection-title');
     assert.deepEqual(titles.slice(-2), ['Send log', 'Browsers']);
 
     var opened = await openTool('troubleshooting', { 'POST Notifications/Push/Keys': { Count: 1 } });
