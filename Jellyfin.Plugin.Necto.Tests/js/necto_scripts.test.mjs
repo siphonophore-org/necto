@@ -70,9 +70,24 @@ test('every importable example in the docs names its script and uses known trigg
     blocks.forEach(function (script) {
         assert.ok(script.Name, JSON.stringify(script));
         assert.ok((script.Triggers || []).length > 0, script.Name);
+        assert.deepEqual(common.oneKind(script.Triggers), script.Triggers, script.Name);
         assert.ok((script.Operations || []).length > 0, script.Name);
         script.Operations.forEach(function (op) { assert.ok(types[op.Type], script.Name + ' ' + op.Type); });
     });
+});
+
+test('a script keeps one kind of trigger: a webhook, then a schedule alone, then events', async function () {
+    installPage({});
+    var common = await loadScript('necto_scripts_common.js');
+
+    assert.deepEqual(common.oneKind(['PlaybackStart', 'Webhook', 'Schedule']), ['Webhook']);
+    assert.deepEqual(common.oneKind(['Schedule', 'Manual']), ['Schedule']);
+    assert.deepEqual(common.oneKind(['Schedule', 'ItemAdded', 'ItemAdded']), ['ItemAdded']);
+    assert.deepEqual(common.oneKind([]), []);
+    assert.equal(common.triggerKind(['Webhook']), 'Webhook');
+    assert.equal(common.triggerKind(['Schedule']), 'Schedule');
+    assert.equal(common.triggerKind(['Schedule', 'ItemAdded']), 'Events');
+    assert.equal(common.triggerKind([]), 'Events');
 });
 
 test('the Scripts section of Settings saves its three settings into the Scripts part of the config', async function () {

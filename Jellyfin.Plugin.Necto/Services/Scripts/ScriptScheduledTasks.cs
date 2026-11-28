@@ -144,7 +144,7 @@ public sealed class ScriptScheduledTasks : IHostedService
             try
             {
                 var scheduled = (ScriptConfig.Current()?.Scripts
-                        .Where(s => s.Triggers.Contains(ScriptTrigger.Schedule))
+                        .Where(TriggerKinds.IsScheduled)
                         .Select(s => s.Id)
                         .ToList() ?? new List<Guid>())
                     .ToHashSet();

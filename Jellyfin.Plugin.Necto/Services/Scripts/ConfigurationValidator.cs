@@ -48,8 +48,8 @@ public static partial class ConfigurationValidator
     private static readonly HashSet<string> HttpMethods = new(StringComparer.OrdinalIgnoreCase) { "GET", "POST", "PUT", "PATCH", "DELETE" };
 
     /// <summary>
-    /// Fills in what a client may leave out: new scripts get an ID, names and values are trimmed, and
-    /// duplicate triggers and kinds are dropped.
+    /// Fills in what a client may leave out: new scripts get an ID, names and values are trimmed, duplicate
+    /// triggers and kinds are dropped, and each script keeps one kind of trigger.
     /// </summary>
     /// <param name="config">The incoming configuration.</param>
     public static void Normalize(ScriptSettings config)
@@ -77,8 +77,9 @@ public static partial class ConfigurationValidator
         script.Name = (script.Name ?? string.Empty).Trim();
         script.Description = (script.Description ?? string.Empty).Trim();
 
-        // Run now is how an administrator starts any script, never a trigger one listens for.
-        script.Triggers = (script.Triggers ?? new()).Where(t => t != ScriptTrigger.Manual).Distinct().ToList();
+        // Run now is how an administrator starts any script, never a trigger one listens for. A script runs on a
+        // webhook alone, a schedule alone, or events, so a mix keeps the webhook, then the schedule, then the events.
+        script.Triggers = TriggerKinds.OneKind(script.Triggers);
         script.OnFailureScriptId = (script.OnFailureScriptId ?? string.Empty).Trim();
         script.WebhookToken = (script.WebhookToken ?? string.Empty).Trim();
         if (script.WebhookToken.Length == 0 && script.Triggers.Contains(ScriptTrigger.Webhook))
@@ -180,6 +181,11 @@ public static partial class ConfigurationValidator
         if (script.Triggers.Any(t => !Enum.IsDefined(t)))
         {
             throw new ArgumentException(label + "has an unknown trigger.");
+        }
+
+        if (!TriggerKinds.OneKind(script.Triggers).SequenceEqual(script.Triggers.Where(t => t != ScriptTrigger.Manual).Distinct()))
+        {
+            throw new ArgumentException(label + "runs on a webhook, a schedule, or events, never a mix.");
         }
 
         if (script.ItemKinds.Any(k => !Enum.IsDefined(k)))

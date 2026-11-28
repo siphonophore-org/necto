@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Jellyfin.Plugin.Necto.Configuration.Scripts;
 using Jellyfin.Plugin.Necto.Services.Scripts;
 using Xunit;
@@ -115,7 +116,7 @@ public class ConfigurationValidatorTests
     public void RejectsABadScheduleTime()
     {
         var script = Valid();
-        script.Triggers.Add(ScriptTrigger.Schedule);
+        script.Triggers = new List<ScriptTrigger> { ScriptTrigger.Schedule };
         script.ScheduleMode = ScheduleMode.Daily;
         script.ScheduleTime = "25:00";
         Assert.Throws<ArgumentException>(() => ConfigurationValidator.Validate(script));
@@ -125,10 +126,44 @@ public class ConfigurationValidatorTests
     public void AcceptsNoScheduleWithoutATime()
     {
         var script = Valid();
-        script.Triggers.Add(ScriptTrigger.Schedule);
+        script.Triggers = new List<ScriptTrigger> { ScriptTrigger.Schedule };
         script.ScheduleMode = ScheduleMode.None;
         script.ScheduleTime = string.Empty;
         ConfigurationValidator.Validate(script);
+    }
+
+    [Theory]
+    [InlineData(new[] { ScriptTrigger.Webhook, ScriptTrigger.Schedule, ScriptTrigger.PlaybackStart }, new[] { ScriptTrigger.Webhook })]
+    [InlineData(new[] { ScriptTrigger.PlaybackStart, ScriptTrigger.Webhook }, new[] { ScriptTrigger.Webhook })]
+    [InlineData(new[] { ScriptTrigger.Schedule, ScriptTrigger.Manual }, new[] { ScriptTrigger.Schedule })]
+    [InlineData(new[] { ScriptTrigger.Schedule, ScriptTrigger.PlaybackStart, ScriptTrigger.ItemAdded }, new[] { ScriptTrigger.PlaybackStart, ScriptTrigger.ItemAdded })]
+    [InlineData(new ScriptTrigger[0], new ScriptTrigger[0])]
+    public void NormalizeKeepsOneKindOfTrigger(ScriptTrigger[] stored, ScriptTrigger[] kept)
+    {
+        var script = Valid();
+        script.Triggers = stored.ToList();
+        ConfigurationValidator.Normalize(script);
+        Assert.Equal(kept, script.Triggers);
+        ConfigurationValidator.Validate(script);
+    }
+
+    [Theory]
+    [InlineData(new[] { ScriptTrigger.Webhook }, TriggerKind.Webhook)]
+    [InlineData(new[] { ScriptTrigger.Schedule }, TriggerKind.Schedule)]
+    [InlineData(new[] { ScriptTrigger.Schedule, ScriptTrigger.PlaybackStart }, TriggerKind.Events)]
+    [InlineData(new[] { ScriptTrigger.PlaybackStart }, TriggerKind.Events)]
+    [InlineData(new ScriptTrigger[0], TriggerKind.Events)]
+    public void KindOfNamesTheScriptsOneKind(ScriptTrigger[] triggers, TriggerKind kind)
+    {
+        Assert.Equal(kind, TriggerKinds.KindOf(triggers));
+    }
+
+    [Fact]
+    public void RejectsAMixOfTriggerKinds()
+    {
+        var script = Valid();
+        script.Triggers.Add(ScriptTrigger.Schedule);
+        Assert.Throws<ArgumentException>(() => ConfigurationValidator.Validate(script));
     }
 
     [Fact]

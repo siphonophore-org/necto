@@ -58,17 +58,27 @@
                                     <div class="stolon-section" data-fold="triggers" data-fold-icon="bolt" data-fold-state="closed">
                                         <div class="stolon-section-title" data-str="ScriptsSectionTriggers">Triggers</div>
                                         <div class="stolon-section-content">
-                                            <div class="fieldDescription" data-str="ScriptsHelpTriggers">Runs the script when any checked trigger happens.</div>
-                                            <div id="triggerMount" class="stolon-gap-below-wide"></div>
-
-                                            <div id="itemKindOptions" class="stolon-panel stolon-hidden">
-                                                <div class="stolon-panel-header" data-str="ScriptsSectionItemKinds">Item kinds</div>
-                                                <div class="stolon-panel-body">
-                                                    <div class="fieldDescription" data-str="ScriptsHelpItemKinds">Runs only for items of these kinds. Leave blank for every kind.</div>
-                                                    <div id="itemKindMount"></div>
-                                                    <div id="itemKindWarn" class="stolon-warn stolon-hidden"></div>
-                                                </div>
+                                            <!-- One kind of trigger per script. Only Events shows the event list. -->
+                                            <div class="stolon-choice-group" id="triggerKind" role="radiogroup" aria-label="Triggers" data-str-label="ScriptsSectionTriggers">
+                                                <label class="stolon-choice">
+                                                    <input type="radio" name="triggerKind" value="Webhook" />
+                                                    <span class="stolon-choice-name" data-str="LabelWebhook">Webhook</span>
+                                                    <span class="stolon-choice-text" data-str="ScriptsHelpKindWebhook">Runs when another service calls the script's address.</span>
+                                                </label>
+                                                <label class="stolon-choice">
+                                                    <input type="radio" name="triggerKind" value="Schedule" />
+                                                    <span class="stolon-choice-name" data-str="Schedule">Schedule</span>
+                                                    <span class="stolon-choice-text" data-str="ScriptsTriggerScheduleDescription">Runs as a Jellyfin scheduled task.</span>
+                                                </label>
+                                                <label class="stolon-choice">
+                                                    <input type="radio" name="triggerKind" value="Events" />
+                                                    <span class="stolon-choice-name" data-str="NotificationsGroupEvents">Events</span>
+                                                    <span class="stolon-choice-text" data-str="ScriptsHelpKindEvents">Runs when a server event picked below happens.</span>
+                                                </label>
                                             </div>
+
+                                            <div id="triggerHelp" class="fieldDescription stolon-hidden" data-str="ScriptsHelpTriggers">Runs the script when any checked trigger happens.</div>
+                                            <div id="triggerMount" class="stolon-gap-below-wide stolon-hidden"></div>
 
                                             <div id="pausedOptions" class="stolon-panel stolon-hidden">
                                                 <div class="stolon-panel-body">
@@ -121,7 +131,6 @@
                                             </div>
 
                                             <div id="webhookOptions" class="stolon-panel stolon-hidden">
-                                                <div class="stolon-panel-header" data-str="LabelWebhook">Webhook</div>
                                                 <div class="stolon-panel-body">
                                                     <div class="stolon-field">
                                                         <label id="webhookUrlLabel" data-str="LabelAddress">Address</label>
@@ -134,10 +143,18 @@
                                             </div>
 
                                             <div id="scheduleOptions" class="stolon-panel stolon-hidden">
-                                                <div class="stolon-panel-header" data-str="Schedule">Schedule</div>
                                                 <div class="stolon-panel-body">
                                                     <div class="fieldDescription" data-str-rich="ScriptsHelpSchedule">Runs as a Jellyfin scheduled task once saved. Set when it runs in <a is="emby-linkbutton" class="button-link" href="#/dashboard/tasks" data-str="ScriptsLinkScheduledTasks">Dashboard, Scheduled Tasks</a>.</div>
                                                     <div id="scheduleStart" class="fieldDescription"></div>
+                                                </div>
+                                            </div>
+
+                                            <div id="itemKindOptions" class="stolon-panel stolon-hidden">
+                                                <div class="stolon-panel-header" data-str="ScriptsSectionItemKinds">Item kinds</div>
+                                                <div class="stolon-panel-body">
+                                                    <div class="fieldDescription" data-str="ScriptsHelpItemKinds">Runs only for items of these kinds. Leave blank for every kind.</div>
+                                                    <div id="itemKindMount"></div>
+                                                    <div id="itemKindWarn" class="stolon-warn stolon-hidden"></div>
                                                 </div>
                                             </div>
                                         </div>
