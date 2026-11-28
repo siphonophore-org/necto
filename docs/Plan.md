@@ -113,7 +113,7 @@ The proxy forwards to any service, not only Jellyfin. A route is a host name, an
 * Proxy carries no group permission, since only administrators use it. Groups choose who receives its events. **Review**
 * Routes and certificate passwords change only through the `/Proxy` routes. A save of the whole configuration, such as from another tool's Settings section, keeps them as stored. **Review**
 * Every tool's secrets share one key ring, `Jellyfin.Plugin.Necto.Keys`, through Stolon's `AddPluginSecretProtector`. On Windows its keys are wrapped with DPAPI, as Remote Access wrapped its own. **Review**
-* **Reset to defaults** is a Troubleshooting repair, which has no form to review before saving, so it lists the settings it puts back in its confirm and saves once confirmed. It keeps the trusted networks, the block list, and the country rule with its countries, as Remote Access's reset did. **Review**
+* **Reset the proxy settings** is a Troubleshooting repair, which has no form to review before saving, so it lists the settings it puts back in its confirm and saves once confirmed. It keeps the trusted networks, the block list, and the country rule with its countries, as Remote Access's reset did. **Review**
 * The public name's details (the name, the addresses it points to, and this server's public address) sit on the Proxy page's **Checks** tab, since the setup wizard that showed them is dropped. **Review**
 
 ### DDNS
@@ -224,7 +224,7 @@ Every route says what it does, as Zooid's do: `/Dashboard`, `/Requests`, `/Issue
 
 ## Settings and Troubleshooting
 
-**Settings** holds every setting that is not a permission, in one collapsible section per tool. A tool's switch comes first, and the rest sit in foldable parts, each led by its icon tile. **Troubleshooting** holds only reset rows, under **Checks** and **Repairs**, such as running a scheduled task now, a test, a repair, and clearing or resetting data. Each thing lives in one place. Nothing in Troubleshooting repeats what a tool page or Settings shows or does, and no tool page carries its own settings tab.
+**Settings** holds every setting that is not a permission, in one collapsible section per tool. A tool's switch comes first, and the rest sit in foldable parts, each led by its icon tile. **Troubleshooting** holds only reset rows, under **Scheduled tasks** and **Repairs**, such as running a scheduled task now, a test, a repair, and clearing or resetting data. Each thing lives in one place. Nothing in Troubleshooting repeats what a tool page or Settings shows or does, and no tool page carries its own settings tab.
 
 ## Strings
 

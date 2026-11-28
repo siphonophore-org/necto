@@ -1402,7 +1402,7 @@ function buildTaskSection(content, ctx, tasks) {
     var status = h('div', { class: 'stolon-status-text', role: 'status', 'data-role': 'status' });
     var group = h('div', { class: 'stolon-reset-group' });
     content.appendChild(status);
-    content.appendChild(h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderScheduledChecks') }));
+    content.appendChild(h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderScheduledTasks') }));
     content.appendChild(group);
 
     // report

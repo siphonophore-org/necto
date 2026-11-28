@@ -277,7 +277,7 @@ test('the Pages section of Troubleshooting lists each store with its records and
     load.querySelector('.stolon-collapsible-header').click();
     await settle(50);
 
-    assert.deepEqual(texts(section, '.stolon-subsection-title'), ['Stores', 'Scheduled checks', 'Settings check']);
+    assert.deepEqual(texts(section, '.stolon-subsection-title'), ['Scheduled tasks', 'Repairs']);
     var row = section.querySelector('[data-store="queue"]');
     assert.match(row.textContent, /3 of 50 records/);
     row.querySelector('button').click();

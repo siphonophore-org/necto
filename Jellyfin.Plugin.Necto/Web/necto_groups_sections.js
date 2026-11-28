@@ -208,12 +208,10 @@ function buildTroubleshooting(content, ctx) {
 
     [
         status,
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderPasswordRequirements') }),
-        h('div', { class: 'stolon-reset-group' }, [apply]),
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('GroupsHeaderTemplates') }),
-        h('div', { class: 'stolon-reset-group' }, [templates]),
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderScheduledChecks') }),
-        h('div', { class: 'stolon-reset-group' }, [expired, sessions])
+        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderScheduledTasks') }),
+        h('div', { class: 'stolon-reset-group' }, [expired, sessions]),
+        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderRepairs') }),
+        h('div', { class: 'stolon-reset-group' }, [apply, templates])
     ].forEach(function (node) { content.appendChild(node); });
 
     // report

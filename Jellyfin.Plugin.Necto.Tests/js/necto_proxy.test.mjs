@@ -329,7 +329,10 @@ test('Troubleshooting holds only the Proxy and DDNS rows, one Reset per DDNS rec
     assert.equal(section.querySelector('.stolon-definition-list, pre'), null);
     assert.equal(section.querySelector('[data-action="undo"]'), null);
     assert.deepEqual(Array.prototype.map.call(section.querySelectorAll('[data-action]'), function (b) { return b.getAttribute('data-action'); }),
-        ['reach', 'task-external', 'task-certificates', 'task-locations', 'restart', 'reset', 'clear', 'copy-recovery']);
+        ['task-external', 'task-certificates', 'task-locations', 'reach', 'restart', 'reset', 'clear', 'copy-recovery']);
+    assert.deepEqual(texts(section, '.stolon-subsection-title'), ['Scheduled tasks', 'Repairs']);
+    assert.equal(section.querySelector('[data-action="reset"]').closest('.stolon-reset-row').querySelector('.stolon-reset-info > div').textContent, 'Reset the proxy settings');
+    assert.deepEqual(texts(view.querySelector('[data-tool="ddns"]'), '.stolon-subsection-title'), ['Scheduled tasks', 'Repairs']);
     var ddns = view.querySelector('[data-tool="ddns"]');
     // Update now and why the public IP was not found live on the DDNS page.
     assert.equal(ddns.querySelector('[data-action="update-now"]'), null);

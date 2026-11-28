@@ -66,7 +66,7 @@ Cloudflare, DigitalOcean, Duck DNS, and Porkbun can also publish the TXT record 
 
 ## Troubleshooting
 
-**Troubleshooting > DDNS** holds **Update every record** under **Checks**, and a reset row for each record under **Repairs**. Why the last run could not find the public IP shows on the DDNS page.
+**Troubleshooting > DDNS** holds **Update every record** under **Scheduled tasks**, and a reset row for each record under **Repairs**. Why the last run could not find the public IP shows on the DDNS page.
 
 ![DDNS troubleshooting](screenshots/troubleshooting/DDNS.png)
 

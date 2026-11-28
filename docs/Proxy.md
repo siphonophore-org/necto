@@ -175,14 +175,14 @@ The description under **Country rule** says what the picked rule does and, for *
 
 ## Troubleshooting
 
-**Troubleshooting > Proxy** holds the check from outside and the tasks under **Checks**, and the repairs under **Repairs**. What they find shows on the Proxy page's **Checks** tab.
+**Troubleshooting > Proxy** holds the tasks under **Scheduled tasks**, and the check from outside and the repairs under **Repairs**. What they find shows on the Proxy page's **Checks** tab.
 
 ![Proxy troubleshooting](screenshots/troubleshooting/Proxy.png)
 
-* **Test from outside** sends the first internet route's name to [check-host.net](https://check-host.net), which tries to connect to its HTTPS port from a few countries. Only the name and port are sent.
 * **Check from the internet**, **Renew certificates**, and **Update the location database** run their tasks now.
+* **Test from outside** sends the first internet route's name to [check-host.net](https://check-host.net), which tries to connect to its HTTPS port from a few countries. Only the name and port are sent.
 * **Restart the proxy** stops it and starts it again, such as after a port was freed.
-* **Reset to defaults** puts every listener and protection value back to its default. It lists the settings that change and asks first. The routes, **Trusted networks**, the block list, and the country rule with its countries stay.
+* **Reset the proxy settings** puts every listener and protection value back to its default. It lists the settings that change and asks first. The routes, **Trusted networks**, the block list, and the country rule with its countries stay.
 * **Clear visitor history** asks first. Bans stay.
 * **Turn off without the dashboard** shows the path of the `DISABLE` file, and **Copy path** copies it.
 

@@ -98,7 +98,7 @@ A webhook gets the issue's id, state, type, its item's id, and its TMDb, TVDB, a
 
 ## Troubleshooting
 
-**Troubleshooting > Issues** holds **Clean up issues** under **Scheduled checks**, with **Run now**. The task runs daily. It clears closed issues past **Keep closed issues (days)** and marks open issues whose file changed.
+**Troubleshooting > Issues** holds **Clean up issues** under **Scheduled tasks**, with **Run now**. The task runs daily. It clears closed issues past **Keep closed issues (days)** and marks open issues whose file changed.
 
 ![Issues troubleshooting](screenshots/troubleshooting/Issues.png)
 

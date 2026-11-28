@@ -136,14 +136,14 @@ The Groups page shows its counts above two tabs, **Groups** with the list, and *
 
 ## Troubleshooting
 
-**Troubleshooting > Groups** holds the repairs.
+**Troubleshooting > Groups** holds its tasks under **Scheduled tasks**, and the two Apply rows under **Repairs**.
 
 ![Groups troubleshooting](screenshots/troubleshooting/Groups.png)
 
+* **Run now** beside **Process expired and inactive users** asks first, then runs the task. A deleted user cannot come back, so the row is red.
+* **Run now** beside **Clean expired sessions** runs the task.
 * **Apply** beside **Apply password rules** moves users onto or off password rules by their group.
 * **Apply** beside **Apply group Jellyfin settings** writes each user's group Jellyfin settings onto them, and reports how many took them.
-* **Run now** beside **Process expired and inactive users** asks first, then runs the task. A deleted user cannot come back.
-* **Run now** beside **Clean expired sessions** runs the task.
 
 | Reason | What to do |
 | :--- | :--- |

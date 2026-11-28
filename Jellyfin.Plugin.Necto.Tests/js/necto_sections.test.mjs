@@ -104,8 +104,8 @@ test('Troubleshooting draws a section per tool, Groups with its repairs', async 
 
     assert.deepEqual(texts(opened.view, '.stolon-collapsible-title').filter(function (t) { return TOOLS.indexOf(t) >= 0; }), TOOLS);
     var groups = opened.section('groups');
-    assert.deepEqual(texts(groups, '.stolon-subsection-title'), ['Password requirements', 'Jellyfin settings', 'Scheduled checks']);
-    assert.deepEqual(texts(groups, '[data-action]'), ['Apply', 'Apply', 'Run now', 'Run now']);
+    assert.deepEqual(texts(groups, '.stolon-subsection-title'), ['Scheduled tasks', 'Repairs']);
+    assert.deepEqual(texts(groups, '[data-action]'), ['Run now', 'Run now', 'Apply', 'Apply']);
     // The pending password resets show on the Groups page, never here.
     assert.equal(groups.querySelector('[data-role="resets"]'), null);
     assert.equal(opened.page.requests.some(function (r) { return r.url === 'Groups/ResetCodes'; }), false);

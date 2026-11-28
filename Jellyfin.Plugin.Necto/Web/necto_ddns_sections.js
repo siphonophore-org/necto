@@ -165,7 +165,7 @@ function buildTroubleshooting(content, ctx) {
     var repairs = h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderRepairs') });
     [
         status,
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderChecks') }),
+        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderScheduledTasks') }),
         nectoModule.createResetGroup([run]).element,
         repairs,
         resets

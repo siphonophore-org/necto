@@ -114,8 +114,8 @@ export function clearMessage(count, t) {
 }
 
 // buildTroubleshooting
-// Fills the Pages section of Troubleshooting: each store with its records and Clear, running retention now,
-// and checking the saved settings.
+// Fills the Pages section of Troubleshooting: running retention now, then the repairs, checking the saved settings
+// and each store with its records and Clear.
 //
 // Inputs
 // content [HTMLElement]: The section's content.
@@ -129,18 +129,16 @@ function buildTroubleshooting(content, ctx) {
     var pollers = [];
     var status = h('div', { class: 'stolon-status-text', role: 'status', 'data-role': 'status' });
     var stores = h('div', { class: 'stolon-reset-group', 'data-role': 'stores' });
-    var storesTitle = h('h3', { class: 'stolon-subsection-title', text: t.tr('PagesTabStores') });
     var retention = nectoModule.createResetRow({ icon: 'auto_delete', label: t.tr('PagesTaskRetentionName'), help: t.tr('PagesTaskRetentionDescription'), button: t.tr('ButtonRunTask'), action: 'run-retention' }).element;
     var check = nectoModule.createResetRow({ icon: 'fact_check', label: t.tr('PagesLabelCheckSettings'), help: t.tr('PagesCheckSettingsHelp'), button: t.tr('PagesButtonCheck'), action: 'check-settings' }).element;
 
     [
         status,
-        storesTitle,
-        stores,
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderScheduledChecks') }),
+        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderScheduledTasks') }),
         h('div', { class: 'stolon-reset-group' }, [retention]),
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('PagesHeaderSettingsCheck') }),
-        h('div', { class: 'stolon-reset-group' }, [check])
+        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderRepairs') }),
+        h('div', { class: 'stolon-reset-group' }, [check]),
+        stores
     ].forEach(function (node) { content.appendChild(node); });
 
     // report
@@ -186,8 +184,7 @@ function buildTroubleshooting(content, ctx) {
             }));
         }).then(function (rows) {
             stores.textContent = '';
-            // With no store there is nothing to clear, so Stores hides.
-            shared.setVisible(storesTitle, rows.length > 0);
+            // With no store there is nothing to clear, so the store rows hide.
             shared.setVisible(stores, rows.length > 0);
             rows.forEach(function (row) {
                 var help = typeof row.count === 'number'

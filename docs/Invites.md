@@ -97,7 +97,7 @@ A member removes only their own invites, and **Remove** asks first. A viewer who
 
 ## Troubleshooting
 
-**Troubleshooting > Invites** holds **Disable expired invites** under **Scheduled checks**, with **Run now**.
+**Troubleshooting > Invites** holds **Disable expired invites** under **Scheduled tasks**, with **Run now**.
 
 ![Invites troubleshooting](screenshots/troubleshooting/Invites.png)
 
