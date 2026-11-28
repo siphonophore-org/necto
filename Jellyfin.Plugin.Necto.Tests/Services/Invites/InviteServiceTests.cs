@@ -150,21 +150,40 @@ public sealed class InviteServiceTests : IDisposable
     }
 
     /// <summary>
-    /// A duplicate copies the settings and the PIN with a new link.
-    /// True: an administrator can hand out a fresh link with the same setup.
-    /// False: the copy would share the original's link.
+    /// A preset keeps its name and settings, checks its links and group, and can be changed and deleted.
+    /// True: an administrator saves an invite's setup under a name and manages it later.
+    /// False: a preset could hold a broken link, a missing group, or no name.
     /// </summary>
     [Fact]
-    public void Duplicate_CopiesWithANewLink()
+    public void Presets_AreMadeChangedAndDeleted()
     {
-        var (invite, _) = _h.Service.Create(new InviteRequest { Label = "Family", Pin = "123456" }, Guid.Empty, null);
+        var family = TestGroups.Make("Family");
+        _h.Config.Configuration.Groups.Add(family);
+        var request = new InvitePresetRequest { Name = " Family ", Message = "Hi", GroupId = family.Id, ExpiryDays = 7, MaxUses = 3, Resources = new() { new InviteResource { Title = "Guide", Url = "https://example.com" } } };
 
-        var copy = _h.Service.Duplicate(invite!.Id)!;
+        var (preset, error) = _h.Service.CreatePreset(request, null);
 
-        Assert.NotEqual(invite.Token, copy.Token);
-        Assert.Equal("Family", copy.Label);
-        Assert.True(copy.HasPin);
-        Assert.Null(_h.Service.Duplicate(Guid.NewGuid()));
+        Assert.Null(error);
+        Assert.Equal("Family", preset!.Name);
+        Assert.Equal(family.Id, preset.GroupId);
+        Assert.Equal(7, preset.ExpiryDays);
+        Assert.Equal(3, preset.MaxUses);
+        Assert.Single(_h.Service.Presets());
+        Assert.NotNull(_h.Service.CreatePreset(new InvitePresetRequest { Name = " " }, null).Error);
+        Assert.NotNull(_h.Service.CreatePreset(new InvitePresetRequest { Name = "x", GroupId = Guid.NewGuid() }, null).Error);
+        Assert.NotNull(_h.Service.CreatePreset(new InvitePresetRequest { Name = "x", Resources = new() { new InviteResource { Title = "Bad", Url = "ftp://x" } } }, null).Error);
+
+        var (changed, changeError) = _h.Service.UpdatePreset(preset.Id, new InvitePresetRequest { Name = "Guests", ExpiryDays = -2 }, null);
+        Assert.Null(changeError);
+        Assert.Equal("Guests", changed!.Name);
+        Assert.Equal(0, changed.ExpiryDays);
+        var missing = _h.Service.UpdatePreset(Guid.NewGuid(), new InvitePresetRequest { Name = "x" }, null);
+        Assert.Null(missing.Preset);
+        Assert.Null(missing.Error);
+
+        Assert.True(_h.Service.DeletePreset(preset.Id));
+        Assert.False(_h.Service.DeletePreset(preset.Id));
+        Assert.Empty(_h.Service.Presets());
     }
 
     /// <summary>
@@ -312,50 +331,50 @@ public sealed class InviteServiceTests : IDisposable
     }
 
     /// <summary>
-    /// A member may make invites only as their groups allow, up to their open invite count, into the groups they may
-    /// target.
-    /// True: invite permissions on groups decide who invites, how many, and where.
-    /// False: any member could flood the server with invites into any group.
+    /// A member may make invites only as their groups allow, up to their open invite count.
+    /// True: invite permissions on groups decide who invites and how many.
+    /// False: any member could flood the server with invites.
     /// </summary>
     [Fact]
     public void CreateForMember_FollowsTheGroups()
     {
         var target = TestGroups.Make("Guests");
-        var other = TestGroups.Make("Staff");
         var member = _h.Users.Add("member");
-        var inviters = TestGroups.Make("Inviters", p => { p.Invites.MayCreate = true; p.Invites.MaxInvites = 1; p.Invites.TargetGroupIds.Add(target.Id); }, member.Id);
-        _h.Config.Configuration.Groups.AddRange(new[] { target, other, inviters });
+        var inviters = TestGroups.Make("Inviters", p => { p.Invites.MayCreate = true; p.Invites.MaxInvites = 1; }, member.Id);
+        _h.Config.Configuration.Groups.AddRange(new[] { target, inviters });
         var outsider = _h.Users.Add("outsider");
 
-        Assert.NotNull(_h.Service.CreateForMember(outsider.Id, new InviteRequest { GroupId = target.Id }, null).Error);
-        Assert.NotNull(_h.Service.CreateForMember(member.Id, new InviteRequest { GroupId = other.Id }, null).Error);
-        var (mine, error) = _h.Service.CreateForMember(member.Id, new InviteRequest { GroupId = target.Id }, null);
+        Assert.NotNull(_h.Service.CreateForMember(outsider.Id, new InviteRequest(), null).Error);
+        var (mine, error) = _h.Service.CreateForMember(member.Id, new InviteRequest(), null);
         Assert.Null(error);
         Assert.Equal(member.Id, mine!.CreatedBy);
-        Assert.NotNull(_h.Service.CreateForMember(member.Id, new InviteRequest { GroupId = target.Id }, null).Error);
+        Assert.NotNull(_h.Service.CreateForMember(member.Id, new InviteRequest(), null).Error);
         Assert.Single(_h.Service.SummariesOf(member.Id));
         Assert.Contains(_h.Notifier.Events, e => e.Key == InvitesEvents.Created && e.UserId == member.Id);
     }
 
     /// <summary>
-    /// A member allowed only Everyone invites into Everyone, even with a group for new users set.
-    /// True: the member's invite signs users into no group, as they picked.
-    /// False: the invite is refused, or lands users in the group for new users.
+    /// A member's invite always joins the group set for new users, whatever group the request names.
+    /// True: a member never picks where new accounts land.
+    /// False: a member could send a group and sign users into it.
     /// </summary>
     [Fact]
-    public void CreateForMember_IntoEveryone_KeepsEveryone()
+    public void CreateForMember_IgnoresTheGroupSent()
     {
         var family = TestGroups.Make("Family");
+        var staff = TestGroups.Make("Staff");
         var member = _h.Users.Add("member");
-        var inviters = TestGroups.Make("Inviters", p => { p.Invites.MayCreate = true; p.Invites.TargetGroupIds.Add(Group.EveryoneId); }, member.Id);
-        _h.Config.Configuration.Groups.AddRange(new[] { family, inviters });
+        var inviters = TestGroups.Make("Inviters", p => { p.Invites.MayCreate = true; p.Invites.MaxInvites = 0; p.Invites.TargetGroupIds.Add(staff.Id); }, member.Id);
+        _h.Config.Configuration.Groups.AddRange(new[] { family, staff, inviters });
         _h.Config.Configuration.GroupSettings.NewUserGroupId = family.Id;
 
-        var (mine, error) = _h.Service.CreateForMember(member.Id, new InviteRequest { GroupId = Group.EveryoneId }, null);
+        var (intoStaff, error) = _h.Service.CreateForMember(member.Id, new InviteRequest { GroupId = staff.Id }, null);
+        var (intoEveryone, _) = _h.Service.CreateForMember(member.Id, new InviteRequest { GroupId = Group.EveryoneId }, null);
 
         Assert.Null(error);
-        Assert.Equal(Group.EveryoneId, mine!.GroupId);
-        Assert.NotNull(_h.Service.CreateForMember(member.Id, new InviteRequest { GroupId = family.Id }, null).Error);
+        Assert.Null(intoStaff!.GroupId);
+        Assert.Equal("Family", intoStaff.GroupName);
+        Assert.Null(intoEveryone!.GroupId);
     }
 
     /// <summary>

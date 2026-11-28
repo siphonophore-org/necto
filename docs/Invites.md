@@ -4,11 +4,11 @@ Invites are links anyone may use to make their own account on the server, in the
 
 ## The Invites Tool
 
-**Invites** counts the invites in each state at the top, then lists every invite, oldest first, in a table. Each row holds the invite's name, its link, and its group, uses, and expiry, with "Group expired" when its group has expired, "Asks for a PIN" when it has a PIN and "Made by" and the member's name when a member made it. At the row's end sit its state badge, **Copy link**, and **Show QR code**, which opens the code with **Copy image** and **Download** in a sidecar. Select a row to open the invite in a sidecar.
+**Invites** counts the invites in each state at the top. Under the counts, the **Invites** tab lists the invites and the **Presets** tab the presets. **Invites** lists every invite, oldest first, in a table. Each row holds the invite's name, its link, and its group, uses, and expiry, with "Group expired" when its group has expired, "Asks for a PIN" when it has a PIN and "Made by" and the member's name when a member made it. At the row's end sit its state badge, **Copy link**, and **Show QR code**, which opens the code with **Copy image** and **Download** in a sidecar. Select a row to open the invite in a sidecar.
 
 * **Search invites** finds invites by name, group, or the member who made them.
 * The state filter shows **All** or one state, in the same words as the counts.
-* **Add invite** at the end of the toolbar opens a new invite.
+* **Add invite** at the end of the toolbar asks how the invite starts, with **New invite** and one card for each preset, then **Next** opens the editor. **New invite** starts blank, and a preset fills the editor with its settings. With no presets, **Add invite** opens a blank invite at once.
 * Ticking rows shows **Enable**, **Disable**, and **Remove** for them. **Enable** skips the invites already enabled and **Disable** the ones already disabled, and **Remove** asks first.
 * With no invites the table says "No invites yet.", and "No invites match." while a search or filter finds none.
 
@@ -28,7 +28,7 @@ Invites are links anyone may use to make their own account on the server, in the
 
 Each state has its own color on the cards, the badges, and the Dashboard's bar.
 
-The sidecar of an invite sets it out in three steps, **Link**, **Invite**, and **Links for new users**, each led by its icon. **Link** shows the link with **Copy** and a QR button, which opens the QR code with **Copy image** and **Download**. Its shelf holds **Remove**, **Disable** or **Enable**, **Duplicate**, and **Save**.
+The sidecar of an invite sets it out in three steps, **Link**, **Invite**, and **Links for new users**, each led by its icon. **Link** shows the link with **Copy** and a QR button, which opens the QR code with **Copy image** and **Download**. Its shelf holds **Remove**, **Disable** or **Enable**, **Save as preset**, and **Save**.
 
 * **Name** names the invite in the Invites tool. The sign-up page never shows it.
 * **Welcome message** shows under the sign-up page's heading.
@@ -38,7 +38,17 @@ The sidecar of an invite sets it out in three steps, **Link**, **Invite**, and *
 * **PIN** asks for six digits on the sign-up page. A stored PIN stays hidden, and **Remove PIN** beside the field clears it on save.
 * **Links for new users** shows each link as a button once the account is made, such as a guide. Each needs button text and a full http or https address.
 
-**Enable** clears an invite's wrong PINs. It is refused while the expiry date has passed or the group disallows password changes. Moving the expiry date ahead enables an invite again, and moving or clearing its group's expiry date makes it work again. **Duplicate** makes a new link with the same settings and PIN. **Remove** asks first, with the invite's name in the title, such as "Remove Family", and the accounts the invite made stay.
+**Enable** clears an invite's wrong PINs. It is refused while the expiry date has passed or the group disallows password changes. Moving the expiry date ahead enables an invite again, and moving or clearing its group's expiry date makes it work again. **Save as preset** asks for a name, then saves the settings in the editor as a preset, without the invite's name, link, PIN, or uses. **Remove** asks first, with the invite's name in the title, such as "Remove Family", and the accounts the invite made stay.
+
+## Presets
+
+A preset is a named set of invite settings that **Add invite** fills a new invite from. **Save as preset** in an invite's editor makes one. The **Presets** tab lists each preset by name with its group, uses, and expiry, with **Search presets**. It says "No presets yet." with none, and "No presets match." while a search finds none. Select a row to open the preset in a sidecar, with **Remove** and **Save**.
+
+* **Name** names the preset in **Add invite**.
+* **Welcome message**, **Group**, **Uses**, and **Links for new users** work as in an invite.
+* **Expires after (days)** stops each new invite that many days after it is made. 0 is never. **Save as preset** turns an invite's expiry date into the days from today to it.
+
+A preset holds no PIN. A preset whose group is deleted takes **Group for new users**. **Remove** asks first, and the invites made from the preset stay as they are.
 
 ## The Sign-up Page
 
@@ -52,15 +62,14 @@ The account joins the invite's group, takes that group's password rules and Jell
 
 ## Members' Invites
 
-A member whose groups allow invites makes and shares their own at `/invites`, in the web client with its header, libraries, and user menu. **Your invites** lists each invite with its state, group, and uses, and **Copy link**, **Show QR code**, and **Remove** buttons. **New invite** makes one with **Name**, **Group**, **Uses**, and **Expiry date**, and **Add invite** adds it. **Groups > Invites** sets who may do this.
+A member whose groups allow invites makes and shares their own at `/invites`, in the web client with its header, libraries, and user menu. **Your invites** lists each invite with its state, group, and uses, and **Copy link**, **Show QR code**, and **Remove** buttons. **New invite** makes one with **Name**, **Uses**, and **Expiry date**, and **Add invite** adds it. A member's invite always joins **Group for new users**, and the server ignores any group a member's request names. **Groups > Invites** sets who may do this.
 
 ![Members' invites](screenshots/Member%20Invites.png)
 
 * **Allow invites** lets members make invites.
 * **Open invites** sets how many working invites a member may have at once. 0 is no limit.
-* **Invite groups** is **Permissive** to let members' invites join any group, or **Restrictive** to name the groups.
 
-A member removes only their own invites, and **Remove** asks first. A viewer who is not signed in gets the web client's sign in page. **Browser notifications** holds **Notify me in this browser** as a web client settings checkbox, so the member hears when their invites are used, as their groups allow. It shows while **Settings > Notifications** offers browser notifications.
+A member removes only their own invites, and **Remove** asks first. A viewer who is not signed in gets the web client's sign in page. **Notifications** in the user menu opens **Browser notifications** with **Notify me in this browser**, as on the request page, so the member hears when their invites are used, as their groups allow. It shows only on an HTTPS page.
 
 ## Limits
 
@@ -129,12 +138,15 @@ See [Notifications](Notifications.md#events) for who gets each event.
 | `GET /Invites/All` | Administrators | Gives one page of invites, with `skip`, `take`, `search`, and a state name or `All` as `filter` |
 | `POST /Invites` | Administrators | Makes an invite |
 | `PUT /Invites/{id}` | Administrators | Changes an invite. A `Pin` of `null` keeps it, and an empty one removes it |
-| `POST /Invites/{id}/Duplicate` | Administrators | Makes a copy with a new link |
+| `GET /Invites/Presets` | Administrators | Lists the presets, by name |
+| `POST /Invites/Presets` | Administrators | Makes a preset |
+| `PUT /Invites/Presets/{id}` | Administrators | Changes a preset |
+| `DELETE /Invites/Presets/{id}` | Administrators | Deletes a preset |
 | `POST /Invites/{id}/Enabled` | Administrators | Enables or disables an invite |
 | `POST /Invites/{id}/Expiry` | Administrators | Moves an invite's expiry date |
 | `DELETE /Invites/{id}` | Administrators | Deletes an invite |
-| `GET /Invites/Mine` | Signed in users | Gives the caller's invites, limits, and groups |
-| `POST /Invites/Mine` | Signed in users | Makes an invite for the caller, within their groups |
+| `GET /Invites/Mine` | Signed in users | Gives the caller's invites and limits |
+| `POST /Invites/Mine` | Signed in users | Makes an invite for the caller, within their groups, into the group for new users |
 | `DELETE /Invites/Mine/{id}` | Signed in users | Deletes one of the caller's invites |
 | `GET /invites` | Anyone | A member's invite page, which asks the viewer to sign in |
 | `GET /invites/{token}` | Anyone | The sign-up page |

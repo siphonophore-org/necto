@@ -86,7 +86,10 @@ public sealed class RouteTests : IDisposable
     [InlineData(nameof(InvitesController.All), "GET", "All", "administrator")]
     [InlineData(nameof(InvitesController.Create), "POST", null, "administrator")]
     [InlineData(nameof(InvitesController.Update), "PUT", "{id:guid}", "administrator")]
-    [InlineData(nameof(InvitesController.Duplicate), "POST", "{id:guid}/Duplicate", "administrator")]
+    [InlineData(nameof(InvitesController.Presets), "GET", "Presets", "administrator")]
+    [InlineData(nameof(InvitesController.CreatePreset), "POST", "Presets", "administrator")]
+    [InlineData(nameof(InvitesController.UpdatePreset), "PUT", "Presets/{id:guid}", "administrator")]
+    [InlineData(nameof(InvitesController.DeletePreset), "DELETE", "Presets/{id:guid}", "administrator")]
     [InlineData(nameof(InvitesController.Delete), "DELETE", "{id:guid}", "administrator")]
     [InlineData(nameof(InvitesController.SetEnabled), "POST", "{id:guid}/Enabled", "administrator")]
     [InlineData(nameof(InvitesController.SetExpiry), "POST", "{id:guid}/Expiry", "administrator")]
@@ -188,9 +191,9 @@ public sealed class RouteTests : IDisposable
     }
 
     /// <summary>
-    /// A member's page lists only their invites and the groups they may invite to.
+    /// A member's page lists only their invites, and each one joins the group set for new users.
     /// True: a member sees their own links and nothing of anyone else's.
-    /// False: a member could see the administrators' invites.
+    /// False: a member could see the administrators' invites, or pick a group.
     /// </summary>
     [Fact]
     public void Mine_ListsOnlyTheMembersInvites()
@@ -205,8 +208,7 @@ public sealed class RouteTests : IDisposable
         var view = Assert.IsType<MemberInvitesView>(Assert.IsType<OkObjectResult>(MemberInvites(member.Id).Mine().Result).Value);
 
         Assert.True(view.MayCreate);
-        Assert.Single(view.Invites);
-        Assert.Equal(new[] { target.Id }, view.Groups.Select(g => g.Id));
+        Assert.Null(Assert.Single(view.Invites).GroupId);
     }
 
     /// <summary>

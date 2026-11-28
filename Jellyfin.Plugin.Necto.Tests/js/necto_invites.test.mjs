@@ -29,7 +29,7 @@ function invites() {
 async function openPage(answers, list) {
     var page = installPage({ config: { InviteSettings: { LinkUrl: 'https://media.example.com' } } });
     var dom = page.dom;
-    var view = pageView(dom, [dom.el('div', { id: 'inviteCards' }), dom.el('div', { id: 'invitesStatus' }), dom.el('div', { id: 'invitesTable' })]);
+    var view = pageView(dom, [dom.el('div', { id: 'inviteCards' }), dom.el('div', { id: 'invitesStatus' }), dom.el('div', { id: 'invitesTabs' }, [dom.el('div', { id: 'invitesTable' })])]);
     dom.document.documentElement.appendChild(view);
     var rows = list || invites();
     var routes = Object.assign({
@@ -137,7 +137,7 @@ test('Show QR code opens the invite link\'s code in a sidecar, not the editor', 
     assert.equal(sidecar.querySelector('[data-field="Label"]'), null);
 });
 
-test('an invite opens with its link, its fields, and Disable, Duplicate, Remove, and Save', async function () {
+test('an invite opens with its link, its fields, and Disable, Save as preset, Remove, and Save', async function () {
     var opened = await openPage();
     rowsOf(opened)[0].click();
     await settle(50);
@@ -147,7 +147,7 @@ test('an invite opens with its link, its fields, and Disable, Duplicate, Remove,
     assert.equal(sidecar.querySelector('[data-field="Label"]').value, 'Family');
     assert.equal(sidecar.querySelector('[data-field="GroupId"]').value, FAMILY);
     assert.deepEqual(texts(sidecar.querySelector('[data-field="GroupId"]'), 'option'), ['Group for new users', 'Everyone', 'Family']);
-    assert.deepEqual(texts(sidecar.querySelector('.stolon-sidecar-shelf'), 'button'), ['Remove', 'Disable', 'Duplicate', 'Save']);
+    assert.deepEqual(texts(sidecar.querySelector('.stolon-sidecar-shelf'), 'button'), ['Remove', 'Disable', 'Save as preset', 'Save']);
 });
 
 test('the editor sets out its steps under icon tiles, never uppercase headings', async function () {
@@ -303,7 +303,7 @@ test('the signup page reads the token from its address and keeps only web links'
     assert.equal(signup.tokenOf('/invites/'), '');
     assert.deepEqual(signup.safeLinks([{ Url: 'https://example.com' }, { Url: 'javascript:alert(1)' }, null]), [{ Url: 'https://example.com' }]);
     assert.equal(member.inviteLink('t', '', 'https://media.example.com/'), 'https://media.example.com/invites/t');
-    assert.deepEqual(member.memberRequest({ label: 'x', group: FAMILY, uses: '2', expiry: '' }), { Label: 'x', GroupId: FAMILY, MaxUses: 2, ExpiresAt: null, Resources: [] });
+    assert.deepEqual(member.memberRequest({ label: 'x', group: FAMILY, uses: '2', expiry: '' }), { Label: 'x', MaxUses: 2, ExpiresAt: null, Resources: [] });
 });
 
 test('the sign-up form names the first field to fix before it sends anything', async function () {
@@ -377,4 +377,103 @@ test('the member page shows its sign in in the web client login page frame, and 
     assert.ok(!doc.body.classList.contains('stolon-shell-signed-out'));
     assert.ok(!column.classList.contains('standalonePage'));
     assert.ok(!form.classList.contains('readOnlyContent'));
+});
+
+// PRESET
+// A preset Invites/Presets answers with.
+var PRESET = { Id: '77777777-0000-0000-0000-000000000001', Name: 'Family week', Message: 'Hi', GroupId: FAMILY, ExpiryDays: 7, MaxUses: 3, Resources: [] };
+
+// lastSidecar
+// The sidecar opened last, over any other.
+function lastSidecar(opened) {
+    var all = opened.dom.document.querySelectorAll('.stolon-sidecar');
+    return all[all.length - 1];
+}
+
+test('Save as preset asks for a name, then posts the invite\'s settings without its name or PIN', async function () {
+    var opened = await openPage({ 'POST Invites/Presets': PRESET, 'GET Invites/Presets': [] });
+    rowsOf(opened)[0].click();
+    await settle(50);
+    clickButton(opened.dom.document.querySelector('.stolon-sidecar .stolon-sidecar-shelf'), 'Save as preset');
+    await settle(50);
+    var prompt = lastSidecar(opened);
+    var field = prompt.querySelector('.stolon-edit-input');
+    assert.equal(field.value, 'Family');
+    field.value = 'Family week';
+    clickButton(prompt, 'Save');
+    await settle(50);
+
+    var post = opened.page.requests.find(function (r) { return r.type === 'POST' && r.url === 'Invites/Presets'; });
+    assert.deepEqual(JSON.parse(post.data), { Name: 'Family week', Message: 'Welcome', GroupId: FAMILY, ExpiryDays: 0, MaxUses: 5, Resources: [{ Title: 'Guide', Url: 'https://example.com/guide' }] });
+});
+
+test('Add invite with presets offers New invite and each preset, and a preset fills the editor', async function () {
+    var opened = await openPage({ 'GET Invites/Presets': [PRESET] });
+    opened.view.querySelector('#btnAddInvite').click();
+    await settle(50);
+    var picker = lastSidecar(opened);
+    assert.deepEqual(texts(picker, '.stolon-choice-name'), ['New invite', 'Family week']);
+    assert.match(picker.querySelectorAll('.stolon-choice-text')[1].textContent, /Family · Up to 3 uses · Expires after 7 days/);
+
+    var radios = picker.querySelectorAll('input[type="radio"]');
+    radios[0].checked = false;
+    radios[1].checked = true;
+    radios[1].dispatchEvent(new globalThis.Event('change', { bubbles: true }));
+    clickButton(picker, 'Next');
+    await settle(50);
+    var editor = lastSidecar(opened);
+    assert.equal(editor.querySelector('[data-field="Label"]').value, '');
+    assert.equal(editor.querySelector('[data-field="Message"]').value, 'Hi');
+    assert.equal(editor.querySelector('[data-field="GroupId"]').value, FAMILY);
+    assert.equal(editor.querySelector('[data-field="MaxUses"]').value, '3');
+    assert.match(editor.querySelector('[data-field="ExpiresAt"]').value, /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('the Presets tab lists the presets, and a row opens its editor with Remove and Save', async function () {
+    var opened = await openPage({ 'GET Invites/Presets': [PRESET], ['PUT Invites/Presets/' + PRESET.Id]: PRESET });
+    var tabs = opened.view.querySelectorAll('[data-role="tool-tabs"] [role="tab"]');
+    assert.deepEqual(Array.prototype.map.call(tabs, function (b) { return b.textContent; }), ['Invites', 'Presets']);
+    tabs[1].click();
+    await settle(50);
+    var panel = opened.view.querySelector('[data-role="invite-presets"]');
+    var cell = Array.prototype.map.call(panel.querySelectorAll(".stolon-table-cell"), function (c) { return c.innerHTML; }).join("");
+    assert.match(cell, /Family week[\s\S]*Family · Up to 3 uses · Expires after 7 days/);
+
+    panel.querySelector('.stolon-table-row').click();
+    await settle(50);
+    var editor = lastSidecar(opened);
+    assert.equal(editor.querySelector('[data-field="Name"]').value, 'Family week');
+    assert.equal(editor.querySelector('[data-field="ExpiryDays"]').value, '7');
+    assert.equal(editor.querySelector('[data-field="Pin"]'), null);
+    assert.deepEqual(texts(editor.querySelector('.stolon-sidecar-shelf'), 'button'), ['Remove', 'Save']);
+    editor.querySelector('[data-field="MaxUses"]').value = '0';
+    clickButton(editor.querySelector('.stolon-sidecar-shelf'), 'Save');
+    await settle(50);
+    var put = opened.page.requests.find(function (r) { return r.type === 'PUT' && r.url === 'Invites/Presets/' + PRESET.Id; });
+    assert.equal(JSON.parse(put.data).MaxUses, 0);
+    assert.equal(JSON.parse(put.data).Name, 'Family week');
+});
+
+test('presetRequest turns an expiry date into days, and inviteFromPreset turns days back into a date', async function () {
+    installPage({});
+    var mod = await loadScript('necto_invites.js');
+    var today = new Date(2026, 0, 10);
+    assert.equal(mod.presetRequest({ ExpiresAt: '2026-01-17T00:00:00', MaxUses: 2, Resources: [] }, ' Week ', today).ExpiryDays, 7);
+    assert.equal(mod.presetRequest({ ExpiresAt: '2026-01-01T00:00:00', Resources: [] }, 'Old', today).ExpiryDays, 1);
+    assert.equal(mod.presetRequest({ ExpiresAt: null, Resources: [] }, 'x', today).ExpiryDays, 0);
+    assert.equal(mod.presetRequest({ Resources: [] }, ' Week ', today).Name, 'Week');
+    assert.equal(mod.inviteFromPreset({ ExpiryDays: 7 }, today).ExpiresAt, '2026-01-17');
+    assert.equal(mod.inviteFromPreset({ ExpiryDays: 0 }, today).ExpiresAt, null);
+});
+
+test('the member page has no group picker or notification section, and its user menu offers Notifications', async function () {
+    var fs = await import('node:fs');
+    var html = fs.readFileSync(new URL('../../Jellyfin.Plugin.Necto/Web/necto_invites_member.html', import.meta.url), 'utf8');
+    assert.doesNotMatch(html, /inviteGroup|pushSection/);
+    installPage({});
+    var shared = await loadScript('necto_shared.js');
+    var items = shared.browserNotificationsItem({ tr: function (k) { return k; } }, function () { return Promise.resolve({}); });
+    assert.equal(items.length, 1);
+    assert.equal(items[0].text, 'TabNotifications');
+    assert.equal(typeof items[0].select, 'function');
 });

@@ -41,6 +41,8 @@ import {
     createTimeline,
     escapeHtml,
     badgeHtml,
+    createWebPushToggle,
+    openWebDialog,
     SECRET_KEPT
 } from './configurationpage?name=necto_stolon.js';
 
@@ -828,4 +830,40 @@ export function createToolTabs(host, options) {
     tabs.element.setAttribute('data-role', 'tool-tabs');
     host.appendChild(tabs.element);
     return tabs;
+}
+
+// browserNotificationsItem
+// Builds the user menu's Notifications item for a user page in the web client shell, as the request page has it. It
+// opens a form dialog with the browser notification checkbox, and shows only on a page the browser counts as secure,
+// since a browser offers notifications only over HTTPS.
+//
+// Inputs
+// t [object]: The page's translations.
+// request [function]: function(path, init) that sends to a route as the viewer, such as the session's request.
+//
+// Output
+// [object[]]: The item for startWebClientShell's menuItems, or none off HTTPS.
+export function browserNotificationsItem(t, request) {
+    if (typeof isSecureContext === 'boolean' && !isSecureContext) return [];
+    return [{
+        text: t.tr('TabNotifications'),
+        icon: 'notifications',
+        select: function () {
+            // The one service worker Notifications serves, at the server's root, so a browser keeps one subscription
+            // for every user page.
+            var toggle = createWebPushToggle({
+                look: 'settings',
+                id: 'chkBrowserNotifications',
+                label: t.tr('RequestsLabelNotifyInThisBrowser'),
+                keyUrl: 'Notifications/Push/Key',
+                subscribeUrl: 'Notifications/Push/Subscribe',
+                unsubscribeUrl: 'Notifications/Push/Unsubscribe',
+                workerUrl: 'Notifications/Push/Worker.js',
+                request: request,
+                failedText: t.tr('NotificationsErrorPush')
+            });
+            openWebDialog({ title: t.tr('LabelBrowserNotifications'), content: toggle.element, onClose: function () { toggle.destroy(); } });
+            toggle.refresh();
+        }
+    }];
 }
