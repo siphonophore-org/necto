@@ -79,7 +79,7 @@ Run Jellyfin as a service under LocalSystem, as the installer does, or as an adm
 
 ## Disks
 
-Each disk's row shows its own state, so a disk that is missing, unresponsive, failing, full, low, too hot, worn out, or missing folders reads from its badge, its tags, and its bar. A disk with a folder Jellyfin cannot write to reads **Needs attention**, and its sidecar opens with a notice for it: red when it is one of Jellyfin's own folders, and orange for library folders. **Dismiss** on a notice clears it, and the disk reads as it otherwise would. A dismissed notice comes back when the folders it names change.
+Each disk's row shows its own state, so a disk that is missing, unresponsive, failing, full, low, too hot, worn out, or missing folders reads from its badge, its tags, and its bar. A disk with a folder Jellyfin cannot write to reads **Needs attention**, and its sidecar opens with a notice for it in a box of its own. The box is red for one of Jellyfin's own folders and orange for library folders. **Dismiss** on a notice clears it, and the disk reads as it otherwise would. A dismissed notice comes back when the folders it names change.
 
 | Storage | Storage on a phone |
 | :---: | :---: |
@@ -113,7 +113,7 @@ One table lists the disks and shares, each row with its icon, its name, a line w
 
 ## Disk Details
 
-Select a row to open the disk in a sidecar. It lists the disk's status, type, file system, size, mount point, device, and model, each label beside its value. Each part under the list is a section led by its own icon. A disk that reports SMART data also shows its health, temperature, power-on time, and, for an SSD, its wear.
+Select a row to open the disk in a sidecar. Its status badge sits beside its name. It lists the disk's health, type, file system, size, mount point, device, and model, each label beside its value. Each part under the list is a section led by its own icon. A disk that reports SMART data also shows its health, temperature, power-on time, and, for an SSD, its wear.
 
 ![Disk details](screenshots/Disk%20Detail.png)
 
@@ -129,7 +129,7 @@ A share, and a disk that is missing, shows its **Share address**, where it is mo
 
 ### Libraries and Folders
 
-**Libraries** lists each library with a folder on the disk. **Folders** is a table of every library folder and Jellyfin folder on it, with **Found**, **Not found**, or **Read only**. On a phone the table scrolls sideways inside its frame. A **Read only** folder is one Jellyfin cannot write to, so NFO files and artwork saved next to the media fail there. Jellyfin's own folders show under the names the dashboard gives them, such as **Program data**, **Image cache**, and **Metadata**. Each one puts its disk in use, so it is alerted on and remounted like a library disk. They never block a library scan.
+**Libraries** lists each library with a folder on the disk. **Folders** is a table of every library folder and Jellyfin folder on it, with its **Status**, **Folder**, and **Usage**. The status reads **Found**, **Not found**, or **Read only**. On a phone the table scrolls sideways inside its frame. A **Read only** folder is one Jellyfin cannot write to, so NFO files and artwork saved next to the media fail there. Jellyfin's own folders show under the names the dashboard gives them, such as **Program data**, **Image cache**, and **Metadata**. Each one puts its disk in use, so it is alerted on and remounted like a library disk. They never block a library scan.
 
 ### New Folder
 
@@ -182,7 +182,7 @@ Storage never formats the system disk, a disk with something mounted or in use a
 
 ## Settings
 
-**Settings > Storage** holds the alerts every disk uses, and what Storage does while a disk is missing.
+**Settings > Storage** holds **Enable storage** above two parts. **Alerts** holds the alerts every disk uses, and **Missing disks** holds what Storage does while a disk is missing.
 
 ![Storage settings](screenshots/settings/Storage.png)
 
@@ -279,7 +279,7 @@ Every route is for administrators.
 | `POST /Storage/Notices/Dismiss` | Dismisses one of a disk's notices, by its mount point and the notice's key |
 | `GET /Storage/Format` | Gives the file systems this server can make, the folder a new disk is mounted in, and whether spaces become dashes |
 | `POST /Storage/Format` | Formats a disk with nothing mounted, mounts it, and adds it to a library when one is named |
-| `POST /Storage/Folders` | Makes a folder at the top of a mounted disk and adds it to a library when one is named |
+| `POST /Storage/Folders` | Makes a folder on a mounted disk, at its top or inside a folder on it, and adds it to a library when one is named |
 
 ```json
 { "Device": "/dev/sdb", "Name": "Media", "FileSystem": "ext4", "Erase": false, "Library": "Movies" }

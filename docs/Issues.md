@@ -43,7 +43,7 @@ Each issue keeps the item's file as it was reported, with its path, size, and th
 
 ## The Issues Tool
 
-**Issues** in the Necto sidebar lists every issue, most recently changed first.
+**Issues** in the Necto sidebar counts the issues in each state at the top, and under the counts lists every issue, most recently changed first.
 
 | Issues | Issues on a phone |
 | :---: | :---: |
@@ -53,17 +53,17 @@ Each issue keeps the item's file as it was reported, with its path, size, and th
 
 * Cards count the **Reported**, **Confirmed**, **Resolved**, **Declined**, and **Rescinded** issues.
 * Each row shows the item and its poster, what the reporters say is wrong, who reported it and when it last changed, its state, and **File changed** when the file changed.
-* **Search** matches the item, its show, and the reporters' names. The state, type, and reporter filters are kept for the next visit.
-* Select rows to **Resolve**, **Confirm**, or **Decline** them together, with one note. Rows in a state that does not take the choice are skipped.
+* **Search issues** matches the item, its show, and the reporters' names. The state filter starts on **Open**, and the state, **Issue type**, and **Reporter** filters are kept for the next visit.
+* Select rows to **Resolve**, **Confirm**, or **Decline** them together, with one **Note for the reporters**. Rows in a state that does not take the choice are skipped.
 * With no issues at all, the page says "No issues yet." in place of the list. A search or a filter other than **All** that finds nothing says "No issues match."
 
-Select a row to open the issue in a sidecar, with its file, then **Reported by**, which shows each reporter with their picture, when they reported, and what they said is wrong, and every note and decision in order. A decision reads as its manager's name and what they did, such as "JPKribs confirmed the issue", with its note under it. It offers **Confirm** a reported issue, **Resolve** or **Decline** an open one, **Reopen** a closed one, **Open in library**, and **Open in Sonarr** or **Open in Radarr**. Each action asks for a note, shown to the reporters, which may be left blank.
+Select a row to open the issue in a sidecar, with its state badge beside the title. It shows the item's poster, a warning when the file changed, the file, then **Reported by**, which shows each reporter with their picture, when they reported, and what they said is wrong, and every note and decision in order. A decision reads as its manager's name and what they did, such as "JPKribs confirmed the issue", with its note under it. Its shelf offers **Open in library**, **Decline** and **Resolve** for an open issue, **Confirm** for a reported one, and **Reopen** for a closed one. Each decision asks for a **Note for the reporters**, which may be left blank. When Sonarr or Radarr has the item, its details add **Open in Sonarr** or **Open in Radarr**.
 
 While **Enable issues** is off, **Issues** leaves the sidebar, and opened by its address it says "Issues is off. Turn it on in Settings to take reports."
 
 ## Settings
 
-**Settings > Issues** holds the tool's settings. Who may report and manage is set on groups.
+**Settings > Issues** holds **Enable issues**, and the other settings show under it while it is on. Who may report and manage is set on groups.
 
 ![Issues settings](screenshots/settings/Issues.png)
 
@@ -98,7 +98,7 @@ A webhook gets the issue's id, state, type, its item's id, and its TMDb, TVDB, a
 
 ## Troubleshooting
 
-**Troubleshooting > Issues** runs **Clean up issues** now, the daily task of its own, which clears closed issues past **Keep closed issues (days)** and marks open issues whose file changed.
+**Troubleshooting > Issues** holds **Clean up issues** under **Scheduled checks**, with **Run now**. The task runs daily. It clears closed issues past **Keep closed issues (days)** and marks open issues whose file changed.
 
 ![Issues troubleshooting](screenshots/troubleshooting/Issues.png)
 

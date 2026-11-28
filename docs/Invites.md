@@ -8,8 +8,8 @@ Invites are links anyone may use to make their own account on the server, in the
 
 * **Search invites** finds invites by name, group, or the member who made them.
 * The state filter shows **All** or one state, in the same words as the counts.
-* **Add invite** at the end of the toolbar asks how the invite starts, with **New invite** and one card for each preset, then **Next** opens the editor. **New invite** starts blank, and a preset fills the editor with its settings. With no presets, **Add invite** opens a blank invite at once.
-* Ticking rows shows **Enable**, **Disable**, and **Remove** for them. **Enable** skips the invites already enabled and **Disable** the ones already disabled, and **Remove** asks first.
+* **Add invite** at the end of the toolbar asks how the invite starts, with **New invite** and one card for each preset, then **Next** opens the editor. **New invite** starts with one use and no expiry, and a preset fills the editor with its settings. With no presets, **Add invite** opens a blank invite at once.
+* Selecting rows shows **Enable**, **Disable**, and **Remove** for them. **Enable** skips the invites already enabled and **Disable** the ones already disabled, and **Remove** asks first.
 * With no invites the table says "No invites yet.", and "No invites match." while a search or filter finds none.
 
 | Invites | Invites on a phone |
@@ -28,7 +28,7 @@ Invites are links anyone may use to make their own account on the server, in the
 
 Each state has its own color on the cards, the badges, and the Dashboard's bar.
 
-The sidecar of an invite sets it out in three steps, **Link**, **Invite**, and **Links for new users**, each led by its icon. **Link** shows the link with **Copy** and a QR button, which opens the QR code with **Copy image** and **Download**. Its shelf holds **Remove**, **Disable** or **Enable**, **Save as preset**, and **Save**.
+The sidecar of an invite shows its state badge beside its name and sets it out in three steps, **Link**, **Invite**, and **Links for new users**, each led by its icon. **Link** shows the link with **Copy** and a QR button, which opens the QR code with **Copy image** and **Download**. Its shelf holds **Remove**, **Disable** or **Enable**, **Save as preset**, and **Save**.
 
 * **Name** names the invite in the Invites tool. The sign-up page never shows it.
 * **Welcome message** shows under the sign-up page's heading.
@@ -42,7 +42,7 @@ The sidecar of an invite sets it out in three steps, **Link**, **Invite**, and *
 
 ## Presets
 
-A preset is a named set of invite settings that **Add invite** fills a new invite from. **Save as preset** in an invite's editor makes one. The **Presets** tab lists each preset by name with its group, uses, and expiry, with **Search presets**. It says "No presets yet." with none, and "No presets match." while a search finds none. Select a row to open the preset in a sidecar, with **Remove** and **Save**.
+A preset is a named set of invite settings that **Add invite** fills a new invite from. **Save as preset** in an invite's editor makes one. The **Presets** tab lists each preset by name with its group, uses, and expiry, with **Search presets**. It says "No presets yet." with none, and "No presets match." while a search finds none. Under the table a line says how to make a preset. Select a row to open the preset in a sidecar, in two steps, **Preset** and **Links for new users**, with **Remove** and **Save**.
 
 * **Name** names the preset in **Add invite**.
 * **Welcome message**, **Group**, **Uses**, and **Links for new users** work as in an invite.
@@ -83,7 +83,7 @@ A member removes only their own invites, and **Remove** asks first. A viewer who
 
 ## Settings
 
-**Settings > Invites** holds the settings.
+**Settings > Invites** holds **Enable invites** above two parts, **Links** with **Invite link address**, and **Limits** with the sign-up and PIN limits.
 
 ![Invites settings](screenshots/settings/Invites.png)
 
@@ -97,7 +97,7 @@ A member removes only their own invites, and **Remove** asks first. A viewer who
 
 ## Troubleshooting
 
-**Troubleshooting > Invites** holds **Run now** beside **Disable expired invites**.
+**Troubleshooting > Invites** holds **Disable expired invites** under **Scheduled checks**, with **Run now**.
 
 ![Invites troubleshooting](screenshots/troubleshooting/Invites.png)
 

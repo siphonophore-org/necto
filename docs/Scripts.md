@@ -4,7 +4,7 @@
 
 ## Settings
 
-**Settings > Scripts** holds the settings, with **Save** at the end of the section.
+**Settings > Scripts** holds **Enable scripts** above two parts, **Runs** and **History**, with **Save** at the end of the section. Each part opens and closes from its heading, led by its icon tile, and the parts show while **Enable scripts** is on.
 
 ![Scripts settings](screenshots/settings/Scripts.png)
 
@@ -17,18 +17,17 @@
 
 ## The Scripts Tool
 
-
-The cards at the top count the scripts **Succeeded**, **Failed**, **Not run**, and **Disabled**, in the words of the rows' badges. Under them, the **Scripts** tab lists every script in a table with search, a state filter, and **Add script**. Select a row to edit the script in a sidecar, or pick rows to **Enable**, **Disable**, **Export**, or **Remove** them.
+The cards at the top count the scripts **Succeeded**, **Failed**, **Not run**, and **Disabled**, in the words of the rows' badges. Under them, the **Scripts** tab lists every script in a table with search, a state filter, and **Add script**. On a narrow screen, **Add script** shows as its icon. Select a row to edit the script in a sidecar, with the row's badge beside its title, or pick rows to **Enable**, **Disable**, **Export**, or **Remove** them.
 
 | Scripts | Scripts on a phone |
 | :---: | :---: |
 | ![Scripts](screenshots/Scripts.png) | ![Scripts on a phone](screenshots/Scripts%20Phone.png) |
 
-Each script has a **Name** and an optional **Description** saying what it is for. **Add script** offers **Blank script**, which asks for both, or **Import a file**. The [importable examples](#importable-examples) give ready scripts to start from. **Rename** asks for the open script's new name, which is kept until you **Save**. **Remove** asks first, then removes the open script and saves that at once. Unsaved edits to other scripts stay unsaved.
+Each script has a **Name** and an optional **Description** saying what it is for. **Add script** asks first, with **Blank script**, which asks for both, or **Import a file**, then **Next**. The [importable examples](#importable-examples) give ready scripts to start from. **Rename** asks for the open script's new name, which is kept until you **Save**. **Remove** asks first, then removes the open script and saves that at once. Unsaved edits to other scripts stay unsaved.
 
-The editor's sections open and close from their headings, each led by an icon, and all start closed. **General** holds the **Description** and **Enabled**. Each heading says what its section holds, such as *1 trigger*, *2 steps*, *2 groups*, or *2 conditions, all must match*, **General** shows the script's description and whether it is **Enabled** or **Disabled**, and **Testing** names the trigger to test with. A section with a warning names it in an orange badge. **Groups** shows what ignores its groups, such as **Schedule ignored**. **Conditions** counts the conditions a selected trigger never matches, such as **1 never matches**. **Behavior** shows **No item kinds** when it runs for each library item with none chosen, or **For each ignored** when every trigger already has its own item or user.
+The editor's sections open and close from their headings, each led by an icon, and all start closed. **General** holds the **Description** and **Enabled**. Each heading says what its section holds, such as *1 trigger*, *2 steps*, *2 groups*, or *2 conditions, all must match*. **General** shows the script's description and whether it is **Enabled** or **Disabled**, and **Testing** names the trigger to test with. A section with a warning names it in an orange badge. **Groups** shows what ignores its groups, such as **Schedule ignored**. **Conditions** counts the conditions a selected trigger never matches, such as **1 never matches**. **Behavior** shows **No item kinds** when it runs for each library item with none chosen, or **For each ignored** when every trigger already has its own item or user.
 
-Every other change is kept until you **Save**. **Save** is the full width bar at the end of the editor, and the line above it says when there are unsaved changes. Leaving the page with unsaved changes asks first.
+Every other change is kept until you **Save**. **Remove**, **Rename**, and **Save** sit at the foot of the sidecar, and **Save** closes it. Closing the sidecar with unsaved changes asks first, with **Discard** and **Keep editing**, and so does leaving the page.
 
 
 ## Triggers
@@ -39,9 +38,9 @@ A script runs on one kind of trigger, picked at the top of **Triggers**:
 * **Schedule** runs the script as a Jellyfin scheduled task. See [Schedule](#schedule).
 * **Events** runs the script on any of the server events it checks. The list shows only for **Events**, grouped and searchable.
 
-A script never mixes kinds, such as a schedule with events. Picking another kind keeps the checked events while the editor is open, so picking **Events** again brings them back. The server holds every script to one kind too: a script saved or stored with a mix keeps **Webhook** if it has one, then **Schedule** if it has no events beside it, and otherwise **Events**, dropping the rest.
+A script never mixes kinds, such as a schedule with events. Picking another kind keeps the checked events while the editor is open, so picking **Events** again brings them back. The server holds every script to one kind too. A script saved or stored with a mix keeps **Webhook** if it has one, then **Schedule** if it has no events beside it, and otherwise **Events**, dropping the rest.
 
-The table's line under a script's name says **Webhook** or **Schedule**, or names its events, and the **Triggers** heading does the same, counting the events, such as *1 trigger*.
+The table's line under a script's name says **Webhook** or **Schedule**, or names its events, and then who it runs for, **Permissive** or **Restrictive** with its count of groups. The **Triggers** heading says **Webhook** or **Schedule** too, or counts the events, such as *1 trigger*.
 
 A script with no events checked still runs from **Run now**, from another script's **Run another script** step, or as another script's failure script.
 
@@ -131,7 +130,7 @@ Every playback trigger carries the user, session, and item, plus `ACTIVE_STREAMS
 * Renaming the script or editing its description changes the task at once.
 * A new script's task starts with no triggers. Add one under **Scheduled Tasks**.
 * An imported script with a schedule of its own starts its task on that schedule: every so many minutes, daily, or on the chosen days at the chosen time. Jellyfin has no monthly trigger, so a script that runs monthly starts with no trigger and needs one set.
-* Deleting the script, or picking another kind of trigger for it, hides and disables the task at once and removes the files Jellyfin kept for it. Jellyfin only drops the task itself when the server restarts.
+* Removing the script, or picking another kind of trigger for it, hides and disables the task at once and removes the files Jellyfin kept for it. Jellyfin only drops the task itself when the server restarts.
 
 The script's conditions still apply to each run, and its steps and the history see the event as **On a schedule**. A webhook's runs show as **Webhook received**.
 
@@ -204,7 +203,7 @@ The **Value** box depends on the field. The three boxes of a row line up along t
 
 | Group | Fields |
 |---|---|
-| Who | User (ID or name; on playback, any of the session's users), Is administrator, Username attempted |
+| Who | User (ID or name, and on playback any of the session's users), Is administrator, Username attempted |
 | Where | Client, Client version, Device name, Device ID, Remote address, Is local network |
 | What | Library, Item name, Series name, Item path, Genre, Tag, Studio, Parental rating, Year, Video height, Community rating, Days since added, Has subtitles, Collection |
 | For each library item | Played by anyone, Days since last played |
@@ -221,7 +220,7 @@ Genre, Tag, and Studio match when any of the item's values does. A field the tri
 
 ## Steps
 
-Steps run in order. Each step's card leads with its type's icon. Drag a step, or use its arrows, to reorder it, and open it to edit. Pick a **Step type**, then select **Add step** to add one at the end.
+Steps run in order. Each step's card leads with its type's icon. Drag a step, or use its arrows, to reorder it, and open it to edit. Pick a **Step type**, then select **Add step** to add one at the end. A card's badges show its condition, such as *If ITEM_KIND is Movie*, the name it saves its output as, **Continues on error**, and **Sometimes skipped** when some selected trigger lacks what the step needs.
 
 ![Script steps](screenshots/Script%20Steps.png)
 
@@ -273,7 +272,7 @@ Fill in the method, URL, headers, content type, and body for the service, as in 
 
 Placeholders may fill the command, but a value holding a path (a `/`, a `\`, or `..`) is refused there, so an event value such as a device name can never change which program runs. Pass such values as arguments.
 
-Use **Check path** to confirm the server can see the file and that it is executable. The server runs it as the account Jellyfin runs under, in the folder that holds the script unless you set a working folder. It is stopped after its **Timeout**, a duration in minutes and seconds. A timeout of 0 uses the **Default command timeout** in **Settings > Scripts**. A script may start a background process and exit; the step reports the script's own exit code as soon as it finishes.
+Use **Check path** to confirm the server can see the file and that it is executable. The server runs it as the account Jellyfin runs under, in the folder that holds the script unless you set a working folder. It is stopped after its **Timeout**, a duration in minutes and seconds. A timeout of 0 uses the **Default command timeout** in **Settings > Scripts**. A script may start a background process and exit. The step reports the script's own exit code as soon as it finishes.
 
 **Run directly** passes each line of **Arguments** as exactly one argument, with placeholders filled, so a value containing spaces or quotes never splits into more.
 
@@ -309,7 +308,7 @@ In a step's text fields, write a variable as `{{ITEM_NAME}}`. Use `{{ITEM_NAME:j
 | User | `USER_ID`, `USER_NAME`, `IS_ADMIN` |
 | Session | `SESSION_ID`, `CLIENT`, `CLIENT_VERSION`, `DEVICE_ID`, `DEVICE_NAME`, `REMOTE_ADDRESS`, `IS_LOCAL` |
 | Item | `ITEM_ID`, `ITEM_NAME`, `ITEM_KIND`, `ITEM_PATH`, `LIBRARY_ID`, `LIBRARY_NAME`, `YEAR`, `RUNTIME_SECONDS`, `SERIES_NAME`, `SEASON_NUMBER`, `EPISODE_NUMBER`, `ALBUM`, `ARTIST`, `GENRES`, `TAGS`, `STUDIOS`, `OFFICIAL_RATING`, `COMMUNITY_RATING`, `VIDEO_WIDTH`, `VIDEO_HEIGHT`, `DATE_ADDED`, `DAYS_SINCE_ADDED`, `HAS_SUBTITLES` (video only), `PROVIDER_IMDB`, `PROVIDER_TMDB`, `PROVIDER_TVDB` |
-| Playback | `PLAY_SESSION_ID`, `PLAY_METHOD` (on stop, the method seen while playing), `POSITION_SECONDS`, `PROGRESS_PERCENT`, `IS_PAUSED`, `VIDEO_CODEC`, `AUDIO_CODEC`, `TRANSCODE_REASONS`, `ACTIVE_STREAMS`, `ACTIVE_TRANSCODES`; on stop `PLAYED_TO_COMPLETION`, paused for a while `PAUSED_SECONDS`, playing for a while `PLAYING_SECONDS` |
+| Playback | `PLAY_SESSION_ID`, `PLAY_METHOD` (on stop, the method seen while playing), `POSITION_SECONDS`, `PROGRESS_PERCENT`, `IS_PAUSED`, `VIDEO_CODEC`, `AUDIO_CODEC`, `TRANSCODE_REASONS`, `ACTIVE_STREAMS`, `ACTIVE_TRANSCODES`, and on stop `PLAYED_TO_COMPLETION`, paused for a while `PAUSED_SECONDS`, playing for a while `PLAYING_SECONDS` |
 | Played and favorites | `IS_PLAYED`, `IS_FAVORITE`, `PLAY_COUNT` |
 | Collections | `COLLECTION_ID`, `COLLECTION_NAME` |
 | Item updated | `UPDATE_REASON` |
@@ -336,7 +335,7 @@ A script's groups are not part of its file. Pick the groups that run an imported
 
 ## Testing
 
-The **Testing** section, above **Save**, holds the trigger to test with, **Test**, and **Run now**. **Test** runs the open script's steps right away, including unsaved edits and its secrets, with sample values for the chosen trigger, and shows each step's result in a sidecar. Item kinds and conditions are not applied, and steps that act on the event's session, user, or item are skipped, because the sample has none. A message for every session or every administrator goes only to your own sessions. Other steps, such as a command, an HTTP request, a library scan, or a queued task, really run.
+The **Testing** section, the last in the editor, holds the trigger to test with, **Test**, and **Run now**. **Test** runs the open script's steps right away, including unsaved edits and its secrets, with sample values for the chosen trigger, and shows each step's result in a sidecar. Item kinds and conditions are not applied, and steps that act on the event's session, user, or item are skipped, because the sample has none. A message for every session or every administrator goes only to your own sessions. Other steps, such as a command, an HTTP request, a library scan, or a queued task, really run.
 
 
 A test of a script that runs for each item or user uses one sample item or user. To run the script for real, use **Run now**.
@@ -413,7 +412,7 @@ Stops the newest transcode when it would be the fourth.
 | Setting | Value |
 |---|---|
 | Trigger | **Playback started** |
-| Conditions | All of: **Play method** is `Transcode`; **Active transcodes** is at least `4` |
+| Conditions | All of: **Play method** is `Transcode`, and **Active transcodes** is at least `4` |
 | Steps | 1. **Send message** to the event's session: `Too many streams are converting right now. Try a lower quality or direct play.` <br> 2. **Stop playback** |
 
 `ACTIVE_TRANSCODES` counts the playback that just started, so `4` means three were already running.
@@ -424,7 +423,7 @@ Stops the newest transcode when it would be the fourth.
 |---|---|
 | Trigger | **Playback started** |
 | Item kinds | Movie, Episode |
-| Conditions | All of: **Play method** is `Transcode`; **Video height** is at least `2160`; **Is local network** is `false` |
+| Conditions | All of: **Play method** is `Transcode`, and **Video height** is at least `2160`, and **Is local network** is `false` |
 | Step | **Stop playback**, message `4K can't be converted for remote streaming. Pick a 1080p version.` |
 
 #### Quiet Hours Overnight
@@ -432,7 +431,7 @@ Stops the newest transcode when it would be the fourth.
 | Setting | Value |
 |---|---|
 | Trigger | **Playback started** |
-| Conditions | **Any** of: **Hour (0-23)** is at least `23`; **Hour (0-23)** is at most `5` |
+| Conditions | **Any** of: **Hour (0-23)** is at least `23`, or **Hour (0-23)** is at most `5` |
 | Steps | 1. **Send message** to the event's session: `The server is in quiet hours until 6:00.` <br> 2. **Stop playback** |
 
 Hours are the server's local time.
@@ -500,7 +499,7 @@ Script 2:
 | Setting | Value |
 |---|---|
 | Trigger | **Playback stopped** |
-| Conditions | All of: **Played to completion** is `true`; **Tag** is `new` |
+| Conditions | All of: **Played to completion** is `true`, and **Tag** is `new` |
 | Step | **Remove tag** `new` |
 
 Tags belong to the item, not a user, so the first person to finish it removes the tag for everyone.

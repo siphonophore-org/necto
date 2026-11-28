@@ -1,24 +1,24 @@
 # Necto Plan
 
-Necto is the Siphonophore administration plugin. It brings seven JPKribs plugins into one, built on Stolon, with one place for permissions (groups) and one place for notifications. This page is the build plan, and every decision made without review is marked **Review**.
+Necto is the Siphonophore administration plugin. It brings seven JPKribs plugins into one, built on Stolon, with one place for permissions (groups) and one place for notifications. This page records how each tool is built, and every decision made without review is marked **Review**.
 
 ## Plugins Accounted For
 
 | Plugin | Version | Goes to |
 | :--- | :--- | :--- |
 | Remote Access | 12.4.5.3 | Necto: **DDNS**, **Proxy**, the location database, the map |
-| WireGuard | 12.4.0.0 | Necto: **WireGuard** |
+| WireGuard | 12.4.0.0 | Necto: **VPN** |
 | User Management | 12.4.4.1 | Necto: **Groups**, **Invites**, and the account rules inside Groups |
 | Scripts | 12.4.4.1 | Necto: **Scripts** |
 | Storage Manager | 12.4.1.1 | Necto: **Storage** |
-| Custom Pages | 12.4.4.1 | Necto: **Custom Pages** |
+| Custom Pages | 12.4.4.1 | Necto: **Pages** |
 | Requests | 12.4.8.2 | Necto: **Requests** and **Issues** |
 | Server Sync | 12.4.21.0 | Zooid, not Necto |
 | Artwork Generator | 12.4.8.1 | Stays a JPKribs plugin. **Review** |
 | Live Channels | 12.4.5.1 | Stays a JPKribs plugin. **Review** |
 | YouTube Audio | 12.4.6.1 | Stays a JPKribs plugin. **Review** |
 
-Necto 12.4.0.0 is a first release. It reads nothing the old plugins stored, so a server installs Necto fresh. The old plugins must be removed first: they answer at the same routes, and two plugins on one route break both (Zooid met this with Server Sync).
+Necto 12.4.0.0 is a first release. It reads nothing the old plugins stored, so a server installs Necto fresh. The old plugins must be removed first. They answer at the same routes, and two plugins on one route break both (Zooid met this with Server Sync).
 
 ## Tools
 
@@ -44,20 +44,20 @@ The page is one Stolon tool app, as Zooid's is: a sidebar of the tools that are 
 
 | Tool | From | Holds |
 | :--- | :--- | :--- |
-| **Dashboard** | Remote Access, WireGuard, Requests | One map of proxy visitors and WireGuard peers, hidden when Proxy and WireGuard are both off. A status card per tool that is on. The share card. Recent activity. See [Dashboard](#dashboard). |
-| **Requests** | Requests | The request list and its detail sidecar, Radarr and Sonarr, discovery and imports. Who may request, the limits, and auto approval live on groups. |
+| **Dashboard** | Remote Access, WireGuard, Requests | One map of proxy visitors and WireGuard peers, hidden when Proxy and VPN are both off. A status card per tool that is on. The share card. Recent activity. See [Dashboard](#dashboard). |
+| **Requests** | Requests | The request list and its detail sidecar, Radarr, Sonarr, and Lidarr, discovery and imports. Who may request, the limits, and auto approval live on groups. |
 | **Issues** | Requests | Issue reports and their states and notes. Who may report lives on groups. |
-| **Invites** | User Management | Invite links and their sign-up page, the group a new user joins, limits, expiry. |
+| **Invites** | User Management | Invite links and their sign-up page, presets, the group a new user joins, limits, expiry. |
 | **Groups** | User Management | Groups and members, and every permission in Necto. See [Groups](#groups). |
 | **Proxy** | Remote Access | A general reverse proxy with routes, certificates, and protection. See [Proxy](#proxy). |
 | **DDNS** | Remote Access | Several DDNS records, each with its provider and credentials. |
-| **WireGuard** | WireGuard | Host, peers, connections, DNS. Peer counts come from groups. |
-| **Scripts** | Scripts | Scripts with triggers, conditions, steps, secrets, variables, history, export and import. Who a script runs for comes from groups. |
-| **Custom Pages** | Custom Pages | Pages, assets, stored data, server side routes. Who may open a page comes from groups. |
+| **VPN** | WireGuard | Host, peers, connections, DNS. Peer counts come from groups. |
+| **Scripts** | Scripts | Scripts with one kind of trigger, conditions, steps, secrets, variables, history, export and import. Who a script runs for comes from groups. |
+| **Pages** | Custom Pages | Pages, images, stores, server side routes. Who may open a page comes from groups. |
 | **Storage** | Storage Manager | Disks, space, SMART health, missing disks and remounting, formatting, shares, libraries per disk. |
 | **Notifications** | Every tool | Channels, and which events go to whom. See [Notifications](#notifications). |
-| **Settings** | Every tool | A collapsible section per tool, each with its own subsections. |
-| **Troubleshooting** | Every tool | A collapsible section per tool: tasks, repairs, resets, logs. |
+| **Settings** | Every tool | A collapsible section per tool, each split into foldable parts led by icon tiles. |
+| **Troubleshooting** | Every tool | A collapsible section per tool, with its checks and its repairs. |
 
 ### Dashboard
 
@@ -66,7 +66,7 @@ A status card per tool that is on, one world map, the share card, and recent act
 * A tool has a card while it is on. Dashboard, Groups, and Notifications are always on, and the nine optional tools each follow their switch. **Review**
 * The map comes from `GET /Dashboard/Map`, which joins the proxy's totals by country, the WireGuard tunnel ends, and this server's country on the server, rather than the page reading `GET /Proxy/Visitors` and `GET /WireGuard/Peers` itself. **Review**
 * The map's controller is named `NectoDashboardController` and answers at `/Dashboard`, since Jellyfin has a `DashboardController` of its own, whose routes are under `/web`. **Review**
-* While WireGuard is on, the location database stays loaded at country detail, even with **Record visitors** off, so the map can place the tunnel ends. The map loads it when it is missing, and looks up this server's own country while it is not known, each at most once every 10 minutes. **Review**
+* While VPN is on, the location database stays loaded at country detail, even with **Record visitors** off, so the map can place the tunnel ends. The map loads it when it is missing, and looks up this server's own country while it is not known, each at most once every 10 minutes. **Review**
 * A tunnel end is placed only by an address. A connection whose endpoint is a name is placed once its tunnel reports the address, and no name is resolved for the map. The host is this server, so it marks **This server** rather than adding a peer. **Review**
 * The map keeps Remote Access's country table under it, joined to the map both ways, beside the Proxy page's own totals by country. **Review**
 * Recent activity lists Necto's entries by their types, which start with `Necto`, `Requests`, `WireGuard`, `Storage`, or `Scripts`, from the latest 500 entries of the activity log. **Review**
@@ -81,8 +81,8 @@ Groups are where a permission is set, except a script's users, which the script 
   * **Requests:** may request, may auto approve, quotas and limits by type, may see others' requests, may manage requests.
   * **Issues:** may report, may manage issues.
   * **Custom pages:** every signed in page, or the pages picked.
-  * **WireGuard:** may have peers, how many, and limits.
-  * **Invites:** may create invites, how many, into any group or the groups picked.
+  * **VPN:** may have peers, how many, and limits.
+  * **Invites:** may create invites, and how many may be open.
   * **Accounts** (from User Management): password rules, password resets, expiration, inactivity, session rules.
   * **Notifications:** for each event about a member, whether it comes in browsers and as a Jellyfin message.
   * **Access** and **Preferences** (from User Management): every Jellyfin user setting, each set by the group or left to the member.
@@ -101,20 +101,20 @@ The proxy forwards to any service, not only Jellyfin. A route is a host name, an
 
 * **Templates** for a new route:
   * **Jellyfin:** `domain.ext` to this Jellyfin, open to the internet, with `home.domain.ext` as its local address, answered only from the local network, on one certificate by DNS challenge so HTTPS works inside the house.
-  * **Blank:** an empty route for any other service.
+  * **Other service:** a route to any other web app on the network.
 * **Certificates:** ACME by HTTP or DNS challenge, using the DDNS providers' credentials for DNS, or an uploaded certificate. A wildcard certificate covers a domain and every route under it. Renewal is a scheduled task.
 * **Protection:** bans, rate limits, locations, trusted proxies, and the Jellyfin side settings Remote Access checked.
 * Dropped: automatic port forwarding (UPnP and NAT-PMP), router steps, and the step by step setup. The docs carry a Getting Started page for the templates instead.
 * Protection is set once for the proxy, and a route chooses only **Local network only**. The Jellyfin side checks, trusting the proxy, sign-in bans, and refusing the startup wizard and API docs, apply to the routes that forward to this Jellyfin. **Review**
 * A local client that asks by this server's address, or by a name no route has, reaches the first Jellyfin route, as it reached Jellyfin before. **Review**
-* **Trust the proxy** and **Undo** stay on the Proxy page only, since they are actions on the proxy's own state. **Review**
-* The check from outside (check-host.net) is not a router step, so it stays as a Troubleshooting test and its hourly task. The router's shared address (CGNAT) check went with the router steps. **Review**
-* The visitor tables (bans and activity) stay on the Proxy page. The countries, the world map, and the share card are the Dashboard's, which reads `GET /Dashboard/Map` and `GET /Proxy/PublicAddress`. **Review**
+* **Trust the proxy** and **Undo** sit in the **Trust** part of a Jellyfin route's sidecar, since they are actions on the proxy's own state. **Review**
+* The check from outside (check-host.net) is not a router step, so it is a Troubleshooting check with its hourly task. The router's shared address (CGNAT) check went with the router steps. **Review**
+* The visitor tables (activity and bans) are on the Proxy page's **Visitors** tab. The countries, the world map, and the share card are the Dashboard's, which reads `GET /Dashboard/Map` and `GET /Proxy/PublicAddress`. **Review**
 * Proxy carries no group permission, since only administrators use it. Groups choose who receives its events. **Review**
 * Routes and certificate passwords change only through the `/Proxy` routes. A save of the whole configuration, such as from another tool's Settings section, keeps them as stored. **Review**
 * Every tool's secrets share one key ring, `Jellyfin.Plugin.Necto.Keys`, through Stolon's `AddPluginSecretProtector`. On Windows its keys are wrapped with DPAPI, as Remote Access wrapped its own. **Review**
 * **Reset to defaults** is a Troubleshooting repair, which has no form to review before saving, so it lists the settings it puts back in its confirm and saves once confirmed. It keeps the trusted networks, the block list, and the country rule with its countries, as Remote Access's reset did. **Review**
-* The public name's details (the name, the addresses it points to, and this server's public address) sit on the Proxy page's **Checks** tab, since the setup wizard that showed them is dropped. The Proxy page keeps its **Public name** card. **Review**
+* The public name's details (the name, the addresses it points to, and this server's public address) sit on the Proxy page's **Checks** tab, since the setup wizard that showed them is dropped. **Review**
 
 ### DDNS
 
@@ -128,16 +128,16 @@ Several records, each with its own provider, credentials, name, and how often it
 * Records and their credentials change only through the `/Ddns` routes, for the same reason as the proxy's routes. **Review**
 * A Settings section may save through its tool's own route, with a `save()` on its handle, which `necto_settings.js` calls in place of the generic configuration save. **Review**
 
-### WireGuard
+### VPN
 
-Turning WireGuard on asks to download `wireguard-go`, which is the only way WireGuard runs. **Settings > WireGuard** shows the download and its version, and replaces it. A server with its own WireGuard uses that instead of Necto.
+Turning on **Enable VPN** asks to download `wireguard-go`, which is the only way WireGuard runs. **Settings > VPN** shows the download and its version, and replaces it.
 
-* The download is `wgsidecar`, the WireGuard plugin's own sidecar on wireguard-go, built from `sidecar/` by the **Release wgsidecar** workflow and published as the release `wgsidecar-<version>` of this repository. Necto checks it against the release's `SHA256SUMS`, which catches a damaged download but not a release that was itself replaced. The workflow must run before WireGuard can be turned on. **Review**
-* A server with its own WireGuard leaves **Enable WireGuard** off. Necto has no mode that drives a system WireGuard. **Review**
+* The download is `wgsidecar`, the WireGuard plugin's own sidecar on wireguard-go, built from `sidecar/` by the **Release wgsidecar** workflow and published as the release `wgsidecar-<version>` of this repository. Necto checks it against the release's `SHA256SUMS`, which catches a damaged download but not a release that was itself replaced. The workflow must run before VPN can be turned on. **Review**
+* A server with its own WireGuard leaves **Enable VPN** off. Necto has no mode that drives a system WireGuard. **Review**
 * The host's key pair is made the first time the host runs with wireguard-go downloaded, and a peer or connection that needs a new key pair is refused until then. A save from **Settings** keeps the stored peers, connections, and host keys, which only the WireGuard routes change. **Review**
 * **Data per user** moves onto groups as **Data per member (GB)** with its **Period**. **Review**
 * Groups decide which peers connect. A peer whose owner has no group with **Allow peers** is left out of the tunnel, and an owner past **Peers per member** keeps their oldest enabled peers. Administrators' peers and peers with no owner always connect, and administrators add peers for any user, as the WireGuard plugin let them. **Review**
-* The location lookups, the **Location** setting, and the **Refresh WireGuard locations** task are not in WireGuard. `GET /WireGuard/Peers` gives each tunnel end's public address, and `GET /Dashboard/Map` places the same ends on the server with the location database from Remote Access. **Review**
+* The location lookups, the **Location** setting, and the **Refresh WireGuard locations** task are not in VPN. `GET /WireGuard/Peers` gives each tunnel end's public address, and `GET /Dashboard/Map` places the same ends on the server with the location database from Remote Access. **Review**
 * Peers connecting, connections, data limits, and failing tunnels are written to the activity log as the WireGuard plugin wrote them, and each is also sent to Notifications. **Review**
 * The keys and the script secrets share one secret protector, named `Jellyfin.Plugin.Necto`. **Review**
 
@@ -149,7 +149,9 @@ Everything the Scripts plugin does, with its history on the Scripts page, **Clea
 * A failed sign in for a name with no account takes **Everyone**. **Review**
 * Administrators run every script, since groups hold no administrators. The script editor says so, and an **Is administrator** condition leaves them out, where the Scripts plugin's users list could leave out an administrator. **Review**
 * `scripts.failed` goes to Notifications at most once a minute for each script, so a burst of failures sends one alert. **Review**
+* A script has exactly one kind of trigger, **Webhook**, **Schedule**, or **Events**, so a script with several events runs on any of them. **Review**
 * An export is marked `necto-scripts`, and import reads a Scripts plugin export too. A script's users are not carried over, since groups decide them.
+
 ### Pages
 
 Everything Custom Pages does. A page keeps its tier, **Anyone**, **Signed in**, or **Administrators**, and its list of named users is gone, since groups give pages.
@@ -185,10 +187,10 @@ One service every tool sends events to, and one set of channels.
 * Requests' Jellyfin messages to the requester and to administrators are kept: **Jellyfin messages** is a user channel, and the **Administrators** channel sends to every administrator's apps and browsers. **Review**
 * **Administrators** takes every event and **Activity log** none by default, since each tool already writes its own activity entries. **Review**
 * Email is sent with .NET's SMTP client and STARTTLS. A server that takes only TLS from the start, on port 465, cannot be used. **Review**
-* The send log keeps the latest 200 sends in memory. **Review**
+* The send log keeps each send for **Keep sends for (days)**, 30 by default, at most 5000 sends, in a file beside the plugin's settings. **Review**
 * The Notifications section of Settings saves through `/Notifications/Settings`, so stored addresses, headers, and the SMTP password never reach the page. **Review**
 * The SMTP password, the VAPID private key, and each channel's address, headers, and email addresses live in their own encrypted file, `Jellyfin.Plugin.Necto.Notifications.Secrets.json`, owner only, so Jellyfin's `GET /Plugins/{id}/Configuration` hands out none of them. The email addresses go there too, since they are the administrators' own. **Review**
-* Every other secret stays in the configuration, encrypted, and any JSON the server sends writes it as the kept marker, through `KeptSecretConverter`. That covers the WireGuard keys, DDNS credentials, certificate passwords, the Radarr, Sonarr, and TMDb keys, route passwords, script secrets, and invite PINs. Copies kept on the server use Stolon's `SecretJson`, which alone writes the stored value, and a whole configuration save resolves each marker against what is stored. Moving every tool's secrets into stores was weighed and left, since each tool reads them in many places and pages save them with the whole configuration. **Review**
+* Every other secret stays in the configuration, encrypted, and any JSON the server sends writes it as the kept marker, through `KeptSecretConverter`. That covers the WireGuard keys, DDNS credentials, certificate passwords, the Radarr, Sonarr, Lidarr, and TMDb keys, route passwords, script secrets, and invite PINs. Copies kept on the server use Stolon's `SecretJson`, which alone writes the stored value, and a whole configuration save resolves each marker against what is stored. Moving every tool's secrets into stores was weighed and left, since each tool reads them in many places and pages save them with the whole configuration. **Review**
 * Invite links and the script webhook tokens stay readable in the configuration, since the Invites and Scripts pages show them to administrators to copy. **Review**
 * Each request and issue event keeps the Discord color it had, such as amber for a new request and green for an available one. Every other event takes its level's color. **Review**
 * The Requests database has no held messages or browsers table, and schema version 19 drops them from an older file, since Notifications keeps both in its own files. The cleanup task drops the held messages of the requests it removes. **Review**
@@ -198,7 +200,7 @@ One service every tool sends events to, and one set of channels.
 ### Invites
 
 * Invites keep User Management's links, PINs, limits, expiry, and sign-up page, at `/invites/{token}`. See [Invites](Invites.md).
-* A member whose groups allow invites makes their own at `/invites`, the user page the Plan names, so **Allow invites**, **Open invites**, and the invite groups take effect. **Review**
+* A member whose groups allow invites makes their own at `/invites`, the user page the Plan names, so **Allow invites** and **Open invites** take effect. A member's invite always joins **Group for new users**. **Review**
 * The Invites tool lists invites at `GET /Invites/List` and pages them at `GET /Invites/All`, since `/invites` is the member page and routes do not tell case apart. **Review**
 * An invite's group of **Group for new users** follows **Settings > Groups** when the link is used, as User Management's default group did. **Review**
 * A sign-up holds the account disabled until its password is set, leaves it out of the group for new users, and counts its first password as a creation, not a member's own change.
@@ -222,7 +224,7 @@ Every route says what it does, as Zooid's do: `/Dashboard`, `/Requests`, `/Issue
 
 ## Settings and Troubleshooting
 
-**Settings** holds every setting that is not a permission, in one collapsible section per tool and subsections inside it. **Troubleshooting** holds only reset rows: running a scheduled task now, repairs, and clearing or resetting data. Each thing lives in one place. Nothing in Troubleshooting repeats what a tool page or Settings shows or does, and no tool page carries its own settings tab.
+**Settings** holds every setting that is not a permission, in one collapsible section per tool. A tool's switch comes first, and the rest sit in foldable parts, each led by its icon tile. **Troubleshooting** holds only reset rows, under **Checks** and **Repairs**, such as running a scheduled task now, a test, a repair, and clearing or resetting data. Each thing lives in one place. Nothing in Troubleshooting repeats what a tool page or Settings shows or does, and no tool page carries its own settings tab.
 
 ## Strings
 

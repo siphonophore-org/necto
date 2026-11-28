@@ -4,13 +4,15 @@
 
 ## The DDNS Tool
 
-The cards at the top count the records **Up to date**, those that **Need attention** because they last failed, paused, or found no address, those **Not checked**, and those **Off**. A second row of cards shows the **Public IPv4** and **Public IPv6** the last run found. Then each record has one row with its name, its provider, and at its end its state, its last result, such as **Updated**, **Up to date**, **Paused**, or **Failed**, or **Off** while it does not update. Select a row to open the record in a sidecar, or select **Add record**.
+The cards at the top count the records in each state. **Up to date**, **Needs attention** for those that last failed, paused, or found no address, **Not checked**, and **Off**. A second row of cards, on its own, shows the **Public IPv4** and **Public IPv6** the last run found, or **Not found**.
+
+The records table has **Search records**, a **Status** filter by state, and **Add record**. Each record has one row with its name, a line with its provider and its host name, or how many proxy names it follows, and at its end its state, in the words of the cards. Picked rows can be enabled, disabled, or removed together. With no records the table says "No records yet." Select a row to open the record in a sidecar, with its state badge beside the title.
 
 | DDNS | DDNS on a phone |
 | :---: | :---: |
 | ![DDNS](screenshots/DDNS.png) | ![DDNS on a phone](screenshots/DDNS%20Phone.png) |
 
-A warning shows above the list when a detection service returned only an internal address, and when the server cannot encrypt credentials, in which case no credential can be saved.
+A warning shows above the cards when the last run could not find the public address, such as when a detection service returned only an internal address, and when the server cannot encrypt credentials, in which case no credential can be saved.
 
 ## Records
 
@@ -25,7 +27,7 @@ The record sidecar has four sections, each led by an icon: **Record**, **Updates
 * **Update this record** turns updates on or off. The name stays as it is at the provider while off.
 * **Updates** holds **Update IPv4** and **Update IPv6**, which keep the A and AAAA records, and **Update every (minutes)**, which sets how often the record is checked. Providers that carry one address hide **Update IPv6**. The update task runs every 5 minutes, which is the shortest interval.
 * **More settings** holds **Server override**, **TTL (seconds)**, **Treat as proxied**, and, for the dyndns family, **Wildcard**, **Static DNS**, **MX host**, and **Backup MX**.
-* **Last run** shows the record's last result, when it was checked and updated, and the addresses it pushed.
+* **Last run**, on a saved record, shows the record's last result, such as **Updated**, **Up to date**, **Paused**, or **Failed**, when it was checked and updated, and the addresses it pushed.
 
 **Remove** asks first. The name stays at the provider as it is.
 
@@ -47,7 +49,7 @@ Cloudflare, DigitalOcean, Duck DNS, and Porkbun can also publish the TXT record 
 
 ## Settings
 
-**Settings > DDNS** holds the settings every record shares.
+**Settings > DDNS** holds the settings every record shares. **Enable DDNS** comes first, and the rest show while it is on, in two foldable parts led by their icon tiles. **Public IP** holds the detection URLs and **Skip internal addresses**. **Updates** holds the rest.
 
 ![DDNS settings](screenshots/settings/DDNS.png)
 
@@ -64,12 +66,12 @@ Cloudflare, DigitalOcean, Duck DNS, and Porkbun can also publish the TXT record 
 
 ## Troubleshooting
 
-**Troubleshooting > DDNS** holds **Update every record**, which updates each enabled record now, whatever its interval, and says how many were updated and how many failed, and a reset row for each record. Why the last run could not find the public IP shows on the DDNS page.
+**Troubleshooting > DDNS** holds **Update every record** under **Checks**, and a reset row for each record under **Repairs**. Why the last run could not find the public IP shows on the DDNS page.
 
 ![DDNS troubleshooting](screenshots/troubleshooting/DDNS.png)
 
-* **Update DDNS records** runs the scheduled task, which checks each record that is due.
-* **Reset** beside a record asks first, then clears its pause, failure count, and last pushed address, so the next run pushes it again.
+* **Update now**, on **Update every record**, updates each enabled record now, whatever its interval, and says how many were updated and how many failed.
+* **Reset** beside a record asks first, then clears its pause, failure count, and last pushed address, so the next run pushes it again. **Repairs** hides while there is no record.
 
 ## Scheduled Task
 
@@ -100,6 +102,7 @@ Every route needs an administrator.
 | :--- | :--- |
 | `GET /Ddns/Providers` | Lists the providers with their fields and setup hint, whether each can publish a TXT record, and whether each can follow the proxy. |
 | `GET /Ddns/Records` | Lists the records with their status and the detected addresses. Credentials come back as a marker. |
+| `GET /Ddns/Records/All` | Gives one page of record rows with each state, for the table. |
 | `POST /Ddns/Records` | Adds a record. |
 | `PUT /Ddns/Records/{id}` | Saves a record. |
 | `DELETE /Ddns/Records/{id}` | Removes a record. |
