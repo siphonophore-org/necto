@@ -6,7 +6,7 @@ import * as nectoModule from './configurationpage?name=necto_shared.js';
 import { stateOf as diskState } from './configurationpage?name=necto_storage.js';
 import { resultTag as recordTag } from './configurationpage?name=necto_ddns.js';
 import { statCards as requestCards } from './configurationpage?name=necto_requests.js';
-import { statCards as issueCards } from './configurationpage?name=necto_issues.js';
+import { statCards as issueCards, stateOf as issueState } from './configurationpage?name=necto_issues.js';
 import { stateCards as inviteCards } from './configurationpage?name=necto_invites.js';
 import { stateTag as tunnelTag } from './configurationpage?name=necto_wireguard_common.js';
 import { EVERYONE_ID, sameId } from './configurationpage?name=necto_groups.js';
@@ -33,7 +33,8 @@ var CARD_STATES = {
     pending: { key: 'StatePending', state: 'Pending' },
     active: { key: 'StateActive', state: 'Active' },
     off: { key: 'Off', state: 'Off' },
-    idle: { key: 'PriorityIdle', state: 'Idle' }
+    idle: { key: 'PriorityIdle', state: 'Idle' },
+    notRun: { key: 'ScriptsStateNotRun', state: 'Idle' }
 };
 
 // MAP_LAYERS
@@ -59,6 +60,21 @@ var TYPE_TOOLS = [
     ['requests.issue', 'issues'], ['requests', 'requests'], ['wireguard', 'wireguard'], ['storage', 'storage'],
     ['scripts', 'scripts'], ['necto.', 'groups']
 ];
+
+// setTag
+// Gives a card its pill in a tool's own state word and color.
+//
+// Inputs
+// card [object]: The card.
+// tag [object]: The tool's label and color for the state.
+//
+// Output
+// [object]: The card.
+export function setTag(card, tag) {
+    card.status = tag.label;
+    card.statusColor = tag.color;
+    return card;
+}
 
 // setState
 // Gives a card its pill, in the word and the Stolon badge color of one of the card states.
@@ -258,7 +274,9 @@ export function issuesCard(t, stats) {
     card.value = (stats.Reported || 0) + (stats.Confirmed || 0);
     card.valueLabel = t.tr('StateOpen').toLowerCase();
     withBar(card, t, fromCountCards(issueCards(stats, t)), 'DashboardEmptyIssues');
-    return setState(card, t, card.value > 0 ? 'pending' : 'idle');
+    // The pill names the open state the Issues tool would show first, Reported before Confirmed.
+    var open = ['Reported', 'Confirmed'].filter(function (state) { return (stats[state] || 0) > 0; })[0];
+    return open ? setTag(card, issueState(open, t)) : setState(card, t, 'idle');
 }
 
 // invitesCard
@@ -430,8 +448,10 @@ export function ddnsCard(t, answer) {
 }
 
 // wireGuardCard
-// Sums up WireGuard: the connected peers and connections as the number, and a part per tunnel state as the VPN tool
-// tags it. A failed tunnel puts its error on the line under the title.
+// Sums up WireGuard as the VPN tool counts its rows: the connected tunnels, this server's host among them, as the
+// number, and a part per state. The host reads Connected while it runs, Failed when it fails, and Offline otherwise.
+// The pill names the first state that holds anything, Failed before Connected, in the tool's words and colors. A
+// failed tunnel puts its error on the line under the title.
 //
 // Inputs
 // t [object]: The strings.
@@ -444,23 +464,23 @@ export function wireGuardCard(t, map) {
     if (!map) return failedCard(t, card);
     var tunnels = map.Tunnels || [];
     var host = tunnels.filter(function (e) { return e.Kind === 'Host'; })[0];
-    var ends = tunnels.filter(function (e) { return e.Kind !== 'Host'; });
-    var connected = ends.filter(function (e) { return e.Connected; }).length;
+    var states = tunnels.map(function (e) {
+        if (e.Kind !== 'Host') return e.State || 'Offline';
+        return e.State === 'Running' ? 'Connected' : e.State === 'Failed' ? 'Failed' : 'Offline';
+    });
+    var connected = states.filter(function (state) { return state === 'Connected'; }).length;
     card.value = connected;
     card.valueLabel = t.tr('StateConnected').toLowerCase();
-    var order = ['green', 'orange', 'yellow', 'pink', 'red', 'teal', 'gray'];
-    var segments = tally(ends.map(function (e) {
-        var tag = tunnelTag(t, e.State);
+    var order = ['green', 'gray', 'red', 'teal', 'pink', 'orange', 'yellow'];
+    var segments = tally(states.map(function (state) {
+        var tag = tunnelTag(t, state);
         return { label: tag.label, color: tag.color };
     })).sort(function (a, b) { return order.indexOf(a.color) - order.indexOf(b.color); });
     withBar(card, t, segments, 'DashboardEmptyTunnels');
-    var failed = (host && host.State === 'Failed') ? host : ends.filter(function (e) { return e.State === 'Failed'; })[0];
-    if (failed) {
-        if (failed.Error) card.detail = failed.Error;
-        return setState(card, t, 'failed');
-    }
-    if (connected > 0 || (host && host.State === 'Running')) return setState(card, t, 'active');
-    return setState(card, t, 'off');
+    var failed = (host && host.State === 'Failed') ? host : tunnels.filter(function (e) { return e.State === 'Failed'; })[0];
+    if (failed && failed.Error) card.detail = failed.Error;
+    var first = ['Failed', 'Connected', 'Offline', 'OverLimit', 'NotAllowed', 'OverPeerCount', 'Disabled'].filter(function (state) { return states.indexOf(state) >= 0; })[0];
+    return first ? setTag(card, tunnelTag(t, first)) : setState(card, t, 'idle');
 }
 
 // scriptsCard
@@ -485,7 +505,7 @@ export function scriptsCard(t, days) {
     card.legend = false;
     card.detail = failed > 0 ? t.format('ScheduledTaskFailedWithName', failed) : (ok > 0 ? '' : t.tr('DashboardEmptyRuns'));
     if (failed > 0) return setState(card, t, 'failed');
-    return setState(card, t, ok > 0 ? 'active' : 'idle');
+    return setState(card, t, ok > 0 ? 'active' : 'notRun');
 }
 
 // RUN_DAYS

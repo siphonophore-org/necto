@@ -130,13 +130,14 @@ test('a card whose route could not be read says so and still opens its tool', as
     assert.equal(dashboard.cardFor('requests', t, shared, {}, { ByStatus: null }, null, NOW).status, 'Idle');
 });
 
-test('the Issues card counts the open reports, and the Invites card puts a used up invite in gray, not as active', async function () {
+test('the Issues card counts the open reports with the first open state as its pill, and the Invites card puts a used up invite in gray, not as active', async function () {
     installPage({});
     var dashboard = await loadScript('necto_dashboard.js');
 
     var issues = dashboard.issuesCard(t, { Reported: 2, Confirmed: 1, Resolved: 4, Declined: 1, Rescinded: 1 });
     assert.equal(issues.value, 3);
-    assert.deepEqual([issues.status, issues.statusColor], ['Pending', 'purple']);
+    assert.deepEqual([issues.status, issues.statusColor], ['Reported', 'orange']);
+    assert.deepEqual([dashboard.issuesCard(t, { Confirmed: 2 }).status, dashboard.issuesCard(t, { Confirmed: 2 }).statusColor], ['Confirmed', 'red']);
     assert.deepEqual(parts(issues), ['Reported 2', 'Confirmed 1', 'Resolved 4', 'Declined 1', 'Rescinded 1']);
     assert.deepEqual(parts(dashboard.issuesCard(t, { Reported: 1, Resolved: 2 })), ['Reported 1', 'Resolved 2']);
     assert.equal(dashboard.issuesCard(t, { Resolved: 4 }).status, 'Idle');
@@ -234,7 +235,7 @@ test('the DDNS card counts the records up to date, with a part per last result a
     assert.deepEqual([empty.value, empty.detail, empty.status], [0, 'No records yet', 'Idle']);
 });
 
-test('the WireGuard card counts the connected peers and connections, and a failed tunnel turns it red', async function () {
+test('the WireGuard card counts the rows as the VPN tool does, the host among them, and names the first state that holds any', async function () {
     installPage({});
     var dashboard = await loadScript('necto_dashboard.js');
     var map = { Tunnels: [
@@ -245,15 +246,18 @@ test('the WireGuard card counts the connected peers and connections, and a faile
     ] };
 
     var card = dashboard.wireGuardCard(t, map);
-    assert.equal(card.value, 1);
-    assert.equal(card.status, 'Active');
-    assert.deepEqual(card.segments.map(function (s) { return s.color; }), ['green', 'orange', 'gray']);
+    assert.equal(card.value, 2);
+    assert.deepEqual([card.status, card.statusColor], ['Connected', 'green']);
+    assert.deepEqual(card.segments.map(function (s) { return [s.value, s.color]; }), [[2, 'green'], [1, 'gray'], [1, 'orange']]);
     map.Tunnels[3].State = 'Failed';
     assert.equal(dashboard.wireGuardCard(t, map).status, 'Failed');
-    assert.equal(dashboard.wireGuardCard(t, { Tunnels: [{ Kind: 'Host', State: 'Failed', Error: 'Port 51820 is in use' }] }).detail, 'Port 51820 is in use');
-    assert.equal(dashboard.wireGuardCard(t, { Tunnels: [{ Kind: 'Host', State: 'Running' }] }).status, 'Active');
+    var hostFailed = dashboard.wireGuardCard(t, { Tunnels: [{ Kind: 'Host', State: 'Failed', Error: 'Port 51820 is in use' }] });
+    assert.deepEqual([hostFailed.detail, hostFailed.status], ['Port 51820 is in use', 'Failed']);
+    var quiet = dashboard.wireGuardCard(t, { Tunnels: [{ Kind: 'Host', State: 'Stopped' }, { Kind: 'Peer', State: 'Offline' }, { Kind: 'Peer', State: 'Offline' }, { Kind: 'Peer', State: 'Offline' }, { Kind: 'Connection', State: 'Offline' }] });
+    assert.deepEqual([quiet.status, quiet.statusColor, quiet.value], ['Offline', 'gray', 0]);
+    assert.deepEqual(quiet.segments.map(function (s) { return s.value; }), [5]);
     var none = dashboard.wireGuardCard(t, { Tunnels: [] });
-    assert.deepEqual([none.status, none.detail], ['Off', 'No peers yet']);
+    assert.deepEqual([none.status, none.detail], ['Idle', 'No tunnels yet']);
 });
 
 test('the Scripts, Storage, and Notifications cards show failures first', async function () {
@@ -270,6 +274,7 @@ test('the Scripts, Storage, and Notifications cards show failures first', async 
     assert.deepEqual([quiet.status, quiet.detail], ['Active', '']);
     var idle = dashboard.scriptsCard(t, { Succeeded: [], Failed: [] });
     assert.deepEqual([idle.detail, idle.value, idle.bars], ['No runs in 14 days', 0, null], 'no chart while nothing ran');
+    assert.deepEqual([idle.status, idle.statusColor], ['Not run', 'gray']);
 
     var storage = dashboard.storageCard(t, [
         { Name: 'media', State: 'Available', InUse: true, Health: 'Good', Level: 'None' },

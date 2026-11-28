@@ -53,11 +53,11 @@ Each issue keeps the item's file as it was reported, with its path, size, and th
 
 * Cards count the **Reported**, **Confirmed**, **Resolved**, **Declined**, and **Rescinded** issues.
 * Each row shows the item and its poster, what the reporters say is wrong, who reported it and when it last changed, its state, and **File changed** when the file changed.
-* **Search issues** matches the item, its show, and the reporters' names. The state filter starts on **Open**, and the state, **Issue type**, and **Reporter** filters are kept for the next visit.
+* **Search issues** matches the item, its show, and the reporters' names. The state filter lists **All** first and starts on **Open**, and the state, **Issue type**, and **Reporter** filters are kept for the next visit.
 * Select rows to **Resolve**, **Confirm**, or **Decline** them together, with one **Note for the reporters**. Rows in a state that does not take the choice are skipped.
 * With no issues at all, the page says "No issues yet." in place of the list. A search or a filter other than **All** that finds nothing says "No issues match."
 
-Select a row to open the issue in a sidecar, with its state badge beside the title. It shows the item's poster, a warning when the file changed, the file, then **Reported by**, which shows each reporter with their picture, when they reported, and what they said is wrong, and every note and decision in order. A decision reads as its manager's name and what they did, such as "JPKribs confirmed the issue", with its note under it. Its shelf offers **Open in library**, **Decline** and **Resolve** for an open issue, **Confirm** for a reported one, and **Reopen** for a closed one. Each decision asks for a **Note for the reporters**, which may be left blank. When Sonarr or Radarr has the item, its details add **Open in Sonarr** or **Open in Radarr**.
+Select a row to open the issue in a sidecar, with its state badge beside the title. It shows the item's poster, a warning when the file changed, **Details** with the file, then **Reported by**. **Reported by** shows each reporter once, with their picture, when they reported, what they said is wrong, and their note, and every manager's note and decision, all in order. A decision reads as its manager's name and what they did, such as "JPKribs confirmed the issue", with its note under it. Its shelf offers **Open in library**, **Decline** and **Resolve** for an open issue, **Confirm** for a reported one, and **Reopen** for a closed one. Each decision asks for a **Note for the reporters**, which may be left blank. When Sonarr or Radarr has the item, **Details** adds **Open in Sonarr** or **Open in Radarr**.
 
 While **Enable issues** is off, **Issues** leaves the sidebar, and opened by its address it says "Issues is off. Turn it on in Settings to take reports."
 
@@ -98,7 +98,7 @@ A webhook gets the issue's id, state, type, its item's id, and its TMDb, TVDB, a
 
 ## Troubleshooting
 
-**Troubleshooting > Issues** holds **Clean up issues** under **Scheduled checks**, with **Run now**. The task runs daily. It clears closed issues past **Keep closed issues (days)** and marks open issues whose file changed.
+**Troubleshooting > Issues** holds **Clean up issues** under **Scheduled tasks**, with **Run now**. The task runs daily. It clears closed issues past **Keep closed issues (days)** and marks open issues whose file changed.
 
 ![Issues troubleshooting](screenshots/troubleshooting/Issues.png)
 

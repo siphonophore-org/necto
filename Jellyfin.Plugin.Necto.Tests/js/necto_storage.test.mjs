@@ -358,7 +358,7 @@ test('a mounted disk shows its space, libraries, and folders in sections led by 
     var sidecar = opened.sidecar;
 
     assert.ok(sidecar.querySelector('[data-role="disk-space"] .stolon-pie-chart'));
-    assert.ok(sidecar.querySelector('.stolon-defs, [class*="stolon-def"]'));
+    assert.ok(sectionTitled(sidecar, 'Details').querySelector('.stolon-defs, [class*="stolon-def"]'));
     assert.doesNotMatch(sidecar.querySelector('[data-role="disk"]').firstChild.textContent, /Status/);
     assert.equal(sidecar.querySelector('[data-role="disk-space"] .stolon-cards'), null);
     assert.match(sidecar.querySelector('[data-role="disk-alerts"]').textContent, /Storage low[\s\S]*50% used, at /);

@@ -113,7 +113,7 @@ The proxy forwards to any service, not only Jellyfin. A route is a host name, an
 * Proxy carries no group permission, since only administrators use it. Groups choose who receives its events. **Review**
 * Routes and certificate passwords change only through the `/Proxy` routes. A save of the whole configuration, such as from another tool's Settings section, keeps them as stored. **Review**
 * Every tool's secrets share one key ring, `Jellyfin.Plugin.Necto.Keys`, through Stolon's `AddPluginSecretProtector`. On Windows its keys are wrapped with DPAPI, as Remote Access wrapped its own. **Review**
-* **Reset to defaults** is a Troubleshooting repair, which has no form to review before saving, so it lists the settings it puts back in its confirm and saves once confirmed. It keeps the trusted networks, the block list, and the country rule with its countries, as Remote Access's reset did. **Review**
+* **Reset the proxy settings** is a Troubleshooting repair, which has no form to review before saving, so it lists the settings it puts back in its confirm and saves once confirmed. It keeps the trusted networks, the block list, and the country rule with its countries, as Remote Access's reset did. **Review**
 * The public name's details (the name, the addresses it points to, and this server's public address) sit on the Proxy page's **Checks** tab, since the setup wizard that showed them is dropped. **Review**
 
 ### DDNS
@@ -212,7 +212,7 @@ Everything the Requests plugin did, on groups and Notifications. See [Requests](
 * The request page at `/requests` and `/issues` keeps its own copy of the web client's markup, ported as it was, rather than moving onto Stolon's Web Client Shell, since the move needs a side by side check on a real server. **Review**
 * A member of a group with **Manage requests** acts as an administrator within Requests, so their own requests skip approval and limits, and they see every library item a request names. **Manage issues** does the same within Issues. **Review**
 * The old Default group and per user group are gone. A new group gives **Movies**, **Series**, and **Unreleased titles** once **Allow requests** is on, 10 open requests, and an issue limit of 10, as the old defaults did. **Review**
-* The quota windows are **Movie quota window (days)** and **Series quota window (days)** in **Settings > Requests**, and **Issue limit window (days)** in **Settings > Issues**, since a window is a setting and the quota a permission. **Review**
+* The quota windows are **Movie quota window (days)** and **Show quota window (days)** in **Settings > Requests**, and **Issue limit window (days)** in **Settings > Issues**, since a window is a setting and the quota a permission. **Review**
 * The old destinations, Discord and webhook bodies, Jellyfin messages, message wording, reminders' targets, the test and preview, and web push move to Notifications. A request's change sends one `NectoEvent` to the channels, worded for administrators, and one for the requester and each set of joiners in their own words, as the old plugin wrote them. An issue's change sends one, to every reporter and the channels. Each has a relative `Url`. The server and request page addresses the old plugin kept for links are dropped, and posters use **Settings > Notifications > Server address**. **Review**
 * The request page's browser notifications call `GET /Notifications/Push/Key`, `POST /Notifications/Push/Subscribe`, and `POST /Notifications/Push/Unsubscribe`, which Notifications answers. **Review**
 * Settings save through the plugin configuration, with the old server side checks of Radarr and Sonarr run in the page and the keys kept by `RequestSettingsNormalizer`. `GET/POST /Requests/Configuration` are dropped. **Review**
@@ -224,7 +224,7 @@ Every route says what it does, as Zooid's do: `/Dashboard`, `/Requests`, `/Issue
 
 ## Settings and Troubleshooting
 
-**Settings** holds every setting that is not a permission, in one collapsible section per tool. A tool's switch comes first, and the rest sit in foldable parts, each led by its icon tile. **Troubleshooting** holds only reset rows, under **Checks** and **Repairs**, such as running a scheduled task now, a test, a repair, and clearing or resetting data. Each thing lives in one place. Nothing in Troubleshooting repeats what a tool page or Settings shows or does, and no tool page carries its own settings tab.
+**Settings** holds every setting that is not a permission, in one collapsible section per tool. A tool's switch comes first, and the rest sit in foldable parts, each led by its icon tile. **Troubleshooting** holds only reset rows, under **Scheduled tasks** and **Repairs**, such as running a scheduled task now, a test, a repair, and clearing or resetting data. Each thing lives in one place. Nothing in Troubleshooting repeats what a tool page or Settings shows or does, and no tool page carries its own settings tab.
 
 ## Strings
 

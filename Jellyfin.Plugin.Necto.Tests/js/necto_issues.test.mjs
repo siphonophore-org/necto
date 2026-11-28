@@ -86,8 +86,8 @@ test('the state filter offers Open and every state, and the type filter every ty
     var mod = await loadScript('necto_issues.js');
 
     assert.deepEqual(mod.stateFilters(t).map(function (o) { return o.label; }), ['Open', 'Reported', 'Confirmed', 'Resolved', 'Declined', 'Rescinded']);
-    assert.deepEqual(mod.issueTypes(t).map(function (o) { return o.label; }), ['Video', 'Audio', 'Subtitles', 'Metadata', "Won't play", 'Other']);
-    assert.equal(mod.typeName('WontPlay', t), "Won't play");
+    assert.deepEqual(mod.issueTypes(t).map(function (o) { return o.label; }), ['Video', 'Audio', 'Subtitles', 'Metadata', 'Does not play', 'Other']);
+    assert.equal(mod.typeName('WontPlay', t), 'Does not play');
     assert.equal(mod.typeName('Unknown', t), 'Unknown');
 });
 
@@ -137,6 +137,14 @@ test('while issues are off the page says so and reads no issues', async function
     assert.equal(opened.page.requests.filter(function (r) { return String(r.url).indexOf('Issues') === 0; }).length, 0);
 });
 
+test('the state filter lists All first and starts on Open', async function () {
+    var opened = await openPage({ Issues: { Enabled: true } });
+    var select = opened.view.querySelectorAll('#issuesTable select')[0];
+
+    assert.deepEqual(texts(select, 'option').slice(0, 3), ['All', 'Open', 'Reported']);
+    assert.equal(select.value, 'Open');
+});
+
 test('while issues are on the page draws the counts and reads the list on the kept filters', async function () {
     var opened = await openPage({ Issues: { Enabled: true } }, {}, { 'necto-issues-filters': JSON.stringify({ state: 'Confirmed', type: 'Audio', reporter: 'u1' }) });
 
@@ -163,6 +171,21 @@ test('an issue opens in a sidecar with its notes, its decisions, and its Sonarr 
 
     clickButton(sidecar.querySelector('.stolon-sidecar-shelf'), 'Open in library');
     assert.equal(opened.page.navigated, 'details?id=item1');
+});
+
+test('the sidecar holds the file in Details and names each reporter once, with their own note', async function () {
+    var opened = await openPage({ Issues: { Enabled: true } });
+    opened.handle.showIssue(issue());
+    await settle(50);
+    var sidecar = opened.dom.document.querySelector('.stolon-sidecar');
+
+    assert.deepEqual(texts(sidecar, '.stolon-collapsible-title'), ['Details', 'Reported by']);
+    assert.match(sidecar.querySelector('[data-role="details"]').textContent, /\/media\/show\/s01e02\.mkv/);
+    var reporters = sidecar.querySelector('[data-role="reporters"]');
+    assert.equal((reporters.textContent.match(/viewer/g) || []).length, 1);
+    assert.match(reporters.textContent, /viewer[\s\S]*Sound drops out\./);
+    assert.match(reporters.textContent, /guest/);
+    assert.equal(sidecar.querySelector('.stolon-user-chip'), null);
 });
 
 test('a file changed since the report is flagged in the sidecar', async function () {

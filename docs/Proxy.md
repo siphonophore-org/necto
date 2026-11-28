@@ -92,7 +92,7 @@ One route to Jellyfin carries both of its addresses. **Host name** is the remote
 
 * Every other route under the domain, such as `app.kelp.ink`, uses it in place of its own, and its editor says "Uses the wildcard certificate of kelp.ink." A name two levels down, such as `a.b.kelp.ink`, is not covered and keeps its own.
 * A wildcard needs a DNS challenge. Let's Encrypt checks `_acme-challenge.kelp.ink` once for the domain and once for the wildcard, one after the other, so a provider that keeps one TXT value per name still works.
-* It renews with the other certificates, and **Request certificate** on its route orders it now.
+* It renews with the other certificates, and **Request certificate** on its route orders it at once.
 
 These DDNS providers can publish the TXT record a DNS challenge needs, through the credentials of a DDNS record already set up. Any other provider is refused with a line that names the record it lacks.
 
@@ -115,7 +115,7 @@ Each route has its own certificate, unless a [wildcard](#wildcard-certificates) 
 * **Self-signed** issues a certificate from Necto's own root. **Download root** saves the root, to install once on each device. The root vouches only for the self-signed routes' names and private addresses.
 * **No certificate** serves the route over HTTP only.
 
-Nothing is asked of Let's Encrypt until **Settings > Proxy > Accept the Let's Encrypt terms** is on. **Request certificate** orders one now, past the usual timing, and still waits out Let's Encrypt's rate limit. It asks first, and is off until the proxy runs with the terms accepted. After a failure a route backs off before it asks again, and each route keeps its own record of attempts. The sidecar shows what the certificate covers, when it expires, who issued it, and the last attempt's error. A self-signed route also shows when the root expires and its SHA-256 fingerprint.
+Nothing is asked of Let's Encrypt until **Settings > Proxy > Accept the Let's Encrypt terms** is on. **Request certificate** orders one at once, past the usual timing, and still waits out Let's Encrypt's rate limit. It asks first, and is off until the proxy runs with the terms accepted. After a failure a route backs off before it asks again, and each route keeps its own record of attempts. The sidecar shows what the certificate covers, when it expires, who issued it, and the last attempt's error. A self-signed route also shows when the root expires and its SHA-256 fingerprint.
 
 **Test route** sends one request through the running proxy for the route's name and says whether its service answered.
 
@@ -175,14 +175,14 @@ The description under **Country rule** says what the picked rule does and, for *
 
 ## Troubleshooting
 
-**Troubleshooting > Proxy** holds the check from outside and the tasks under **Checks**, and the repairs under **Repairs**. What they find shows on the Proxy page's **Checks** tab.
+**Troubleshooting > Proxy** holds the tasks under **Scheduled tasks**, and the check from outside and the repairs under **Repairs**. What they find shows on the Proxy page's **Checks** tab.
 
 ![Proxy troubleshooting](screenshots/troubleshooting/Proxy.png)
 
+* **Check from the internet**, **Renew certificates**, and **Update the location database** run their tasks at once.
 * **Test from outside** sends the first internet route's name to [check-host.net](https://check-host.net), which tries to connect to its HTTPS port from a few countries. Only the name and port are sent.
-* **Check from the internet**, **Renew certificates**, and **Update the location database** run their tasks now.
 * **Restart the proxy** stops it and starts it again, such as after a port was freed.
-* **Reset to defaults** puts every listener and protection value back to its default. It lists the settings that change and asks first. The routes, **Trusted networks**, the block list, and the country rule with its countries stay.
+* **Reset the proxy settings** puts every listener and protection value back to its default. It lists the settings that change and asks first. The routes, **Trusted networks**, the block list, and the country rule with its countries stay.
 * **Clear visitor history** asks first. Bans stay.
 * **Turn off without the dashboard** shows the path of the `DISABLE` file, and **Copy path** copies it.
 
@@ -222,7 +222,7 @@ Every route needs an administrator.
 | `POST /Proxy/Routes`, `PUT /Proxy/Routes/{id}`, `DELETE /Proxy/Routes/{id}` | Add, save, and remove a route. |
 | `GET /Proxy/Templates` | Gives the templates under the domain the DDNS records suggest. |
 | `POST /Proxy/Routes/{id}/Certificate` | Uploads a certificate, as `multipart/form-data` with `certificate`, `key`, and `password`. |
-| `POST /Proxy/Routes/{id}/Certificate/Request` | Orders a Let's Encrypt certificate now. |
+| `POST /Proxy/Routes/{id}/Certificate/Request` | Orders a Let's Encrypt certificate at once. |
 | `POST /Proxy/Routes/{id}/Test` | Tests a route through the running proxy. |
 | `GET /Proxy/Status` | Describes the proxy. |
 | `POST /Proxy/Reachability` | Runs the check from outside. |
@@ -235,7 +235,7 @@ Every route needs an administrator.
 | `GET /Proxy/Visitors` | Gives the visitors, the bans, the totals by country, this server's location, and the location database status. |
 | `POST /Proxy/Visitors/Block`, `Unblock`, `Unban`, `UnblockCountry` | Change the block list. The address or country code is sent in the body as `{ "Value": "203.0.113.5" }`. |
 | `POST /Proxy/Visitors/Settings` | Saves the visitor history settings. |
-| `POST /Proxy/Visitors/Location/Update` | Downloads the location database now. |
+| `POST /Proxy/Visitors/Location/Update` | Downloads the location database at once. |
 | `DELETE /Proxy/Visitors/History` | Deletes the visitor history. |
 
 Routes and certificate passwords change only through these routes. A save of the whole plugin configuration keeps them as they are.

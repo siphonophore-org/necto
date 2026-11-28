@@ -50,7 +50,7 @@ Open **Proxy**, select the Jellyfin route, and in its **Trust** part select **Tr
 
 ## 5. Check From Outside
 
-Open **Troubleshooting**, then **Proxy**, and under **Checks** select **Test connection** beside **Test from outside**. A few places on the internet try the first internet route's HTTPS port, and the Proxy page's **Checks** tab lists which connected. The **Check from the internet** task runs the same check every hour, and logs when access is lost.
+Open **Troubleshooting**, then **Proxy**, and under **Repairs** select **Test connection** beside **Test from outside**. A few places on the internet try the first internet route's HTTPS port, and the Proxy page's **Checks** tab lists which connected. The **Check from the internet** task runs the same check every hour, and logs when access is lost.
 
 ## Next Steps
 

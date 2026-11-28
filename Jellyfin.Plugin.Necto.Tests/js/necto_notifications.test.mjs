@@ -104,7 +104,7 @@ test('the Settings section fills from its route and saves back through it, keepi
     var opened = await openTool('settings', { 'PUT Notifications/Settings': function (o) { return JSON.parse(o.data); } });
     var section = opened.section;
 
-    assert.deepEqual(texts(section, '[data-part] .stolon-collapsible-title'), ['User channels', 'Links', 'Email server', "Administrators' channels", 'Send log', 'Browsers']);
+    assert.deepEqual(texts(section, '[data-part] .stolon-collapsible-title'), ['User channels', 'Links', 'Email server', 'Admin channels', 'Send log', 'Browsers']);
     assert.equal(section.querySelector('[data-field="ServerUrl"]').value, 'https://media.example.com');
     assert.equal(section.querySelector('[data-field="Smtp.Host"]').value, 'smtp.example.com');
     assert.equal(section.querySelectorAll('[data-role="channels"] .stolon-table-row').length, 3);

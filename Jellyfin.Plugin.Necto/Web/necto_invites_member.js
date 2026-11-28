@@ -50,7 +50,7 @@ export function memberRequest(form) {
 // Output
 // [string]: The line.
 export function inviteLine(invite, t) {
-    var uses = invite.MaxUses > 0 ? t.format('InvitesUsesOf', invite.UsedCount, invite.MaxUses) : t.format('InvitesUses', invite.UsedCount);
+    var uses = invite.MaxUses > 0 ? t.plural(invite.MaxUses, 'InvitesUsesOfOne', 'InvitesUsesOfMany', invite.UsedCount) : t.plural(invite.UsedCount, 'InvitesUsesOne', 'InvitesUsesMany');
     return [t.tr(STATE_KEYS[stateName(invite.State)]), invite.GroupName, uses].filter(Boolean).join(' · ');
 }
 

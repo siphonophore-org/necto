@@ -84,7 +84,7 @@ When the host cannot start, the reason shows at the top. The cards under it coun
 
 Below the cards are two tabs, **Tunnels** and **Usage**. **Usage** is a table with **Search users** that lists each user's peers against what their groups give, such as "2 of 3 peers", with **Allowed**, **Not allowed**, or **Over peer count**. **Tunnels** holds the table below.
 
-One table lists this server, the peers, and the connections, each with its type's icon and its state. Search it with **Search peers and connections**, and filter it by **Status**. **Add tunnel** in its toolbar asks for a **Peer** or a **Connection** while both **Host peers** and **Connect to hosts** are on, and opens the one that is on otherwise. It hides while both are off. Picked rows can be enabled, disabled, or removed together. With nothing to list it reads "No peers or connections yet."
+One table lists this server, the peers, and the connections, each with its type's icon and its state. Search it with **Search tunnels**, and filter it by **Status**. **Add tunnel** in its toolbar asks for a **Peer** or a **Connection** while both **Host peers** and **Connect to hosts** are on, and opens the one that is on otherwise. It hides while both are off. Picked rows can be enabled, disabled, or removed together. With nothing to list it reads "No tunnels yet.", and "No tunnels match." while a search or filter finds none.
 
 ### Peers
 
@@ -92,7 +92,7 @@ Each peer's row shows its owner and address, then what it used, out of its data 
 
 ![Peer editor](screenshots/Peer%20Editor.png)
 
-Select a peer to open it in a sidecar. Its **Details** part shows its status, owner, address, child networks, last handshake, source, usage, and speed limit. Its **QR code** and **Config file** parts show the peer's config file, and say why when the host has none to give yet. **Download** saves the config file, and **Edit** opens the editor.
+Select a peer to open it in a sidecar, with its state badge beside its name. Its **Details** part shows its owner, address, child networks, last handshake, source, usage, and speed limit. Its **QR code** and **Config file** parts show the peer's config file, and say why when the host has none to give yet. **Download** saves the config file, and **Edit** opens the editor.
 
 The peer editor has three foldable sections, each led by an icon tile. **Peer** opens and the others start folded.
 
@@ -106,7 +106,7 @@ A peer that brought its own public key gets a config file without a private key,
 
 While the host is on, this server leads the table, named after the server, with its **Public address**. Selecting it opens **Settings**. Each connection's row shows its remote host, then what it used and its forwards.
 
-Select a connection to open it in a sidecar. Its **Details** part shows its status, remote host, this server's address, forwards, last handshake, last error, usage, and speed limit. **This server's public key** has a Copy button. Give it to the remote host.
+Select a connection to open it in a sidecar, with its state badge beside its name. Its **Details** part shows its remote host, this server's address, forwards, last handshake, last error, usage, and speed limit. **This server's public key** has a Copy button. Give it to the remote host.
 
 **Edit** opens the editor. The connection editor has five foldable sections, each led by an icon tile. **Connection** opens and the others start folded.
 
@@ -135,7 +135,7 @@ Saving or deleting a group applies its peers to the tunnel at once, and any othe
 
 ![WireGuard troubleshooting](screenshots/troubleshooting/WireGuard.png)
 
-* **Replace wireguard-go** says which wireguard-go the server has, such as "Version 1.0.0 for linux-amd64, downloaded Nov 20, 2026.", or that it is not downloaded yet. **Replace** asks first, then downloads it again and restarts every tunnel with it. Before the first download the button reads **Download**.
+* **Replace wireguard-go** names the version and platform it downloads again, such as "Downloads version 1.0.0 for linux-amd64 again and restarts the tunnels with it." **Replace** asks first, then downloads it and restarts every tunnel with it. Before the first download the row reads **Download wireguard-go**, and **Download** downloads it at once.
 * **Restart tunnels** stops every tunnel and starts them again. Peers reconnect on their own.
 
 | Reason | What to do |

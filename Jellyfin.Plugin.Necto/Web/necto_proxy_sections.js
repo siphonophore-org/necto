@@ -538,9 +538,9 @@ export function createProxyDetails(shared) {
 }
 
 // buildTroubleshooting
-// Fills the Proxy section of Troubleshooting: the check from outside, the tasks, and the repairs, with the path of the
-// file that turns the proxy off without the dashboard. What the proxy runs
-// with shows in Details on the Proxy page.
+// Fills the Proxy section of Troubleshooting: the tasks, then the repairs with the check from outside first and the
+// path of the file that turns the proxy off without the dashboard last. What the proxy runs with shows in Checks on
+// the Proxy page.
 //
 // Inputs
 // content [HTMLElement]: The section's content.
@@ -561,17 +561,17 @@ function buildTroubleshooting(content, ctx) {
     if (recoveryHelp) recoveryHelp.appendChild(h('div', {}, [recoveryPath]));
     [
         status,
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderChecks') }),
+        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderScheduledTasks') }),
         nectoModule.createResetGroup([
-            nectoModule.createResetRow({ icon: 'travel_explore', label: t.tr('ProxyTestOutside'), help: t.tr('ProxyTestOutsideHelp'), button: t.tr('ProxyButtonTest'), action: 'reach' }),
             nectoModule.createResetRow({ icon: 'public', label: t.tr('ProxyTaskExternal'), help: t.tr('ProxyTaskExternalHelp'), button: t.tr('ButtonRunTask'), action: 'task-external' }),
             nectoModule.createResetRow({ icon: 'verified_user', label: t.tr('ProxyTaskCertificates'), help: t.tr('ProxyTaskCertificatesHelp'), button: t.tr('ButtonRunTask'), action: 'task-certificates' }),
             nectoModule.createResetRow({ icon: 'map', label: t.tr('ProxyTaskLocations'), help: t.tr('ProxyTaskLocationsHelp'), button: t.tr('ButtonRunTask'), action: 'task-locations' })
         ]).element,
         h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderRepairs') }),
         nectoModule.createResetGroup([
+            nectoModule.createResetRow({ icon: 'travel_explore', label: t.tr('ProxyTestOutside'), help: t.tr('ProxyTestOutsideHelp'), button: t.tr('ProxyButtonTest'), action: 'reach' }),
             nectoModule.createResetRow({ icon: 'restart_alt', label: t.tr('ProxyRestart'), help: t.tr('ProxyRestartHelp'), button: t.tr('Restart'), action: 'restart' }),
-            nectoModule.createResetRow({ icon: 'settings_backup_restore', label: t.tr('ProxyResetDefaults'), help: t.tr('ProxyResetDefaultsHelp'), button: t.tr('Reset'), action: 'reset', destructive: true }),
+            nectoModule.createResetRow({ icon: 'settings_backup_restore', label: t.tr('ProxyTitleResetDefaults'), help: t.tr('ProxyResetDefaultsHelp'), button: t.tr('Reset'), action: 'reset', destructive: true }),
             nectoModule.createResetRow({ icon: 'delete_sweep', label: t.tr('ProxyClearHistory'), help: t.tr('ProxyClearHistoryHelp'), button: t.tr('ButtonClear'), action: 'clear', destructive: true }),
             recovery
         ]).element

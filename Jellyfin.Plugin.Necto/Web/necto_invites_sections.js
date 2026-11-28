@@ -143,7 +143,7 @@ function buildTroubleshooting(content, ctx) {
     var status = h('div', { class: 'stolon-status-text', role: 'status', 'data-role': 'status' });
     [
         status,
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderScheduledChecks') }),
+        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderScheduledTasks') }),
         nectoModule.createResetGroup([
             nectoModule.createResetRow({ icon: 'timer_off', label: t.tr('InvitesTaskExpire'), help: t.tr('InvitesTaskExpireDescription'), button: t.tr('ButtonRunTask'), action: 'run-invite-expiry' })
         ]).element

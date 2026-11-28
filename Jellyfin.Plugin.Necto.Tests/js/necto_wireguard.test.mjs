@@ -209,8 +209,12 @@ test('the WireGuard section of Settings saves its fields into the config, and Re
     var sidecar = { 'GET WireGuard/Sidecar': { Installed: true, Version: '1.0.0', Platform: 'linux-amd64', DownloadedUtc: '2026-11-20T00:00:00Z', ReleaseVersion: '1.0.0' } };
     var trouble = await openTool('troubleshooting', sidecar);
     var row = trouble.section.querySelector('[data-action="replace-sidecar"]').closest('.stolon-reset-row');
-    assert.match(row.textContent, /Version 1\.0\.0 for linux-amd64/);
+    assert.equal(row.querySelector('.stolon-reset-info > div').textContent, 'Replace wireguard-go');
+    assert.equal(row.querySelector('.fieldDescription').textContent, 'Downloads version 1.0.0 for linux-amd64 again and restarts the tunnels with it.');
     assert.equal(row.querySelector('[data-action="replace-sidecar"]').textContent, 'Replace');
+    var fresh = (await openTool('troubleshooting', { 'GET WireGuard/Sidecar': { Installed: false, Platform: 'linux-amd64', ReleaseVersion: '1.0.0' } })).section.querySelector('[data-action="replace-sidecar"]').closest('.stolon-reset-row');
+    assert.equal(fresh.querySelector('.stolon-reset-info > div').textContent, 'Download wireguard-go');
+    assert.equal(fresh.querySelector('[data-action="replace-sidecar"]').textContent, 'Download');
 
     var opened = await openTool('settings', sidecar);
     var section = opened.section;

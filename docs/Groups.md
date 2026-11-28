@@ -32,7 +32,7 @@ A section's tile is green while the group gives members anything in it, such as 
 
 ## Members
 
-A user is in one group at most. The member list names the group a user is in now, and saving moves them here. Administrators may do everything in Necto, so no group holds them, and Necto never writes their Jellyfin settings. A member promoted to administrator leaves their group on the next group save or server start, and a deleted user leaves at once.
+A user is in one group at most. The member list names the group each user is in, and saving moves them here. Administrators may do everything in Necto, so no group holds them, and Necto never writes their Jellyfin settings. A member promoted to administrator leaves their group on the next group save or server start, and a deleted user leaves at once.
 
 **Settings > Groups > Group for new users** sets the group a new user joins. With **Everyone** picked, a new user joins no group.
 
@@ -104,7 +104,7 @@ A refused change shows the reason on the password form, and writes "Password cha
 
 | Section | Fields |
 | :--- | :--- |
-| **Requests** | **Allow requests**, **Movies**, **Series**, **Music**, **Unreleased titles**, **Auto approve movies**, **Auto approve series**, **Auto approve music**, **Open requests at once**, **Movie quota**, **Series quota**, **Music quota**, **Seasons per series**, **Movie profiles**, **Series profiles**, **Music profiles**, **See all requests**, **See requesters**, **Manage requests**. A field for one type shows only while a server for it is set up: movies with a Radarr, series with a Sonarr, music with a Lidarr. A hidden field keeps its value. See [Requests](Requests.md#permissions) |
+| **Requests** | **Allow requests**, **Movies**, **Shows**, **Music**, **Unreleased titles**, **Auto approve movies**, **Auto approve shows**, **Auto approve music**, **Open requests at once**, **Movie quota**, **Show quota**, **Music quota**, **Seasons per show**, **Movie profiles**, **Show profiles**, **Music profiles**, **See all requests**, **See requesters**, **Manage requests**. A field for one type shows only while a server for it is set up: movies with a Radarr, shows with a Sonarr, music with a Lidarr. A hidden field keeps its value. See [Requests](Requests.md#permissions) |
 | **Issues** | **Allow reports**, **Issue limit**, **Manage issues**. See [Issues](Issues.md#permissions) |
 | **Invites** | **Allow invites** and **Open invites**. A member's invites always join the group for new users. See [Invites](Invites.md#members-invites) |
 | **VPN** | **Allow peers**, **Peers per member**, **Data per member (GB)**, **Period**. See [VPN](VPN.md#permissions) |
@@ -136,14 +136,14 @@ The Groups page shows its counts above two tabs, **Groups** with the list, and *
 
 ## Troubleshooting
 
-**Troubleshooting > Groups** holds the repairs.
+**Troubleshooting > Groups** holds its tasks under **Scheduled tasks**, and the two Apply rows under **Repairs**.
 
 ![Groups troubleshooting](screenshots/troubleshooting/Groups.png)
 
+* **Run now** beside **Process expired and inactive users** asks first, then runs the task. A deleted user cannot come back, so the row is red.
+* **Run now** beside **Clean expired sessions** runs the task.
 * **Apply** beside **Apply password rules** moves users onto or off password rules by their group.
 * **Apply** beside **Apply group Jellyfin settings** writes each user's group Jellyfin settings onto them, and reports how many took them.
-* **Run now** beside **Process expired and inactive users** asks first, then runs the task. A deleted user cannot come back.
-* **Run now** beside **Clean expired sessions** runs the task.
 
 | Reason | What to do |
 | :--- | :--- |

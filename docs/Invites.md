@@ -4,7 +4,7 @@ Invites are links anyone may use to make their own account on the server, in the
 
 ## The Invites Tool
 
-**Invites** counts the invites in each state at the top. Under the counts, the **Invites** tab lists the invites and the **Presets** tab the presets. **Invites** lists every invite, oldest first, in a table. Each row holds the invite's name, its link, and its group, uses, and expiry, with "Group expired" when its group has expired, "Asks for a PIN" when it has a PIN and "Made by" and the member's name when a member made it. At the row's end sit its state badge, **Copy link**, and **Show QR code**, which opens the code with **Copy image** and **Download** in a sidecar. Select a row to open the invite in a sidecar.
+**Invites** counts the invites in each state at the top. Under the counts, the **Invites** tab lists the invites and the **Presets** tab the presets. **Invites** lists every invite, oldest first, in a table. Each row holds the invite's name, its link, and its group, uses, and expiry, with "Group expired" when its group has expired, "Asks for a PIN" when it has a PIN and "Made by" and the member's name when a member made it. At the row's end sits its state badge. Select a row to open the invite in a sidecar.
 
 * **Search invites** finds invites by name, group, or the member who made them.
 * The state filter shows **All** or one state, in the same words as the counts.
@@ -22,11 +22,11 @@ Invites are links anyone may use to make their own account on the server, in the
 | :--- | :--- | :--- |
 | **Active** | Green | The link works |
 | **Locked** | Purple | The invite locked itself after too many wrong PINs |
-| **Disabled** | Red | An administrator disabled the invite |
+| **Disabled** | Gray | An administrator disabled the invite |
 | **Expired** | Orange | The invite's expiry date has come, or the group a new account would join has expired |
 | **Used up** | Gray | The invite made as many accounts as it may |
 
-Each state has its own color on the cards, the badges, and the Dashboard's bar.
+The cards, the badges, and the Dashboard's bar use these colors.
 
 The sidecar of an invite shows its state badge beside its name and sets it out in three steps, **Link**, **Invite**, and **Links for new users**, each led by its icon. **Link** shows the link with **Copy** and a QR button, which opens the QR code with **Copy image** and **Download**. Its shelf holds **Remove**, **Disable** or **Enable**, **Save as preset**, and **Save**.
 
@@ -42,7 +42,7 @@ The sidecar of an invite shows its state badge beside its name and sets it out i
 
 ## Presets
 
-A preset is a named set of invite settings that **Add invite** fills a new invite from. **Save as preset** in an invite's editor makes one. The **Presets** tab lists each preset by name with its group, uses, and expiry, with **Search presets**. It says "No presets yet." with none, and "No presets match." while a search finds none. Under the table a line says how to make a preset. Select a row to open the preset in a sidecar, in two steps, **Preset** and **Links for new users**, with **Remove** and **Save**.
+A preset is a named set of invite settings that **Add invite** fills a new invite from. **Save as preset** in an invite's editor makes one. The **Presets** tab lists each preset by name with its group, uses, and expiry, with **Search presets**. It says "No presets yet." with none, and "No presets match." while a search finds none. Select a row to open the preset in a sidecar, in two steps, **Preset** and **Links for new users**, with **Remove** and **Save**.
 
 * **Name** names the preset in **Add invite**.
 * **Welcome message**, **Group**, **Uses**, and **Links for new users** work as in an invite.
@@ -97,7 +97,7 @@ A member removes only their own invites, and **Remove** asks first. A viewer who
 
 ## Troubleshooting
 
-**Troubleshooting > Invites** holds **Disable expired invites** under **Scheduled checks**, with **Run now**.
+**Troubleshooting > Invites** holds **Disable expired invites** under **Scheduled tasks**, with **Run now**.
 
 ![Invites troubleshooting](screenshots/troubleshooting/Invites.png)
 
