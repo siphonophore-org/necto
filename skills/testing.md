@@ -57,6 +57,7 @@ public void Name_IsNecto()
 * Test the edges, such as null, empty, the largest value, and a cancelled token.
 * Never sleep. Pass a `TimeProvider` in and move it from the test.
 * A test never reaches the network. Use a stub `HttpMessageHandler`.
+* A test that runs a real process allows it many times what it needs, and waits for the process's output to close rather than a fixed time. CI runners are slow and run tests side by side, so a tight timing assert fails there and passes locally.
 * A store test uses a real SQLite file in a temp folder and deletes it in `Dispose`.
 
 ### Fakes

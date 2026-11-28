@@ -239,14 +239,14 @@ Every page is built from the same parts in the same order. A page never invents 
 2. A banner only for a problem nothing below shows.
 3. Count cards, `stolon-cards stolon-even`, one per state, worded and colored exactly as the badges.
 4. One table, built by the shared table helper, holding the tool's records:
-    * The toolbar: search first, then the filter selects, then the tool's Add action at its end. Each filter's first choice, which means no filter, reads **All**, never Every type, Everyone, or Any.
+    * The toolbar: search first, then the filter selects, then the tool's Add action at its end. Each filter's first choice, which means no filter, reads **All**, never Every type, Everyone, or Any. One **Add** button opens a picker when the tool has more than one kind of record. Stolon's toolbar keeps it on one row while it fits, turns the Add button into its icon when narrow, and keeps the last filter beside it when the search wraps. A page adds no toolbar CSS of its own.
     * The bulk bar: select all, the count, the actions, and Refresh at its end. A table with no bulk action picks no rows, and Refresh ends its toolbar instead.
     * Each row: an icon or thumbnail, the name, and one secondary line. The status column holds one state badge and at most two icon buttons.
     * A row opens its record in a sidecar.
     * The empty text sits inside the table frame: "No X yet." with nothing at all, "No X match." while a search or filter finds nothing.
 5. Anything else the tool shows sits below the table as a fixed section led by its tile.
 
-Every tab's table comes first in its panel, so its toolbar sits at the same height on every tab of every page. A tab's help line, its warnings, and its status line go under the table, never above it.
+Every tab's table comes first in its panel, so its toolbar sits at the same height on every tab of every page. A table has no help line under it. Its intro, its empty text, and the docs say what it holds. A warning about the table goes in its own notice box under it, in the warning color, and one the admin can act on later can be dismissed.
 
 A Settings section splits its fields into parts, each built with `createPart`: a closed fold led by its own icon tile, indented under the section. No Settings section uses plain subsection titles, so every section looks alike.
 
@@ -254,11 +254,13 @@ A record's sidecar holds framed sections, always open, each led by its icon tile
 
 A tool with more than one kind of record or view uses sub-tabs under its count cards, so the cards stay put on every tab, like Pages (Pages, Images, Stores), built with `createToolTabs` over Stolon's `createSubTabs`. The first tab holds the tool's main list, and each other tab holds its own table, such as Scripts and History, Tunnels and Usage, Groups and Resets, or Routes, Visitors, and Checks. A list in a tab is a table, built with `createRowsTable` when the page holds the rows itself.
 
-While the tool is off, the page shows its intro and one line, "X is off. Turn it on in Settings to ...", and nothing else.
+While the tool is off, the page shows its intro and one line, "X is off. Turn it on in Settings to ...", and nothing else. A user page of a tool that is off, such as `/requests/` or an invite link, serves Stolon's not found screen, which counts down and goes back to Jellyfin. A signed out visitor to a tool that is on gets the sign in screen.
+
+Every tool and every tab loads behind one spinner. A page's load or a tab's render returns its promise, and Stolon covers the page until every request it started has settled, so nothing draws in pieces.
 
 **Sidecar**: the title, then sections led by tiles, one help line per field. The shelf holds the destructive action at its start and Save at its end. The X in the header closes it, asking first when there are edits. There is no Cancel.
 
-**Settings**: a System group and a Services group. Each section is a collapsible section led by its tile. A tool's section starts with "Enable X", and the rest shows only while it is on. Each section saves with its own Save Bar.
+**Settings**: a System group and a Services group. Each section is a collapsible section led by its tile. A tool's section starts with "Enable X", and the rest shows only while it is on. Each section saves with its own Save Bar. A setting that matters only with something set up shows only while it is, such as a music setting while a Lidarr is set up, in Settings and in the group editor alike. A hidden field keeps its saved value.
 
 **Troubleshooting**: the same System and Services groups. Only reset, repair, clear, and run-now rows, each a reset row led by its tile. A row that loses data is red and tinted. Nothing here repeats what a tool page or Settings shows.
 
@@ -504,7 +506,7 @@ A dialog is only for a confirmation. It never scrolls and has no close button. E
 | A sidecar already in the page markup | `bindSidecar` |
 
 * A compact dialog is a title, a description, and buttons. A full one is a title, a subtitle, a context, and buttons.
-* A sidecar keeps its header, the title and the close button, and its shelf of buttons pinned, and only its body scrolls. Its shelf reads, from left to right, the destructive action, then **Cancel** and the other actions, then the primary action.
+* A sidecar keeps its header, the title and the close button, and its shelf of buttons pinned, and only its body scrolls. Its shelf reads, from left to right, the destructive action, then the other actions, then the primary action. The order never changes on a narrow screen. A record's state badge sits beside the sidecar's title.
 * Build sidecars in JS with `openSidecar`. Use `bindSidecar` only when the markup is large and static, such as a detail panel.
 
 ## Layout

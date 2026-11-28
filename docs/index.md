@@ -2,7 +2,7 @@
 
 ![Necto](https://raw.githubusercontent.com/siphonophore-org/siphonophore/main/brand/necto/banner.svg)
 
-Necto is a Jellyfin plugin with tools to keep your server reachable, secure and healthy. It is the Siphonophore administration plugin, built on [Stolon](https://github.com/siphonophore-org/stolon), with one place for permissions and one place for notifications.
+Necto is a Jellyfin plugin with tools to keep your server reachable, secure and healthy. It is the Siphonophore administration plugin, built on [Stolon](https://github.com/siphonophore-org/stolon), with one place for permissions and one place for notifications. Every tool is built the same way: one table of its records with search, filters, and one **Add** button, a sidecar for each record, its configuration in **Settings**, and only resets and repairs in **Troubleshooting**. Users request movies, shows, artists, and albums from Radarr, Sonarr, and Lidarr, and a kind of request is offered only while a server for it is set up.
 
 !!! warning "Use at your own risk"
     This plugin modifies live data on your Jellyfin server. While extensively tested, I maintain this plugin for my personal use case and I do not account for every server configuration. **Always maintain backups of your Jellyfin data and configuration.** By using this plugin, you accept full responsibility for any data loss or issues that may occur.

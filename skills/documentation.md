@@ -178,6 +178,8 @@ Take every screenshot with the kit in [tools/screenshots](../tools/screenshots/R
 * Fill lists, counts, and badges so each shot shows what the text around it describes.
 * Hide nothing with editing. When a value is private, change the sample data instead.
 * Look at every PNG before committing it.
+* Seed a server of every kind a page reads, such as a Radarr, a Sonarr, and a Lidarr, since settings and permissions for a kind with no server are hidden and would be missing from the shot.
+* To check how a page loads, take frames a few hundred milliseconds apart from the kit's signed in state, not from the browser pane, which throttles a hidden page.
 
 ### Sizes
 
