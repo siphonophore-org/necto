@@ -167,7 +167,7 @@ test('a bulk result says what was done, what was not sent, and what was skipped'
     var t = await strings();
     var mod = await loadScript('necto_requests.js');
 
-    assert.deepEqual(mod.bulkResultText('approve', { Done: 2, Failed: 1, Skipped: 1 }, t), { text: '2 approved. 1 could not be sent to Radarr or Sonarr. 1 skipped, as already decided.', isError: true });
+    assert.deepEqual(mod.bulkResultText('approve', { Done: 2, Failed: 1, Skipped: 1 }, t), { text: '2 approved. 1 could not be sent to Radarr, Sonarr or Lidarr. 1 skipped, as already decided.', isError: true });
     assert.deepEqual(mod.bulkResultText('remove', { Done: 3, Skipped: 1 }, t), { text: '3 removed. 1 skipped, as already removed.', isError: false });
     assert.equal(mod.bulkResultText('decline', { Done: 1 }, t).text, '1 rejected.');
 });
