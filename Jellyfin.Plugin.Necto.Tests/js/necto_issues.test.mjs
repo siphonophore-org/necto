@@ -173,6 +173,21 @@ test('an issue opens in a sidecar with its notes, its decisions, and its Sonarr 
     assert.equal(opened.page.navigated, 'details?id=item1');
 });
 
+test('the sidecar holds the file in Details and names each reporter once, with their own note', async function () {
+    var opened = await openPage({ Issues: { Enabled: true } });
+    opened.handle.showIssue(issue());
+    await settle(50);
+    var sidecar = opened.dom.document.querySelector('.stolon-sidecar');
+
+    assert.deepEqual(texts(sidecar, '.stolon-collapsible-title'), ['Details', 'Reported by']);
+    assert.match(sidecar.querySelector('[data-role="details"]').textContent, /\/media\/show\/s01e02\.mkv/);
+    var reporters = sidecar.querySelector('[data-role="reporters"]');
+    assert.equal((reporters.textContent.match(/viewer/g) || []).length, 1);
+    assert.match(reporters.textContent, /viewer[\s\S]*Sound drops out\./);
+    assert.match(reporters.textContent, /guest/);
+    assert.equal(sidecar.querySelector('.stolon-user-chip'), null);
+});
+
 test('a file changed since the report is flagged in the sidecar', async function () {
     var opened = await openPage({ Issues: { Enabled: true } });
     opened.handle.showIssue(issue({ FileChanged: true }));

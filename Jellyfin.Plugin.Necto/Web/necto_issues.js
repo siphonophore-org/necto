@@ -305,6 +305,41 @@ export function noteItems(notes, tags, t) {
     });
 }
 
+// reportItems
+// Turns an issue's reporters and notes into one timeline, in the order things happened. Each reporter shows once, with
+// their picture, when they reported and what they said is wrong, and their own note as its body. The managers'
+// notes and decisions follow as noteItems words them.
+//
+// Inputs
+// issue [object]: The issue, with its Reporters and Notes.
+// tags [object]: Each user's picture tag by compact id, or null while they are not read. [optional]
+// t [object]: The strings.
+//
+// Output
+// [object[]]: The entries.
+export function reportItems(issue, tags, t) {
+    var notes = issue.Notes || [];
+    var own = function (n, r) {
+        if (n.Admin || n.Action != null) return false;
+        var id = function (x) { return String(x).replace(/-/g, '').toLowerCase(); };
+        return n.UserId && r.UserId ? id(n.UserId) === id(r.UserId) : n.User === r.UserName;
+    };
+    var used = [];
+    var entries = (issue.Reporters || []).map(function (r) {
+        var time = r.ReportedUtc || issue.CreatedUtc;
+        var note = notes.filter(function (n) { return own(n, r); })[0];
+        if (note) used.push(note);
+        var item = nectoModule.withAvatar({ title: r.UserName || '', time: t.format('IssuesValueReportedOn', when(time), typeName(r.Type, t)), datetime: time || undefined, body: note ? note.Text || '' : '' }, r.UserId, r.UserName, tags);
+        return { at: time, item: item };
+    });
+    var rest = notes.filter(function (n) { return used.indexOf(n) < 0; });
+    noteItems(rest, tags, t).forEach(function (item, i) { entries.push({ at: rest[i].Time, item: item }); });
+    var stamp = function (iso) { var d = new Date(iso); return isNaN(d) ? 0 : d.getTime(); };
+    return entries.map(function (e, i) { return { e: e, i: i }; })
+        .sort(function (a, b) { return (stamp(a.e.at) - stamp(b.e.at)) || (a.i - b.i); })
+        .map(function (x) { return x.e.item; });
+}
+
 // detailItems
 // Lists an issue's details for its sidecar: its file. Who reported it and who decided it are in its Reported by
 // section.
@@ -499,8 +534,8 @@ export default function (view) {
     }
 
     // showIssue
-    // Opens an issue in a sidecar: its poster and title, a notice when its file changed, its details, its notes, and
-    // its decisions. Radarr's or Sonarr's page for it is linked once found.
+    // Opens an issue in a sidecar: its poster and title, a notice when its file changed, its Details section, and its
+    // Reported by section with each reporter once and the notes and decisions. Radarr's or Sonarr's page for it is linked once found.
     function showIssue(issue) {
         var t = shared.t;
         var s = stateOf(issue.State, t);
@@ -514,20 +549,23 @@ export default function (view) {
         });
         var items = detailItems(issue, t);
         var details = nectoModule.createDefinitionList({ items: items });
-        // The reporters with their pictures, then the notes and decisions, as a request's Requester section shows them.
-        var chips = (issue.Reporters || []).map(function (r) {
-            return nectoModule.createUserChip({ name: r.UserName, image: nectoModule.userImage(r.UserId, imageTags), text: t.format('IssuesValueReportedOn', when(r.ReportedUtc || issue.CreatedUtc), typeName(r.Type, t)) });
+        // The file and the Arr link sit in Details, led by its tile, and the section shows once it has anything.
+        var detailPart = nectoModule.createCollapsibleSection({
+            title: t.tr('LabelDetails'), icon: 'info', collapsible: false,
+            content: h('div', { class: 'stolon-stack', 'data-role': 'details' }, [details.element])
         });
-        var notes = (issue.Notes || []).length ? nectoModule.createTimeline({ items: noteItems(issue.Notes, imageTags, t) }) : null;
+        detailPart.element.classList.toggle('stolon-hidden', !items.length);
+        // Each reporter once, with their own note, then the managers' notes and decisions, in the order they happened.
+        var notes = nectoModule.createTimeline({ items: reportItems(issue, imageTags, t) });
         var reporters = nectoModule.createCollapsibleSection({
             title: t.tr('IssuesLabelReportedBy'), icon: 'person', collapsible: false,
-            content: h('div', { class: 'stolon-stack', 'data-role': 'reporters' }, chips.map(function (c) { return c.element; }).concat(notes ? [notes.element] : []))
+            content: h('div', { class: 'stolon-stack', 'data-role': 'reporters' }, [notes.element])
         });
         var status = h('div', { class: 'stolon-status-text', role: 'alert', 'data-role': 'status' });
         var body = h('div', { class: 'stolon-stack', 'data-role': 'issue-detail' }, [
             card.element,
             issue.FileChanged ? h('div', { class: 'stolon-warn', text: t.tr('IssuesHelpFileChanged') }) : null,
-            items.length ? details.element : null,
+            detailPart.element,
             reporters.element,
             status
         ]);
@@ -546,12 +584,13 @@ export default function (view) {
             badge: { label: s.label, color: s.color },
             body: body,
             buttons: buttons,
-            onClose: function () { card.destroy(); details.destroy(); if (notes) notes.destroy(); }
+            onClose: function () { card.destroy(); details.destroy(); notes.destroy(); }
         });
 
         shared.request('Issues/' + issue.Id + '/ArrLink').then(function (link) {
             if (!link || !link.Url || !sidecar.isOpen()) return;
             details.setItems(items.concat([{ label: link.Server, value: { text: t.format('ButtonOpenIn', link.Server), link: link.Url } }]));
+            detailPart.element.classList.remove('stolon-hidden');
         }).catch(function () { /* no link, then */ });
         return sidecar;
     }
