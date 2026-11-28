@@ -2153,7 +2153,9 @@ public partial class RequestsController : ControllerBase, IActionFilter
                 return;
             }
 
-            if (metadata.OfType<MakesRequestAttribute>().Any())
+            // Nothing is made, approved, or sent to a server while Requests is off. A manager may still read the list.
+            if (metadata.OfType<MakesRequestAttribute>().Any()
+                || (metadata.OfType<ManagesRequestsAttribute>().Any() && !HttpMethods.IsGet(context.HttpContext.Request.Method)))
             {
                 context.Result = NotFound(new { Error = StolonTranslations.Get(TranslationKeys.RequestsErrorOff, Language) });
                 return;

@@ -62,7 +62,7 @@ The account joins the invite's group, takes that group's password rules and Jell
 
 ## Members' Invites
 
-A member whose groups allow invites makes and shares their own at `/invites`, in the web client with its header, libraries, and user menu. **Your invites** lists each invite with its state, group, and uses, and **Copy link**, **Show QR code**, and **Remove** buttons. **New invite** makes one with **Name**, **Uses**, and **Expiry date**, and **Add invite** adds it. A member's invite always joins **Group for new users**, and the server ignores any group a member's request names. **Groups > Invites** sets who may do this.
+A member whose groups allow invites makes and shares their own at `/invites`, in the web client with its header, libraries, and user menu. **Your invites** lists each invite with its state, group, and uses, and **Copy link**, **Show QR code**, and **Remove** buttons. **New invite** makes one with **Name**, **Uses**, and **Expiry date**, and **Add invite** adds it. A member's invite has at least one use, so it always runs out. A member's invite always joins **Group for new users**, and the server ignores any group a member's request names. **Groups > Invites** sets who may do this.
 
 ![Members' invites](screenshots/Member%20Invites.png)
 

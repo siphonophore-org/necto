@@ -117,7 +117,7 @@ public class CustomPagesController : ControllerBase, IActionFilter
         _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
     }
 
-    /// <summary>Answers not found for every /pages address while Pages is off.</summary>
+    /// <summary>Shows the not found screen for a page, and answers 404 at every other /pages route, while Pages is off.</summary>
     /// <param name="context">The action about to run.</param>
     [NonAction]
     public void OnActionExecuting(ActionExecutingContext context)
@@ -125,7 +125,9 @@ public class CustomPagesController : ControllerBase, IActionFilter
         ArgumentNullException.ThrowIfNull(context);
         if (!ToolSwitches.IsOn(ToolSwitches.Pages))
         {
-            context.Result = NotFound();
+            // A page itself is the not found screen, which goes back to Jellyfin. Every other route answers 404.
+            var isPage = context.ActionDescriptor is Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor action && action.ActionName == nameof(Get);
+            context.Result = isPage ? HardenScreen(StatusPage.ServeWebClient(this, "necto", StatusPageScreen.NotFound)) : NotFound();
         }
     }
 

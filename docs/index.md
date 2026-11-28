@@ -19,7 +19,7 @@ While a tool is off, it leaves the sidebar, its card leaves the Dashboard, and i
 
 | Tool | While it is off |
 | :--- | :--- |
-| [Requests](Requests.md) | `/requests/` shows the not found page, no request can be made, and the **Requests** menu link comes out |
+| [Requests](Requests.md) | `/requests/` shows the not found page, no request can be made or approved, and the **Requests** menu link comes out |
 | [Issues](Issues.md) | `/issues/` shows the not found page, and the **Issues** menu link comes out |
 | [Invites](Invites.md) | Invite links and `/invites` show the not found page |
 | [Proxy](Proxy.md) | Nothing listens on the proxy's ports |

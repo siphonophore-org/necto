@@ -34,7 +34,7 @@ export function memberRequest(form) {
     var uses = parseInt(form.uses, 10);
     return {
         Label: String(form.label || '').trim(),
-        MaxUses: isNaN(uses) || uses < 0 ? 0 : uses,
+        MaxUses: isNaN(uses) || uses < 1 ? 1 : uses,
         ExpiresAt: form.expiry ? form.expiry + 'T00:00:00' : null,
         Resources: []
     };

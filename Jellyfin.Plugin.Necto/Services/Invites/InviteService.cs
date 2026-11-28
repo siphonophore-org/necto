@@ -213,6 +213,10 @@ public sealed class InviteService : IDisposable
     /// <param name="language">The language of a refusal.</param>
     /// <returns>The invite, or why it was refused.</returns>
     public (InviteSummary? Invite, string? Error) Create(InviteRequest request, Guid createdBy, string? language)
+        => Create(request, createdBy, language, null);
+
+    // admit runs inside the change that adds the invite, so a limit it checks holds against parallel calls.
+    private (InviteSummary? Invite, string? Error) Create(InviteRequest request, Guid createdBy, string? language, Func<PluginConfiguration, string?>? admit)
     {
         ArgumentNullException.ThrowIfNull(request);
         var invite = new Invite { Id = Guid.NewGuid(), Token = NewToken(), CreatedAt = Now, CreatedBy = createdBy, Enabled = true };
@@ -224,9 +228,19 @@ public sealed class InviteService : IDisposable
 
         _store.Mutate(c =>
         {
+            error = admit?.Invoke(c);
+            if (error is not null)
+            {
+                return false;
+            }
+
             c.Invites.Add(invite);
             return true;
         });
+        if (error is not null)
+        {
+            return (null, error);
+        }
 
         var name = DisplayName(invite);
         _activity.Log(
@@ -259,26 +273,23 @@ public sealed class InviteService : IDisposable
             return (null, StolonTranslations.Get(TranslationKeys.InvitesErrorNotAllowed, language));
         }
 
+        // A member's invite always ends, so a member can never make a link that signs up anyone without limit.
         request.GroupId = null;
+        request.MaxUses = Math.Max(1, request.MaxUses);
         var isAdmin = user.HasPermission(Jellyfin.Database.Implementations.Enums.PermissionKind.IsAdministrator);
-        var (permissions, open) = _store.Read(c =>
+        return Create(request, userId, language, c =>
         {
-            var p = PermissionService.Resolve(c, userId, isAdmin);
-            var mine = c.Invites.Count(i => i.CreatedBy == userId && StateOf(c, i, _status.Find(i.Id), Now) == InviteState.Active);
-            return (p, mine);
+            var permissions = PermissionService.Resolve(c, userId, isAdmin);
+            if (!permissions.Invites.MayCreate)
+            {
+                return StolonTranslations.Get(TranslationKeys.InvitesErrorNotAllowed, language);
+            }
+
+            var open = c.Invites.Count(i => i.CreatedBy == userId && StateOf(c, i, _status.Find(i.Id), Now) == InviteState.Active);
+            return permissions.Invites.MaxInvites > 0 && open >= permissions.Invites.MaxInvites
+                ? StolonTranslations.Format(TranslationKeys.InvitesErrorLimit, language, permissions.Invites.MaxInvites)
+                : null;
         });
-
-        if (!permissions.Invites.MayCreate)
-        {
-            return (null, StolonTranslations.Get(TranslationKeys.InvitesErrorNotAllowed, language));
-        }
-
-        if (permissions.Invites.MaxInvites > 0 && open >= permissions.Invites.MaxInvites)
-        {
-            return (null, StolonTranslations.Format(TranslationKeys.InvitesErrorLimit, language, permissions.Invites.MaxInvites));
-        }
-
-        return Create(request, userId, language);
     }
 
     /// <summary>
