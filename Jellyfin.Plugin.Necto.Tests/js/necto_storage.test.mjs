@@ -193,7 +193,7 @@ test('the Storage section of Settings shows the saved settings and saves its own
     var opened = await openTool('settings', { Storage: { ScanGuard: 'All', Remount: false, MuteMonitoring: true }, Other: 'kept' });
     var section = opened.section;
 
-    assert.deepEqual(texts(section, '.stolon-subsection-title'), ['Alerts', 'Missing disks']);
+    assert.deepEqual(texts(section, '[data-part] .stolon-collapsible-title'), ['Alerts', 'Missing disks']);
     assert.equal(section.querySelector('[data-field="Remount"]').checked, false);
     assert.equal(section.querySelector('[data-field="ScanGuard"] input[value="All"]').checked, true);
     section.querySelector('[data-field="Remount"]').checked = true;

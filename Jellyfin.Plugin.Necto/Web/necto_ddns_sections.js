@@ -95,10 +95,8 @@ function buildSettings(content, ctx) {
     var status = h('div', { class: 'stolon-status-text', role: 'status' });
     content.appendChild(status);
     content.appendChild(f.enabled.element);
-    content.appendChild(h('h3', { class: 'stolon-subsection-title', text: t.tr('DdnsHeaderPublicIp') }));
-    [f.ipv4, f.ipv6, f.skip].forEach(function (x) { content.appendChild(x.element); });
-    content.appendChild(h('h3', { class: 'stolon-subsection-title', text: t.tr('DdnsHeaderUpdates') }));
-    [f.force, f.failures, f.backoff, f.timeout].forEach(function (x) { content.appendChild(x.element); });
+    content.appendChild(nectoModule.createPart(t, 'DdnsHeaderPublicIp', 'my_location', [f.ipv4.element, f.ipv6.element, f.skip.element]));
+    content.appendChild(nectoModule.createPart(t, 'DdnsHeaderUpdates', 'sync_alt', [f.force.element, f.failures.element, f.backoff.element, f.timeout.element]));
 
     return {
         fields: f,

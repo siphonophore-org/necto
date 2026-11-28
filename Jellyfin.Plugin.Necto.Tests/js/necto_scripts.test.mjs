@@ -94,7 +94,7 @@ test('the Scripts section of Settings saves its three settings into the Scripts 
     var opened = await openTool('settings');
     var section = opened.section;
 
-    assert.deepEqual(texts(section, '.stolon-subsection-title'), ['Runs', 'History']);
+    assert.deepEqual(texts(section, '[data-part] .stolon-collapsible-title'), ['Runs', 'History']);
     clickButton(section, 'Save');
     await settle(50);
 

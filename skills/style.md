@@ -248,6 +248,8 @@ Every page is built from the same parts in the same order. A page never invents 
 
 Every tab's table comes first in its panel, so its toolbar sits at the same height on every tab of every page. A tab's help line, its warnings, and its status line go under the table, never above it.
 
+A Settings section splits its fields into parts, each built with `createPart`: a closed fold led by its own icon tile, indented under the section. No Settings section uses plain subsection titles, so every section looks alike.
+
 A record's sidecar holds framed sections, always open, each led by its icon tile, such as a route's, a record's, a peer's, or an invite's. Only an editor long enough to need it, the group editor and the script editor, folds its sections instead.
 
 A tool with more than one kind of record or view uses sub-tabs under its count cards, so the cards stay put on every tab, like Pages (Pages, Images, Stores), built with `createToolTabs` over Stolon's `createSubTabs`. The first tab holds the tool's main list, and each other tab holds its own table, such as Scripts and History, Tunnels and Usage, Groups and Resets, or Routes, Visitors, and Checks. A list in a tab is a table, built with `createRowsTable` when the page holds the rows itself.

@@ -460,16 +460,15 @@ function buildSettings(content, ctx) {
 
     [
         enabled.element,
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('Alerts') }),
-        alerts.element,
-        health.element,
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('StorageSectionMissingDisks') }),
-        h('div', { class: 'stolon-field' }, [
-            h('label', { text: t.tr('StorageHeaderLibraryScans') }),
-            scanGuard.element
-        ]),
-        remount.element,
-        mute.element
+        nectoModule.createPart(t, 'Alerts', 'notification_important', [alerts.element, health.element]),
+        nectoModule.createPart(t, 'StorageSectionMissingDisks', 'report_off', [
+            h('div', { class: 'stolon-field' }, [
+                h('label', { text: t.tr('StorageHeaderLibraryScans') }),
+                scanGuard.element
+            ]),
+            remount.element,
+            mute.element
+        ])
     ].forEach(function (node) { content.appendChild(node); });
 
     return {

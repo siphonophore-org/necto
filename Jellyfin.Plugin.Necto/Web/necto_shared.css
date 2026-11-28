@@ -80,3 +80,7 @@
 /* Example: <div class="stolon-banner stolon-warn stolon-callout-warn"><span class="material-icons">warning</span></div> */
 .stolon-banner.stolon-callout-warn > .material-icons { color: var(--stolon-orange); }
 .stolon-banner.stolon-callout-error > .material-icons { color: var(--stolon-red); }
+
+/* A part of a Settings section sits indented under the section, so it reads as belonging to it */
+/* Example: <div class="stolon-collapsible-section" data-part="HeaderLinks"></div> */
+.stolon-collapsible-section[data-part] { margin-left: var(--stolon-gap-wide); }

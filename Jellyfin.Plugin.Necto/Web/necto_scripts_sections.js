@@ -46,11 +46,11 @@ export function buildSettings(content, ctx) {
     var history = createSliderField({ min: 0, max: 5000, label: t.tr('ScriptsLabelHistorySize') });
     var enabled = nectoModule.createCheckboxField({ label: t.tr('ScriptsLabelEnable'), help: t.tr('ScriptsHelpEnabled'), field: 'Enabled' });
     content.appendChild(enabled.element);
-    content.appendChild(h('h3', { class: 'stolon-subsection-title', text: t.tr('ScriptsLabelRuns') }));
-    content.appendChild(field(t.tr('ScriptsLabelRunsAtOnce'), t.tr('ScriptsHelpRunsAtOnce'), concurrent));
-    content.appendChild(field(t.tr('ScriptsLabelDefaultTimeout'), t.tr('ScriptsHelpDefaultTimeout'), timeout));
-    content.appendChild(h('h3', { class: 'stolon-subsection-title', text: t.tr('ScriptsTabHistory') }));
-    content.appendChild(field(t.tr('ScriptsLabelHistorySize'), t.tr('ScriptsHelpHistorySize'), history));
+    content.appendChild(nectoModule.createPart(t, 'ScriptsLabelRuns', 'play_circle', [
+        field(t.tr('ScriptsLabelRunsAtOnce'), t.tr('ScriptsHelpRunsAtOnce'), concurrent),
+        field(t.tr('ScriptsLabelDefaultTimeout'), t.tr('ScriptsHelpDefaultTimeout'), timeout)
+    ]));
+    content.appendChild(nectoModule.createPart(t, 'ScriptsTabHistory', 'history_edu', [field(t.tr('ScriptsLabelHistorySize'), t.tr('ScriptsHelpHistorySize'), history)]));
 
     return {
         load: function (config) {

@@ -97,15 +97,13 @@ function buildSettings(content, ctx) {
 
     [
         enabled.element,
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderLinks') }),
-        h('div', { class: 'inputContainer' }, [
+        nectoModule.createPart(t, 'HeaderLinks', 'insert_link', [h('div', { class: 'inputContainer' }, [
             h('label', { class: 'inputLabel inputLabelUnfocused', for: linkId, text: t.tr('InvitesLabelLinkUrl') }),
             link,
             linkHelp,
             httpsWarn
-        ]),
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderLimits') }),
-        count.wrap, windowField.wrap, pins.wrap
+        ])]),
+        nectoModule.createPart(t, 'HeaderLimits', 'production_quantity_limits', [count.wrap, windowField.wrap, pins.wrap])
     ].forEach(function (node) { content.appendChild(node); });
 
     return {

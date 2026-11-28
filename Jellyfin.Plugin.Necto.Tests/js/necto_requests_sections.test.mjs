@@ -132,7 +132,7 @@ test('the Requests section of Settings fills every setting from the config', asy
     await settle(50);
 
     assert.deepEqual(texts(section, '[data-part] > .stolon-collapsible-header .stolon-collapsible-title'), ['Rules', 'Quota windows', 'Blocklist', 'Radarr, Sonarr and Lidarr', 'Discovery', 'Home rows', 'Imports']);
-    assert.deepEqual(texts(section, '.stolon-subsection-title'), ['Blocked titles']);
+    assert.deepEqual(texts(section, '.stolon-subsection-title'), []);
     assert.equal(section.querySelectorAll('[data-part] .stolon-collapsible-tile').length, 7);
 
     assert.equal(section.querySelector('[data-field="AgingAfterDays"]').value, '3');

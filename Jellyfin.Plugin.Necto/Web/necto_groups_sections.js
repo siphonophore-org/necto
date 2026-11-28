@@ -61,12 +61,11 @@ function buildSettings(content, ctx) {
     var selectId = fieldId('new-user-group');
     var select = h('select', { is: 'emby-select', id: selectId, 'data-field': 'NewUserGroupId' });
 
-    content.appendChild(h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderNewUsers') }));
-    content.appendChild(h('div', { class: 'selectContainer' }, [
+    content.appendChild(nectoModule.createPart(t, 'HeaderNewUsers', 'person_add', [h('div', { class: 'selectContainer' }, [
         h('label', { class: 'selectLabel', for: selectId, text: t.tr('LabelNewUserGroup') }),
         select,
         h('div', { class: 'fieldDescription', text: t.tr('NewUserGroupHelp') })
-    ]));
+    ])]));
 
     return {
         load: function (config) {

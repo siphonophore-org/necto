@@ -250,7 +250,7 @@ test('the Pages section of Settings shows what a new store starts with and saves
     var opened = await openTool('settings', { CustomPages: { Pages: [{ Slug: 'kept' }], NewStoreMaxRecords: 250, NewStoreRetentionDays: 7 } });
     var section = opened.section;
 
-    assert.deepEqual(texts(section, '.stolon-subsection-title'), ['New stores']);
+    assert.deepEqual(texts(section, '[data-part] .stolon-collapsible-title'), ['New stores']);
     assert.equal(section.querySelector('[data-field="NewStoreMaxRecords"]').value, '250');
     section.querySelector('[data-field="NewStoreRetentionDays"]').value = '99999';
     section.querySelector('[data-field="NewStoreNotifyOnWrite"]').checked = true;

@@ -227,16 +227,10 @@ function buildSettings(content, ctx) {
     [
         status,
         cards,
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('NotificationsHeaderUsers') }),
-        h('div', { class: 'fieldDescription', text: t.tr('NotificationsUsersHelp') }),
-        browsers.element, apps.element, userTests,
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderLinks') }),
-        server.element, contact.element,
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('NotificationsHeaderEmail') }),
-        smtpOn.element, smtpFields,
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('NotificationsHeaderChannels') }),
-        h('div', { class: 'fieldDescription', text: t.tr('NotificationsChannelsHelp') }),
-        listBox
+        nectoModule.createPart(t, 'NotificationsHeaderUsers', 'people', [h('div', { class: 'fieldDescription', text: t.tr('NotificationsUsersHelp') }), browsers.element, apps.element, userTests]),
+        nectoModule.createPart(t, 'HeaderLinks', 'link', [server.element, contact.element]),
+        nectoModule.createPart(t, 'NotificationsHeaderEmail', 'alternate_email', [smtpOn.element, smtpFields]),
+        nectoModule.createPart(t, 'NotificationsHeaderChannels', 'campaign', [h('div', { class: 'fieldDescription', text: t.tr('NotificationsChannelsHelp') }), listBox])
     ].concat(sendLog.elements).forEach(function (node) { content.appendChild(node); });
 
     // changed
@@ -671,16 +665,11 @@ export function createSendLog(shared) {
         emptyState: { message: t.tr('NotificationsEmptyBrowsers') },
         columns: [{ key: 'title', type: 'custom', label: t.tr('LabelUser'), render: info }]
     });
-    // Each part is a subsection under its title, as every other part of the Settings sections is.
-    var logPart = h('div', { class: 'stolon-stack', 'data-role': 'log' }, [
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('NotificationsHeaderLog') }),
-        h('div', { class: 'fieldDescription', text: t.tr('NotificationsLogHelp') }),
-        log.element, status
-    ]);
-    var browserPart = h('div', { class: 'stolon-stack', 'data-role': 'browsers' }, [
-        h('h3', { class: 'stolon-subsection-title', text: t.tr('NotificationsHeaderBrowsers') }),
-        browsers.element, held
-    ]);
+    // Each is a part of the section, as every other part of the Settings sections is.
+    var logPart = nectoModule.createPart(t, 'NotificationsHeaderLog', 'receipt_long', [h('div', { class: 'fieldDescription', text: t.tr('NotificationsLogHelp') }), log.element, status]);
+    logPart.setAttribute('data-role', 'log');
+    var browserPart = nectoModule.createPart(t, 'NotificationsHeaderBrowsers', 'notifications_active', [browsers.element, held]);
+    browserPart.setAttribute('data-role', 'browsers');
 
     // fail
     // Shows why a read failed on the Send log's line.
@@ -692,7 +681,7 @@ export function createSendLog(shared) {
         elements: [logPart, browserPart],
         // place
         // Puts a field under the send log's help line, such as how many days it keeps.
-        place: function (node) { logPart.insertBefore(node, log.element); },
+        place: function (node) { log.element.parentNode.insertBefore(node, log.element); },
         load: function () {
             return Promise.all([
                 shared.request('Notifications/Log').then(function (entries) {

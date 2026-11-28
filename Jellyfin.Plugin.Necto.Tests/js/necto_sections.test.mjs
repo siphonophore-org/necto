@@ -60,7 +60,7 @@ test('Settings draws a collapsible section per tool, with the Groups section fil
     assert.deepEqual(order.slice(0, 5), ['system', 'groups', 'notifications', 'menulinks', 'services']);
     assert.equal(order[5], 'requests');
     var groups = opened.section('groups');
-    assert.deepEqual(texts(groups, '.stolon-subsection-title'), ['New users']);
+    assert.deepEqual(texts(groups, '[data-part] .stolon-collapsible-title'), ['New users']);
     assert.equal(groups.querySelector('[data-field="NewUserGroupId"]').value, FAMILY);
     assert.deepEqual(texts(groups.querySelector('[data-field="NewUserGroupId"]'), 'option'), ['Everyone', 'Family']);
     assert.equal(groups.querySelector('[data-field="ShowResetCodes"]'), null);

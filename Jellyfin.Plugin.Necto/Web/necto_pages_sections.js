@@ -64,20 +64,21 @@ function buildSettings(content, ctx) {
 
     var enabled = nectoModule.createCheckboxField({ label: t.tr('PagesLabelEnable'), help: t.tr('PagesHelpEnabled'), field: 'Enabled' });
     content.appendChild(enabled.element);
-    content.appendChild(h('h3', { class: 'stolon-subsection-title', text: t.tr('PagesHeaderNewStores') }));
-    content.appendChild(h('div', { class: 'inputContainer' }, [
-        h('label', { class: 'inputLabel inputLabelUnfocused', for: limitId, text: t.tr('PagesLabelRecordLimit') }),
-        limit,
-        h('div', { class: 'fieldDescription', text: t.tr('PagesNewStoreLimitHelp') })
-    ]));
-    content.appendChild(h('div', { class: 'inputContainer' }, [
-        h('label', { class: 'inputLabel inputLabelUnfocused', for: retentionId, text: t.tr('PagesLabelRetentionDays') }),
-        retention,
-        h('div', { class: 'fieldDescription', text: t.tr('PagesNewStoreRetentionHelp') })
-    ]));
-    content.appendChild(h('div', { class: 'checkboxContainer checkboxContainer-withDescription' }, [
-        h('label', {}, [notify, h('span', { text: t.tr('PagesLabelNotifyAdmins') })]),
-        h('div', { class: 'fieldDescription checkboxFieldDescription', text: t.tr('PagesNewStoreNotifyHelp') })
+    content.appendChild(nectoModule.createPart(t, 'PagesHeaderNewStores', 'inventory_2', [
+        h('div', { class: 'inputContainer' }, [
+            h('label', { class: 'inputLabel inputLabelUnfocused', for: limitId, text: t.tr('PagesLabelRecordLimit') }),
+            limit,
+            h('div', { class: 'fieldDescription', text: t.tr('PagesNewStoreLimitHelp') })
+        ]),
+        h('div', { class: 'inputContainer' }, [
+            h('label', { class: 'inputLabel inputLabelUnfocused', for: retentionId, text: t.tr('PagesLabelRetentionDays') }),
+            retention,
+            h('div', { class: 'fieldDescription', text: t.tr('PagesNewStoreRetentionHelp') })
+        ]),
+        h('div', { class: 'checkboxContainer checkboxContainer-withDescription' }, [
+            h('label', {}, [notify, h('span', { text: t.tr('PagesLabelNotifyAdmins') })]),
+            h('div', { class: 'fieldDescription checkboxFieldDescription', text: t.tr('PagesNewStoreNotifyHelp') })
+        ])
     ]));
 
     return {

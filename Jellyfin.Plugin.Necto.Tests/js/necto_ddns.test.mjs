@@ -277,7 +277,7 @@ test('the DDNS Settings section fills from its route and saves through it', asyn
     await settle();
 
     var section = view.querySelector('[data-tool="ddns"]');
-    assert.deepEqual(texts(section, '.stolon-subsection-title'), ['Public IP', 'Updates']);
+    assert.deepEqual(texts(section, '[data-part] .stolon-collapsible-title'), ['Public IP', 'Updates']);
     assert.equal(section.querySelector('[data-field="IPv4DetectionUrl"]').value, 'https://a.example.com\nhttps://b.example.com');
     section.querySelector('[data-field="RequestTimeoutSeconds"]').value = '30';
     section.querySelector('[data-field="RequestTimeoutSeconds"]').dispatchEvent(new globalThis.Event('input', { bubbles: true }));

@@ -802,6 +802,24 @@ export function createRowsTable(shared, options) {
 
 var rowsTableSeq = 0;
 
+// createPart
+// Builds one part of a Settings section: a closed fold led by its icon tile, indented under the section, holding the
+// nodes given. Every part of every Settings section is built this way, so they all look alike.
+//
+// Inputs
+// t [object]: The strings.
+// title [string]: The key of the part's title.
+// icon [string]: The Material icon of its tile, unique across Settings.
+// nodes [Node[]]: What it holds.
+//
+// Output
+// [HTMLElement]: The part.
+export function createPart(t, title, icon, nodes) {
+    var fold = createCollapsibleSection({ title: t.tr(title), icon: icon, collapsed: true, content: h('div', { class: 'stolon-stack' }, nodes.filter(Boolean)) });
+    fold.element.setAttribute('data-part', title);
+    return fold.element;
+}
+
 // createToolTabs
 // Splits a tool page into sub-tabs, as Pages has. Everything already in the host moves into the first tab, so the
 // page's main list keeps its place and ids. Each later tab holds the element it names, and its open runs the first

@@ -556,7 +556,6 @@ function buildRequestSettings(content, ctx) {
         options: LANGUAGES.map(function (c) { return { value: c, label: languageName(c, t) }; })
     });
     chipField('BlockedCollections', 'RequestsLabelBlockedCollections', 'RequestsHelpBlockedCollections', { placeholder: t.tr('RequestsPlaceholderSearchCollections'), searchFn: tmdbSearch('Collection') });
-    body.appendChild(h('h3', { class: 'stolon-subsection-title', text: t.tr('RequestsHeaderBlockedTitles') }));
     body.appendChild(h('div', { class: 'fieldDescription', text: t.tr('RequestsHelpBlockedTitles') }));
     var blockedTable = nectoModule.createRowsTable(shared, {
         search: { enabled: true, placeholder: t.tr('RequestsSearchBlockedTitles') },
