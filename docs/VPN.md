@@ -92,7 +92,7 @@ Each peer's row shows its owner and address, then what it used, out of its data 
 
 ![Peer editor](screenshots/Peer%20Editor.png)
 
-Select a peer to open it in a sidecar. Its **Details** part shows its status, owner, address, child networks, last handshake, source, usage, and speed limit. Its **QR code** and **Config file** parts show the peer's config file, and say why when the host has none to give yet. **Download** saves the config file, and **Edit** opens the editor.
+Select a peer to open it in a sidecar, with its state badge beside its name. Its **Details** part shows its owner, address, child networks, last handshake, source, usage, and speed limit. Its **QR code** and **Config file** parts show the peer's config file, and say why when the host has none to give yet. **Download** saves the config file, and **Edit** opens the editor.
 
 The peer editor has three foldable sections, each led by an icon tile. **Peer** opens and the others start folded.
 
@@ -106,7 +106,7 @@ A peer that brought its own public key gets a config file without a private key,
 
 While the host is on, this server leads the table, named after the server, with its **Public address**. Selecting it opens **Settings**. Each connection's row shows its remote host, then what it used and its forwards.
 
-Select a connection to open it in a sidecar. Its **Details** part shows its status, remote host, this server's address, forwards, last handshake, last error, usage, and speed limit. **This server's public key** has a Copy button. Give it to the remote host.
+Select a connection to open it in a sidecar, with its state badge beside its name. Its **Details** part shows its remote host, this server's address, forwards, last handshake, last error, usage, and speed limit. **This server's public key** has a Copy button. Give it to the remote host.
 
 **Edit** opens the editor. The connection editor has five foldable sections, each led by an icon tile. **Connection** opens and the others start folded.
 

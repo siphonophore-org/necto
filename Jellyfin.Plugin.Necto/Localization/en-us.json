@@ -3151,7 +3151,7 @@
   "WireGuardErrorConnectionFields": "Enter a name, the remote host, its public key, and this server's address.",
   "WireGuardErrorDownload": "Could not download wireguard-go.",
   "WireGuardErrorLoad": "Could not load WireGuard. Reload the page.",
-  "WireGuardErrorNoPeerConfig": "Save the host with a tunnel subnet first.",
+  "WireGuardErrorNoPeerConfig": "This peer has no config file until the host has a tunnel subnet.",
   "WireGuardErrorNoTunnel": "The tunnel is not running. Check the tunnel subnet and the server log.",
   "WireGuardErrorRestart": "Could not restart the tunnels.",
   "WireGuardErrorSave": "Could not save the change.",

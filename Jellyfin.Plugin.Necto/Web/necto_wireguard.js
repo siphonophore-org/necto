@@ -361,7 +361,7 @@ export default function (view) {
     }
 
     // openPeer
-    // Opens a peer's details in a sidecar: its state, owner, address, handshake, source, usage, and limits, its
+    // Opens a peer's details in a sidecar with its state badge beside its name: its owner, address, handshake, source, usage, and limits, its
     // config file, and a QR code of it, with Edit and Download.
     function openPeer(id) {
         var peer = (cfg.Peers || []).filter(function (p) { return p.Id === id; })[0];
@@ -373,7 +373,6 @@ export default function (view) {
         body.appendChild(part('LabelDetails', 'info', [nectoModule.createDefinitionList({
             emptyText: '-',
             items: [
-                { label: t.tr('LabelStatus'), value: { text: '', badge: { label: tag.label, color: tag.color || 'gray' } } },
                 { label: t.tr('WireGuardLabelOwner'), value: userName(peer.UserId) },
                 { label: t.tr('LabelAddress'), value: peer.Address, mono: true },
                 { label: t.tr('WireGuardLabelRoutedSubnets'), value: (peer.RoutedSubnets || []).join(', ') || null, mono: true },
@@ -401,6 +400,7 @@ export default function (view) {
 
         nectoModule.openSidecar({
             title: peer.Name || peer.Address,
+            badge: { label: tag.label, color: tag.color || 'gray' },
             body: body,
             size: 'large',
             page: page,
@@ -598,7 +598,7 @@ export default function (view) {
     }
 
     // openConnection
-    // Opens a connection's details in a sidecar, with this server's public key to give the remote host, and Edit.
+    // Opens a connection's details in a sidecar with its state badge beside its name, with this server's public key to give the remote host, and Edit.
     function openConnection(id) {
         var c = (cfg.Connections || []).filter(function (x) { return x.Id === id; })[0];
         if (!c) return;
@@ -609,7 +609,6 @@ export default function (view) {
         body.appendChild(part('LabelDetails', 'info', [nectoModule.createDefinitionList({
             emptyText: '-',
             items: [
-                { label: t.tr('LabelStatus'), value: { text: '', badge: { label: tag.label, color: tag.color || 'gray' } } },
                 { label: t.tr('WireGuardLabelRemoteHost'), value: c.Endpoint, mono: true },
                 { label: t.tr('WireGuardLabelOurAddress'), value: c.Address, mono: true },
                 { label: t.tr('WireGuardLabelForwards'), value: (c.Forwards || []).map(function (f) { return '127.0.0.1:' + f.LocalPort + ' → ' + f.RemoteHost + ':' + f.RemotePort; }).join('\n') || null, mono: true },
@@ -626,6 +625,7 @@ export default function (view) {
 
         nectoModule.openSidecar({
             title: c.Name || c.Endpoint,
+            badge: { label: tag.label, color: tag.color || 'gray' },
             body: body,
             size: 'large',
             page: page,
