@@ -60,11 +60,12 @@ public partial class LibraryMatcher
     private static string TitleKey(RequestType type, string normalizedTitle, int year)
         => type + "|t=" + normalizedTitle + "|" + year.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    // The keys an item is found by: each of its ids, and its name and original title with its year, as SameTitle compares them.
+    // The keys an item is found by: each of its ids, and its name and original title with its year, as SameTitle compares
+    // them. An album is found by its ids alone, as albums of one name and year are common.
     private static string[] KeysOf(BaseItem item, RequestType type)
     {
         var keys = ProviderIds.Clean(item.ProviderIds).Select(i => IdKey(type, i.Key, i.Value)).ToList();
-        if ((item.ProductionYear ?? item.PremiereDate?.Year) is { } year)
+        if (type != RequestType.Album && (item.ProductionYear ?? item.PremiereDate?.Year) is { } year)
         {
             foreach (var title in new[] { NormalizeTitle(StripFileTags(item.Name)), NormalizeTitle(item.OriginalTitle) }.Where(t => t.Length > 0).Distinct(StringComparer.Ordinal))
             {
@@ -244,7 +245,8 @@ public partial class LibraryMatcher
             return (found, true);
         }
 
-        if (string.IsNullOrWhiteSpace(title) || year is not { } y || NormalizeTitle(title) is not { Length: > 0 } wanted)
+        // An album is matched by its release group alone: albums of one name and year are common.
+        if (type == RequestType.Album || string.IsNullOrWhiteSpace(title) || year is not { } y || NormalizeTitle(title) is not { Length: > 0 } wanted)
         {
             return (null, true);
         }
