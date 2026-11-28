@@ -104,7 +104,7 @@ const sidecars = {
   'Peer Editor': ['wireguard', 1000, (p) => row(p, 'Travel router')],
   'Page Editor': ['pages', 1100, (p) => row(p, 'House rules')],
   'Disk Detail': ['storage', 1100, (p) => row(p, 'System')],
-  'Channel Editor': ['settings', 1100, async (p) => { await section(p, 'Notifications'); return row(p, 'House chat'); }]
+  'Channel Editor': ['settings', 1100, async (p) => { await section(p, 'Notifications'); await section(p, "Administrators' channels"); return row(p, 'House chat', '.stolon-table-row'); }]
 };
 for (const [name, [key, height, find]] of Object.entries(sidecars)) {
   shots[name] = {

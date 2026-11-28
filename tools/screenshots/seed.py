@@ -275,7 +275,23 @@ def notifications(api):
     api.put('/Notifications/Settings', settings, ok=None)
 
 
+def arr_servers(api):
+    """A Radarr and a Sonarr, since a type is requestable only while a server takes it. Their addresses are demo ones."""
+    cfg = config(api)
+    requests = cfg.setdefault('Requests', {})
+    if requests.get('ArrServers'):
+        return
+    requests['ArrServers'] = [
+        {'Name': 'Radarr', 'Type': 'Movie', 'Url': 'http://radarr.example.com:7878', 'ApiKey': 'demo', 'IsDefault': True,
+         'Profiles': [{'Name': 'HD', 'QualityProfileId': 1, 'RootFolder': '/movies'}]},
+        {'Name': 'Sonarr', 'Type': 'Series', 'Url': 'http://sonarr.example.com:8989', 'ApiKey': 'demo', 'IsDefault': True,
+         'Profiles': [{'Name': 'HD', 'QualityProfileId': 1, 'RootFolder': '/tv'}]},
+    ]
+    save_config(api, cfg)
+
+
 def requests_and_issues(api_class, api, state, items):
+    arr_servers(api)
     if not api.get('/Requests/All').get('Items'):
         for who, kind, title, year, tmdb, overview in REQUESTS:
             member = sign_in(api_class, api.base, state, who)
