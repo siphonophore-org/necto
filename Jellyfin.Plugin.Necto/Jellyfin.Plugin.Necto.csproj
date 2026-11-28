@@ -154,6 +154,7 @@
     <JellyfinString Include="RememberAudioSelections" />
     <JellyfinString Include="RememberSubtitleSelections" />
     <JellyfinString Include="Shows" />
+    <JellyfinString Include="Artists" />
     <JellyfinString Include="Smart" />
     <JellyfinString Include="Subtitles" />
     <JellyfinString Include="TabMusic" />
