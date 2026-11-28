@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { installPage, loadScript, pageView, settle, texts, clickButton, statusText, strings, paths } from './support.mjs';
+import { installPage, loadScript, pageView, settle, texts, clickButton, statusText, strings, paths, rowHtml } from './support.mjs';
 
 globalThis.setTimeout = function () { return 1; };
 globalThis.clearTimeout = function () {};
@@ -129,8 +129,9 @@ test('a blank or too small number falls back to its default', async function () 
 test('the Requests section of Settings fills every setting from the config', async function () {
     var opened = await openTool('settings', config());
     var section = opened.section('requests');
+    await settle(50);
 
-    assert.deepEqual(texts(section, '[data-part] > .stolon-collapsible-header .stolon-collapsible-title'), ['Rules', 'Quota windows', 'Blocklist', 'Radarr and Sonarr', 'Discovery', 'Home rows', 'Imports']);
+    assert.deepEqual(texts(section, '[data-part] > .stolon-collapsible-header .stolon-collapsible-title'), ['Rules', 'Quota windows', 'Blocklist', 'Radarr, Sonarr and Lidarr', 'Discovery', 'Home rows', 'Imports']);
     assert.deepEqual(texts(section, '.stolon-subsection-title'), ['Blocked titles']);
     assert.equal(section.querySelectorAll('[data-part] .stolon-collapsible-tile').length, 7);
 
@@ -143,8 +144,9 @@ test('the Requests section of Settings fills every setting from the config', asy
     assert.equal(section.querySelector('[data-field="RefreshOnAvailable"]').value, 'FullLibrary');
     assert.equal(section.querySelector('[data-field="RetentionDays"]').value, '30');
     assert.equal(section.querySelector('[data-field="HideAvailableInRows"]').checked, true);
-    assert.match(section.querySelector('[data-role="blocked-titles"]').textContent, /Cats \(2019\)/);
-    assert.match(section.querySelector('[data-role="servers"]').textContent, /Radarr/);
+    assert.match(rowHtml(section.querySelector('[data-role="blocked-titles"] .stolon-table-row')), /Cats \(2019\)[\s\S]*Movie · TMDb 536869[\s\S]*Blocked/);
+    assert.match(rowHtml(section.querySelector('[data-role="servers"] .stolon-table-row')), /Radarr[\s\S]*radarr\.local[\s\S]*1080p[\s\S]*Default/);
+    assert.ok(section.querySelector('[data-role="servers"] [data-action="add-server"]'), 'Add server sits in the table toolbar');
     assert.match(section.textContent, /https:\/\/jellyfin\.example\.com\/requests\//);
 });
 
@@ -200,12 +202,18 @@ test('Unblock allows a title again at once through the blocklist route', async f
     var opened = await openTool('settings', config(), { 'POST Requests/Blocklist/Unblock': {} });
     var section = opened.section('requests');
 
-    section.querySelector('[data-unblock="0"]').click();
+    section.querySelector('[data-role="blocked-titles"] .stolon-table-row').click();
+    await settle(50);
+    var sidecar = opened.dom.document.querySelector('.stolon-sidecar');
+    assert.match(sidecar.textContent, /536869/);
+    clickButton(sidecar.querySelector('.stolon-sidecar-shelf'), 'Unblock');
     await settle(50);
 
     var post = opened.page.requests.find(function (r) { return r.url === 'Requests/Blocklist/Unblock'; });
     assert.deepEqual(JSON.parse(post.data), { Type: 'Movie', Title: 'Cats', Year: 2019, Tmdb: '536869' });
     assert.doesNotMatch(section.querySelector('[data-role="blocked-titles"]').textContent, /Cats \(2019\)/);
+    assert.equal(section.querySelectorAll('[data-role="blocked-titles"] .stolon-table-row').length, 0);
+    assert.match(section.querySelector('[data-role="blocked-titles"]').textContent, /No blocked titles yet\./);
     assert.equal(statusText(section.querySelector('[data-role="blocked-status"]')), 'Cats can be requested again.');
 });
 
@@ -214,9 +222,7 @@ test('Add Radarr opens a server editor whose test loads the server\'s profiles a
         'POST Requests/Arr/Movie/Test': { Ok: true, Version: '5.0', Profiles: [{ Id: 4, Name: 'HD-1080p' }], RootFolders: ['/movies'], Tags: [{ Id: 1, Label: 'kids' }] }
     });
     var section = opened.section('requests');
-    section.querySelector('[data-add-server="Movie"]').click();
-    await settle(50);
-    var sidecar = opened.dom.document.querySelector('.stolon-sidecar');
+    var sidecar = await addServer(opened, section, 'Movie');
     assert.equal(sidecar.querySelector('.stolon-sidecar-title').textContent, 'Add Radarr');
     assert.deepEqual(texts(sidecar.querySelector('.stolon-sidecar-shelf'), 'button'), ['Done']);
 
@@ -231,11 +237,52 @@ test('Add Radarr opens a server editor whose test loads the server\'s profiles a
     assert.match(sidecar.querySelector('[data-role="profiles"]').textContent, /HD-1080p/);
 });
 
+// addServer
+// Picks a server type in Add server's picker, and returns the editor it opens.
+async function addServer(opened, section, type, look) {
+    section.querySelector('[data-action="add-server"]').click();
+    await settle(50);
+    var picker = opened.dom.document.querySelector('.stolon-sidecar');
+    if (look) look(picker);
+    Array.prototype.forEach.call(picker.querySelectorAll('input[type="radio"]'), function (input) { input.checked = input.value === type; });
+    var choice = picker.querySelector('input[value="' + type + '"]');
+    choice.dispatchEvent(new Event('change', { bubbles: true }));
+    clickButton(picker.querySelector('.stolon-sidecar-shelf'), 'Next');
+    await settle(50);
+    return opened.dom.document.querySelector('.stolon-sidecar');
+}
+
+test('Add server offers Radarr, Sonarr and Lidarr, and a Lidarr editor asks for a metadata profile', async function () {
+    var opened = await openTool('settings', config(), {
+        'POST Requests/Arr/Music/Test': { Ok: true, Version: '2.0', Profiles: [{ Id: 1, Name: 'Lossless' }], MetadataProfiles: [{ Id: 2, Name: 'Standard' }], RootFolders: ['/music'], Tags: [] }
+    });
+    var section = opened.section('requests');
+    var sidecar = await addServer(opened, section, 'Music', function (picker) {
+        assert.deepEqual(texts(picker, '.stolon-choice-name'), ['Radarr', 'Sonarr', 'Lidarr']);
+    });
+    assert.equal(sidecar.querySelector('.stolon-sidecar-title').textContent, 'Add Lidarr');
+    sidecar.querySelector('[data-field="Url"]').value = 'http://lidarr.local:8686';
+    sidecar.querySelector('[data-field="ApiKey"]').value = 'abc';
+    clickButton(sidecar, 'Test and load options');
+    await settle(50);
+
+    assert.ok(opened.page.requests.find(function (r) { return r.url === 'Requests/Arr/Music/Test'; }));
+    assert.match(sidecar.querySelector('[data-role="profiles"]').textContent, /Metadata profile/);
+    assert.match(sidecar.querySelector('[data-role="profiles"]').textContent, /Standard/);
+});
+
+test('a Lidarr profile needs a metadata profile before a save', async function () {
+    var mod = await loadScript('necto_requests_sections.js');
+    var tt = await t();
+    var lidarr = { Id: 'l1', Type: 'Music', Name: '', Url: 'http://lidarr:8686', ApiKey: 'k', Profiles: [{ Id: 'p', Name: 'All', QualityProfileId: 1, RootFolder: '/music', MetadataProfileId: 0 }] };
+    assert.match(mod.arrServersError([lidarr], [], tt), /Lidarr/);
+    lidarr.Profiles[0].MetadataProfileId = 2;
+    assert.equal(mod.arrServersError([lidarr], [], tt), null);
+});
+
 test('Done refuses a server with no address and keeps the editor open', async function () {
     var opened = await openTool('settings', config());
-    opened.section('requests').querySelector('[data-add-server="Series"]').click();
-    await settle(50);
-    var sidecar = opened.dom.document.querySelector('.stolon-sidecar');
+    var sidecar = await addServer(opened, opened.section('requests'), 'Series');
 
     clickButton(sidecar.querySelector('.stolon-sidecar-shelf'), 'Done');
     await settle(50);

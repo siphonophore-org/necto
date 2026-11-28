@@ -13,7 +13,7 @@ export var CLEANUP_TASK = 'RequestsCleanup';
 export var ISSUE_CLEANUP_TASK = 'IssuesCleanup';
 
 // The names of each choice the server numbers, in its order.
-var TYPES = ['Movie', 'Series'];
+var TYPES = ['Movie', 'Series', 'Music'];
 var REFRESH_MODES = ['ItemFolder', 'FullLibrary', 'Disabled'];
 var AVAILABILITY = ['Announced', 'InCinemas', 'Released'];
 var SERIES_TYPES = ['Standard', 'Daily', 'Anime'];
@@ -24,11 +24,16 @@ export var NUMBER_DEFAULTS = {
     IssueRetentionDays: 90, IssueLimitDays: 1
 };
 
-// What each type of server is called, and where it usually listens.
+// What each type of server is called, where it usually listens, its icon, and the keys of its Add button, what the
+// picker says it does, and its default server's help.
 var ARR = {
-    Movie: { name: 'Radarr', example: 'http://localhost:7878' },
-    Series: { name: 'Sonarr', example: 'http://localhost:8989' }
+    Movie: { name: 'Radarr', example: 'http://localhost:7878', icon: 'movie', add: 'RequestsButtonAddRadarr', help: 'RequestsChoiceRadarrHelp', defaultHelp: 'RequestsHelpDefaultServerMovie' },
+    Series: { name: 'Sonarr', example: 'http://localhost:8989', icon: 'tv', add: 'RequestsButtonAddSonarr', help: 'RequestsChoiceSonarrHelp', defaultHelp: 'RequestsHelpDefaultServerShow' },
+    Music: { name: 'Lidarr', example: 'http://localhost:8686', icon: 'library_music', add: 'RequestsButtonAddLidarr', help: 'RequestsChoiceLidarrHelp', defaultHelp: 'RequestsHelpDefaultServerShow' }
 };
+
+// What a blocked title of each type is called on its row.
+var TYPE_LABELS = { Movie: 'Movie', Series: 'LabelShow', Music: 'MusicArtist' };
 
 // The languages the blocklist offers, the most common original languages.
 var LANGUAGES = ['en', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh', 'hi', 'ru', 'sv', 'da', 'no', 'nl', 'pl', 'tr', 'th', 'ar', 'he', 'id', 'fi', 'cs', 'el', 'hu', 'uk', 'vi', 'ta', 'te', 'tl'];
@@ -123,7 +128,7 @@ export function intOf(input, fallback, min) {
 }
 
 // serverName
-// Names a Radarr or Sonarr server, by its own name or its type's.
+// Names a Radarr, Sonarr or Lidarr server, by its own name or its type's.
 //
 // Inputs
 // server [object]: The server.
@@ -150,8 +155,23 @@ export function isDefault(list, server) {
     return marked ? marked === server : (same[0] || server) === server;
 }
 
+// profileComplete
+// Tells whether a profile has what its server needs: a quality profile and root folder, and for Lidarr a metadata
+// profile too.
+//
+// Inputs
+// type [string]: Movie, Series or Music.
+// profile [object]: The profile.
+//
+// Output
+// [boolean]: Whether it is complete.
+export function profileComplete(type, profile) {
+    return !!profile && profile.QualityProfileId > 0 && !!String(profile.RootFolder || '').trim()
+        && (enumName(type, TYPES) !== 'Music' || profile.MetadataProfileId > 0);
+}
+
 // arrServersError
-// Checks the Radarr and Sonarr servers as the server does before a save, so a server that looks set up but sends
+// Checks the Radarr, Sonarr and Lidarr servers as the server does before a save, so a server that looks set up but sends
 // nothing is refused.
 //
 // Inputs
@@ -174,7 +194,7 @@ export function arrServersError(servers, stored, t) {
             return t.format('RequestsErrorArrEnterKeyAgain', name);
         }
         if (!(server.Profiles || []).length) return t.format('RequestsErrorArrAddProfile', name);
-        var incomplete = server.Profiles.filter(function (p) { return !p || !(p.QualityProfileId > 0) || !String(p.RootFolder || '').trim(); })[0];
+        var incomplete = server.Profiles.filter(function (p) { return !profileComplete(server.Type, p); })[0];
         if (incomplete !== undefined) {
             return t.format('RequestsErrorArrChooseProfileFolder', incomplete && String(incomplete.Name || '').trim() ? incomplete.Name : t.tr('RequestsValueEachProfile'), name);
         }
@@ -404,8 +424,6 @@ function buildRequestSettings(content, ctx) {
     var order = [];
     var hidden = [];
     var blocked = [];
-    var serverList = null;
-    var blockedList = null;
     var rowCards = null;
     var handles = [];
     var suggestions = null;
@@ -540,21 +558,38 @@ function buildRequestSettings(content, ctx) {
     chipField('BlockedCollections', 'RequestsLabelBlockedCollections', 'RequestsHelpBlockedCollections', { placeholder: t.tr('RequestsPlaceholderSearchCollections'), searchFn: tmdbSearch('Collection') });
     body.appendChild(h('h3', { class: 'stolon-subsection-title', text: t.tr('RequestsHeaderBlockedTitles') }));
     body.appendChild(h('div', { class: 'fieldDescription', text: t.tr('RequestsHelpBlockedTitles') }));
-    var blockedMount = h('div', { 'data-role': 'blocked-titles' });
+    var blockedTable = nectoModule.createRowsTable(shared, {
+        search: { enabled: true, placeholder: t.tr('RequestsSearchBlockedTitles') },
+        text: function (row) { return row.title + ' ' + row.secondary; },
+        emptyState: { message: t.tr('RequestsEmptyBlockedTitles'), filteredMessage: t.tr('RequestsEmptyBlockedTitlesMatch') },
+        columns: rowColumns(),
+        actions: { onRowClick: function (row) { openBlocked(row.index); } }
+    });
+    handles.push(blockedTable);
+    blockedTable.element.setAttribute('data-role', 'blocked-titles');
     var blockedStatus = h('div', { class: 'stolon-status-text', role: 'status', 'data-role': 'blocked-status' });
-    body.appendChild(blockedMount);
+    body.appendChild(blockedTable.element);
     body.appendChild(blockedStatus);
 
-    // Radarr and Sonarr
-    sub('RequestsLabelRadarrAndSonarr', 'cloud_download', 'RequestsHelpServers');
-    var serverMount = h('div', { 'data-role': 'servers' });
-    body.appendChild(serverMount);
-    body.appendChild(h('div', { class: 'stolon-card-list-actions' }, ['Movie', 'Series'].map(function (type) {
-        return h('button', { is: 'emby-button', type: 'button', class: 'raised stolon-button stolon-secondary', 'data-add-server': type }, [
-            h('span', { class: 'material-icons', 'aria-hidden': 'true', text: 'add' }),
-            h('span', { text: t.tr(type === 'Movie' ? 'RequestsButtonAddRadarr' : 'RequestsButtonAddSonarr') })
-        ]);
-    })));
+    // Radarr, Sonarr and Lidarr
+    sub('RequestsHeaderServers', 'cloud_download', 'RequestsHelpServers');
+    var serverTable = nectoModule.createRowsTable(shared, {
+        search: { enabled: true, placeholder: t.tr('RequestsSearchServers') },
+        text: function (row) { return row.title + ' ' + row.secondary; },
+        emptyState: { message: t.tr('RequestsEmptyServers'), filteredMessage: t.tr('RequestsEmptyServersMatch') },
+        columns: rowColumns(),
+        actions: { onRowClick: function (row) { openServer(row.index); } }
+    });
+    handles.push(serverTable);
+    serverTable.element.setAttribute('data-role', 'servers');
+    var addServer = h('button', { is: 'emby-button', type: 'button', class: 'raised stolon-button stolon-primary', 'data-action': 'add-server' }, [
+        h('span', { class: 'material-icons', 'aria-hidden': 'true', text: 'add' }),
+        h('span', { text: t.tr('RequestsButtonAddServer') })
+    ]);
+    addServer.addEventListener('click', pickServer);
+    var serverControls = serverTable.table && serverTable.table.getControlsContainer ? serverTable.table.getControlsContainer() : null;
+    if (serverControls) serverControls.appendChild(addServer);
+    body.appendChild(serverTable.element);
 
     // Discovery
     sub('RequestsHeaderDiscovery', 'explore');
@@ -587,70 +622,139 @@ function buildRequestSettings(content, ctx) {
     body.appendChild(field(scanId, t.tr('RequestsLabelScanAfterDownload'), inputs.RefreshOnAvailable, t.tr('RequestsHelpScan'), true));
     numberField('RetentionDays', 'RequestsLabelKeepFinishedDays', 'RequestsHelpKeepFinished', 0);
 
+    // rowColumns
+    // The columns of the section's tables: each row's icon, name and one secondary line, then its one state badge.
+    function rowColumns() {
+        return [
+            {
+                key: 'title', type: 'custom', className: 'stolon-table-cell-with-thumb',
+                render: function (row) { return nectoModule.tableInfoHtml(row.title, row.secondary, row.icon); }
+            },
+            {
+                key: 'state', type: 'custom', className: 'stolon-table-cell-status',
+                render: function (row) { return nectoModule.tableStatusHtml(row.badge, null, row.id); }
+            }
+        ];
+    }
+
     // renderBlocked
-    // Draws a row for each blocked title, with its type, the ids it is blocked by, and Unblock.
+    // Draws a row for each blocked title, with its type and the ids it is blocked by. A row opens it, to unblock it.
     function renderBlocked() {
-        var items = blocked.map(function (b, i) {
+        blockedTable.setRows(blocked.map(function (b, i) {
+            var type = enumName(b.Type, TYPES);
             var ids = [['TMDb', b.Tmdb], ['TVDB', b.Tvdb], ['IMDb', b.Imdb]].filter(function (x) { return x[1]; }).map(function (x) { return x[0] + ' ' + x[1]; });
             return {
                 id: String(i) + ':' + b.Title,
+                index: i,
+                icon: (ARR[type] || ARR.Movie).icon,
                 title: b.Title + (b.Year ? ' (' + b.Year + ')' : ''),
-                secondary: [enumName(b.Type, TYPES) === 'Series' ? t.tr('LabelShow') : t.tr('Movie')].concat(ids).join(' · '),
-                aside: h('button', { is: 'emby-button', type: 'button', class: 'raised stolon-button stolon-secondary stolon-small', 'data-unblock': String(i), 'aria-label': t.format('RequestsLabelUnblockTitle', b.Title) }, [h('span', { text: t.tr('ButtonUnblock') })])
+                secondary: nectoModule.tableLine([t.tr(TYPE_LABELS[type] || 'Movie')].concat(ids)),
+                badge: { label: t.tr('RequestsRequestStatusBlocked'), color: 'red' }
             };
+        }));
+    }
+
+    // openBlocked
+    // Opens a blocked title in a sidecar: its type and ids, with Unblock.
+    function openBlocked(index) {
+        var b = blocked[index];
+        if (!b) return;
+        var type = enumName(b.Type, TYPES);
+        var ids = [['TMDb', b.Tmdb], ['TVDB', b.Tvdb], ['IMDb', b.Imdb]].filter(function (x) { return x[1]; });
+        var list = nectoModule.createDefinitionList({ items: [{ label: t.tr('LabelType'), value: t.tr(TYPE_LABELS[type] || 'Movie') }].concat(ids.map(function (x) { return { label: x[0], value: String(x[1]), mono: true }; })) });
+        nectoModule.openSidecar({
+            page: page,
+            title: b.Title + (b.Year ? ' (' + b.Year + ')' : ''),
+            body: h('div', { class: 'stolon-stack', 'data-role': 'blocked-title' }, [list.element]),
+            buttons: [{
+                text: t.tr('ButtonUnblock'), className: 'raised stolon-button stolon-primary', action: function (close, dismiss, btn) {
+                    unblock(b, btn).then(function (ok) { if (ok) close(); });
+                }
+            }]
         });
-        if (blockedList) blockedList.destroy();
-        blockedMount.textContent = '';
-        blockedList = nectoModule.createRecordList({ items: items, label: t.tr('RequestsHeaderBlockedTitles'), emptyText: t.tr('RequestsEmptyBlockedTitles'), offText: t.tr('Off') });
-        blockedMount.appendChild(blockedList.element);
     }
 
     // unblock
     // Allows a blocked title again at once, as blocking is done from the request page, without waiting for Save.
-    function unblock(index, btn) {
-        var b = blocked[index];
-        if (!b) return Promise.resolve();
-        btn.disabled = true;
+    //
+    // Output
+    // [Promise<boolean>]: Whether it was unblocked.
+    function unblock(b, btn) {
+        if (btn) btn.disabled = true;
         return shared.request('Requests/Blocklist/Unblock', 'POST', { Type: enumName(b.Type, TYPES), Title: b.Title, Year: b.Year, Tmdb: b.Tmdb, Tvdb: b.Tvdb, Imdb: b.Imdb }).then(function () {
             blocked = blocked.filter(function (x) { return x !== b; });
             renderBlocked();
             shared.setStatus(blockedStatus, t.format('RequestsToastUnblockedRequestable', b.Title), false);
+            return true;
         }, function (err) {
-            btn.disabled = false;
-            return shared.errorText(err, t.tr('RequestsErrorUnblock')).then(function (text) { shared.setStatus(blockedStatus, text, true, { timeout: 0 }); });
+            if (btn) btn.disabled = false;
+            return shared.errorText(err, t.tr('RequestsErrorUnblock')).then(function (text) { shared.setStatus(blockedStatus, text, true, { timeout: 0 }); return false; });
         });
+    }
+
+    // serverBadge
+    // Gives a server's one state: the default of its type, without profiles, or ready.
+    function serverBadge(s) {
+        if (!(s.Profiles || []).length) return { label: t.tr('RequestsValueNoProfiles'), color: 'orange' };
+        return isDefault(servers, s) ? { label: t.tr('Default'), color: 'green' } : { label: ARR[s.Type].name, color: 'gray' };
     }
 
     // renderServers
-    // Draws a row for each server: its name, where it is, the default tag, and its profiles. A row opens its editor.
+    // Draws a row for each server: its icon, its name, where it is with its profiles, and its state. A row opens its
+    // editor.
     function renderServers() {
-        var items = servers.map(function (s, i) {
+        serverTable.setRows(servers.map(function (s, i) {
             var arr = ARR[s.Type];
             var named = !!String(s.Name || '').trim() && s.Name.trim().toLowerCase() !== arr.name.toLowerCase();
-            var tags = (isDefault(servers, s) ? [{ label: t.tr('Default'), icon: 'star' }] : [])
-                .concat((s.Profiles || []).map(function (p) { return { label: p.Name || t.tr('RequestsValueUnnamed') }; }));
             return {
                 id: s.Id || String(i),
                 index: i,
+                icon: arr.icon,
                 title: serverName(s),
-                secondary: (named ? arr.name + ' · ' : '') + (hostOf(s.Url) || t.tr('TextNoAddress')) + ((s.Profiles || []).length ? '' : ' · ' + t.tr('RequestsValueNoProfiles')),
-                tags: tags
+                secondary: nectoModule.tableLine([named ? arr.name : '', hostOf(s.Url) || t.tr('TextNoAddress')]
+                    .concat((s.Profiles || []).map(function (p) { return p.Name || t.tr('RequestsValueUnnamed'); }))),
+                badge: serverBadge(s)
             };
+        }));
+    }
+
+    // pickServer
+    // Asks which server to add, Radarr, Sonarr or Lidarr, then opens its editor.
+    function pickServer() {
+        var group = h('div', { class: 'stolon-choice-group', role: 'radiogroup', 'aria-label': t.tr('RequestsButtonAddServer') });
+        var name = fieldId('server-kind');
+        TYPES.forEach(function (type, i) {
+            var input = h('input', { type: 'radio', name: name, value: type });
+            input.checked = i === 0;
+            group.appendChild(h('label', { class: 'stolon-choice' }, [
+                input,
+                h('span', { class: 'stolon-choice-name', text: ARR[type].name }),
+                h('span', { class: 'stolon-choice-text', text: t.tr(ARR[type].help) })
+            ]));
         });
-        if (serverList) serverList.setItems(items);
-        else {
-            serverList = nectoModule.createRecordList({ items: items, label: t.tr('RequestsLabelRadarrAndSonarr'), emptyText: t.tr('RequestsEmptyServers'), onOpen: function (item) { openServer(item.index); } });
-            serverMount.appendChild(serverList.element);
-        }
+        var choices = nectoModule.createChoiceGroup(group);
+        nectoModule.openSidecar({
+            page: page,
+            title: t.tr('RequestsButtonAddServer'),
+            body: group,
+            buttons: [{
+                text: t.tr('Next'), className: 'raised stolon-button stolon-primary', action: function (close) {
+                    var type = choices.get() || 'Movie';
+                    close();
+                    openServer(-1, type);
+                }
+            }],
+            onClose: function () { choices.destroy(); }
+        });
     }
 
     // openServer
-    // Opens a Radarr or Sonarr server in an editor sidecar: the default, its name, addresses, and key, search on add,
+    // Opens a Radarr, Sonarr or Lidarr server in an editor sidecar: the default, its name, addresses, and key, search on add,
     // a test that loads its profiles, folders, and tags, and its profiles. Done keeps the changes until Save.
     //
     // Inputs
     // index [number]: The server's place in the list, or -1 for a new one.
-    // type [string]: Movie or Series, for a new one.
+    // type [string]: Movie, Series or Music, for a new one.
     function openServer(index, type) {
         var isNew = index < 0;
         var server = isNew
@@ -658,7 +762,8 @@ function buildRequestSettings(content, ctx) {
             : JSON.parse(JSON.stringify(servers[index]));
         var arr = ARR[server.Type];
         var isMovie = server.Type === 'Movie';
-        var options = { profiles: [], folders: [], tags: [] };
+        var isMusic = server.Type === 'Music';
+        var options = { profiles: [], metadata: [], folders: [], tags: [] };
         var profiles = null;
         var wasDefault = isDefault(servers, isNew ? server : servers[index]);
         var savedKey = server.ApiKey === nectoModule.SECRET_KEPT;
@@ -676,7 +781,7 @@ function buildRequestSettings(content, ctx) {
         var testButton = h('button', { is: 'emby-button', type: 'button', class: 'raised stolon-button stolon-secondary stolon-small', 'data-action': 'test' }, [h('span', { text: t.tr('RequestsButtonTestLoadOptions') })]);
         var body = h('div', { 'data-role': 'server-editor' }, [
             h('h3', { class: 'stolon-subsection-title', text: t.tr('TabServer') }),
-            checkField(defaultBox, t.tr('RequestsLabelDefaultServer'), t.tr(isMovie ? 'RequestsHelpDefaultServerMovie' : 'RequestsHelpDefaultServerShow')),
+            checkField(defaultBox, t.tr('RequestsLabelDefaultServer'), t.tr(arr.defaultHelp)),
             field(ids.name, t.tr('LabelName'), nameInput, t.format('RequestsHelpServerName', arr.name)),
             field(ids.url, t.tr('LabelAddress'), urlInput, t.format('RequestsHelpServerAddress', arr.name)),
             field(ids.ext, t.tr('RequestsLabelExternalUrl'), extInput, t.format('RequestsHelpExternalUrl', arr.name)),
@@ -699,7 +804,7 @@ function buildRequestSettings(content, ctx) {
         urlInput.addEventListener('input', function () {
             if (savedKey && !keyInput.value) shared.bindSecretField(keyInput, sameAddress(urlInput.value, savedUrl));
         });
-        if (!server.Profiles.length) server.Profiles.push({ Id: newId(shared), Name: t.tr('Default'), QualityProfileId: 0, RootFolder: '', Tags: [], MinimumAvailability: 'Released', SeriesType: 'Standard', SeasonFolder: true });
+        if (!server.Profiles.length) server.Profiles.push({ Id: newId(shared), Name: t.tr('Default'), QualityProfileId: 0, MetadataProfileId: 0, RootFolder: '', Tags: [], MinimumAvailability: 'Released', SeriesType: 'Standard', SeasonFolder: true });
 
         // choices
         // Lists a select's choices, keeping every saved value choosable when the last test did not list it.
@@ -740,6 +845,7 @@ function buildRequestSettings(content, ctx) {
         function toItem(p) {
             return {
                 Id: p.Id, Name: p.Name || '', QualityProfileId: p.QualityProfileId > 0 ? String(p.QualityProfileId) : '', RootFolder: p.RootFolder || '',
+                MetadataProfileId: p.MetadataProfileId > 0 ? String(p.MetadataProfileId) : '',
                 Tags: p.Tags || [], MinimumAvailability: enumName(p.MinimumAvailability, AVAILABILITY, 'Released'), SeriesType: enumName(p.SeriesType, SERIES_TYPES),
                 SeasonFolder: p.SeasonFolder === false ? 'false' : 'true'
             };
@@ -751,6 +857,7 @@ function buildRequestSettings(content, ctx) {
             var had = server.Profiles.filter(function (x) { return x.Id === item.Id; })[0];
             var p = { Id: item.Id || newId(shared), Name: String(item.Name || '').trim(), QualityProfileId: parseInt(item.QualityProfileId, 10) || 0, RootFolder: item.RootFolder || '', Tags: item.Tags || [] };
             if (isMovie) p.MinimumAvailability = item.MinimumAvailability || 'Released';
+            else if (isMusic) p.MetadataProfileId = parseInt(item.MetadataProfileId, 10) || 0;
             else { p.SeriesType = item.SeriesType || 'Standard'; p.SeasonFolder = item.SeasonFolder !== 'false'; }
             return Object.assign({}, had || {}, p);
         }
@@ -783,6 +890,11 @@ function buildRequestSettings(content, ctx) {
                     { key: 'Tags', label: t.tr('Tags'), type: 'custom', render: tagControl }
                 ].concat(isMovie
                     ? [{ key: 'MinimumAvailability', label: t.tr('RequestsLabelMinimumAvailability'), type: 'select', options: pairs([['Released', 'RequestsLabelReleased'], ['InCinemas', 'RequestsOptionInCinemas'], ['Announced', 'RequestsOptionAnnounced']]) }]
+                    : isMusic ? [{
+                        key: 'MetadataProfileId', label: t.tr('RequestsLabelMetadataProfile'), type: 'select', required: true, requiredText: t.tr('RequestsErrorChooseMetadataProfile'),
+                        placeholder: tested ? t.tr('RequestsPlaceholderChooseProfile') : t.tr('RequestsPlaceholderTestToLoad'),
+                        options: choices(options.metadata, server.Profiles.map(function (p) { return p.MetadataProfileId > 0 ? p.MetadataProfileId : ''; }))
+                    }]
                     : [
                         { key: 'SeriesType', label: t.tr('RequestsLabelSeriesType'), type: 'select', options: pairs([['Standard', 'RequestsOptionStandard'], ['Daily', 'OptionDaily'], ['Anime', 'Anime']]) },
                         { key: 'SeasonFolder', label: t.tr('RequestsLabelSeasonFolders'), type: 'select', options: pairs([['true', 'Yes'], ['false', 'No']]) }
@@ -816,6 +928,7 @@ function buildRequestSettings(content, ctx) {
                     return;
                 }
                 options.profiles = (result.Profiles || []).map(function (p) { return { value: p.Id, label: p.Name }; });
+                options.metadata = (result.MetadataProfiles || []).map(function (p) { return { value: p.Id, label: p.Name }; });
                 options.folders = (result.RootFolders || []).map(function (f) { return { value: f, label: f }; });
                 options.tags = (result.Tags || []).map(function (x) { return { value: x.Id, label: x.Label }; });
                 read();
@@ -833,7 +946,7 @@ function buildRequestSettings(content, ctx) {
                 : !isWebAddress(server.Url) ? t.format('RequestsErrorArrAddressScheme', serverName(server))
                 : server.ExternalUrl && !isWebAddress(server.ExternalUrl) ? t.tr('RequestsErrorExternalUrlScheme')
                 : !key ? t.tr('RequestsErrorEnterApiKey')
-                : server.Profiles.some(function (p) { return !(p.QualityProfileId > 0) || !p.RootFolder; }) ? t.tr('RequestsErrorTestThenChoose')
+                : server.Profiles.some(function (p) { return !profileComplete(server.Type, p); }) ? t.tr(isMusic ? 'RequestsErrorTestThenChooseMusic' : 'RequestsErrorTestThenChoose')
                 : server.Profiles.some(function (p) { return !p.Name; }) ? t.tr('RequestsErrorNameEachProfile')
                 : '';
             if (problem) {
@@ -868,7 +981,7 @@ function buildRequestSettings(content, ctx) {
 
         return nectoModule.openEditorSidecar({
             page: page,
-            title: isNew ? t.tr(isMovie ? 'RequestsButtonAddRadarr' : 'RequestsButtonAddSonarr') : serverName(server),
+            title: isNew ? t.tr(arr.add) : serverName(server),
             body: body,
             isNew: isNew,
             saveText: t.tr('ButtonDone'),
@@ -1090,8 +1203,6 @@ function buildRequestSettings(content, ctx) {
         var target = e.target.closest ? e.target : null;
         if (!target) return;
         var hit;
-        if ((hit = target.closest('[data-unblock]'))) { unblock(parseInt(hit.getAttribute('data-unblock'), 10), hit); return; }
-        if ((hit = target.closest('[data-add-server]'))) { openServer(-1, hit.getAttribute('data-add-server')); return; }
         if ((hit = target.closest('[data-edit-row]'))) { openRow(parseInt(hit.getAttribute('data-edit-row'), 10)); return; }
         if (target.closest('[data-action="add-row"]')) { openRow(-1); return; }
     });
@@ -1177,8 +1288,6 @@ function buildRequestSettings(content, ctx) {
         },
         destroy: function () {
             handles.splice(0).forEach(function (h) { if (h && h.destroy) h.destroy(); });
-            if (serverList) { serverList.destroy(); serverList = null; }
-            if (blockedList) { blockedList.destroy(); blockedList = null; }
             if (rowCards) { rowCards.destroy(); rowCards = null; }
         }
     };
