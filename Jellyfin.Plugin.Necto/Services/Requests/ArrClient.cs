@@ -23,8 +23,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
 /// <summary>
-/// Talks to Radarr (movies) and Sonarr (shows) through their v3 APIs: adding approved requests, listing a
-/// show's seasons, and reading back how a download is going. Transient failures are retried, and a server
+/// Talks to Radarr (movies) and Sonarr (shows) through their v3 APIs, and Lidarr (music) through its v1 API: adding
+/// approved requests, listing a show's seasons, and reading back how a download is going. Transient failures are retried, and a server
 /// that keeps failing is left alone for a while so the status sync does not hammer it.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton)]
@@ -132,7 +132,63 @@ public class ArrClient : IDisposable
     /// </summary>
     /// <param name="type">The request type.</param>
     /// <returns>Radarr or Sonarr.</returns>
-    public static string NameFor(RequestType type) => type == RequestType.Movie ? "Radarr" : "Sonarr";
+    public static string NameFor(RequestType type) => type switch
+    {
+        RequestType.Movie => "Radarr",
+        RequestType.Music => "Lidarr",
+        _ => "Sonarr"
+    };
+
+    /// <summary>Gets every type a server can be set up for, in the order Settings lists them.</summary>
+    internal static readonly RequestType[] Types = { RequestType.Movie, RequestType.Series, RequestType.Music };
+
+    /// <summary>
+    /// Gets the id a server keeps a title by: TMDb for Radarr, TVDB for Sonarr, MusicBrainz for Lidarr.
+    /// </summary>
+    /// <param name="type">The request type.</param>
+    /// <returns>The provider id's key.</returns>
+    internal static string HeldIdKey(RequestType type) => type switch
+    {
+        RequestType.Movie => ProviderIds.Tmdb,
+        RequestType.Music => ProviderIds.MusicBrainzArtist,
+        _ => ProviderIds.Tvdb
+    };
+
+    // Where a type's server keeps its API: Lidarr's is v1, Radarr's and Sonarr's v3.
+    private static string Api(RequestType type) => type == RequestType.Music ? "/api/v1" : "/api/v3";
+
+    // What a type's server calls its titles in its API: movie, series or artist.
+    private static string Titles(RequestType type) => type switch
+    {
+        RequestType.Movie => "/movie",
+        RequestType.Music => "/artist",
+        _ => "/series"
+    };
+
+    // The query a type's server finds one of its own titles by.
+    private static string HeldQuery(RequestType type) => type switch
+    {
+        RequestType.Movie => "/api/v3/movie?tmdbId=",
+        RequestType.Music => "/api/v1/artist?mbId=",
+        _ => "/api/v3/series?tvdbId="
+    };
+
+    // Whether a title a server holds has any files: a movie's file, a show's episodes, an artist's tracks.
+    private static bool HasFiles(JsonObject title, RequestType type) => type switch
+    {
+        RequestType.Movie => title["hasFile"]?.GetValueKind() == JsonValueKind.True,
+        RequestType.Music => (Int(title["statistics"]?["trackFileCount"]) ?? 0) > 0,
+        _ => (Int(title["statistics"]?["episodeFileCount"]) ?? 0) > 0
+    };
+
+    // Looks a request's title up on a server of its type.
+    private Task<(JsonObject? Item, string? Error)> LookUpAsync(Target target, MediaRequest request, CancellationToken cancellationToken, bool forRequester = false)
+        => request.Type switch
+        {
+            RequestType.Movie => LookUpMovieAsync(target, request, cancellationToken, forRequester),
+            RequestType.Music => LookUpArtistAsync(target, request.ProviderIds, cancellationToken, forRequester),
+            _ => LookUpSeriesAsync(target, request.Title, request.Year, request.ProviderIds, cancellationToken, forRequester)
+        };
 
     /// <summary>Gets the server and profile a request goes to now, as its sends and status reads work it out.</summary>
     /// <param name="request">The request.</param>
@@ -160,7 +216,7 @@ public class ArrClient : IDisposable
         // What's sent is in that server's library from now on, without waiting for its next read, and an answer kept
         // from before it was sent is let go.
         if (target is not null && sent.ArrId is not null
-            && request.ProviderIds.GetValueOrDefault(request.Type == RequestType.Movie ? ProviderIds.Tmdb : ProviderIds.Tvdb) is { } id)
+            && request.ProviderIds.GetValueOrDefault(HeldIdKey(request.Type)) is { } id)
         {
             _held.TryRemove(LibraryKey(target, request.Type) + ":" + id, out _);
             if (_libraries.TryGetValue(LibraryKey(target, request.Type), out var library) && !library.Files.ContainsKey(id))
@@ -182,9 +238,7 @@ public class ArrClient : IDisposable
             return anySetUp ? (null, ServerWording.Format(TranslationKeys.RequestsErrorArrUnavailable, NameFor(request))) : (null, null);
         }
 
-        var lookup = request.Type == RequestType.Movie
-            ? await LookUpMovieAsync(target, request, cancellationToken).ConfigureAwait(false)
-            : await LookUpSeriesAsync(target, request.Title, request.Year, request.ProviderIds, cancellationToken).ConfigureAwait(false);
+        var lookup = await LookUpAsync(target, request, cancellationToken).ConfigureAwait(false);
         if (lookup.Error is not null || lookup.Item is null)
         {
             return (null, lookup.Error ?? NotFound(target, request.Type));
@@ -208,16 +262,14 @@ public class ArrClient : IDisposable
 
         // Adding is not retried, since a timed-out add may still have gone through; look again before calling it
         // a failure. A title that is there now (added by that attempt, or by someone else meanwhile) is a success.
-        var again = request.Type == RequestType.Movie
-            ? await LookUpMovieAsync(target, request, cancellationToken).ConfigureAwait(false)
-            : await LookUpSeriesAsync(target, request.Title, request.Year, request.ProviderIds, cancellationToken).ConfigureAwait(false);
+        var again = await LookUpAsync(target, request, cancellationToken).ConfigureAwait(false);
         return Int(again.Item?["id"]) is > 0 and var id
             ? await SearchExistingAsync(target, request, again.Item!, id, cancellationToken).ConfigureAwait(false)
             : added;
     }
 
-    // Each server's whole library as last read: every title's id (TMDb for movies, TVDB for shows) and whether it has
-    // files, by server and type.
+    // Each server's whole library as last read: every title's id (TMDb for movies, TVDB for shows, MusicBrainz for
+    // artists) and whether it has files, by server and type.
     private readonly ConcurrentDictionary<string, ArrLibrary> _libraries = new(StringComparer.Ordinal);
 
     /// <summary>How long a server's whole library, as read, answers whether it has a title as a request is checked.</summary>
@@ -268,7 +320,7 @@ public class ArrClient : IDisposable
     private async Task<int> ReadLibrariesAsync(CancellationToken cancellationToken)
     {
         var answered = 0;
-        foreach (var type in new[] { RequestType.Movie, RequestType.Series })
+        foreach (var type in Types)
         {
             foreach (var target in Target.AllFor(type))
             {
@@ -306,7 +358,7 @@ public class ArrClient : IDisposable
     /// nothing needs reading on startup.
     /// </summary>
     internal bool LibrariesAreCurrent
-        => new[] { RequestType.Movie, RequestType.Series }.All(type => Target.AllFor(type).All(target =>
+        => Types.All(type => Target.AllFor(type).All(target =>
             _libraries.TryGetValue(LibraryKey(target, type), out var read) && DateTime.UtcNow - read.AtUtc < TimeSpan.FromDays(1)));
 
     /// <summary>
@@ -351,7 +403,7 @@ public class ArrClient : IDisposable
             return;
         }
 
-        var keys = new[] { RequestType.Movie, RequestType.Series }
+        var keys = Types
             .SelectMany(type => Target.AllFor(type).Where(target => target.ServerId is not null).Select(target => LibraryKey(target, type)))
             .ToHashSet(StringComparer.Ordinal);
         var kept = _libraries.Where(l => keys.Contains(l.Key))
@@ -396,7 +448,7 @@ public class ArrClient : IDisposable
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(3));
         cancellationToken = timeout.Token;
-        using var request = new HttpRequestMessage(HttpMethod.Get, target.Url + (type == RequestType.Movie ? "/api/v3/movie" : "/api/v3/series"));
+        using var request = new HttpRequestMessage(HttpMethod.Get, target.Url + Api(type) + Titles(type));
         request.Headers.Add("X-Api-Key", target.ApiKey);
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxLibraryBytes)
@@ -412,14 +464,23 @@ public class ArrClient : IDisposable
             bool anyShow = false, anyByTmdb = false;
             await foreach (var title in JsonSerializer.DeserializeAsyncEnumerable<LibraryTitle>(stream, LibraryJson, cancellationToken).ConfigureAwait(false))
             {
-                var id = type == RequestType.Movie ? title?.TmdbId : title?.TvdbId;
-                if (title is null || id is not > 0)
+                var key = type switch
+                {
+                    RequestType.Movie => title?.TmdbId is > 0 and var tmdb ? tmdb.ToString(CultureInfo.InvariantCulture) : null,
+                    RequestType.Music => ProviderIds.Clean(new Dictionary<string, string> { [ProviderIds.MusicBrainzArtist] = title?.ForeignArtistId ?? string.Empty }).GetValueOrDefault(ProviderIds.MusicBrainzArtist),
+                    _ => title?.TvdbId is > 0 and var tvdb ? tvdb.ToString(CultureInfo.InvariantCulture) : null
+                };
+                if (title is null || key is null)
                 {
                     continue;
                 }
 
-                var key = id.Value.ToString(CultureInfo.InvariantCulture);
-                var hasFiles = type == RequestType.Movie ? title.HasFile == true : (title.Statistics?.EpisodeFileCount ?? 0) > 0;
+                var hasFiles = type switch
+                {
+                    RequestType.Movie => title.HasFile == true,
+                    RequestType.Music => (title.Statistics?.TrackFileCount ?? 0) > 0,
+                    _ => (title.Statistics?.EpisodeFileCount ?? 0) > 0
+                };
                 files[key] = files.GetValueOrDefault(key) || hasFiles;
 
                 // A show is also kept by its TMDb id, for one listed before its TVDB id is known.
@@ -456,6 +517,8 @@ public class ArrClient : IDisposable
 
         public int? TvdbId { get; set; }
 
+        public string? ForeignArtistId { get; set; }
+
         public bool? HasFile { get; set; }
 
         public LibraryStatistics? Statistics { get; set; }
@@ -464,6 +527,8 @@ public class ArrClient : IDisposable
     private sealed class LibraryStatistics
     {
         public int EpisodeFileCount { get; set; }
+
+        public int TrackFileCount { get; set; }
     }
 
     /// <summary>
@@ -582,12 +647,11 @@ public class ArrClient : IDisposable
         try
         {
             bool has = false, files = false;
-            var path = type == RequestType.Movie ? "/api/v3/movie?tmdbId=" : "/api/v3/series?tvdbId=";
-            var result = await SendAsync(target, HttpMethod.Get, path + Uri.EscapeDataString(id), CancellationToken.None, forRequester: true, forMarking: true).ConfigureAwait(false);
+            var result = await SendAsync(target, HttpMethod.Get, HeldQuery(type) + Uri.EscapeDataString(id), CancellationToken.None, forRequester: true, forMarking: true).ConfigureAwait(false);
             foreach (var title in result.Ok ? (Parse(result.Body) as JsonArray)?.OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>() : Enumerable.Empty<JsonObject>())
             {
                 has = true;
-                files |= type == RequestType.Movie ? title["hasFile"]?.GetValueKind() == JsonValueKind.True : (Int(title["statistics"]?["episodeFileCount"]) ?? 0) > 0;
+                files |= HasFiles(title, type);
             }
 
             if (_held.Count >= HeldKept)
@@ -643,7 +707,7 @@ public class ArrClient : IDisposable
         // Every server at once. One whose whole library was read lately and has the title says so from it; otherwise a
         // title with the id the server keeps it by is asked about in its own library, which is quick, and only one
         // without is looked up by its other ids or title.
-        var key = ids.GetValueOrDefault(type == RequestType.Movie ? ProviderIds.Tmdb : ProviderIds.Tvdb);
+        var key = ids.GetValueOrDefault(HeldIdKey(type));
         var answers = await Task.WhenAll(Target.AllFor(type).Select(async target =>
         {
             // The whole library only says whether there are files, which settles a movie; anything else is asked.
@@ -656,14 +720,11 @@ public class ArrClient : IDisposable
             {
                 if (key is not null)
                 {
-                    var path = type == RequestType.Movie ? "/api/v3/movie?tmdbId=" : "/api/v3/series?tvdbId=";
-                    var held = await SendAsync(target, HttpMethod.Get, path + Uri.EscapeDataString(key), cancellationToken, retries: 1, forRequester: true).ConfigureAwait(false);
+                    var held = await SendAsync(target, HttpMethod.Get, HeldQuery(type) + Uri.EscapeDataString(key), cancellationToken, retries: 1, forRequester: true).ConfigureAwait(false);
                     return held.Ok ? (Parse(held.Body) as JsonArray)?.OfType<JsonObject>().Any(t => LooksAfter(t, type, seasons)) == true : null;
                 }
 
-                var (item, error) = type == RequestType.Movie
-                    ? await LookUpMovieAsync(target, new MediaRequest { Type = type, Title = title, Year = year, ProviderIds = ids }, cancellationToken, forRequester: true).ConfigureAwait(false)
-                    : await LookUpSeriesAsync(target, title, year, ids, cancellationToken, forRequester: true).ConfigureAwait(false);
+                var (item, error) = await LookUpAsync(target, new MediaRequest { Type = type, Title = title, Year = year, ProviderIds = ids }, cancellationToken, forRequester: true).ConfigureAwait(false);
                 return item is not null && Int(item["id"]) is > 0 ? LooksAfter(item, type, seasons) : error is null ? false : null;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -681,8 +742,8 @@ public class ArrClient : IDisposable
     }
 
     /// <summary>
-    /// Gets whether a title Radarr or Sonarr holds is still looked after there: a movie monitored or with its file; a
-    /// monitored show whose every season asked for is monitored or has all its episodes. A season it doesn't list
+    /// Gets whether a title Radarr, Sonarr or Lidarr holds is still looked after there: a movie monitored or with its
+    /// file; a monitored artist; a monitored show whose every season asked for is monitored or has all its episodes. A season it doesn't list
     /// yet isn't looked after; a show that lists none is, as nothing says otherwise.
     /// </summary>
     /// <param name="item">The movie or series as the server returns it.</param>
@@ -696,6 +757,11 @@ public class ArrClient : IDisposable
         if (type == RequestType.Movie)
         {
             return monitored || (item["hasFile"] is JsonValue f && f.TryGetValue<bool>(out var has) && has);
+        }
+
+        if (type == RequestType.Music)
+        {
+            return monitored;
         }
 
         if (item["seasons"] is not JsonArray list || list.Count == 0)
@@ -770,9 +836,7 @@ public class ArrClient : IDisposable
         var arrId = lookUp || (request.ServerId is not null && target.ServerId != request.ServerId) ? null : request.ArrId;
         if (arrId is null)
         {
-            var lookup = request.Type == RequestType.Movie
-                ? await LookUpMovieAsync(target, request, cancellationToken).ConfigureAwait(false)
-                : await LookUpSeriesAsync(target, request.Title, request.Year, request.ProviderIds, cancellationToken).ConfigureAwait(false);
+            var lookup = await LookUpAsync(target, request, cancellationToken).ConfigureAwait(false);
             if (lookup.Error is not null)
             {
                 return null;
@@ -786,14 +850,21 @@ public class ArrClient : IDisposable
         }
 
         var isMovie = request.Type == RequestType.Movie;
-        var queue = await SendAsync(target, HttpMethod.Get, (isMovie ? "/api/v3/queue/details?movieId=" : "/api/v3/queue/details?includeEpisode=true&seriesId=") + arrId.Value.ToString(CultureInfo.InvariantCulture), cancellationToken, retries: 1).ConfigureAwait(false);
+        var isMusic = request.Type == RequestType.Music;
+        var queuePath = request.Type switch
+        {
+            RequestType.Movie => "/api/v3/queue/details?movieId=",
+            RequestType.Music => "/api/v1/queue/details?artistId=",
+            _ => "/api/v3/queue/details?includeEpisode=true&seriesId="
+        };
+        var queue = await SendAsync(target, HttpMethod.Get, queuePath + arrId.Value.ToString(CultureInfo.InvariantCulture), cancellationToken, retries: 1).ConfigureAwait(false);
         if (!queue.Ok)
         {
             return null;
         }
 
         var records = (Parse(queue.Body) as JsonArray)?.OfType<JsonObject>()
-            .Where(r => isMovie || request.Seasons is null || request.Seasons.Contains(Int(r["seasonNumber"]) ?? Int(r["episode"]?["seasonNumber"]) ?? -1))
+            .Where(r => isMovie || isMusic || request.Seasons is null || request.Seasons.Contains(Int(r["seasonNumber"]) ?? Int(r["episode"]?["seasonNumber"]) ?? -1))
             .ToList() ?? new List<JsonObject>();
         if (records.Count > 0)
         {
@@ -818,6 +889,11 @@ public class ArrClient : IDisposable
                 return new ArrStatus(arrId, progress, text) { DoneUtc = done };
             }
 
+            if (isMusic)
+            {
+                return new ArrStatus(arrId, progress, text + " (" + ActivityText.Count(records.Count, "album") + ")") { DoneUtc = done };
+            }
+
             // A show's seasons from the series itself, with what the queue holds of each; without it, none.
             var downloading = records.GroupBy(r => Int(r["seasonNumber"]) ?? Int(r["episode"]?["seasonNumber"]) ?? -1).ToDictionary(g => g.Key, g => g.Count());
             var show = await SendAsync(target, HttpMethod.Get, "/api/v3/series/" + arrId.Value.ToString(CultureInfo.InvariantCulture), cancellationToken, retries: 1).ConfigureAwait(false);
@@ -828,7 +904,7 @@ public class ArrClient : IDisposable
             };
         }
 
-        var item = await SendAsync(target, HttpMethod.Get, (isMovie ? "/api/v3/movie/" : "/api/v3/series/") + arrId.Value.ToString(CultureInfo.InvariantCulture), cancellationToken, retries: 1).ConfigureAwait(false);
+        var item = await SendAsync(target, HttpMethod.Get, Api(request.Type) + Titles(request.Type) + "/" + arrId.Value.ToString(CultureInfo.InvariantCulture), cancellationToken, retries: 1).ConfigureAwait(false);
         if (item.Status == 404)
         {
             // Removed there. Re-added since, it has a new id, so it is looked for again, once; otherwise it stays gone.
@@ -848,6 +924,23 @@ public class ArrClient : IDisposable
             {
                 Folder = Text(found["path"]),
                 Files = hasFile ? 1 : 0
+            };
+        }
+
+        if (isMusic)
+        {
+            // An artist's tracks as Lidarr counts them: those it has files for, of those its monitored albums want.
+            var tracks = Int(found["statistics"]?["trackFileCount"]) ?? 0;
+            var wantedTracks = Int(found["statistics"]?["trackCount"]) ?? 0;
+            return new ArrStatus(
+                arrId,
+                wantedTracks > 0 ? Math.Clamp((double)tracks / wantedTracks, 0, 1) : null,
+                wantedTracks > 0 && tracks >= wantedTracks ? "Awaiting library scan"
+                    : tracks > 0 ? tracks.ToString(CultureInfo.InvariantCulture) + "/" + wantedTracks.ToString(CultureInfo.InvariantCulture) + " tracks"
+                    : "Searching")
+            {
+                Folder = Text(found["path"]),
+                Files = tracks
             };
         }
 
@@ -911,21 +1004,24 @@ public class ArrClient : IDisposable
             .ToList();
 
     /// <summary>
-    /// Tries a connection and returns its quality profiles and root folders for the settings page.
+    /// Tries a connection and returns its quality profiles and root folders for the settings page, and for Lidarr its
+    /// metadata profiles.
     /// </summary>
     /// <param name="url">The server address.</param>
     /// <param name="apiKey">The API key.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="type">The server's type, which decides the API it's asked through.</param>
     /// <returns>What the server reported, or why it could not be reached.</returns>
-    public async Task<ArrOptions> TestAsync(string url, string apiKey, CancellationToken cancellationToken)
+    public async Task<ArrOptions> TestAsync(string url, string apiKey, CancellationToken cancellationToken, RequestType type = RequestType.Movie)
     {
+        var api = Api(type);
         if (!TryNormalizeUrl(url, out var baseUrl))
         {
             return new ArrOptions { Error = ServerWording.Get(TranslationKeys.RequestsErrorAddressScheme) };
         }
 
         var target = new Target(null, ServerWording.Get(TranslationKeys.RequestsValueTheServer), baseUrl, apiKey, 0, string.Empty);
-        var status = await SendAsync(target, HttpMethod.Get, "/api/v3/system/status", cancellationToken).ConfigureAwait(false);
+        var status = await SendAsync(target, HttpMethod.Get, api + "/system/status", cancellationToken).ConfigureAwait(false);
         if (!status.Ok)
         {
             return new ArrOptions { Error = Describe(target.Name, status) };
@@ -933,17 +1029,23 @@ public class ArrClient : IDisposable
 
         var options = new ArrOptions { Ok = true, Version = Parse(status.Body)?["version"]?.GetValue<string>() };
 
-        var profiles = await SendAsync(target, HttpMethod.Get, "/api/v3/qualityprofile", cancellationToken).ConfigureAwait(false);
-        if (profiles.Ok && Parse(profiles.Body) is JsonArray profileList)
+        var profiles = await SendAsync(target, HttpMethod.Get, api + "/qualityprofile", cancellationToken).ConfigureAwait(false);
+        if (profiles.Ok)
         {
-            options.Profiles = profileList
-                .OfType<JsonObject>()
-                .Select(p => new ArrProfile { Id = Int(p["id"]) ?? 0, Name = p["name"]?.GetValue<string>() ?? string.Empty })
-                .Where(p => p.Id > 0)
-                .ToList();
+            options.Profiles = MapProfiles(profiles.Body);
         }
 
-        var folders = await SendAsync(target, HttpMethod.Get, "/api/v3/rootfolder", cancellationToken).ConfigureAwait(false);
+        // Lidarr adds an artist with a metadata profile too, which decides the kinds of release it wants.
+        if (type == RequestType.Music)
+        {
+            var metadata = await SendAsync(target, HttpMethod.Get, api + "/metadataprofile", cancellationToken).ConfigureAwait(false);
+            if (metadata.Ok)
+            {
+                options.MetadataProfiles = MapProfiles(metadata.Body);
+            }
+        }
+
+        var folders = await SendAsync(target, HttpMethod.Get, api + "/rootfolder", cancellationToken).ConfigureAwait(false);
         if (folders.Ok && Parse(folders.Body) is JsonArray folderList)
         {
             options.RootFolders = folderList
@@ -955,13 +1057,93 @@ public class ArrClient : IDisposable
         }
 
         // Tags are optional: a server whose tags can't be read still connects, and its profiles just offer none.
-        var tags = await SendAsync(target, HttpMethod.Get, "/api/v3/tag", cancellationToken).ConfigureAwait(false);
+        var tags = await SendAsync(target, HttpMethod.Get, api + "/tag", cancellationToken).ConfigureAwait(false);
         if (tags.Ok)
         {
             options.Tags = MapTags(tags.Body);
         }
 
         return options;
+    }
+
+    /// <summary>Maps a server's quality or metadata profile list.</summary>
+    /// <param name="body">The server's answer: a JSON array of { id, name }.</param>
+    /// <returns>The profiles with an id; empty when the answer isn't a list.</returns>
+    internal static List<ArrProfile> MapProfiles(string body)
+        => (Parse(body) as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+            .Select(p => new ArrProfile { Id = Int(p["id"]) ?? 0, Name = Text(p["name"]) ?? string.Empty })
+            .Where(p => p.Id > 0)
+            .ToList();
+
+    /// <summary>
+    /// Searches the default Lidarr for artists, as Lidarr looks them up in MusicBrainz, marked with whether it already
+    /// has each and its files. Empty when no Lidarr is set up or it doesn't answer.
+    /// </summary>
+    /// <param name="query">The artist's name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The artists, in Lidarr's order.</returns>
+    public async Task<List<SearchResult>> SearchArtistsAsync(string query, CancellationToken cancellationToken)
+    {
+        if (Target.For(RequestType.Music) is not { } target || string.IsNullOrWhiteSpace(query))
+        {
+            return new List<SearchResult>();
+        }
+
+        var result = await SendAsync(target, HttpMethod.Get, "/api/v1/artist/lookup?term=" + Uri.EscapeDataString(query.Trim()), cancellationToken, forRequester: true).ConfigureAwait(false);
+        return result.Ok ? MapArtists(result.Body) : new List<SearchResult>();
+    }
+
+    /// <summary>
+    /// Looks an artist up in the default Lidarr by its MusicBrainz id, as a request describes it.
+    /// </summary>
+    /// <param name="ids">The artist's ids.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The artist, or null when no Lidarr is set up or it can't find it.</returns>
+    public async Task<SearchResult?> ArtistAsync(IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
+    {
+        if (Target.For(RequestType.Music) is not { } target)
+        {
+            return null;
+        }
+
+        var (item, _) = await LookUpArtistAsync(target, ProviderIds.Clean(ids), cancellationToken, forRequester: true).ConfigureAwait(false);
+        return item is null ? null : MapArtists(new JsonArray(item.DeepClone()).ToJsonString()).FirstOrDefault();
+    }
+
+    /// <summary>Maps Lidarr's artist lookup to search results, each artist once, by its MusicBrainz id.</summary>
+    /// <param name="body">Lidarr's answer: a JSON array of artists.</param>
+    /// <returns>The artists.</returns>
+    internal static List<SearchResult> MapArtists(string body)
+    {
+        var results = new List<SearchResult>();
+        foreach (var artist in (Parse(body) as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+        {
+            var ids = ProviderIds.Clean(new Dictionary<string, string> { [ProviderIds.MusicBrainzArtist] = Text(artist["foreignArtistId"]) ?? string.Empty });
+            var name = Text(artist["artistName"]);
+            if (ids.Count == 0 || name is null || results.Any(r => ProviderIds.Overlap(r.ProviderIds, ids)))
+            {
+                continue;
+            }
+
+            var images = (artist["images"] as JsonArray)?.OfType<JsonObject>().ToList() ?? new List<JsonObject>();
+            string? Image(string kind) => images.Where(i => string.Equals(Text(i["coverType"]), kind, StringComparison.OrdinalIgnoreCase))
+                .Select(i => Text(i["remoteUrl"]) ?? Text(i["url"])).FirstOrDefault(u => u is not null);
+            var held = Int(artist["id"]) is > 0;
+            results.Add(new SearchResult
+            {
+                Type = RequestType.Music,
+                Title = name,
+                Overview = Text(artist["overview"]),
+                PosterUrl = RequestService.SafePosterUrl(Image("poster") ?? Image("cover")),
+                BackdropUrl = RequestService.SafeBackdropUrl(Image("fanart")),
+                ProviderIds = ids,
+                Genres = (artist["genres"] as JsonArray)?.Select(Text).OfType<string>().Take(6).ToList() ?? new List<string>(),
+                InArr = held,
+                ArrHasFiles = held && HasFiles(artist, RequestType.Music)
+            });
+        }
+
+        return results;
     }
 
     /// <summary>Maps Radarr's or Sonarr's tag list, each tag once, by label.</summary>
@@ -997,20 +1179,24 @@ public class ArrClient : IDisposable
             return new ArrLink(target.Link + "/movie/" + tmdb, target.Name);
         }
 
+        // Lidarr's artist pages go by the artist's MusicBrainz id.
+        if (request.Type == RequestType.Music)
+        {
+            return request.ProviderIds.TryGetValue(ProviderIds.MusicBrainzArtist, out var mbid) ? new ArrLink(target.Link + "/artist/" + mbid, target.Name) : null;
+        }
+
         // Its own record when it was sent to this server, else whatever the server finds by its ids. Read as a lookup,
         // so an administrator opening requests never trips the breaker sends and the status sync rely on.
         JsonObject? item = null;
         if (request.ArrId is { } arrId && (request.ServerId is null || request.ServerId == target.ServerId))
         {
-            var own = await SendAsync(target, HttpMethod.Get, (request.Type == RequestType.Movie ? "/api/v3/movie/" : "/api/v3/series/") + arrId.ToString(CultureInfo.InvariantCulture), cancellationToken, forRequester: true).ConfigureAwait(false);
+            var own = await SendAsync(target, HttpMethod.Get, Api(request.Type) + Titles(request.Type) + "/" + arrId.ToString(CultureInfo.InvariantCulture), cancellationToken, forRequester: true).ConfigureAwait(false);
             item = own.Ok ? Parse(own.Body) as JsonObject : null;
         }
 
         if (item is null)
         {
-            var lookup = request.Type == RequestType.Movie
-                ? await LookUpMovieAsync(target, request, cancellationToken, forRequester: true).ConfigureAwait(false)
-                : await LookUpSeriesAsync(target, request.Title, request.Year, request.ProviderIds, cancellationToken, forRequester: true).ConfigureAwait(false);
+            var lookup = await LookUpAsync(target, request, cancellationToken, forRequester: true).ConfigureAwait(false);
             item = Int(lookup.Item?["id"]) is > 0 ? lookup.Item : null;
         }
 
@@ -1030,13 +1216,18 @@ public class ArrClient : IDisposable
     public async Task<ArrLink?> HoldingLinkAsync(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ids);
-        var key = type == RequestType.Movie ? ProviderIds.Tmdb : ProviderIds.Tvdb;
+        if (type == RequestType.Music)
+        {
+            return await HoldingArtistLinkAsync(ids, cancellationToken).ConfigureAwait(false);
+        }
+
+        var key = HeldIdKey(type);
         if (!ids.TryGetValue(key, out var id) || !int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number <= 0)
         {
             return null;
         }
 
-        var query = (type == RequestType.Movie ? "/api/v3/movie?tmdbId=" : "/api/v3/series?tvdbId=") + number.ToString(CultureInfo.InvariantCulture);
+        var query = HeldQuery(type) + number.ToString(CultureInfo.InvariantCulture);
         foreach (var target in Target.AllFor(type))
         {
             var answer = await SendAsync(target, HttpMethod.Get, query, cancellationToken, forRequester: true).ConfigureAwait(false);
@@ -1049,6 +1240,27 @@ public class ArrClient : IDisposable
             if (slug is not null)
             {
                 return new ArrLink(target.Link + (type == RequestType.Movie ? "/movie/" : "/series/") + Uri.EscapeDataString(slug), target.Name);
+            }
+        }
+
+        return null;
+    }
+
+    // Where an administrator opens an artist in the Lidarr that has it: its page by its MusicBrainz id.
+    private async Task<ArrLink?> HoldingArtistLinkAsync(IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
+    {
+        var clean = ProviderIds.Clean(ids);
+        if (!clean.TryGetValue(ProviderIds.MusicBrainzArtist, out var mbid))
+        {
+            return null;
+        }
+
+        foreach (var target in Target.AllFor(RequestType.Music))
+        {
+            var answer = await SendAsync(target, HttpMethod.Get, HeldQuery(RequestType.Music) + Uri.EscapeDataString(mbid), cancellationToken, forRequester: true).ConfigureAwait(false);
+            if (answer.Ok && (Parse(answer.Body) as JsonArray)?.OfType<JsonObject>().Any() == true)
+            {
+                return new ArrLink(target.Link + "/artist/" + mbid, target.Name);
             }
         }
 
@@ -1078,18 +1290,17 @@ public class ArrClient : IDisposable
             item["addOptions"] = new JsonObject { ["searchForMissingEpisodes"] = false, ["monitor"] = "none" };
         }
 
-        var path = request.Type == RequestType.Movie ? "/api/v3/movie" : "/api/v3/series";
-        var result = await SendAsync(target, HttpMethod.Post, path, cancellationToken, item.ToJsonString()).ConfigureAwait(false);
+        var result = await SendAsync(target, HttpMethod.Post, Api(request.Type) + Titles(request.Type), cancellationToken, item.ToJsonString()).ConfigureAwait(false);
         return result.Ok ? (Int(Parse(result.Body)?["id"]), null) : (null, Describe(target.Name, result));
     }
 
     /// <summary>
     /// Fills in a looked-up title to add it: the profile's quality profile, root folder and tags, monitored, and
-    /// Radarr's minimum availability or Sonarr's series type, season folders and seasons, with a search when the
-    /// server searches on add.
+    /// Radarr's minimum availability, Sonarr's series type, season folders and seasons, or Lidarr's metadata profile
+    /// and every album monitored, with a search when the server searches on add.
     /// </summary>
-    /// <param name="item">The title as Radarr or Sonarr looked it up, changed in place.</param>
-    /// <param name="type">Movie for Radarr, Series for Sonarr.</param>
+    /// <param name="item">The title as Radarr, Sonarr or Lidarr looked it up, changed in place.</param>
+    /// <param name="type">Movie for Radarr, Series for Sonarr, Music for Lidarr.</param>
     /// <param name="qualityProfileId">The server's quality profile.</param>
     /// <param name="rootFolder">The server's root folder.</param>
     /// <param name="add">The server's and profile's add settings.</param>
@@ -1113,6 +1324,13 @@ public class ArrClient : IDisposable
                 _ => "released"
             };
             item["addOptions"] = new JsonObject { ["searchForMovie"] = add.Search };
+        }
+        else if (type == RequestType.Music)
+        {
+            // An artist is wanted whole: every album its metadata profile keeps, and those released later too.
+            item["metadataProfileId"] = add.MetadataProfileId;
+            item["monitorNewItems"] = "all";
+            item["addOptions"] = new JsonObject { ["monitor"] = "all", ["searchForMissingAlbums"] = add.Search };
         }
         else
         {
@@ -1149,7 +1367,7 @@ public class ArrClient : IDisposable
     }
 
     /// <summary>
-    /// The searches to start for a title already in Radarr or Sonarr: the movie, the whole show, or each season asked for,
+    /// The searches to start for a title already in Radarr, Sonarr or Lidarr: the movie, the artist, the whole show, or each season asked for,
     /// so a show's request never searches seasons the administrator monitors for their own reasons.
     /// </summary>
     /// <param name="type">Movie for Radarr, Series for Sonarr.</param>
@@ -1163,6 +1381,11 @@ public class ArrClient : IDisposable
             return new List<JsonObject> { new() { ["name"] = "MoviesSearch", ["movieIds"] = new JsonArray(id) } };
         }
 
+        if (type == RequestType.Music)
+        {
+            return new List<JsonObject> { new() { ["name"] = "ArtistSearch", ["artistId"] = id } };
+        }
+
         return seasons is null
             ? new List<JsonObject> { new() { ["name"] = "SeriesSearch", ["seriesId"] = id } }
             : seasons.Distinct().OrderBy(n => n).Select(n => new JsonObject { ["name"] = "SeasonSearch", ["seriesId"] = id, ["seasonNumber"] = n }).ToList();
@@ -1171,7 +1394,8 @@ public class ArrClient : IDisposable
     private async Task<(int? ArrId, string? Error)> SearchExistingAsync(Target target, MediaRequest request, JsonObject item, int id, CancellationToken cancellationToken)
     {
         var isMovie = request.Type == RequestType.Movie;
-        var path = (isMovie ? "/api/v3/movie/" : "/api/v3/series/") + id.ToString(CultureInfo.InvariantCulture);
+        var isShow = request.Type == RequestType.Series;
+        var path = Api(request.Type) + Titles(request.Type) + "/" + id.ToString(CultureInfo.InvariantCulture);
         if (isMovie && item["hasFile"]?.GetValue<bool>() == true)
         {
             return (id, null);
@@ -1181,7 +1405,7 @@ public class ArrClient : IDisposable
         // the profile's tags. A show always is: its requested seasons are switched on without turning off any the
         // administrator already monitors. Tags are only ever added; ones it has stay.
         var missingTags = target.Add.Tags.Any(t => !(item["tags"] as JsonArray ?? new JsonArray()).Select(Int).Contains(t));
-        if (!isMovie || item["monitored"]?.GetValue<bool>() != true || missingTags)
+        if (isShow || item["monitored"]?.GetValue<bool>() != true || missingTags)
         {
             var current = await SendAsync(target, HttpMethod.Get, path, cancellationToken, retries: 1).ConfigureAwait(false);
             if (!current.Ok || Parse(current.Body) is not JsonObject title)
@@ -1191,7 +1415,7 @@ public class ArrClient : IDisposable
 
             title["monitored"] = true;
             title["tags"] = MergeTags(title["tags"], target.Add.Tags);
-            if (!isMovie && request.Specials is null)
+            if (isShow && request.Specials is null)
             {
                 MonitorSeasons(title, request.Seasons, keepMonitored: true);
             }
@@ -1217,7 +1441,7 @@ public class ArrClient : IDisposable
 
         foreach (var command in SearchCommands(request.Type, id, request.Seasons))
         {
-            var search = await SendAsync(target, HttpMethod.Post, "/api/v3/command", cancellationToken, command.ToJsonString(), retries: 1).ConfigureAwait(false);
+            var search = await SendAsync(target, HttpMethod.Post, Api(request.Type) + "/command", cancellationToken, command.ToJsonString(), retries: 1).ConfigureAwait(false);
             if (!search.Ok)
             {
                 return (null, Describe(target.Name, search));
@@ -1360,7 +1584,31 @@ public class ArrClient : IDisposable
     }
 
     private static string NotFound(Target target, RequestType type)
-        => ServerWording.Format(type == RequestType.Movie ? TranslationKeys.RequestsErrorArrMovieNotFound : TranslationKeys.RequestsErrorArrShowNotFound, target.Name);
+        => ServerWording.Format(
+            type switch
+            {
+                RequestType.Movie => TranslationKeys.RequestsErrorArrMovieNotFound,
+                RequestType.Music => TranslationKeys.RequestsErrorArrArtistNotFound,
+                _ => TranslationKeys.RequestsErrorArrShowNotFound
+            },
+            target.Name);
+
+    // Lidarr looks an artist up by its MusicBrainz id with the lidarr: term, which also finds one it already has, with its id.
+    private async Task<(JsonObject? Item, string? Error)> LookUpArtistAsync(Target target, Dictionary<string, string> ids, CancellationToken cancellationToken, bool forRequester = false)
+    {
+        if (!ids.TryGetValue(ProviderIds.MusicBrainzArtist, out var mbid))
+        {
+            return (null, null);
+        }
+
+        var result = await SendAsync(target, HttpMethod.Get, "/api/v1/artist/lookup?term=" + Uri.EscapeDataString("lidarr:" + mbid), cancellationToken, retries: 1, forRequester: forRequester).ConfigureAwait(false);
+        if (!result.Ok && result.Status != 404)
+        {
+            return (null, Describe(target.Name, result));
+        }
+
+        return ((Parse(result.Body) as JsonArray)?.OfType<JsonObject>().FirstOrDefault(a => SameId(a, "foreignArtistId", ids, ProviderIds.MusicBrainzArtist)), null);
+    }
 
     private async Task<(JsonObject? Item, string? Error)> LookUpSeriesAsync(Target target, string title, int? year, Dictionary<string, string> ids, CancellationToken cancellationToken, bool forRequester = false)
     {
@@ -1512,11 +1760,11 @@ public class ArrClient : IDisposable
 
         // Every server set up for a type, each once (with its first profile), the default first.
         public static IReadOnlyList<Target> AllFor(RequestType type)
-            => Read() is { } read ? (type == RequestType.Movie ? read.Movies : read.Shows) : Array.Empty<Target>();
+            => Read() is { } read && read.All.TryGetValue(type, out var all) ? all : Array.Empty<Target>();
 
         // The default server and its first profile for a type, for searching and looking titles up.
         public static Target? For(RequestType type)
-            => Read() is { } read ? (type == RequestType.Movie ? read.Movie : read.Show) : null;
+            => Read() is { } read ? read.Defaults.GetValueOrDefault(type) : null;
 
         // The servers of the configuration in use, as targets: kept for it while its servers stay the same list.
         private static ReadTargets? Read()
@@ -1529,7 +1777,7 @@ public class ArrClient : IDisposable
             // What the servers are, read under the configuration's lock; their keys decrypted after it.
             var (config, kept, usable) = plugin.ReadConfiguration(c => _read.TryGetValue(c, out var r) && ReferenceEquals(r.Servers, c.ArrServers)
                 ? (c, r, (Usable?)null)
-                : (c, null, new Usable(c.ArrServers, Each(c, RequestType.Movie), Each(c, RequestType.Series), ArrServers.Resolve(c, RequestType.Movie, null), ArrServers.Resolve(c, RequestType.Series, null))));
+                : (c, null, new Usable(c.ArrServers, Types.ToDictionary(t => t, t => Each(c, t)), Types.ToDictionary(t => t, t => ArrServers.Resolve(c, t, null)))));
             if (kept is not null || usable is null)
             {
                 return kept;
@@ -1537,10 +1785,8 @@ public class ArrClient : IDisposable
 
             var read = new ReadTargets(
                 usable.Servers,
-                usable.Movies.Select(u => Make(u.Server, u.Profile)).OfType<Target>().ToList(),
-                usable.Shows.Select(u => Make(u.Server, u.Profile)).OfType<Target>().ToList(),
-                usable.Movie is { } movie ? Make(movie.Server, movie.Profile) : null,
-                usable.Show is { } show ? Make(show.Server, show.Profile) : null);
+                usable.All.ToDictionary(u => u.Key, u => (IReadOnlyList<Target>)u.Value.Select(x => Make(x.Server, x.Profile)).OfType<Target>().ToList()),
+                usable.Defaults.ToDictionary(u => u.Key, u => u.Value is { } d ? Make(d.Server, d.Profile) : null));
             _read.AddOrUpdate(config, read);
             return read;
         }
@@ -1603,13 +1849,11 @@ public class ArrClient : IDisposable
     // A configuration's servers as they can be used, for each type: every server, and the default.
     private sealed record Usable(
         List<ArrServer>? Servers,
-        List<(ArrServer Server, ArrProfileOption Profile)> Movies,
-        List<(ArrServer Server, ArrProfileOption Profile)> Shows,
-        (ArrServer Server, ArrProfileOption Profile)? Movie,
-        (ArrServer Server, ArrProfileOption Profile)? Show);
+        Dictionary<RequestType, List<(ArrServer Server, ArrProfileOption Profile)>> All,
+        Dictionary<RequestType, (ArrServer Server, ArrProfileOption Profile)?> Defaults);
 
     // A configuration's servers as targets, with the list they were read from.
-    private sealed record ReadTargets(List<ArrServer>? Servers, IReadOnlyList<Target> Movies, IReadOnlyList<Target> Shows, Target? Movie, Target? Show);
+    private sealed record ReadTargets(List<ArrServer>? Servers, Dictionary<RequestType, IReadOnlyList<Target>> All, Dictionary<RequestType, Target?> Defaults);
 
     // A server's key as stored, the protector it was decrypted with, and the key.
     private sealed record DecryptedKey(string Stored, SecretProtector Secrets, string Key);
@@ -1632,8 +1876,8 @@ public class ArrClient : IDisposable
     }
 }
 
-/// <summary>Which of some titles Radarr or Sonarr has, and which of those it has the files of.</summary>
-/// <param name="Ids">The TMDb ids of the movies, or the TVDB ids of the shows, it has.</param>
+/// <summary>Which of some titles Radarr, Sonarr or Lidarr has, and which of those it has the files of.</summary>
+/// <param name="Ids">The TMDb ids of the movies, the TVDB ids of the shows, or the MusicBrainz ids of the artists, it has.</param>
 /// <param name="WithFiles">Those of them it has files for.</param>
 public sealed record ArrHeld(HashSet<string> Ids, HashSet<string> WithFiles);
 
@@ -1675,7 +1919,8 @@ public sealed record ArrStatus(int? ArrId, double? Progress, string Text, bool M
 /// <param name="MinimumAvailability">For Radarr, when a movie counts as available.</param>
 /// <param name="SeriesType">For Sonarr, the series type.</param>
 /// <param name="SeasonFolder">For Sonarr, whether episodes go in a folder per season.</param>
-internal sealed record AddSettings(bool Search, IReadOnlyList<int> Tags, ArrMinimumAvailability MinimumAvailability, ArrSeriesType SeriesType, bool SeasonFolder)
+/// <param name="MetadataProfileId">For Lidarr, the metadata profile artists are added with.</param>
+internal sealed record AddSettings(bool Search, IReadOnlyList<int> Tags, ArrMinimumAvailability MinimumAvailability, ArrSeriesType SeriesType, bool SeasonFolder, int MetadataProfileId = 0)
 {
     /// <summary>Gets the settings titles were added with before servers and profiles had any: a search, no tags, released, standard, season folders.</summary>
     public static AddSettings Defaults { get; } = new(true, Array.Empty<int>(), ArrMinimumAvailability.Released, ArrSeriesType.Standard, true);
@@ -1688,6 +1933,6 @@ internal sealed record AddSettings(bool Search, IReadOnlyList<int> Tags, ArrMini
     {
         ArgumentNullException.ThrowIfNull(server);
         ArgumentNullException.ThrowIfNull(profile);
-        return new(server.SearchOnAdd, (profile.Tags ?? new()).Where(t => t > 0).Distinct().ToList(), profile.MinimumAvailability, profile.SeriesType, profile.SeasonFolder);
+        return new(server.SearchOnAdd, (profile.Tags ?? new()).Where(t => t > 0).Distinct().ToList(), profile.MinimumAvailability, profile.SeriesType, profile.SeasonFolder, profile.MetadataProfileId);
     }
 }

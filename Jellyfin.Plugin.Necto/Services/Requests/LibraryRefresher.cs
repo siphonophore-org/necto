@@ -53,7 +53,7 @@ public class LibraryRefresher
     public void Refresh(IReadOnlyCollection<string?> folders)
     {
         ArgumentNullException.ThrowIfNull(folders);
-        var mode = RequestConfig.Instance?.ReadConfiguration(c => c.RefreshOnAvailable) ?? LibraryRefresh.ItemFolder;
+        var mode = RequestConfig.Instance?.ReadConfiguration(c => c.RefreshOnAvailable) ?? LibraryRefresh.Disabled;
 
         // A title whose folder wasn't said is left to the library's own scans: there's nothing to point at, and no
         // reason to think it's outside every library.

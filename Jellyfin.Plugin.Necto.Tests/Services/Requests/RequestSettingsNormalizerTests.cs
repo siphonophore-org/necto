@@ -110,7 +110,7 @@ public class RequestSettingsNormalizerTests
         Assert.Equal(365, saved.SeriesQuotaDays);
         Assert.Equal(3650, saved.AutoDeclineAfterDays);
         Assert.Equal(0, saved.AgingAfterDays);
-        Assert.Equal(LibraryRefresh.ItemFolder, saved.RefreshOnAvailable);
+        Assert.Equal(LibraryRefresh.Disabled, saved.RefreshOnAvailable);
         Assert.Equal(500, saved.AutoDeclineReason.Length);
         Assert.Equal(new[] { "Horror", "Reality" }, saved.BlockedGenres);
         Assert.Equal(new[] { "ja", "ko" }, saved.BlockedLanguages);

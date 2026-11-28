@@ -12,17 +12,17 @@ using Siphonophore.Stolon;
 namespace Jellyfin.Plugin.Necto.Configuration.Requests;
 
 /// <summary>
-/// A Radarr (movies) or Sonarr (shows) server approved requests are sent to.
+/// A Radarr (movies), Sonarr (shows) or Lidarr (music) server approved requests are sent to.
 /// </summary>
 public class ArrServer
 {
     /// <summary>Gets or sets the server's id, which keeps its stored key when the page saves it back.</summary>
     public string Id { get; set; } = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
 
-    /// <summary>Gets or sets the server's name, such as Radarr or 4K Radarr.</summary>
+    /// <summary>Gets or sets the server's name, such as Radarr, 4K Radarr or Lidarr.</summary>
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets what the server takes: movies for Radarr, shows for Sonarr.</summary>
+    /// <summary>Gets or sets what the server takes: movies for Radarr, shows for Sonarr, music for Lidarr.</summary>
     public RequestType Type { get; set; }
 
     /// <summary>Gets or sets the address, such as http://localhost:7878.</summary>
@@ -98,6 +98,9 @@ public class ArrProfileOption
     /// <summary>Gets or sets the server's quality profile titles are added with.</summary>
     public int QualityProfileId { get; set; }
 
+    /// <summary>Gets or sets, for Lidarr, the metadata profile artists are added with, which decides the albums it wants.</summary>
+    public int MetadataProfileId { get; set; }
+
     /// <summary>Gets or sets the server's root folder titles are added to.</summary>
     public string RootFolder { get; set; } = string.Empty;
 
@@ -134,7 +137,20 @@ public static class ArrServers
 
         // OrderBy keeps the listed order among equals, so with no default marked (an older configuration) the first stays first.
         return (defaultFirst ? servers.OrderBy(s => s.IsDefault ? 0 : 1) : servers)
-            .SelectMany(s => (s.Profiles ?? new()).Where(p => p is not null && p.QualityProfileId > 0 && !string.IsNullOrWhiteSpace(p.RootFolder)).Select(p => (s, p)));
+            .SelectMany(s => (s.Profiles ?? new()).Where(p => p is not null && Complete(s.Type, p)).Select(p => (s, p)));
+    }
+
+    /// <summary>
+    /// Gets whether a profile has what its server needs to add a title: a quality profile and root folder, and for
+    /// Lidarr a metadata profile too.
+    /// </summary>
+    /// <param name="type">The server's type.</param>
+    /// <param name="profile">The profile.</param>
+    /// <returns>True when it's complete.</returns>
+    internal static bool Complete(RequestType type, ArrProfileOption profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return profile.QualityProfileId > 0 && !string.IsNullOrWhiteSpace(profile.RootFolder) && (type != RequestType.Music || profile.MetadataProfileId > 0);
     }
 
     /// <summary>

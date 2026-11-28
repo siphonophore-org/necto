@@ -98,9 +98,9 @@ public class RequestItems
             Id = shown.Id,
             ServerId = _host.SystemId,
             Name = shown.Title,
-            Type = shown.Type == RequestType.Series ? BaseItemKind.Series : BaseItemKind.Movie,
-            IsFolder = shown.Type == RequestType.Series,
-            MediaType = shown.Type == RequestType.Series ? MediaType.Unknown : MediaType.Video,
+            Type = KindOf(shown.Type),
+            IsFolder = shown.Type != RequestType.Movie,
+            MediaType = shown.Type == RequestType.Movie ? MediaType.Video : MediaType.Unknown,
             ProductionYear = shown.Year,
             Overview = shown.Overview,
             ProviderIds = shown.ProviderIds.ToDictionary(p => p.Key, p => (string?)p.Value, StringComparer.OrdinalIgnoreCase),
@@ -155,18 +155,26 @@ public class RequestItems
         return results.Select(r => Finish(r, r.LibraryItemId is { } id && built.TryGetValue(id, out var dto) ? Copy<SearchItemDto>(dto) : null)).ToList();
     }
 
+    // The kind of Jellyfin item a type of request stands for.
+    private static BaseItemKind KindOf(RequestType type) => type switch
+    {
+        RequestType.Series => BaseItemKind.Series,
+        RequestType.Music => BaseItemKind.MusicArtist,
+        _ => BaseItemKind.Movie
+    };
+
     // A search result's item finished: the library's own as built, or the title as found when there's none.
     private SearchItemDto Finish(SearchResult result, SearchItemDto? owned)
     {
         var item = owned ?? new SearchItemDto
         {
-            Id = VirtualId(result.Type == RequestType.Series ? "Series" : "Movie", result.ProviderIds, result.Title + "|" + result.Year),
+            Id = VirtualId(result.Type.ToString(), result.ProviderIds, result.Title + "|" + result.Year),
             ServerId = _host.SystemId,
             Name = result.Title,
             OriginalTitle = result.OriginalTitle,
-            Type = result.Type == RequestType.Series ? BaseItemKind.Series : BaseItemKind.Movie,
-            IsFolder = result.Type == RequestType.Series,
-            MediaType = result.Type == RequestType.Series ? MediaType.Unknown : MediaType.Video,
+            Type = KindOf(result.Type),
+            IsFolder = result.Type != RequestType.Movie,
+            MediaType = result.Type == RequestType.Movie ? MediaType.Video : MediaType.Unknown,
             ProductionYear = result.Year,
             PremiereDate = result.ReleaseDate,
             Overview = result.Overview,

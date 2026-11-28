@@ -1,15 +1,15 @@
 # Requests
 
-Requests lets users search for movies and shows, see what the library already has, and ask for what it does not. Approved requests go to Radarr or Sonarr, and each request turns available once its title reaches the library.
+Requests lets users search for movies, shows, and music artists, see what the library already has, and ask for what it does not. Approved requests go to Radarr, Sonarr, or Lidarr, and each request turns available once its title reaches the library.
 
 ## How It Works
 
 1. A user finds a title on the request page at `/requests` and requests it, picking a profile, such as 1080p or 4K, and for a show its seasons.
 2. An administrator, or a member of a group with **Manage requests**, approves or rejects it on the **Requests** tool or on the request page. A group with **Auto approve movies** or **Auto approve series** skips that step, and so does a title whose rating is listed in **Auto approve when rated**.
-3. An approved request goes to Radarr (movies) or Sonarr (shows), which downloads it. The download's progress shows on the request.
+3. An approved request goes to Radarr (movies), Sonarr (shows), or Lidarr (music), which downloads it. The download's progress shows on the request.
 4. Once the title is in the library, the request turns available and the requester hears of it through **Notifications**.
 
-Without Radarr or Sonarr, approved requests are still tracked, and turn available when the title reaches the library some other way.
+A type can be requested only while a server is set up for it: movies with a Radarr, shows with a Sonarr, and music with a Lidarr. A type with no server leaves the request page, its rows, search, filters, and request buttons, and the server refuses a request for it.
 
 ## The Request Page
 
@@ -20,11 +20,11 @@ The request page is at `https://jellyfin.example.com/requests/`. It looks and wo
 | ![Request page](screenshots/Requests%20Page.png) | ![Request page on a phone](screenshots/Requests%20Page%20Phone.png) |
 
 * With nothing typed, it shows rows. **My requests**, then **Requests** with everyone else's for a viewer who may see them, then **Recently Added**, **Recommended for you**, the trending, upcoming, and popular rows from TMDb, and the home rows set in **Settings**.
-* Search checks the library first, then TMDb, in **Movies**, **Shows**, and **People** rows. Search `tmdb:603`, `imdb:tt0133093`, or `tvdb:81189` to find a title by its id.
+* Search checks the library first, then TMDb, in **Movies**, **Shows**, and **People** rows. With a Lidarr, an **Artists** row lists the artists Lidarr finds in MusicBrainz. Search `tmdb:603`, `imdb:tt0133093`, or `tvdb:81189` to find a title by its id.
 * A title's page has its genres, studios, and networks as links, **More Like This**, its seasons with their episodes, a trailer, and its collection. A season with no episodes yet is left out. A collection's page has **Request all**.
 * A row's page has a **Filter** button that works like a library's, with status, type, genre, and for TMDb lists sort, decade, rating, runtime, language, and streaming service.
-* Each card's badge says where the title stands: in the library, pending, approved or in Radarr or Sonarr, downloaded, or blocked. On a title's page the same state is a plain icon among its buttons, and its words show on hover.
-* The user menu's **Notifications** item turns on browser notifications in this browser. It signs the browser up through `/Notifications/Push/Subscribe`, so Requests and Issues events reach it.
+* Each card's badge says where the title stands: in the library, pending, approved or in Radarr, Sonarr, or Lidarr, downloaded, or blocked. On a title's page the same state is a plain icon among its buttons, and its words show on hover.
+* Browser notifications live only in the user menu's **Notifications** item, which turns them on in this browser. It signs the browser up through `/Notifications/Push/Subscribe`, so Requests and Issues events reach it.
 * Over HTTPS a browser can install the page as an app called **Requests**.
 
 Titles in libraries the viewer cannot see are never marked as in the library, and other people's requests for them are left out.
@@ -32,6 +32,8 @@ Titles in libraries the viewer cannot see are never marked as in the library, an
 ### Requesting
 
 Open a title and select **Request**. The form asks for the **Profile**, the **Seasons** of a show, its **Specials** while **Allow specials** is on, and an optional **Note**. It says whether the request needs approval, and shows a bar for each limit the request counts against. A request past a limit cannot be sent.
+
+An artist is requested whole: Lidarr adds it with every album its metadata profile keeps, and those released later. Music has no quota, and no group permission of its own: anyone who may request may request music, and only those who manage requests have theirs approved at once. The blocklist's title list does not hold artists.
 
 While a request waits, its requester can change its seasons, profile, and note, or cancel it. Someone else who wants the same title selects **Join request**, which costs no quota, and hears about it as its requester does, without the requester's note or the reason, and without the requester's name unless they may see requesters. When a requester cancels a request others joined, the first who joined takes it over if it fits their own limits.
 
@@ -52,7 +54,7 @@ While a request waits, its requester can change its seasons, profile, and note, 
 * Select rows to **Approve**, **Reject**, or **Remove** them together.
 * When requests change while the list is open, a notice says so, and **Show latest** loads them.
 
-Select a row to open the request in a sidecar, its status in the header. Under its details and overview, **Requester** shows who asked, with their Jellyfin picture and when, then a timeline of the notes: the requester's note, and who approved or rejected it with the reason. **Also wanted by** lists everyone who joined, oldest first, each with their picture and when they joined, and is hidden while nobody did. Its shelf offers **Approve** to the profile picked in **Goes to**, **Edit**, or **Edit note** for a movie with one profile, **Reject** with an optional reason, **Mark available**, **Retry** for a failed one, and **Remove**. Its details link **Open in library** once the title is in Jellyfin, and **Open in Radarr** or **Open in Sonarr** once it is sent. On a phone the shelf wraps onto a second row.
+Select a row to open the request in a sidecar, its status in the header. Under its details and overview, **Requester** shows who asked, with their Jellyfin picture and when, then a timeline of the notes: the requester's note, and who approved or rejected it with the reason. **Also wanted by** lists everyone who joined, oldest first, each with their picture and when they joined, and is hidden while nobody did. Its shelf offers **Approve** to the profile picked in **Goes to**, **Edit**, or **Edit note** for a movie with one profile, **Reject** with an optional reason, **Mark available**, **Retry** for a failed one, and **Remove**. Its details link **Open in library** once the title is in Jellyfin, and **Open in Radarr**, **Open in Sonarr**, or **Open in Lidarr** once it is sent. On a phone the shelf wraps onto a second row.
 
 ## Settings
 
@@ -94,11 +96,11 @@ Blocked titles cannot be requested, except by administrators.
 
 * **Blocked genres**, **Blocked age ratings**, and **Blocked words in titles** block every title that matches.
 * **Blocked TMDb keywords**, **Blocked languages**, and **Blocked collections** come from TMDb, so while any is set a request is refused when TMDb cannot be asked.
-* **Blocked titles** lists single titles, blocked from a title's page on the request page. Each has **Unblock**, which takes effect at once.
+* **Blocked titles** is a table of single titles, blocked from a title's page on the request page, with a search. Select a row to open it in a sidecar, whose **Unblock** takes effect at once.
 
-### Radarr and Sonarr
+### Radarr, Sonarr and Lidarr
 
-Each server is a row naming it, its address, and its profiles. Select a row to edit it in a sidecar.
+The servers are a table with a search. Each row names the server, its address, and its profiles, with a badge: **Default** for its type's default, **No profiles**, or the kind of server. **Add server** in the table's toolbar asks for Radarr, Sonarr, or Lidarr, then opens its editor. Select a row to edit it in a sidecar.
 
 | Setting | What it does |
 | :--- | :--- |
@@ -106,12 +108,12 @@ Each server is a row naming it, its address, and its profiles. Select a row to e
 | **Name** | Names the server here, such as 4K Radarr |
 | **Address** | Sets how Jellyfin reaches it, such as `http://radarr.example.com:7878` |
 | **External URL** | Sets the address of the **Open in Radarr** and **Open in Sonarr** links. Only managers see it |
-| **API key** | Holds the key from Radarr's or Sonarr's **Settings > General** |
+| **API key** | Holds the key from the server's **Settings > General** |
 | **Search on add** | Searches as soon as a request is sent. Off, titles wait for the RSS sync |
 
-**Test and load options** checks the connection and loads the server's quality profiles, root folders, and tags. Each profile has a **Name**, a **Quality profile**, a **Root folder**, **Tags**, and for Radarr **Minimum availability**, or for Sonarr **Series type** and **Season folders**. A saved key belongs to its address, so changing the address asks for the key again.
+**Test and load options** checks the connection and loads the server's quality profiles, root folders, and tags, and for Lidarr its metadata profiles. Radarr and Sonarr are asked through their v3 API, and Lidarr through its v1 API. Each profile has a **Name**, a **Quality profile**, a **Root folder**, **Tags**, and for Radarr **Minimum availability**, for Sonarr **Series type** and **Season folders**, or for Lidarr a **Metadata profile**. A saved key belongs to its address, so changing the address asks for the key again.
 
-A movie Radarr monitors or has the file for cannot be requested, and neither can seasons Sonarr monitors or has in full.
+A movie Radarr monitors or has the file for cannot be requested, and neither can seasons Sonarr monitors or has in full, or an artist Lidarr monitors.
 
 ### Discovery
 
@@ -125,7 +127,7 @@ A movie Radarr monitors or has the file for cannot be requested, and neither can
 
 | Setting | What it does | Default |
 | :--- | :--- | :--- |
-| **Scan library after download** | Sets what Jellyfin scans when Radarr or Sonarr has new files: the title's folder, all libraries, or nothing | The title's folder |
+| **Scan library after download** | Sets what Jellyfin scans when Radarr, Sonarr, or Lidarr has new files: the title's folder, all libraries, or nothing | Do not scan |
 | **Keep finished requests (days)** | Removes rejected and available requests after this long. 0 keeps them | 90 |
 
 Requests a quota still counts are kept until they leave its window.
@@ -137,7 +139,7 @@ Each group's **Requests** section sets what its members may do. A user is in one
 | Permission | What it does |
 | :--- | :--- |
 | **Allow requests** | Lets members request. The fields below apply while it is on |
-| **Movies**, **Series** | Sets which types members may request |
+| **Movies**, **Series** | Sets which types members may request. Music is open to anyone who may request, while a Lidarr is set up |
 | **Unreleased titles** | Lets members request titles that are not out yet |
 | **Auto approve movies**, **Auto approve series** | Approves members' requests of that type at once |
 | **Open requests at once** | Sets the most requests a member may have open. 0 is no limit |

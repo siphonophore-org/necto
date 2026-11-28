@@ -199,7 +199,7 @@ export function describeWanted(request, t) {
 }
 
 // profileLabel
-// Names a Radarr or Sonarr profile, after its server's name when its type has more than one server.
+// Names a Radarr, Sonarr or Lidarr profile, after its server's name when its type has more than one server.
 //
 // Inputs
 // profiles [object[]]: Every profile, as Requests/Profiles lists them.
@@ -270,7 +270,7 @@ export function when(iso) {
 // Output
 // [string]: The line.
 export function subline(r, t, noSeasons) {
-    var parts = [r.Type === 'Series' ? t.tr('LabelShow') : t.tr('Movie')];
+    var parts = [t.tr(r.Type === 'Series' ? 'LabelShow' : r.Type === 'Music' ? 'MusicArtist' : 'Movie')];
     if (r.Year) parts.push(r.Year);
     if (r.Type === 'Series' && !noSeasons) parts.push(describeWanted(r, t));
     return parts.join(' · ');
@@ -394,6 +394,10 @@ export function detailItems(r, t, goesTo) {
         r.ProviderIds && r.ProviderIds.Tmdb ? {
             label: 'TMDb',
             value: { text: String(r.ProviderIds.Tmdb), link: 'https://www.themoviedb.org/' + (r.Type === 'Series' ? 'tv' : 'movie') + '/' + encodeURIComponent(r.ProviderIds.Tmdb) }
+        } : null,
+        r.ProviderIds && r.ProviderIds.MusicBrainzArtist ? {
+            label: 'MusicBrainz',
+            value: { text: String(r.ProviderIds.MusicBrainzArtist), link: 'https://musicbrainz.org/artist/' + encodeURIComponent(r.ProviderIds.MusicBrainzArtist) }
         } : null
     ].filter(Boolean);
 }

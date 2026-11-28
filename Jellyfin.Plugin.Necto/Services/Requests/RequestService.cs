@@ -167,15 +167,18 @@ public sealed partial class RequestService : IDisposable
             AutoApproveShows = permissions.AutoApproveShows,
             SeeAllRequests = permissions.SeeAllRequests,
             SeeRequesters = permissions.SeeRequesters,
-            Movies = permissions.Movies,
-            Series = permissions.Shows,
+            // A type is requestable only while a server is set up to send it to.
+            Movies = permissions.Movies && ArrServers.Usable(config, RequestType.Movie).Any(),
+            Series = permissions.Shows && ArrServers.Usable(config, RequestType.Series).Any(),
+            Music = permissions.CanRequest && ArrServers.Usable(config, RequestType.Music).Any(),
             MaxOpenRequests = permissions.MaxOpenRequests,
             MaxSeasonsPerShow = permissions.MaxSeasons,
             AllowSpecials = config.AllowSpecials,
             IssuesEnabled = all.Issues?.Enabled == true,
             ReportIssues = all.Issues?.Enabled == true && permissions.ReportIssues,
             MovieProfiles = ProfileOptions(config, RequestType.Movie, permissions, isAdmin),
-            ShowProfiles = ProfileOptions(config, RequestType.Series, permissions, isAdmin)
+            ShowProfiles = ProfileOptions(config, RequestType.Series, permissions, isAdmin),
+            MusicProfiles = ProfileOptions(config, RequestType.Music, permissions, isAdmin)
         }.CountedWhenRead(
             () => _db.CountHoldingAPlace(user.Id),
             () => Quota(user.Id, RequestType.Movie, permissions.MovieQuotaLimit, permissions.MovieQuotaDays),
@@ -195,7 +198,13 @@ public sealed partial class RequestService : IDisposable
     internal static List<ProfileOption> ProfileOptions(RequestSettings config, RequestType type, RequestGrant permissions, bool isAdmin)
     {
         var usable = ArrServers.Usable(config, type).Select(u => u.Profile).ToList();
-        var allowed = type == RequestType.Movie ? permissions.MovieProfiles : permissions.ShowProfiles;
+        // Music has no profile permission of its own: whoever may request it picks from every Lidarr profile.
+        var allowed = type switch
+        {
+            RequestType.Movie => permissions.MovieProfiles,
+            RequestType.Series => permissions.ShowProfiles,
+            _ => (IReadOnlyList<string>)Array.Empty<string>()
+        };
         var profiles = isAdmin || allowed.Count == 0 ? usable : usable.Where(p => allowed.Contains(p.Id, StringComparer.Ordinal)).ToList();
 
         // Allowed profiles that have all been removed since leave the default server's first, never every one.
@@ -299,9 +308,9 @@ public sealed partial class RequestService : IDisposable
             return (null, Say(access, TranslationKeys.RequestsErrorPickFromResults));
         }
 
-        if ((submit.Type == RequestType.Movie && !access.Movies) || (submit.Type == RequestType.Series && !access.Series))
+        if (!access.May(submit.Type))
         {
-            return (null, submit.Type == RequestType.Movie ? Say(access, TranslationKeys.RequestsErrorMoviesNotRequestable) : Say(access, TranslationKeys.RequestsErrorShowsNotRequestable));
+            return (null, NotRequestable(access, submit.Type));
         }
 
         var ids = ProviderIds.Clean(submit.ProviderIds);
@@ -359,17 +368,30 @@ public sealed partial class RequestService : IDisposable
         // The title, its artwork and every id it has, from TMDb by its ids, so what an administrator approves is what
         // gets downloaded, and a request sent with only some of a title's ids (a show without its TVDB id, which Sonarr
         // knows shows by) is checked against the blocklist and the open requests by all of them, and stored with them.
-        var described = await DescribeAsync(submit.Type, ids, cancellationToken).ConfigureAwait(false);
+        var described = submit.Type == RequestType.Music ? null : await DescribeAsync(submit.Type, ids, cancellationToken).ConfigureAwait(false);
         if (described is not null)
         {
             title = described.Title;
             ids = described.ProviderIds;
         }
 
+        // An artist is described by Lidarr, which looks it up in MusicBrainz by its id; one it can't find can't be sent.
+        Models.SearchResult? artist = null;
+        if (submit.Type == RequestType.Music)
+        {
+            artist = await ArtistAsync(ids, cancellationToken).ConfigureAwait(false);
+            if (artist is null)
+            {
+                return (null, Say(access, CouldNotCheck));
+            }
+
+            title = artist.Title;
+        }
+
         // A title TMDb can't describe is known only by the ids and name the requester sent, which the blocked titles and
         // words can't be trusted to match (another of its ids may be the blocked one), so with either set it's refused
         // rather than let through unchecked.
-        if (described is null && !access.IsAdministrator && _tmdb.Available
+        if (described is null && submit.Type != RequestType.Music && !access.IsAdministrator && _tmdb.Available
             && (config.BlockedTitles is { Count: > 0 } || config.BlockedKeywords is { Count: > 0 }))
         {
             _logger.LogWarning("Refused a request from {User}: TMDb could not describe the title to check it against the blocklist", access.UserName);
@@ -378,7 +400,10 @@ public sealed partial class RequestService : IDisposable
 
         // The blocklist and release rule, which administrators are not held to. Genres, rating and release come
         // from TMDb, else from the library.
-        var facts = await FactsAsync(submit.Type, ids, title, submit.Year, described, cancellationToken).ConfigureAwait(false);
+        // An artist's facts are Lidarr's: its genres, and out, as anything MusicBrainz lists has been released.
+        var facts = artist is not null
+            ? new TitleFacts(artist.Genres, null, true, true) { Traits = new TitleTraits(Array.Empty<int>(), null, null) }
+            : await FactsAsync(submit.Type, ids, title, submit.Year, described, cancellationToken).ConfigureAwait(false);
 
         if (RuleRefusal(config, access, submit.Type, ids, title, facts) is { } refusal)
         {
@@ -418,9 +443,9 @@ public sealed partial class RequestService : IDisposable
                 seasons = every;
             }
 
-            if (submit.Type == RequestType.Movie || seasons is null)
+            if (submit.Type != RequestType.Series || seasons is null)
             {
-                return (null, submit.Type == RequestType.Movie ? Say(access, TranslationKeys.RequestsErrorHasTitle) : Say(access, TranslationKeys.RequestsErrorHasShowPickSeasons));
+                return (null, submit.Type != RequestType.Series ? Say(access, TranslationKeys.RequestsErrorHasTitle) : Say(access, TranslationKeys.RequestsErrorHasShowPickSeasons));
             }
 
             var have = _library.SeasonsInLibrary(libraryItem, described?.ExpectedEpisodes);
@@ -493,7 +518,8 @@ public sealed partial class RequestService : IDisposable
 
             // Movies count one each; shows one each, however many seasons, and a show already counted in the window
             // not again.
-            var quota = submit.Type == RequestType.Movie
+            // Music has no quota of its own.
+            var quota = submit.Type == RequestType.Music ? null : submit.Type == RequestType.Movie
                 ? Quota(access.UserId, RequestType.Movie, permissions.MovieQuotaLimit, permissions.MovieQuotaDays, cost)
                 : ShowQuota(access.UserId, permissions.ShowQuotaLimit, permissions.ShowQuotaDays, ids);
             if (quota is not null && quota.Need > 0 && quota.Used + quota.Need > quota.Limit)
@@ -507,9 +533,9 @@ public sealed partial class RequestService : IDisposable
                 Type = submit.Type,
                 Title = title,
                 Year = described?.Year ?? (submit.Year is > 1800 and < 3000 ? submit.Year : null),
-                Overview = Truncate(described?.Overview ?? submit.Overview, 2000),
-                PosterUrl = described is null ? SafePosterUrl(submit.PosterUrl) : described.PosterUrl,
-                BackdropUrl = described is null ? SafeBackdropUrl(submit.BackdropUrl) : described.BackdropUrl,
+                Overview = Truncate(described?.Overview ?? artist?.Overview ?? submit.Overview, 2000),
+                PosterUrl = described is null ? artist?.PosterUrl ?? SafePosterUrl(submit.PosterUrl) : described.PosterUrl,
+                BackdropUrl = described is null ? artist?.BackdropUrl ?? SafeBackdropUrl(submit.BackdropUrl) : described.BackdropUrl,
                 ProviderIds = ids,
                 Seasons = seasons,
                 Specials = specials,
@@ -549,7 +575,13 @@ public sealed partial class RequestService : IDisposable
         // Approved straight away for administrators and users trusted with the type, and for anyone when the
         // title's age rating is on the auto-approve list. The request exists now, so a requester going away mid-way
         // doesn't leave it waiting unannounced.
-        var trusted = submit.Type == RequestType.Movie ? access.AutoApproveMovies : access.AutoApproveShows;
+        // Music has no auto-approve permission of its own: only those who manage requests have theirs approved at once.
+        var trusted = submit.Type switch
+        {
+            RequestType.Movie => access.AutoApproveMovies,
+            RequestType.Series => access.AutoApproveShows,
+            _ => access.IsAdministrator
+        };
         var byRating = facts.Rating is { } rating && config.AutoApproveRatings.Contains(rating, StringComparer.OrdinalIgnoreCase);
         if (trusted || byRating)
         {
@@ -594,9 +626,9 @@ public sealed partial class RequestService : IDisposable
             return (null, Say(access, TranslationKeys.RequestsErrorNotAllowedToRequest));
         }
 
-        if (!access.IsAdministrator && !(current.Type == RequestType.Movie ? access.Movies : access.Series))
+        if (!access.IsAdministrator && !access.May(current.Type))
         {
-            return (null, current.Type == RequestType.Movie ? Say(access, TranslationKeys.RequestsErrorMoviesNotRequestable) : Say(access, TranslationKeys.RequestsErrorShowsNotRequestable));
+            return (null, NotRequestable(access, current.Type));
         }
 
         var seasons = current.Type == RequestType.Series ? NormalizeSeasons(edit.Seasons) : null;
@@ -677,7 +709,7 @@ public sealed partial class RequestService : IDisposable
             }
 
             // Changing a request never costs more: it's one movie or one show either way.
-            var quota = r.Type == RequestType.Movie
+            var quota = r.Type == RequestType.Music ? null : r.Type == RequestType.Movie
                 ? Quota(access.UserId, RequestType.Movie, permissions.MovieQuotaLimit, permissions.MovieQuotaDays, cost, r.Id)
                 : ShowQuota(access.UserId, permissions.ShowQuotaLimit, permissions.ShowQuotaDays, r.ProviderIds, r.Id);
             if (quota is not null && quota.Need > 0 && quota.Used + quota.Need > quota.Limit)
@@ -740,9 +772,9 @@ public sealed partial class RequestService : IDisposable
                     return (null, Say(access, TranslationKeys.RequestsErrorOwnRequest));
                 }
 
-                if (!access.CanRequest || !(r.Type == RequestType.Movie ? access.Movies : access.Series))
+                if (!access.CanRequest || !access.May(r.Type))
                 {
-                    return (null, r.Type == RequestType.Movie ? Say(access, TranslationKeys.RequestsErrorMoviesNotRequestable) : Say(access, TranslationKeys.RequestsErrorShowsNotRequestable));
+                    return (null, NotRequestable(access, r.Type));
                 }
 
                 // One partly in a library hidden from them can't be joined: following it would show what that library holds.
@@ -1081,7 +1113,7 @@ public sealed partial class RequestService : IDisposable
                 // On a profile the new requester may pick, their first when the one it has isn't.
                 if (request.ArrId is null && heir is not null)
                 {
-                    var options = request.Type == RequestType.Movie ? heir.MovieProfiles : heir.ShowProfiles;
+                    var options = heir.ProfilesFor(request.Type);
                     if (options is { Count: > 0 } && !options.Any(o => o.Id == request.ProfileId)
                         && ArrServers.Resolve(RequestConfig.Instance!.ReadConfiguration(c => c), request.Type, options[0].Id) is { } target)
                     {
@@ -1951,10 +1983,10 @@ public sealed partial class RequestService : IDisposable
 
     internal static string? SafePersonUrl(string? url) => SafeImageUrl(url, "w185");
 
-    // Only the artwork hosts Radarr, Sonarr and Jellyfin's providers use, so a request can't make every
+    // Only the artwork hosts Radarr, Sonarr, Lidarr and Jellyfin's providers use, so a request can't make every
     // administrator's browser load an address of the requester's choosing. Stored in Uri's escaped form, with
     // no control characters or quotes left to break out of a CSS url().
-    private static readonly string[] _imageHosts = { "image.tmdb.org", "artworks.thetvdb.com", "thetvdb.com", "www.thetvdb.com", "assets.fanart.tv", "m.media-amazon.com" };
+    private static readonly string[] _imageHosts = { "image.tmdb.org", "artworks.thetvdb.com", "thetvdb.com", "www.thetvdb.com", "assets.fanart.tv", "m.media-amazon.com", "imagecache.lidarr.audio", "coverartarchive.org" };
 
     private static string? SafeImageUrl(string? url, string tmdbSize)
     {
@@ -2029,7 +2061,7 @@ public sealed partial class RequestService : IDisposable
     // one still waiting for a decision, or for a retry, keeps that state so it can still be approved or sent.
     internal static (RequestStatus Status, List<int>? Have) Availability(MediaRequest request, RequestType type, SeasonCounts? counts)
     {
-        if (type == RequestType.Movie)
+        if (type != RequestType.Series)
         {
             return (RequestStatus.Available, null);
         }
@@ -2161,6 +2193,32 @@ public sealed partial class RequestService : IDisposable
         }
     }
 
+    // Why a type can't be requested, in the requester's language.
+    private static string NotRequestable(UserAccess access, RequestType type) => Say(access, type switch
+    {
+        RequestType.Movie => TranslationKeys.RequestsErrorMoviesNotRequestable,
+        RequestType.Music => TranslationKeys.RequestsErrorMusicNotRequestable,
+        _ => TranslationKeys.RequestsErrorShowsNotRequestable
+    });
+
+    // An artist as Lidarr looks it up by its MusicBrainz id; null when it can't be found or asked.
+    private async Task<Models.SearchResult?> ArtistAsync(Dictionary<string, string> ids, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _arr.ArtistAsync(ids, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Looking up the requested artist in Lidarr failed");
+            return null;
+        }
+    }
+
     private async Task<TmdbDescription?> DescribeAsync(RequestType type, Dictionary<string, string> ids, CancellationToken cancellationToken)
     {
         try
@@ -2282,7 +2340,7 @@ public sealed partial class RequestService : IDisposable
     // them within their open requests, quota and season limit, as making it themselves would have.
     private bool MayInherit(MediaRequest request, UserAccess heir)
     {
-        if (!heir.CanRequest || !(request.Type == RequestType.Movie ? heir.Movies : heir.Series))
+        if (!heir.CanRequest || !heir.May(request.Type))
         {
             return false;
         }
@@ -2293,7 +2351,7 @@ public sealed partial class RequestService : IDisposable
         }
 
         var permissions = heir.Permissions;
-        var quota = permissions is null ? null : request.Type == RequestType.Movie
+        var quota = permissions is null || request.Type == RequestType.Music ? null : request.Type == RequestType.Movie
             ? Quota(heir.UserId, RequestType.Movie, permissions.MovieQuotaLimit, permissions.MovieQuotaDays, Math.Max(1, request.QuotaCost ?? 1))
             : ShowQuota(heir.UserId, permissions.ShowQuotaLimit, permissions.ShowQuotaDays, request.ProviderIds);
         if (quota is not null && quota.Need > 0 && quota.Used + quota.Need > quota.Limit)

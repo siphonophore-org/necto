@@ -7,7 +7,7 @@ using Jellyfin.Plugin.Necto.Services.Issues.Models;
 namespace Jellyfin.Plugin.Necto.Services.Requests.Models;
 
 /// <summary>
-/// The Radarr or Sonarr connection the settings page asks the plugin to try.
+/// The Radarr, Sonarr or Lidarr connection the settings page asks the plugin to try.
 /// </summary>
 public class ArrTestRequest
 {
