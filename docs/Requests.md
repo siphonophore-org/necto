@@ -66,7 +66,7 @@ Select a row to open the request in a sidecar, its status in the header. Under i
 | :--- | :--- | :--- |
 | **Enable requests** | Serves the request page at `/requests/`, takes new requests, runs the scheduled tasks, and adds a **Requests** link to the web client's menu. Off hides the page and takes the link out, and keeps every request already made | Off |
 
-While **Enable requests** is off, **Requests** leaves the sidebar, the Dashboard, and the group editor, `/requests/` answers 404, and a route that makes, changes, or joins a request answers 404 with "Requests are turned off." The issue page at `/issues/` follows its own switch.
+While **Enable requests** is off, **Requests** leaves the sidebar, the Dashboard, and the group editor, `/requests/` shows Jellyfin's not found page, which goes back to Jellyfin after a few seconds, and a route that makes, changes, or joins a request answers 404 with "Requests are turned off." The issue page at `/issues/` follows its own switch.
 
 The settings below show while **Enable requests** is on. Each group, from **Rules** to **Imports**, is a part of its own that opens from its heading.
 

@@ -69,7 +69,7 @@ While **Enable issues** is off, **Issues** leaves the sidebar, and opened by its
 
 | Setting | What it does | Default |
 | :--- | :--- | :--- |
-| **Enable issues** | Serves the issue page at `/issues/` and adds an **Issues** link to the web client's menu. Off hides the page and takes the link out, and keeps the issues already reported | Off |
+| **Enable issues** | Serves the issue page at `/issues/` and adds an **Issues** link to the web client's menu. Off takes the link out, and `/issues/` shows Jellyfin's not found page, which goes back to Jellyfin after a few seconds, and keeps the issues already reported | Off |
 | **Keep closed issues (days)** | Removes resolved, declined, and rescinded issues after this long. 0 keeps them | 90 |
 | **Issue limit window (days)** | Sets how many days back a group's **Issue limit** counts | 1 |
 
@@ -104,7 +104,7 @@ A webhook gets the issue's id, state, type, its item's id, and its TMDb, TVDB, a
 
 | Reason | What to do |
 | :--- | :--- |
-| `/issues/` answers 404 | Turn on **Enable issues** in **Settings > Issues** |
+| `/issues/` says the page is not found | Turn on **Enable issues** in **Settings > Issues** |
 | The **Issues** link is missing from the web client's menu | Save **Settings > Issues** again. The server log says when the web client's `config.json` cannot be written |
 | A user cannot report | Check that one of their groups has **Allow reports**, and that they are under the **Issue limit** |
 | An issue says **File changed** | Check the item's file, then **Resolve** or **Reopen** it |

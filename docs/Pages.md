@@ -159,7 +159,7 @@ An API key reads and writes a store as an administrator with no user, so it owns
 
 | Setting | What it does | Default |
 | :--- | :--- | :--- |
-| **Enable pages** | Serves each page at its `/pages` address. Off answers 404 at every `/pages` address, stops retention, and keeps every page, image, and store | Off |
+| **Enable pages** | Serves each page at its `/pages` address. Off shows Jellyfin's not found page, which goes back to Jellyfin after a few seconds at every `/pages` address, stops retention, and keeps every page, image, and store | Off |
 | **Record limit** | Sets the record limit a new store starts with | 1000 |
 | **Retention (days)** | Sets how many days a new store keeps its records, where 0 keeps them forever | 0 |
 | **Notify administrators** | Starts a new store with Notify administrators on | Off |
@@ -227,7 +227,7 @@ The pages' own addresses:
 
 | Route | Who | What it does |
 | :--- | :--- | :--- |
-| `GET /pages/{slug}` | Anyone | Serves an **Anyone** page, the loading screen of any other, or the not found screen |
+| `GET /pages/{slug}` | Anyone | Serves an **Anyone** page, the loading screen of any other, or the not found screen, which goes back to Jellyfin after a few seconds |
 | `GET /pages/{slug}/user` | Signed in | Serves a **Signed in** page to administrators and the groups that give it |
 | `GET /pages/{slug}/admin` | Administrators | Serves an **Admins** page |
 | `GET`, `POST /pages/{slug}/api/{name}` | The page's audience | Forwards a server route |

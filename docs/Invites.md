@@ -89,7 +89,7 @@ A member removes only their own invites, and **Remove** asks first. A viewer who
 
 | Setting | What it does | Default |
 | :--- | :--- | :--- |
-| **Enable invites** | Lets invite links make accounts, and members make their own invites at `/invites`. Off says every invite is unavailable, answers 404 at `/invites` and its routes, stops the expiry task, and keeps every invite | Off |
+| **Enable invites** | Lets invite links make accounts, and members make their own invites at `/invites`. Off shows Jellyfin's not found page, which goes back to Jellyfin after a few seconds at `/invites` and at every invite link, answers 404 at its routes, stops the expiry task, and keeps every invite | Off |
 | **Invite link address** | Starts every invite link, such as your reverse proxy's address. Blank uses the address the page is open at. A warning takes the place of the help while links would use plain http | Blank |
 | **Sign-ups before a pause** | Pauses an invite after this many accounts in the window | 10 |
 | **Pause window (minutes)** | Sets the window the sign-ups count over | 60 |
