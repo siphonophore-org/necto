@@ -135,7 +135,7 @@ Saving or deleting a group applies its peers to the tunnel at once, and any othe
 
 ![WireGuard troubleshooting](screenshots/troubleshooting/WireGuard.png)
 
-* **Replace wireguard-go** says which wireguard-go the server has, such as "Version 1.0.0 for linux-amd64, downloaded Nov 20, 2026.", or that it is not downloaded yet. **Replace** asks first, then downloads it again and restarts every tunnel with it. Before the first download the button reads **Download**.
+* **Replace wireguard-go** names the version and platform it downloads again, such as "Downloads version 1.0.0 for linux-amd64 again and restarts the tunnels with it." **Replace** asks first, then downloads it and restarts every tunnel with it. Before the first download the row reads **Download wireguard-go**, and **Download** downloads it at once.
 * **Restart tunnels** stops every tunnel and starts them again. Peers reconnect on their own.
 
 | Reason | What to do |

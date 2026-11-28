@@ -9,19 +9,19 @@ import { readCount, createDataLimitField, normalizePeriod, dataText } from './co
 var h = nectoModule.h;
 
 // sidecarText
-// Says what wireguard-go this server has, such as "Version 1.0.0 for linux-amd64, downloaded Nov 20, 2026.".
+// Words the wireguard-go row of Troubleshooting for what the server has: its title, its one line, and its button.
 //
 // Inputs
-// info [object]: The answer of WireGuard/Sidecar.
+// info [object]: What WireGuard/Sidecar answered, or null when it could not be read.
 // shared [object]: The Necto helper bag.
 //
 // Output
-// [string]: One sentence.
+// [object]: title, help, and button, with Replace while wireguard-go is downloaded and Download while it is not.
 export function sidecarText(info, shared) {
     var t = shared.t;
-    if (!info || !info.Platform) return t.tr('WireGuardSidecarNoPlatform');
-    if (!info.Installed) return t.format('WireGuardSidecarMissing', info.ReleaseVersion, info.Platform);
-    return t.format('WireGuardSidecarInstalled', info.Version || '?', info.Platform, info.DownloadedUtc ? shared.formatDate(info.DownloadedUtc) : '?');
+    if (!info || !info.Platform) return { title: t.tr('WireGuardTitleDownload'), help: t.tr('WireGuardSidecarNoPlatform'), button: t.tr('Download') };
+    if (!info.Installed) return { title: t.tr('WireGuardTitleDownload'), help: t.format('WireGuardSidecarMissing', info.ReleaseVersion, info.Platform), button: t.tr('Download') };
+    return { title: t.tr('WireGuardTitleReplace'), help: t.format('WireGuardSidecarInstalled', info.Version || '?', info.Platform), button: t.tr('WireGuardButtonReplace') };
 }
 
 // downloadSidecar
@@ -310,8 +310,10 @@ export function buildTroubleshooting(content, ctx) {
     var status = h('div', { class: 'stolon-status-text', role: 'status', 'data-role': 'status' });
     var restartRow = nectoModule.createResetRow({ icon: 'autorenew', label: t.tr('WireGuardRestartTitle'), help: t.tr('WireGuardRestartHelp'), button: t.tr('Restart'), action: 'restart' });
     var restart = restartRow.button;
-    var replaceRow = nectoModule.createResetRow({ icon: 'swap_horiz', label: t.tr('WireGuardTitleReplace'), help: t.tr('WireGuardSidecarHelp'), button: t.tr('WireGuardButtonReplace'), action: 'replace-sidecar' });
+    var first = sidecarText(null, shared);
+    var replaceRow = nectoModule.createResetRow({ icon: 'swap_horiz', label: first.title, help: first.help, button: first.button, action: 'replace-sidecar' });
     var replace = replaceRow.button;
+    var replaceTitle = replaceRow.element.querySelector('.stolon-reset-info > div');
     var replaceHelp = replaceRow.element.querySelector('.fieldDescription');
     var info = null;
 
@@ -326,11 +328,13 @@ export function buildTroubleshooting(content, ctx) {
     }
 
     // showSidecar
-    // Says what wireguard-go the server has under its row, and names the button Download or Replace.
+    // Words the row for the wireguard-go the server has, so its title and its button say Download or Replace alike.
     function showSidecar(next) {
         info = next;
-        if (replaceHelp) replaceHelp.textContent = t.tr('WireGuardSidecarHelp') + ' ' + sidecarText(info, shared);
-        (replace.querySelector('span') || replace).textContent = t.tr(info && info.Installed ? 'WireGuardButtonReplace' : 'Download');
+        var text = sidecarText(info, shared);
+        if (replaceTitle) replaceTitle.textContent = text.title;
+        if (replaceHelp) replaceHelp.textContent = text.help;
+        (replace.querySelector('span') || replace).textContent = text.button;
         replace.disabled = !(info && info.Platform);
     }
 
