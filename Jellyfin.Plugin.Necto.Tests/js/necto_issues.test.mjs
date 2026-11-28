@@ -137,6 +137,14 @@ test('while issues are off the page says so and reads no issues', async function
     assert.equal(opened.page.requests.filter(function (r) { return String(r.url).indexOf('Issues') === 0; }).length, 0);
 });
 
+test('the state filter lists All first and starts on Open', async function () {
+    var opened = await openPage({ Issues: { Enabled: true } });
+    var select = opened.view.querySelectorAll('#issuesTable select')[0];
+
+    assert.deepEqual(texts(select, 'option').slice(0, 3), ['All', 'Open', 'Reported']);
+    assert.equal(select.value, 'Open');
+});
+
 test('while issues are on the page draws the counts and reads the list on the kept filters', async function () {
     var opened = await openPage({ Issues: { Enabled: true } }, {}, { 'necto-issues-filters': JSON.stringify({ state: 'Confirmed', type: 'Audio', reporter: 'u1' }) });
 

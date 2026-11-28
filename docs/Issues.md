@@ -53,7 +53,7 @@ Each issue keeps the item's file as it was reported, with its path, size, and th
 
 * Cards count the **Reported**, **Confirmed**, **Resolved**, **Declined**, and **Rescinded** issues.
 * Each row shows the item and its poster, what the reporters say is wrong, who reported it and when it last changed, its state, and **File changed** when the file changed.
-* **Search issues** matches the item, its show, and the reporters' names. The state filter starts on **Open**, and the state, **Issue type**, and **Reporter** filters are kept for the next visit.
+* **Search issues** matches the item, its show, and the reporters' names. The state filter lists **All** first and starts on **Open**, and the state, **Issue type**, and **Reporter** filters are kept for the next visit.
 * Select rows to **Resolve**, **Confirm**, or **Decline** them together, with one **Note for the reporters**. Rows in a state that does not take the choice are skipped.
 * With no issues at all, the page says "No issues yet." in place of the list. A search or a filter other than **All** that finds nothing says "No issues match."
 
