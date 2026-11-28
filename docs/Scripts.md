@@ -33,7 +33,17 @@ Every other change is kept until you **Save**. **Save** is the full width bar at
 
 ## Triggers
 
-A script runs on any of the triggers it lists. The list is grouped and searchable. A script with no triggers still runs from **Run now**, from another script's **Run another script** step, or as another script's failure script.
+A script runs on one kind of trigger, picked at the top of **Triggers**:
+
+* **Webhook** runs the script when another service calls its own address. See [Webhook](#webhook).
+* **Schedule** runs the script as a Jellyfin scheduled task. See [Schedule](#schedule).
+* **Events** runs the script on any of the server events it checks. The list shows only for **Events**, grouped and searchable.
+
+A script never mixes kinds, such as a schedule with events. Picking another kind keeps the checked events while the editor is open, so picking **Events** again brings them back. The server holds every script to one kind too: a script saved or stored with a mix keeps **Webhook** if it has one, then **Schedule** if it has no events beside it, and otherwise **Events**, dropping the rest.
+
+The table's line under a script's name says **Webhook** or **Schedule**, or names its events, and the **Triggers** heading does the same, counting the events, such as *1 trigger*.
+
+A script with no events checked still runs from **Run now**, from another script's **Run another script** step, or as another script's failure script.
 
 
 A checked trigger that waits for a number shows it in a panel under the list. **Paused for a while** and **Playing for a while** take a duration in hours and minutes. **Playback passed a percentage**, **Stream count reached**, and **Transcode count reached** take their number on a slider.
@@ -115,21 +125,21 @@ Every playback trigger carries the user, session, and item, plus `ACTIVE_STREAMS
 
 ### Schedule
 
-**On a schedule** turns the script into a Jellyfin scheduled task. Once the script is saved, the task is listed under **Dashboard > Scheduled Tasks**, in the **Scripts** section, under the script's name and with its description. Set when it runs there, with Jellyfin's own daily, weekly, interval, and startup triggers, or run it by hand. Its last run and result show there like any other task's, and a run with a failed step shows the task as failed.
+**Schedule** turns the script into a Jellyfin scheduled task, and a panel under the choice says what the task starts with. Once the script is saved, the task is listed under **Dashboard > Scheduled Tasks**, in the **Scripts** section, under the script's name and with its description. Set when it runs there, with Jellyfin's own daily, weekly, interval, and startup triggers, or run it by hand. Its last run and result show there like any other task's, and a run with a failed step shows the task as failed.
 
 * The task only runs on its triggers while the script is enabled. Run by hand while the script is disabled, it does nothing.
 * Renaming the script or editing its description changes the task at once.
 * A new script's task starts with no triggers. Add one under **Scheduled Tasks**.
 * An imported script with a schedule of its own starts its task on that schedule: every so many minutes, daily, or on the chosen days at the chosen time. Jellyfin has no monthly trigger, so a script that runs monthly starts with no trigger and needs one set.
-* Deleting the script, or removing **On a schedule** from it, hides and disables the task at once and removes the files Jellyfin kept for it. Jellyfin only drops the task itself when the server restarts.
+* Deleting the script, or picking another kind of trigger for it, hides and disables the task at once and removes the files Jellyfin kept for it. Jellyfin only drops the task itself when the server restarts.
 
-The script's conditions still apply to each run, and its steps see the event as **On a schedule**.
+The script's conditions still apply to each run, and its steps and the history see the event as **On a schedule**. A webhook's runs show as **Webhook received**.
 
 
 
 ### Webhook
 
-**Webhook received** gives the script its own address. The **Webhook** panel shows it in an **Address** field with a copy button beside it, and an example `curl` command below. Another service runs the script by sending a `POST` there.
+**Webhook** gives the script its own address. A panel under the choice shows it in an **Address** field with a copy button beside it, and an example `curl` command below. Another service runs the script by sending a `POST` there.
 
 
 The request needs two things, and is refused when either is missing:
@@ -166,9 +176,9 @@ For example, a script on a weekly schedule, for each **Movie** where **Days sinc
 
 ## Item Kinds
 
-**Item kinds** is a panel under the trigger list. It shows while a checked trigger carries an item, or while the script runs for each library item. Choose the kinds of item the script runs for, such as Movie, Episode, Audio, or Collection. Every kind the server knows is offered, and nothing is assumed: leave the list empty to run for every kind.
+**Item kinds** is a panel at the end of **Triggers**. It shows while a checked trigger carries an item, or while the script runs for each library item. Choose the kinds of item the script runs for, such as Movie, Episode, Audio, or Collection. Every kind the server knows is offered, and nothing is assumed: leave the list empty to run for every kind.
 
-While the panel shows, the **Triggers** heading carries a badge, green **All kinds** with none chosen, or blue with the count, such as **2 kinds**. Unchecking the last trigger that carries an item clears the item kinds, since they would filter nothing.
+While the panel shows, the **Triggers** heading carries a badge, green **All kinds** with none chosen, or blue with the count, such as **2 kinds**. Once nothing the script runs on carries an item, such as after unchecking the last event that does, the item kinds are cleared, since they would filter nothing.
 
 !!! warning
     A library scan adds people, genres, studios, and folders as items too. A script on **Item added** or **Item updated** with no item kinds runs for all of them.
@@ -559,7 +569,7 @@ Anyone still signed in with the old password has to sign in again. Administrator
 
 | Setting | Value |
 |---|---|
-| Trigger | **On a schedule**, with the task set to run daily at `03:00` under Scheduled Tasks |
+| Trigger | **Schedule**, with the task set to run daily at `03:00` under Scheduled Tasks |
 | Step | **Scan libraries** |
 
 To run it only on, say, Monday, Wednesday, and Friday, give the task a weekly trigger for each of those days instead.
@@ -570,7 +580,7 @@ Pings a service such as Healthchecks.io, which alerts you when the pings stop.
 
 | Setting | Value |
 |---|---|
-| Trigger | **On a schedule**, with the task set to run every 5 minutes under Scheduled Tasks |
+| Trigger | **Schedule**, with the task set to run every 5 minutes under Scheduled Tasks |
 | Secret | `PING_ID`, your check's ID |
 | Step | **HTTP request**, GET `https://hc-ping.com/{{SECRET_PING_ID}}`, **Retries** 2 |
 

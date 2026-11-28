@@ -2331,6 +2331,8 @@
   "ScriptsHelpScopeRestrictive": "Runs only for the members of the groups picked below.",
   "ScriptsHelpHistorySize": "Keeps this many runs, dropping the oldest. 0 keeps none.",
   "ScriptsHelpItemKinds": "Runs only for items of these kinds. Leave blank for every kind.",
+  "ScriptsHelpKindEvents": "Runs when a server event picked below happens.",
+  "ScriptsHelpKindWebhook": "Runs when another service calls the script's address.",
   "ScriptsHelpOnFailure": "Runs that script with {0}, {1}, and {2} filled in.",
   "ScriptsHelpOptional": "Optional.",
   "ScriptsHelpPausePlayback": "Pauses playback on the session that raised the event.",

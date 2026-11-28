@@ -1,6 +1,6 @@
 // necto_scripts_common.js
 // Shared by the Scripts tool and its Settings and Troubleshooting sections: the page wrapper, the strings, and the
-// labels the server's enum names display as.
+// labels the server's enum names display as, and the one kind of trigger a script runs on.
 
 import {
     createNectoPage, createChipSelect, createTagInput, createComboBox, adornField, createCheckboxList, createUserMultiSelector, createSortableCardList,
@@ -240,6 +240,37 @@ export function operationTypes() {
         WriteActivityLog: { label: t.tr('ScriptsStepWriteActivityLog'), group: server, needs: null, icon: 'receipt_long' },
         AppendToFile: { label: t.tr('ScriptsStepAppendToFile'), group: server, needs: null, icon: 'note_add' }
     };
+}
+
+// triggerKind
+// The one kind of trigger a script runs on, as the server works it out: a webhook wins, then a schedule with no
+// event beside it, and anything else is events.
+//
+// Inputs
+// triggers [string[]]: The script's triggers.
+//
+// Output
+// [string]: Webhook, Schedule, or Events.
+export function triggerKind(triggers) {
+    var list = (triggers || []).filter(function (k) { return k !== 'Manual'; });
+    if (list.indexOf('Webhook') >= 0) return 'Webhook';
+    return list.length && list.every(function (k) { return k === 'Schedule'; }) ? 'Schedule' : 'Events';
+}
+
+// oneKind
+// Keeps the triggers of one kind: the webhook alone, the schedule alone, or the events without either.
+//
+// Inputs
+// triggers [string[]]: The triggers as stored or imported.
+//
+// Output
+// [string[]]: The triggers the script runs on, each once.
+export function oneKind(triggers) {
+    var kind = triggerKind(triggers);
+    if (kind !== 'Events') return [kind];
+    return (triggers || []).filter(function (k, i, all) {
+        return k !== 'Manual' && k !== 'Webhook' && k !== 'Schedule' && all.indexOf(k) === i;
+    });
 }
 
 export var STATUS_BADGES = { Succeeded: 'green', Failed: 'red', Skipped: 'gray' };

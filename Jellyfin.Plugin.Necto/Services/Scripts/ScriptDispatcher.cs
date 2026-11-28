@@ -78,7 +78,7 @@ public class ScriptDispatcher
         {
             index = new TriggerIndex(config, config.Scripts
                 .Where(s => s.Enabled)
-                .SelectMany(s => s.Triggers.Distinct().Select(t => (Trigger: t, Script: s)))
+                .SelectMany(s => TriggerKinds.OneKind(s.Triggers).Select(t => (Trigger: t, Script: s)))
                 .ToLookup(p => p.Trigger, p => p.Script));
             _index = index;
         }

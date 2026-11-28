@@ -146,5 +146,5 @@ public abstract class ScriptScheduledTask : IScheduledTask, IConfigurableSchedul
         => ScriptConfig.Current()?.Scripts.FirstOrDefault(s => s.Id == ScriptId);
 
     private ScriptDefinition? Scheduled()
-        => Script() is { } script && script.Triggers.Contains(ScriptTrigger.Schedule) ? script : null;
+        => Script() is { } script && TriggerKinds.IsScheduled(script) ? script : null;
 }

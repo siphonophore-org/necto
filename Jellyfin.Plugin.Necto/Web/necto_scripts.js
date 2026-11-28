@@ -7,7 +7,7 @@ import {
     createScriptsPage, createRepeater, createChipSelect, createTagInput, createComboBox, adornField, createCheckboxList, createUserMultiSelector, createSortableCardList,
     createChoiceGroup, createCopyField, createSliderField, createDurationField, bindSidecar, createToolTable, runBulk,
     createCollapsibleSection, confirmDialog, promptSidecar, openSidecar, generateGuid, downloadJson, pickJsonFile, setFieldState, SECRET_KEPT,
-    fieldGroups, fieldLabel, NUMERIC_FIELDS, operatorLabels, operationTypes, renderRunSummary, renderRunSteps, t
+    fieldGroups, fieldLabel, NUMERIC_FIELDS, operatorLabels, operationTypes, renderRunSummary, renderRunSteps, triggerKind, oneKind, t
 } from './configurationpage?name=necto_scripts_common.js';
 import { createRunHistory } from './configurationpage?name=necto_scripts_sections.js';
 import { createToolTabs } from './configurationpage?name=necto_shared.js';
@@ -93,6 +93,9 @@ export default function (view) {
     var scripts = [];
     var selectedId = null;
     var triggerList = null;
+    var kindChoice = null;
+    // The events each script had checked before another kind was picked, by its id, so picking Events again brings them back.
+    var keptEvents = {};
     var itemKindSelect = null;
     // The groups, from the Groups tool, to name the ones that run each script.
     var nectoGroups = [];
@@ -255,13 +258,27 @@ export default function (view) {
     };
 
     // scriptLine
-    // Writes the line under a script's name: its triggers, and who it runs for.
+    // Writes the line under a script's name: its kind of trigger, or its events, and who it runs for.
     function scriptLine(script) {
         var triggers = selectedTriggers(script).map(function (x) { return x.Label; });
+        var kind = triggerKind(script.Triggers);
+        if (kind !== 'Events') triggers = [kindLabel(kind)];
         var who = script.AllGroups !== false ? t.tr('GroupsScopePermissive')
             : t.tr('GroupsScopeRestrictive') + ' (' + counted((script.GroupIds || []).length, 'ScriptsSummaryNoGroups', 'ScriptsSummaryGroupsOne', 'ScriptsSummaryGroupsMany') + ')';
         var said = triggers.length > 2 ? t.format('ScriptsTriggersAndMore', triggers.slice(0, 2).join(', '), triggers.length - 2) : triggers.join(', ');
         return [said || t.tr('ScriptsSummaryNoTriggers'), who].join(' · ');
+    }
+
+    // kindLabel
+    // Names a kind of trigger as its choice in the editor does.
+    function kindLabel(kind) {
+        return t.tr(kind === 'Webhook' ? 'LabelWebhook' : kind === 'Schedule' ? 'Schedule' : 'NotificationsGroupEvents');
+    }
+
+    // eventKeys
+    // The catalog's server events, every trigger but the webhook and the schedule, which are kinds of their own.
+    function eventKeys() {
+        return catalog.Triggers.map(function (x) { return x.Key; }).filter(function (k) { return k !== 'Webhook' && k !== 'Schedule'; });
     }
 
     // createTable
@@ -375,7 +392,8 @@ export default function (view) {
         suppressWidgetEvents = true;
         el('scriptDescription').value = script.Description || '';
         el('scriptEnabled').checked = !!script.Enabled;
-        triggerList.setValue(script.Triggers || []);
+        kindChoice.set(triggerKind(script.Triggers));
+        triggerList.setValue(triggerKind(script.Triggers) === 'Events' ? script.Triggers || [] : []);
         itemKindSelect.setValue(kindItems(script.ItemKinds));
         matchChoice.set(script.Match || 'All');
         suppressWidgetEvents = false;
@@ -470,7 +488,9 @@ export default function (view) {
 
         folds.general.setSubtitle(script.Description || null);
         folds.general.setBadge(script.Enabled ? { label: t.tr('LabelEnabled'), color: 'green' } : { label: t.tr('Disabled'), color: 'gray' });
-        folds.triggers.setSubtitle(counted((script.Triggers || []).length, 'ScriptsSummaryNoTriggers', 'ScriptsSummaryTriggersOne', 'ScriptsSummaryTriggersMany'));
+        var kind = triggerKind(script.Triggers);
+        folds.triggers.setSubtitle(kind !== 'Events' ? kindLabel(kind)
+            : counted((script.Triggers || []).length, 'ScriptsSummaryNoTriggers', 'ScriptsSummaryTriggersOne', 'ScriptsSummaryTriggersMany'));
         // The item kinds, only while they can matter. Every kind is green, and a chosen few are blue with their count.
         var kinds = (script.ItemKinds || []).length;
         folds.triggers.setBadge(!needsKinds(script) ? null : kinds === 0
@@ -604,14 +624,38 @@ export default function (view) {
 
     // ---- Trigger options ----
 
+    // renderTriggerOptions
+    // Shows what the script's kind of trigger takes: the event list for Events, the address for Webhook, and the
+    // task for Schedule.
     function renderTriggerOptions() {
         var script = current();
+        var kind = triggerKind(script.Triggers);
         showNumbers();
-        Shared.setVisible('scheduleOptions', has(script, 'Schedule'));
-        Shared.setVisible('webhookOptions', has(script, 'Webhook'));
-        if (has(script, 'Webhook')) renderWebhook();
-        el('scheduleStart').textContent = has(script, 'Schedule') ? scheduleStart(script) : '';
-        Shared.setVisible('scheduleStart', has(script, 'Schedule'));
+        Shared.setVisible('triggerHelp', kind === 'Events');
+        Shared.setVisible('triggerMount', kind === 'Events');
+        Shared.setVisible('scheduleOptions', kind === 'Schedule');
+        Shared.setVisible('webhookOptions', kind === 'Webhook');
+        if (kind === 'Webhook') renderWebhook();
+        el('scheduleStart').textContent = kind === 'Schedule' ? scheduleStart(script) : '';
+        Shared.setVisible('scheduleStart', kind === 'Schedule');
+    }
+
+    // pickKind
+    // Gives the open script the kind of trigger picked: the webhook alone, the schedule alone, or its events,
+    // bringing back the ones it had checked.
+    //
+    // Inputs
+    // kind [string]: Webhook, Schedule, or Events.
+    function pickKind(kind) {
+        var script = current();
+        var before = triggerKind(script.Triggers);
+        if (kind === before) return;
+        if (before === 'Events') keptEvents[script.Id] = (script.Triggers || []).slice();
+        script.Triggers = kind === 'Events' ? (keptEvents[script.Id] || []).slice() : [kind];
+        suppressWidgetEvents = true;
+        triggerList.setValue(kind === 'Events' ? script.Triggers : []);
+        suppressWidgetEvents = false;
+        onTriggersChanged();
     }
 
     // The schedule a script's task starts with, until it is changed under Scheduled Tasks.
@@ -1480,7 +1524,7 @@ export default function (view) {
         var s = Object.assign(base, {
             Name: String(source.Name || base.Name),
             Description: String(source.Description || ''),
-            Triggers: (source.Triggers || base.Triggers).filter(triggerInfo),
+            Triggers: oneKind((source.Triggers || base.Triggers).filter(triggerInfo)),
             ItemKinds: (source.ItemKinds || []).filter(function (k) { return catalog.ItemKinds.some(function (x) { return x.Value === k; }); }),
             Match: source.Match === 'Any' ? 'Any' : 'All',
             Conditions: (source.Conditions || []).filter(function (c) {
@@ -1848,8 +1892,16 @@ export default function (view) {
     }
 
     function createWidgets() {
+        kindChoice = createChoiceGroup(el('triggerKind'), {
+            onChange: function (value) {
+                if (suppressWidgetEvents || !current()) return;
+                pickKind(value);
+            }
+        });
+
+        var events = eventKeys();
         triggerList = createCheckboxList({
-            items: catalog.Triggers,
+            items: catalog.Triggers.filter(function (x) { return events.indexOf(x.Key) >= 0; }),
             idKey: 'Key',
             placeholder: t.tr('ScriptsPlaceholderSearchTriggers'),
             searchKeys: ['Label', 'Description', 'Category'],
@@ -1862,7 +1914,7 @@ export default function (view) {
             onChange: function (ids) {
                 if (suppressWidgetEvents) return;
                 // Keep the catalog's order so the stored list reads the same however it was clicked.
-                current().Triggers = catalog.Triggers.map(function (t) { return t.Key; }).filter(function (k) { return ids.indexOf(k) >= 0; });
+                current().Triggers = events.filter(function (k) { return ids.indexOf(k) >= 0; });
                 onTriggersChanged();
             }
         });

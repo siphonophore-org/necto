@@ -21,7 +21,10 @@ public class ScriptDefinition
     /// <summary>Gets or sets a value indicating whether the script runs on events.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Gets or sets the events the script runs on.</summary>
+    /// <summary>
+    /// Gets or sets what the script runs on, all of one <see cref="TriggerKind"/>: <see cref="ScriptTrigger.Webhook"/>
+    /// alone, <see cref="ScriptTrigger.Schedule"/> alone, or server events.
+    /// </summary>
     public List<ScriptTrigger> Triggers { get; set; } = new();
 
     /// <summary>

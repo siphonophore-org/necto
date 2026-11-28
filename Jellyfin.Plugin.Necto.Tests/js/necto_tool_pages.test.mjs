@@ -156,6 +156,67 @@ test('a script is Permissive until Restrictive is selected, then saves the group
     assert.deepEqual(script.GroupIds, ['g']);
 });
 
+test('a script runs on one kind of trigger, and only Events shows the event list', async function () {
+    var saved = [];
+    var opened = await openMarkupPage('necto_scripts', {
+        Scripts: { Scripts: [
+            { Id: 'cccccccc000000000000000000000001', Name: 'Notify', Enabled: true, Triggers: ['Schedule', 'ItemAdded'], ItemKinds: [], Conditions: [], Operations: [{ Type: 'RunCommand', Command: '/bin/true' }], Secrets: [] },
+            { Id: 'cccccccc000000000000000000000002', Name: 'Hook', Enabled: true, Triggers: ['ItemAdded', 'Webhook'], WebhookToken: 'ab'.repeat(24), Operations: [{ Type: 'RunCommand', Command: '/bin/true' }] },
+            { Id: 'cccccccc000000000000000000000003', Name: 'Nightly', Enabled: true, Triggers: ['Schedule'], Operations: [{ Type: 'RunCommand', Command: '/bin/true' }] }
+        ] }
+    }, {
+        'GET Scripts/Catalog': { Triggers: [
+            { Key: 'ItemAdded', Label: 'Item added', Category: 'Library', HasItem: true, Variables: [] },
+            { Key: 'Schedule', Label: 'On a schedule', Category: 'Schedule', Variables: [] },
+            { Key: 'Webhook', Label: 'Webhook received', Category: 'On demand', Variables: [] }
+        ], Fields: [], ItemKinds: [], Collections: [], Libraries: [], Users: [], Tasks: [], ForEachVariables: { Items: [], Users: [] }, FailureVariables: [] },
+        'GET Groups': [{ Id: 'e', Name: 'Everyone', IsEveryone: true }],
+        'GET Scripts/Status': []
+    });
+    globalThis.ApiClient.updatePluginConfiguration = function (id, config) { saved.push(JSON.parse(JSON.stringify(config))); return Promise.resolve(); };
+    var view = opened.view;
+    var hidden = function (id) { return view.querySelector('#' + id).classList.contains('stolon-hidden'); };
+    var pick = function (kind) {
+        view.querySelectorAll('#triggerKind input').forEach(function (input) { input.checked = input.value === kind; });
+        view.querySelector('#triggerKind input[value="' + kind + '"]').dispatchEvent(new globalThis.Event('change', { bubbles: true }));
+    };
+
+    assert.deepEqual(opened.errors, []);
+    // A stored schedule beside an event loads as Events, keeping the event, and a webhook beside an event as Webhook.
+    var rows = view.querySelectorAll('#scriptsTable .stolon-table-row');
+    assert.match(rowHtml(rows[0]), /Item added · Permissive/);
+    assert.match(rowHtml(rows[1]), /Webhook · Permissive/);
+    assert.match(rowHtml(rows[2]), /Schedule · Permissive/);
+    view.querySelectorAll('#scriptsTable .stolon-table-row')[0].click();
+    await settle(50);
+    assert.equal(view.querySelector('#triggerKind input[value="Events"]').checked, true);
+    assert.equal(hidden('triggerMount'), false);
+    assert.equal(hidden('scheduleOptions'), true);
+    assert.equal(hidden('webhookOptions'), true);
+    assert.equal(view.querySelector('#triggerMount .stolon-filtered-check[data-id="Schedule"]'), null);
+    assert.equal(view.querySelector('#triggerMount .stolon-filtered-check[data-id="Webhook"]'), null);
+    assert.equal(view.querySelector('#triggerMount .stolon-filtered-check[data-id="ItemAdded"]').checked, true);
+
+    pick('Webhook');
+    assert.equal(hidden('triggerMount'), true);
+    assert.equal(hidden('webhookOptions'), false);
+    assert.equal(hidden('scheduleOptions'), true);
+
+    pick('Schedule');
+    assert.equal(hidden('webhookOptions'), true);
+    assert.equal(hidden('scheduleOptions'), false);
+
+    clickButton(view, 'Save');
+    await settle(80);
+    assert.deepEqual(saved[saved.length - 1].Scripts.Scripts.map(function (s) { return s.Triggers; }), [['Schedule'], ['Webhook'], ['Schedule']]);
+
+    // Events brings back the events checked before another kind was picked.
+    pick('Webhook');
+    pick('Events');
+    assert.equal(hidden('triggerMount'), false);
+    assert.equal(view.querySelector('#triggerMount .stolon-filtered-check[data-id="ItemAdded"]').checked, true);
+});
+
 test('the WireGuard tool draws from its own markup', async function () {
     var opened = await openMarkupPage('necto_wireguard', { WireGuard: { Enabled: true, HostEnabled: true, Peers: [], Connections: [] } }, {
         'GET WireGuard/Peers': [], 'GET WireGuard/Status': [], 'GET WireGuard/Usage': { Bytes: {}, Blocked: [], Refused: {} },
