@@ -207,12 +207,15 @@ public class SearchService
         // tmdb:603, imdb:tt0133093 or tvdb:81189 finds the title with that id, of each type searched.
         if (IdSearch(query) is { } byId && viewer is not null)
         {
-            var found = await Task.WhenAll(types.Select(t => TitleAsync(t, byId, viewer, cancellationToken))).ConfigureAwait(false);
+            var found = await Task.WhenAll(types.Where(t => t != RequestType.Music).Select(t => TitleAsync(t, byId, viewer, cancellationToken))).ConfigureAwait(false);
             return found.OfType<SearchResult>().ToList();
         }
 
         var movies = types.Contains(RequestType.Movie) ? SearchKindAsync(RequestType.Movie, query, cancellationToken) : Task.FromResult(new List<SearchResult>());
         var shows = types.Contains(RequestType.Series) ? SearchKindAsync(RequestType.Series, query, cancellationToken) : Task.FromResult(new List<SearchResult>());
+
+        // Artists are looked up by Lidarr, in MusicBrainz.
+        var artists = types.Contains(RequestType.Music) ? SearchArtistsAsync(query, cancellationToken) : Task.FromResult(new List<SearchResult>());
 
         var user = viewer?.User;
 
@@ -222,7 +225,7 @@ public class SearchService
         var searchingLibrary = Task.Run(() => _library.Search(query, types, LibraryCandidates, user)
             .Where(item => LibraryMatcher.KindOf(item).HasValue)
             .ToList(), cancellationToken);
-        var remote = Interleave(await movies.ConfigureAwait(false), await shows.ConfigureAwait(false)).ToList();
+        var remote = Interleave(await movies.ConfigureAwait(false), await shows.ConfigureAwait(false)).Concat(await artists.ConfigureAwait(false)).ToList();
         var requests = _db.OpenRequests();
 
         // Which titles Radarr or Sonarr have, from every server, as the lists say it.
@@ -1158,9 +1161,10 @@ public class SearchService
     private static IEnumerable<string> IdsOf(RequestType type, IEnumerable<SearchResult> titles)
         => titles.Select(t => HeldId(type, t)).OfType<string>();
 
-    // The id Radarr or Sonarr keeps a title by: TMDb for movies, TVDB for shows, else a show's TMDb id.
+    // The id Radarr, Sonarr or Lidarr keeps a title by: TMDb for movies, TVDB for shows, MusicBrainz for artists, else
+    // a show's TMDb id.
     private static string? HeldId(RequestType type, SearchResult title)
-        => title.ProviderIds.TryGetValue(type == RequestType.Movie ? ProviderIds.Tmdb : ProviderIds.Tvdb, out var id) ? id
+        => title.ProviderIds.TryGetValue(ArrClient.HeldIdKey(type), out var id) ? id
             : type == RequestType.Series && title.ProviderIds.TryGetValue(ProviderIds.Tmdb, out var tmdb) ? ArrClient.TmdbKey(tmdb)
             : null;
 
@@ -1378,6 +1382,20 @@ public class SearchService
             {
                 yield return b[i];
             }
+        }
+    }
+
+    // Lidarr's artist search; nothing when it can't be asked.
+    private async Task<List<SearchResult>> SearchArtistsAsync(string query, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _arr.SearchArtistsAsync(query, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Searching Lidarr for artists failed");
+            return new List<SearchResult>();
         }
     }
 

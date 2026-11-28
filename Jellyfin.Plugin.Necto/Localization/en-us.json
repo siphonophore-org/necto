@@ -3222,5 +3222,7 @@
   "WireGuardUnknownUser": "Unknown user",
   "WireGuardUsageThisMonth": "{0} this month",
   "WireGuardUsedOfTotal": "{used} of {total}",
-  "WireGuardWarnNoSidecar": "wireguard-go is not downloaded. Download it in Troubleshooting to run WireGuard."
+  "WireGuardWarnNoSidecar": "wireguard-go is not downloaded. Download it in Troubleshooting to run WireGuard.",
+  "RequestsErrorArrArtistNotFound": "{0} could not find this artist.",
+  "RequestsErrorMusicNotRequestable": "Music cannot be requested."
 }

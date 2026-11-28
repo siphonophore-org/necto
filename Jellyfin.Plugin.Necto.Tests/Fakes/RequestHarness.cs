@@ -39,6 +39,8 @@ public sealed class RequestHarness : IDisposable
 {
     public const string RadarrUrl = "http://radarr.test";
 
+    public const string SonarrUrl = "http://sonarr.test";
+
     /// <summary>The fake server's id, which the request page is served with.</summary>
     public const string ServerId = "5e1f0c2a9b8d4e7f8a6b3c2d1e0f9a8b";
 
@@ -54,6 +56,23 @@ public sealed class RequestHarness : IDisposable
         {
             c.Everyone.Permissions.Requests.MayRequest = true;
             c.Everyone.Permissions.Issues.MayReport = true;
+            return false;
+        });
+
+        // A type is requestable only with a server set up for it, so the fake server has a Radarr and a Sonarr.
+        UseRadarr();
+        Plugin.MutateConfiguration(c =>
+        {
+            c.Requests.ArrServers.Add(new ArrServer
+            {
+                Id = "sonarr1",
+                Name = "Sonarr",
+                Type = RequestType.Series,
+                Url = SonarrUrl,
+                ApiKey = "key",
+                IsDefault = true,
+                Profiles = new List<ArrProfileOption> { new() { Id = "shd", Name = "HD", QualityProfileId = 4, RootFolder = "/shows" } }
+            });
             return false;
         });
 
@@ -198,7 +217,7 @@ public sealed class RequestHarness : IDisposable
     /// <returns>The user's access.</returns>
     public UserAccess Access(User user) => Requests.GetAccess(user.Id) ?? throw new InvalidOperationException("No access for " + user.Username);
 
-    /// <summary>Sets up one Radarr with one profile, answered by the fake.</summary>
+    /// <summary>Sets up one Radarr with one profile, answered by the fake, in place of every server.</summary>
     /// <param name="more">Further profiles on it.</param>
     public void UseRadarr(params ArrProfileOption[] more)
         => Plugin.MutateConfiguration(c =>
@@ -237,6 +256,11 @@ public sealed class RequestHarness : IDisposable
     private HttpResponseMessage Answer(HttpRequestMessage request, string? body)
     {
         var uri = request.RequestUri!;
+        if (uri.Host == "sonarr.test")
+        {
+            return Sonarr(request, body);
+        }
+
         if (uri.Host != "radarr.test")
         {
             return Json(HttpStatusCode.NotFound, null);
@@ -293,6 +317,78 @@ public sealed class RequestHarness : IDisposable
         if (request.Method == HttpMethod.Post && path == "/api/v3/command")
         {
             RadarrPosts.Enqueue((path, body is null ? null : JsonNode.Parse(body)));
+            return Json(HttpStatusCode.Created, new JsonObject { ["id"] = 1 });
+        }
+
+        return Json(HttpStatusCode.NotFound, null);
+    }
+
+    /// <summary>Gets the shows the fake Sonarr holds, by TVDB id.</summary>
+    public ConcurrentDictionary<int, JsonObject> SonarrShows { get; } = new();
+
+    // Answers as Sonarr would: shows are looked up by TVDB id only, each with two seasons, and nothing is downloading.
+    private HttpResponseMessage Sonarr(HttpRequestMessage request, string? body)
+    {
+        var uri = request.RequestUri!;
+        var path = uri.AbsolutePath;
+        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        if (request.Method == HttpMethod.Get && path == "/api/v3/series/lookup")
+        {
+            var term = query["term"] ?? string.Empty;
+            if (!term.StartsWith("tvdb:", StringComparison.Ordinal) || !int.TryParse(term[5..], out var tvdb))
+            {
+                return Json(HttpStatusCode.OK, new JsonArray());
+            }
+
+            var held = SonarrShows.GetValueOrDefault(tvdb);
+            return Json(HttpStatusCode.OK, new JsonArray(held?.DeepClone() ?? new JsonObject
+            {
+                ["title"] = "Show " + tvdb,
+                ["tvdbId"] = tvdb,
+                ["year"] = 2020,
+                ["seasons"] = new JsonArray(new JsonObject { ["seasonNumber"] = 1 }, new JsonObject { ["seasonNumber"] = 2 })
+            }));
+        }
+
+        if (request.Method == HttpMethod.Get && path == "/api/v3/series")
+        {
+            var tvdb = int.TryParse(query["tvdbId"], out var id) ? id : 0;
+            return Json(HttpStatusCode.OK, SonarrShows.TryGetValue(tvdb, out var held) ? new JsonArray(held.DeepClone()) : new JsonArray());
+        }
+
+        if (request.Method == HttpMethod.Post && path == "/api/v3/series")
+        {
+            var show = JsonNode.Parse(body!)!.AsObject();
+            show["id"] = 500 + SonarrShows.Count;
+            SonarrShows[show["tvdbId"]!.GetValue<int>()] = show;
+            return Json(HttpStatusCode.Created, show.DeepClone());
+        }
+
+        if (path.StartsWith("/api/v3/series/", StringComparison.Ordinal) && int.TryParse(path["/api/v3/series/".Length..], out var arrId))
+        {
+            var held = SonarrShows.Values.FirstOrDefault(s => s["id"]?.GetValue<int>() == arrId);
+            if (held is null)
+            {
+                return Json(HttpStatusCode.NotFound, null);
+            }
+
+            if (request.Method == HttpMethod.Put)
+            {
+                var changed = JsonNode.Parse(body!)!.AsObject();
+                SonarrShows[changed["tvdbId"]!.GetValue<int>()] = changed;
+                return Json(HttpStatusCode.Accepted, changed.DeepClone());
+            }
+
+            return Json(HttpStatusCode.OK, held.DeepClone());
+        }
+
+        if (request.Method == HttpMethod.Get && path == "/api/v3/queue/details")
+        {
+            return Json(HttpStatusCode.OK, new JsonArray());
+        }
+
+        if (request.Method == HttpMethod.Post && path == "/api/v3/command")
+        {
             return Json(HttpStatusCode.Created, new JsonObject { ["id"] = 1 });
         }
 

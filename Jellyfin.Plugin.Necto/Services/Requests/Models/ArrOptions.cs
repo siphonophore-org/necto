@@ -8,7 +8,7 @@ using Jellyfin.Plugin.Necto.Services.Issues.Models;
 namespace Jellyfin.Plugin.Necto.Services.Requests.Models;
 
 /// <summary>
-/// What a Radarr or Sonarr connection test found.
+/// What a Radarr, Sonarr or Lidarr connection test found.
 /// </summary>
 public class ArrOptions
 {
@@ -23,6 +23,9 @@ public class ArrOptions
 
     /// <summary>Gets or sets the quality profiles, by id.</summary>
     public List<ArrProfile> Profiles { get; set; } = new();
+
+    /// <summary>Gets or sets Lidarr's metadata profiles, by id; empty for Radarr and Sonarr.</summary>
+    public List<ArrProfile> MetadataProfiles { get; set; } = new();
 
     /// <summary>Gets or sets the root folder paths.</summary>
     public List<string> RootFolders { get; set; } = new();

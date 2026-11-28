@@ -751,16 +751,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
             return Forbid();
         }
 
-        var types = new List<RequestType>();
-        if (access.Movies && type is null or RequestType.Movie)
-        {
-            types.Add(RequestType.Movie);
-        }
-
-        if (access.Series && type is null or RequestType.Series)
-        {
-            types.Add(RequestType.Series);
-        }
+        var types = ArrClient.Types.Where(t => access.May(t) && (type is null || type == t)).ToList();
 
         var trimmed = (searchTerm ?? query ?? string.Empty).Trim();
         var results = await _search.SearchAsync(trimmed.Length > 200 ? trimmed[..200] : trimmed, types, cancellationToken, access).ConfigureAwait(false);
@@ -911,7 +902,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         }
 
         if (!Enum.IsDefined(type) || string.IsNullOrEmpty(tmdbId) || tmdbId.Length > 10 || !tmdbId.All(char.IsAsciiDigit)
-            || !(type == RequestType.Movie ? access.Movies : access.Series)
+            || type == RequestType.Music || !access.May(type)
             || await _search.TitleAsync(type, new Dictionary<string, string> { [ProviderIds.Tmdb] = tmdbId }, access, cancellationToken).ConfigureAwait(false) is not { } title)
         {
             return NotFound();
@@ -942,7 +933,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
             return BadRequest();
         }
 
-        var items = (access.Movies && lookup.Type == RequestType.Movie) || (access.Series && lookup.Type == RequestType.Series)
+        var items = access.May(lookup.Type)
             ? await _search.SimilarAsync(lookup.Type, lookup.ProviderIds ?? new Dictionary<string, string>(), access, cancellationToken, filters?.ToFilter()).ConfigureAwait(false)
             : new List<SearchResult>();
         var shown = _items.For(Outsiders(items, access), access.User);
@@ -1149,7 +1140,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         }
 
         var types = new[] { RequestType.Movie, RequestType.Series }
-            .Where(t => (type is null || type == t) && (t == RequestType.Movie ? access.Movies : access.Series));
+            .Where(t => (type is null || type == t) && access.May(t));
         return Ok(await _search.GenreNamesAsync(types, cancellationToken).ConfigureAwait(false));
     }
 
@@ -1164,7 +1155,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
             return Forbid();
         }
 
-        if (list is null || !(list.Type == RequestType.Movie ? access.Movies : access.Series))
+        if (list is null || !access.May(list.Type))
         {
             return NotFound();
         }
@@ -1297,7 +1288,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
 
         // The rest of what they're in, of the types the viewer may request, marked for them; what the library has for
         // them is in its own row already.
-        var credits = person.Credits.Where(c => c.Type == RequestType.Movie ? access.Movies : access.Series).ToList();
+        var credits = person.Credits.Where(c => access.May(c.Type)).ToList();
         var marked = await _search.MarkTitlesAsync(credits, access, cancellationToken).ConfigureAwait(false);
         person.Credits = Outsiders(marked.Where(c => c.LibraryItemId is null).ToList(), access);
 
@@ -1380,8 +1371,8 @@ public partial class RequestsController : ControllerBase, IActionFilter
         query = Paging(query, startIndex, limit, null, status);
         query.Search = null;
         // Other people's scheduled ones only of the types the viewer may request, as Scheduled lists them.
-        var withScheduled = scheduled && access.CanRequest && (access.Movies || access.Series)
-            ? (On: true, Type: access.Movies && access.Series ? (RequestType?)null : access.Movies ? RequestType.Movie : RequestType.Series)
+        var withScheduled = scheduled && access.CanRequest && ArrClient.Types.Any(access.May)
+            ? (On: true, Type: OnlyType(access))
             : (On: false, Type: null);
         var page = _db.Page(query, access.UserId, byStatus: string.Equals(sort, "status", StringComparison.OrdinalIgnoreCase), type: type, withJoined: true, genres: GenreList(genres), withScheduled: withScheduled);
         if (!withScheduled.On || access.IsAdministrator)
@@ -1420,7 +1411,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
             return Forbid();
         }
 
-        if (!access.Movies && !access.Series)
+        if (!ArrClient.Types.Any(access.May) || (type is { } asked0 && !access.May(asked0)))
         {
             return Ok(new RequestsQueryResult<RequestItemDto>(0, 0, Array.Empty<RequestItemDto>()));
         }
@@ -1437,15 +1428,17 @@ public partial class RequestsController : ControllerBase, IActionFilter
 
         query.Filter = string.Join(',', statuses);
         // Of the types they may request, and of the one asked for.
-        var mayType = access.Movies && access.Series ? (RequestType?)null : access.Movies ? RequestType.Movie : RequestType.Series;
-        if (type is not null && mayType is not null && type != mayType)
-        {
-            return Ok(new RequestsQueryResult<RequestItemDto>(0, 0, Array.Empty<RequestItemDto>()));
-        }
-
-        var page = _db.Page(query, exceptUserId: others ? access.UserId : null, byStatus: true, type: type ?? mayType, liveOnly: true, genres: GenreList(genres));
+        var page = _db.Page(query, exceptUserId: others ? access.UserId : null, byStatus: true, type: type ?? OnlyType(access), liveOnly: true, genres: GenreList(genres));
         var sight = SightOf(page.Items, access);
-        return Ok(Visible(page, r => access.IsAdministrator || r.LibraryItemId is not { } item || sight.CanSee(item), query, access, sight));
+        return Ok(Visible(page, r => access.May(r.Type) && (access.IsAdministrator || r.LibraryItemId is not { } item || sight.CanSee(item)), query, access, sight));
+    }
+
+    // The one type a viewer may request when it's only one, so a list asks the database for that type alone; null
+    // when it's more than one.
+    private static RequestType? OnlyType(UserAccess access)
+    {
+        var may = ArrClient.Types.Where(access.May).ToList();
+        return may.Count == 1 ? may[0] : null;
     }
 
     /// <summary>Makes a request.</summary>
@@ -1728,7 +1721,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     public ActionResult<List<ProfileChoice>> Profiles()
     {
         var config = RequestConfig.Instance?.ReadConfiguration(c => c) ?? new RequestSettings();
-        return Ok(new[] { RequestType.Movie, RequestType.Series }
+        return Ok(ArrClient.Types
             .SelectMany(t => ArrServers.Usable(config, t).Select(u => new ProfileChoice(u.Profile.Id, u.Profile.Name, u.Server.Id, string.IsNullOrWhiteSpace(u.Server.Name) ? ArrClient.NameFor(t) : u.Server.Name, t)))
             .ToList());
     }
@@ -1858,7 +1851,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
                 return StolonTranslations.Format(TranslationKeys.RequestsErrorArrAddProfile, language, name);
             }
 
-            if (server.Profiles.FirstOrDefault(p => p is null || p.QualityProfileId <= 0 || string.IsNullOrWhiteSpace(p.RootFolder)) is { } incomplete)
+            if (server.Profiles.FirstOrDefault(p => p is null || !ArrServers.Complete(server.Type, p)) is { } incomplete)
             {
                 return StolonTranslations.Format(TranslationKeys.RequestsErrorArrChooseProfileFolder, language, string.IsNullOrWhiteSpace(incomplete?.Name) ? StolonTranslations.Get(TranslationKeys.RequestsValueEachProfile, language) : incomplete.Name, name);
             }
@@ -1912,7 +1905,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         }
 
         using var language = StolonTranslations.UseLanguage(Language);
-        return Ok(await _arr.TestAsync(body.Url, stored ? plugin.Secrets.Unprotect(key) : key, cancellationToken).ConfigureAwait(false));
+        return Ok(await _arr.TestAsync(body.Url, stored ? plugin.Secrets.Unprotect(key) : key, cancellationToken, type).ConfigureAwait(false));
     }
 
     // The key a connection test uses: the one typed in, or for the kept sentinel the stored (still protected) key, but

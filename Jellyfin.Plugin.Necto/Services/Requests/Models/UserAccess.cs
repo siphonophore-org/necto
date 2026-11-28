@@ -71,11 +71,38 @@ public class UserAccess
     /// <summary>Gets or sets the show profiles the user picks from when requesting; empty when Sonarr isn't set up.</summary>
     public List<ProfileOption> ShowProfiles { get; set; } = new();
 
-    /// <summary>Gets or sets a value indicating whether movies can be requested.</summary>
+    /// <summary>Gets or sets the music profiles the user picks from when requesting; empty when Lidarr isn't set up.</summary>
+    public List<ProfileOption> MusicProfiles { get; set; } = new();
+
+    /// <summary>Gets or sets a value indicating whether movies can be requested: the user may, and a Radarr is set up.</summary>
     public bool Movies { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether shows can be requested.</summary>
+    /// <summary>Gets or sets a value indicating whether shows can be requested: the user may, and a Sonarr is set up.</summary>
     public bool Series { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether music can be requested: the user may request, and a Lidarr is set up.</summary>
+    public bool Music { get; set; }
+
+    /// <summary>Gets whether the user may request a type: its permission, and a server set up for it.</summary>
+    /// <param name="type">The type.</param>
+    /// <returns>True when they may.</returns>
+    public bool May(RequestType type) => type switch
+    {
+        RequestType.Movie => Movies,
+        RequestType.Series => Series,
+        RequestType.Music => Music,
+        _ => false
+    };
+
+    /// <summary>Gets the profiles the user picks from for a type.</summary>
+    /// <param name="type">The type.</param>
+    /// <returns>The profiles.</returns>
+    public List<ProfileOption> ProfilesFor(RequestType type) => type switch
+    {
+        RequestType.Movie => MovieProfiles,
+        RequestType.Music => MusicProfiles,
+        _ => ShowProfiles
+    };
 
     /// <summary>Gets or sets a value indicating whether Requests is on, so the menu and the request page show.</summary>
     public bool RequestsEnabled { get; set; }

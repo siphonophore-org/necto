@@ -765,7 +765,7 @@ public sealed class RequestServiceTests : IDisposable
 
         Assert.Equal(RequestStatus.Approved, approved!.Status);
         Assert.Equal("admin", approved.DecidedBy);
-        Assert.Null(approved.ArrId);
+        Assert.Equal(100, approved.ArrId);
         Assert.Equal(RequestStatus.Declined, declined!.Status);
         Assert.Equal("Not on this server", declined.Note);
         Assert.Null(await H.Requests.ApproveAsync(second.Id, "admin", CancellationToken.None, waitFor: SendWait));

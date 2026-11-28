@@ -23,7 +23,10 @@ public static class ProviderIds
     /// <summary>The TVDb id key.</summary>
     public const string Tvdb = "Tvdb";
 
-    private static readonly string[] _keys = { Tmdb, Imdb, Tvdb };
+    /// <summary>The MusicBrainz artist id key, as Jellyfin and Lidarr know an artist by.</summary>
+    public const string MusicBrainzArtist = "MusicBrainzArtist";
+
+    private static readonly string[] _keys = { Tmdb, Imdb, Tvdb, MusicBrainzArtist };
 
     /// <summary>
     /// Keeps only the ids requests are matched by, trimmed, with empty and oversized values dropped.
@@ -41,9 +44,9 @@ public static class ProviderIds
         foreach (var key in _keys)
         {
             var value = ids.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase)).Value?.Trim();
-            // Only what such an id looks like: digits for TMDb and TVDB, tt and digits for IMDb. They go into the
-            // addresses asked of TMDb, Radarr and Sonarr.
-            if (!string.IsNullOrEmpty(value) && value.Length <= 32 && IsWellFormed(key, value) && Canonical(key, value) is { } canonical)
+            // Only what such an id looks like: digits for TMDb and TVDB, tt and digits for IMDb, a GUID for
+            // MusicBrainz. They go into the addresses asked of TMDb, Radarr, Sonarr and Lidarr.
+            if (!string.IsNullOrEmpty(value) && value.Length <= 36 && IsWellFormed(key, value) && Canonical(key, value) is { } canonical)
             {
                 clean[key] = canonical;
             }
@@ -54,9 +57,11 @@ public static class ProviderIds
 
     // Whether a value looks like an id of its kind (one of _keys).
     private static bool IsWellFormed(string key, string value)
-        => string.Equals(key, Imdb, StringComparison.OrdinalIgnoreCase)
+        => string.Equals(key, MusicBrainzArtist, StringComparison.OrdinalIgnoreCase)
+            ? value.Length == 36 && Guid.TryParseExact(value, "D", out _)
+            : string.Equals(key, Imdb, StringComparison.OrdinalIgnoreCase)
             ? value.Length > 2 && value.StartsWith("tt", StringComparison.OrdinalIgnoreCase) && value[2..].All(char.IsAsciiDigit)
-            : value.All(char.IsAsciiDigit);
+            : value.Length <= 32 && value.All(char.IsAsciiDigit);
 
     // An id as its provider writes it, so the same title is never known by two spellings (603 and 0603), which would
     // slip past the blocklist and the check for a request already made: a number without leading zeros, and IMDb's
@@ -66,6 +71,11 @@ public static class ProviderIds
         if (string.Equals(key, Imdb, StringComparison.OrdinalIgnoreCase))
         {
             return "tt" + value[2..];
+        }
+
+        if (string.Equals(key, MusicBrainzArtist, StringComparison.OrdinalIgnoreCase))
+        {
+            return value.ToLowerInvariant();
         }
 
         var number = value.TrimStart('0');

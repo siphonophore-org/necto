@@ -236,6 +236,12 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <returns>The details; null when TMDb can't be asked, doesn't know the title, or didn't answer.</returns>
     public async Task<TmdbTitle?> TitleDetailsAsync(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
+        // TMDb has no music: artists are Lidarr's.
+        if (type == RequestType.Music)
+        {
+            return null;
+        }
+
         if (!Available || await TmdbIdAsync(type, ids, cancellationToken).ConfigureAwait(false) is not { } tmdbId
             || await TitleAsync(type, tmdbId, cancellationToken, credits: true).ConfigureAwait(false) is not { Count: > 0 } body)
         {
@@ -295,6 +301,12 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <returns>The titles; null when TMDb can't be asked or didn't answer.</returns>
     public async Task<List<SearchResult>?> SearchAsync(RequestType type, string query, CancellationToken cancellationToken)
     {
+        // TMDb has no music: artists are Lidarr's.
+        if (type == RequestType.Music)
+        {
+            return null;
+        }
+
         if (!Available)
         {
             return null;
@@ -340,6 +352,12 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <returns>The title; null when TMDb can't be asked or doesn't know it.</returns>
     public async Task<TmdbDescription?> DescribeAsync(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
+        // TMDb has no music: artists are Lidarr's.
+        if (type == RequestType.Music)
+        {
+            return null;
+        }
+
         if (!Available || await TmdbIdAsync(type, ids, cancellationToken).ConfigureAwait(false) is not { } tmdbId
             || await TitleAsync(type, tmdbId, cancellationToken).ConfigureAwait(false) is not { Count: > 0 } body
             || Text(body[type == RequestType.Movie ? "title" : "name"]) is not { } title)
@@ -649,6 +667,12 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <returns>The TMDb id, or null.</returns>
     public async Task<string?> TmdbIdAsync(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
+        // TMDb has no music: artists are Lidarr's.
+        if (type == RequestType.Music)
+        {
+            return null;
+        }
+
         var clean = ProviderIds.Clean(ids);
         if (clean.TryGetValue(ProviderIds.Tmdb, out var tmdb))
         {
@@ -679,6 +703,12 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <returns>The genres, none for a title TMDb doesn't know, or null when TMDb didn't answer (ask again later).</returns>
     public async Task<List<string>?> GenresOfAsync(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
+        // TMDb has no music: artists are Lidarr's.
+        if (type == RequestType.Music)
+        {
+            return null;
+        }
+
         if (!Available)
         {
             return null;

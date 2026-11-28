@@ -9,6 +9,7 @@ using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
@@ -75,7 +76,7 @@ public partial class LibraryMatcher
         // A movie or show is kept in the index as it is now. One updated without a change to anything a match or who
         // sees it depends on (as scans, image and metadata refreshes mostly are) leaves what's kept alone; until the
         // library has been read, every update counts as a change.
-        if (item is Movie or Series)
+        if (item is Movie or Series or MusicArtist)
         {
             var ready = Indexed;
             var changed = gone ? UnindexItem(item.Id) : IndexItem(item);
@@ -392,7 +393,7 @@ public partial class LibraryMatcher
     {
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(user);
-        var kinds = types.Select(t => t == RequestType.Movie ? BaseItemKind.Movie : BaseItemKind.Episode).ToArray();
+        var kinds = types.Where(t => t is RequestType.Movie or RequestType.Series).Select(t => t == RequestType.Movie ? BaseItemKind.Movie : BaseItemKind.Episode).ToArray();
         var titles = new List<BaseItem>();
         var seen = new HashSet<Guid>();
         if (kinds.Length == 0)
@@ -683,16 +684,17 @@ public partial class LibraryMatcher
         => CompleteSeasons(CountEpisodes(series), expected);
 
     /// <summary>
-    /// Returns the movie or show a library change belongs to: the item itself for a movie or series, the
-    /// series for a season or episode, and null for anything else.
+    /// Returns the movie, show or artist a library change belongs to: the item itself for a movie, series or artist,
+    /// the series for a season or episode, the artist for an album, and null for anything else.
     /// </summary>
     /// <param name="item">The changed item.</param>
-    /// <returns>The movie or series, or null.</returns>
+    /// <returns>The movie, series or artist, or null.</returns>
     public static BaseItem? Requestable(BaseItem item) => item switch
     {
-        Movie or Series => item,
+        Movie or Series or MusicArtist => item,
         Episode episode => episode.Series,
         Season season => season.Series,
+        MusicAlbum album => album.MusicArtist,
         _ => null
     };
 
@@ -705,6 +707,7 @@ public partial class LibraryMatcher
     {
         Movie => RequestType.Movie,
         Series => RequestType.Series,
+        MusicArtist => RequestType.Music,
         _ => null
     };
 
@@ -712,7 +715,8 @@ public partial class LibraryMatcher
     {
         RequestType.Movie => BaseItemKind.Movie,
         RequestType.Series => BaseItemKind.Series,
-        _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Only movies and shows can be requested.")
+        RequestType.Music => BaseItemKind.MusicArtist,
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Only movies, shows and artists can be requested.")
     };
 }
 

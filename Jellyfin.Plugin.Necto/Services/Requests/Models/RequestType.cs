@@ -15,5 +15,8 @@ public enum RequestType
     Movie = 0,
 
     /// <summary>A show, requested as a whole.</summary>
-    Series = 1
+    Series = 1,
+
+    /// <summary>A music artist, requested as a whole and sent to Lidarr.</summary>
+    Music = 2
 }

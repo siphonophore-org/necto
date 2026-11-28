@@ -73,7 +73,7 @@ public static class RequestSettingsNormalizer
 
         incoming.TmdbApiKey = Resolve(incoming.TmdbApiKey, stored.TmdbApiKey, secrets);
         incoming.ArrServers = (incoming.ArrServers ?? new())
-            .Where(s => s is not null && s.Type is RequestType.Movie or RequestType.Series)
+            .Where(s => s is not null && s.Type is RequestType.Movie or RequestType.Series or RequestType.Music)
             .Select(s =>
             {
                 s.Id = CleanId(s.Id);

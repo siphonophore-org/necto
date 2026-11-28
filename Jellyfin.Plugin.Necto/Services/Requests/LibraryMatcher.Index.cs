@@ -178,7 +178,7 @@ public partial class LibraryMatcher
         {
             var items = _libraryManager.GetItemList(new InternalItemsQuery
             {
-                IncludeItemTypes = new[] { BaseItemKind.Movie, BaseItemKind.Series },
+                IncludeItemTypes = new[] { BaseItemKind.Movie, BaseItemKind.Series, BaseItemKind.MusicArtist },
                 Recursive = true,
                 IsVirtualItem = false
             });
