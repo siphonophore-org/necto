@@ -32,10 +32,20 @@ function users() {
     ];
 }
 
+// withServers
+// Builds a configuration with every tool on and a server set up for each type named: Movie, Series or Music.
+function withServers(types) {
+    var config = allToolsOn();
+    config.Requests.ArrServers = types.map(function (type, i) {
+        return { Id: 's' + i, Type: type, Url: 'http://arr' + i + '.test', Profiles: [{ Id: 'x' + i, QualityProfileId: 1, RootFolder: '/media', MetadataProfileId: type === 'Music' ? 1 : 0 }] };
+    });
+    return config;
+}
+
 // openPage
 // Shows the Groups tool over a view with its list, its Add group button, and its status line.
-async function openPage(answers) {
-    var page = installPage({ config: allToolsOn() });
+async function openPage(answers, types) {
+    var page = installPage({ config: withServers(types || ['Movie', 'Series']) });
     var dom = page.dom;
     var view = pageView(dom, [dom.el('div', { id: 'groupsStatus' }), dom.el('div', { id: 'groupList' })]);
     dom.document.documentElement.appendChild(view);
@@ -477,6 +487,39 @@ test('Save sends the Requests and Issues permissions the editor shows, the profi
     assert.deepEqual(body.Permissions.Requests.MovieProfiles, ['p2']);
     assert.deepEqual(body.Permissions.Requests.SeriesProfiles, []);
     assert.equal(body.Permissions.Issues.Limit, 10);
+});
+
+test('the Requests section shows a type\'s permissions only while a server for it is set up', async function () {
+    var opened = await openPage({ 'GET Requests/Profiles': [{ Id: 'm1', Name: 'Lossless', Type: 'Music', ServerId: 's0', Server: 'Lidarr' }] }, ['Music']);
+    var sidecar = await openRow(opened, 1);
+    var requests = sidecar.querySelector('[data-section="requests"]');
+
+    assert.deepEqual(Array.prototype.map.call(requests.querySelectorAll('[data-field]'), function (f) { return f.getAttribute('data-field'); }), [
+        'Requests.MayRequest', 'Requests.Music', 'Requests.Unreleased', 'Requests.AutoApproveMusic', 'Requests.MaxOpenRequests', 'Requests.MusicQuota',
+        'Requests.MusicProfiles', 'Requests.MaySeeOthers', 'Requests.MaySeeRequesters', 'Requests.MayManage'
+    ]);
+    assert.match(requests.textContent, /Auto approve music/);
+    assert.deepEqual(texts(requests.querySelector('[data-field="Requests.MusicProfiles"]'), '.stolon-check-label'), ['Lossless']);
+});
+
+test('Save keeps the permissions of a type whose fields are hidden, and sends the music ones shown', async function () {
+    var opened = await openPage({
+        'GET Requests/Profiles': [{ Id: 'm1', Name: 'Lossless', Type: 'Music', ServerId: 's0', Server: 'Lidarr' }],
+        ['PUT Groups/' + FAMILY]: function (o) { return JSON.parse(o.data); }
+    }, ['Music']);
+    var sidecar = await openRow(opened, 1);
+    sidecar.querySelector('[data-field="Requests.AutoApproveMusic"]').checked = true;
+    sidecar.querySelector('[data-field="Requests.MusicQuota"]').value = '3';
+
+    clickButton(sidecar.querySelector('.stolon-sidecar-shelf'), 'Save');
+    await settle(50);
+
+    var body = JSON.parse(sent(opened)[0].data);
+    assert.equal(body.Permissions.Requests.Music, true);
+    assert.equal(body.Permissions.Requests.AutoApproveMusic, true);
+    assert.equal(body.Permissions.Requests.MusicQuota, 3);
+    assert.equal(body.Permissions.Requests.MovieQuota, 3);
+    assert.equal(body.Permissions.Requests.AutoApproveMovies, undefined);
 });
 
 test('overlappingClients names a client more than one session rule covers', async function () {

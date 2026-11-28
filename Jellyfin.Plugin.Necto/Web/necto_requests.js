@@ -57,6 +57,44 @@ export function statusColor(status) {
     return REQUEST_STATES[status] ? REQUEST_STATES[status].color : 'gray';
 }
 
+// serverType
+// Names the type of server a request goes to: Lidarr, set up as music, takes albums too.
+//
+// Inputs
+// type [string]: The request's type, such as Album.
+//
+// Output
+// [string]: Movie, Series or Music.
+export function serverType(type) {
+    return type === 'Album' ? 'Music' : type;
+}
+
+// waitingFor
+// Names the server a request waits for, made while the server did not answer, while it is pending or approved.
+//
+// Inputs
+// r [object]: The request.
+//
+// Output
+// [string|null]: The server's name, such as Radarr, or null for any other request.
+export function waitingFor(r) {
+    return r && r.WaitingFor && (r.Status === 'Pending' || r.Status === 'Approved') ? r.WaitingFor : null;
+}
+
+// requestBadge
+// Gives a request's one state badge: Waiting for its server while it waits for one, else its status's.
+//
+// Inputs
+// r [object]: The request.
+// t [object]: The strings.
+//
+// Output
+// [object]: The badge's label and color.
+export function requestBadge(r, t) {
+    var server = waitingFor(r);
+    return server ? { label: t.format('RequestsRequestStatusWaitingFor', server), color: 'orange' } : { label: statusLabel(r.Status, t), color: statusColor(r.Status) };
+}
+
 // statOrder
 // Lists the count cards and the status filter's choices in order: Open, then each status.
 //
@@ -225,7 +263,7 @@ export function profileLabel(profiles, profile) {
 // Output
 // [object|null]: The profile, or null when its type has none.
 export function placedProfile(profiles, request) {
-    var mine = (profiles || []).filter(function (p) { return p.Type === request.Type; });
+    var mine = (profiles || []).filter(function (p) { return p.Type === serverType(request.Type); });
     return mine.filter(function (p) { return p.Id === request.ProfileId && p.ServerId === request.ServerId; })[0]
         || mine.filter(function (p) { return p.ServerId === request.ServerId; })[0]
         || mine.filter(function (p) { return p.Id === request.ProfileId; })[0]
@@ -259,8 +297,8 @@ export function when(iso) {
 }
 
 // subline
-// Writes the line under a request's title, its type, its year, and for a show what it asks for unless the seasons
-// show elsewhere.
+// Writes the line under a request's title, its type, an album's artist, its year, and for a show what it asks for
+// unless the seasons show elsewhere.
 //
 // Inputs
 // r [object]: The request.
@@ -270,7 +308,8 @@ export function when(iso) {
 // Output
 // [string]: The line.
 export function subline(r, t, noSeasons) {
-    var parts = [t.tr(r.Type === 'Series' ? 'LabelShow' : r.Type === 'Music' ? 'MusicArtist' : 'Movie')];
+    var parts = [t.tr(r.Type === 'Series' ? 'LabelShow' : r.Type === 'Music' ? 'MusicArtist' : r.Type === 'Album' ? 'MusicAlbum' : 'Movie')];
+    if (r.Type === 'Album' && r.ArtistName) parts.push(r.ArtistName);
     if (r.Year) parts.push(r.Year);
     if (r.Type === 'Series' && !noSeasons) parts.push(describeWanted(r, t));
     return parts.join(' · ');
@@ -346,7 +385,8 @@ export function bulkResultText(action, result, t) {
 }
 
 // statusCell
-// Draws a row's status, its badge and a line or two on what is happening, with a download's progress bar.
+// Draws a row's status, its badge and a line or two on what is happening, with a download's progress bar. One waiting
+// for its server says so.
 //
 // Inputs
 // r [object]: The request.
@@ -357,7 +397,9 @@ export function bulkResultText(action, result, t) {
 export function statusCell(r, shared) {
     var t = shared.t;
     var line = function (text) { return '<div class="stolon-table-item-sub">' + esc(text) + '</div>'; };
-    var html = shared.badge(statusColor(r.Status), statusLabel(r.Status, t));
+    var badge = requestBadge(r, t);
+    var html = shared.badge(badge.color, badge.label);
+    if (waitingFor(r)) html += line(t.format('RequestsHelpWaitingFor', waitingFor(r)));
     if (r.Status === 'PartiallyAvailable' && r.AvailableSeasons) html += line(t.format('RequestsHasSeasons', describeSeasons(r.AvailableSeasons, t)));
     var progress = progressLine(r, t);
     if (progress) {
@@ -398,6 +440,10 @@ export function detailItems(r, t, goesTo) {
         r.ProviderIds && r.ProviderIds.MusicBrainzArtist ? {
             label: 'MusicBrainz',
             value: { text: String(r.ProviderIds.MusicBrainzArtist), link: 'https://musicbrainz.org/artist/' + encodeURIComponent(r.ProviderIds.MusicBrainzArtist) }
+        } : null,
+        r.ProviderIds && r.ProviderIds.MusicBrainzReleaseGroup ? {
+            label: 'MusicBrainz',
+            value: { text: String(r.ProviderIds.MusicBrainzReleaseGroup), link: 'https://musicbrainz.org/release-group/' + encodeURIComponent(r.ProviderIds.MusicBrainzReleaseGroup) }
         } : null
     ].filter(Boolean);
 }
@@ -557,7 +603,7 @@ export default function (view) {
                 var r = item.Request || {};
                 return [subline(r, t), requesterLine(r, t), progressLine(r, t)];
             },
-            status: function (item) { var r = item.Request || {}; return { label: statusLabel(r.Status, t), color: statusColor(r.Status) }; },
+            status: function (item) { return requestBadge(item.Request || {}, t); },
             bulk: [{ verb: 'approve', text: t.tr('RequestsButtonApprove'), variant: 'primary' }, { verb: 'decline', text: t.tr('RequestsButtonReject') }, { verb: 'remove', text: t.tr('ButtonRemove'), variant: 'destructive' }],
             onBulk: function (verb) { bulk(verb); },
             onRowClick: function (item) { if (item.Request) showRequest(item.Request); },
@@ -698,7 +744,7 @@ export default function (view) {
     // Output
     // [HTMLSelectElement|null]: The select, or null when there is nothing to pick.
     function profilePicker(r, id) {
-        var choices = profiles.filter(function (p) { return p.Type === r.Type; });
+        var choices = profiles.filter(function (p) { return p.Type === serverType(r.Type); });
         if (choices.length < 2) return null;
         var placed = placedProfile(profiles, r);
         var picker = h('select', { is: 'emby-select', id: id || null, 'aria-label': shared.t.tr('RequestsLabelGoesTo') });
@@ -714,7 +760,7 @@ export default function (view) {
     // noteOnly
     // Tells whether a request's editor holds its note alone, a movie with no profile to pick.
     function noteOnly(r) {
-        return r.Type !== 'Series' && profiles.filter(function (p) { return p.Type === r.Type; }).length < 2;
+        return r.Type !== 'Series' && profiles.filter(function (p) { return p.Type === serverType(r.Type); }).length < 2;
     }
 
     // showRequest
@@ -732,6 +778,7 @@ export default function (view) {
             title: r.Title,
             subtitle: subline(r, t, true),
             detail: [
+                waitingFor(r) ? t.format('RequestsHelpWaitingFor', waitingFor(r)) : '',
                 r.Status === 'PartiallyAvailable' && r.AvailableSeasons ? t.format('RequestsHasSeasons', describeSeasons(r.AvailableSeasons, t)) : '',
                 progressLine(r, t),
                 r.Note && r.Status === 'Declined' ? r.Note : ''
@@ -802,7 +849,7 @@ export default function (view) {
             page: page,
             size: 'large',
             title: r.Title,
-            badge: { label: statusLabel(r.Status, t), color: statusColor(r.Status) },
+            badge: requestBadge(r, t),
             body: body,
             buttons: requestActions(r).map(function (key) {
                 return { text: t.tr(labels[key][0]), className: 'stolon-button ' + labels[key][1], action: function (close) { run[key](close); } };

@@ -1046,6 +1046,8 @@ public sealed partial class RequestService : IDisposable
             r.Progress = null;
             r.ProgressText = null;
             r.RetryAfterUtc = null;
+            r.WaitingForServer = false;
+            r.HeldApprover = null;
         });
         if (request is not null)
         {
@@ -1086,6 +1088,8 @@ public sealed partial class RequestService : IDisposable
             r.Progress = null;
             r.ProgressText = null;
             r.RetryAfterUtc = null;
+            r.WaitingForServer = false;
+            r.HeldApprover = null;
             r.RemovedFromArr = false;
             if (r.DecidedUtc is null)
             {
@@ -1365,6 +1369,8 @@ public sealed partial class RequestService : IDisposable
                     r.Progress = null;
                     r.ProgressText = null;
                     r.RetryAfterUtc = null;
+                    r.WaitingForServer = false;
+                    r.HeldApprover = null;
                 }
             });
             if (updated is null)
@@ -1578,7 +1584,7 @@ public sealed partial class RequestService : IDisposable
 
         try
         {
-            var waiting = _db.List(statuses: new[] { RequestStatus.Pending, RequestStatus.Approved })
+            var waiting = _db.List(statuses: new[] { RequestStatus.Pending, RequestStatus.Approved, RequestStatus.PartiallyAvailable })
                 .Where(r => r.WaitingForServer && ArrClient.IsConfigured(r.Type))
                 .OrderBy(r => r.CreatedUtc)
                 .ToList();
@@ -1649,7 +1655,8 @@ public sealed partial class RequestService : IDisposable
 
                 done++;
                 Interlocked.Increment(ref _version);
-                if (released.Status == RequestStatus.Approved)
+                // Approved, or partly in the library since and approved before, it's sent for what it still wants.
+                if (released.Status == RequestStatus.Approved || (released.Status == RequestStatus.PartiallyAvailable && released.DecidedUtc is not null))
                 {
                     await SendThenTellAsync(released, notify: false).ConfigureAwait(false);
                 }

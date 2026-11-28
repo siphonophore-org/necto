@@ -150,6 +150,37 @@ test('the Requests section of Settings fills every setting from the config', asy
     assert.match(section.textContent, /https:\/\/jellyfin\.example\.com\/requests\//);
 });
 
+test('serverTypes says which types have a server with an address and a complete profile', async function () {
+    var mod = await loadScript('necto_requests_sections.js');
+
+    assert.deepEqual(mod.serverTypes([radarr(), { Type: 'Series', Url: 'http://sonarr', Profiles: [] }, { Type: 'Music', Url: 'http://lidarr', Profiles: [{ QualityProfileId: 1, RootFolder: '/music' }] }]),
+        { Movie: true, Series: false, Music: false });
+    assert.deepEqual(mod.serverTypes([{ Type: 2, Url: 'http://lidarr', Profiles: [{ QualityProfileId: 1, RootFolder: '/music', MetadataProfileId: 2 }] }]), { Movie: false, Series: false, Music: true });
+    assert.deepEqual(mod.serverTypes(null), { Movie: false, Series: false, Music: false });
+});
+
+test('a type\'s settings show only while a server for it is set up, and the quota windows only with one', async function () {
+    var opened = await openTool('settings', config());
+    var section = opened.section('requests');
+    await settle(50);
+    var hidden = function (path, kind) { return section.querySelector('[data-field="' + path + '"]').closest(kind || '.inputContainer').classList.contains('stolon-hidden'); };
+
+    assert.equal(hidden('MovieQuotaDays'), false);
+    assert.equal(hidden('SeriesQuotaDays'), true);
+    assert.equal(hidden('MusicQuotaDays'), true);
+    assert.equal(hidden('FullSeriesOnly', '.checkboxContainer'), true);
+    assert.equal(hidden('AllowSpecials', '.checkboxContainer'), true);
+    assert.equal(hidden('AutoApproveRatings'), false);
+    assert.equal(section.querySelector('[data-part="RequestsHeaderQuotaWindows"]').classList.contains('stolon-hidden'), false);
+
+    var none = config();
+    none.Requests.ArrServers = [];
+    var empty = (await openTool('settings', none)).section('requests');
+    await settle(50);
+    assert.equal(empty.querySelector('[data-part="RequestsHeaderQuotaWindows"]').classList.contains('stolon-hidden'), true);
+    assert.equal(empty.querySelector('[data-field="AutoApproveRatings"]').closest('.inputContainer').classList.contains('stolon-hidden'), true);
+});
+
 test('Save writes the Requests settings back, with stored keys kept and the blocked titles left to their route', async function () {
     var cfg = config();
     var opened = await openTool('settings', cfg);

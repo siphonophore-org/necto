@@ -263,12 +263,58 @@ public sealed class RequestHarness : IDisposable
     /// <summary>Gets what was posted to Lidarr's add and command endpoints, in order.</summary>
     public ConcurrentQueue<(string Path, JsonNode? Body)> LidarrPosts { get; } = new();
 
+    /// <summary>Gets the albums the fake Lidarr holds, by release group id.</summary>
+    public ConcurrentDictionary<string, JsonObject> LidarrAlbums { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets or sets what the fake Lidarr answers everything with instead, such as when it's down.</summary>
+    public HttpStatusCode? LidarrFails { get; set; }
+
+    /// <summary>The release group id of the album the fake Lidarr finds by name.</summary>
+    public const string AlbumMbid = "1dc4c347-a1db-32aa-b14f-bc9cc507b843";
+
+    // An album as Lidarr's lookup describes it, with its artist.
+    private static JsonObject NewAlbum(string rgid) => new()
+    {
+        ["title"] = "Album " + rgid[..4],
+        ["foreignAlbumId"] = rgid,
+        ["releaseDate"] = "1999-05-01T00:00:00Z",
+        ["genres"] = new JsonArray("Rock"),
+        ["artist"] = new JsonObject { ["artistName"] = "Artist a74b", ["foreignArtistId"] = ArtistMbid },
+        ["images"] = new JsonArray(new JsonObject { ["coverType"] = "cover", ["remoteUrl"] = "https://imagecache.lidarr.audio/v1/cover.jpg" })
+    };
+
     // Answers as Lidarr would: an artist is found by its MusicBrainz id (lidarr:) or, by name, the one artist it knows.
     private HttpResponseMessage Lidarr(HttpRequestMessage request, string? body)
     {
         var uri = request.RequestUri!;
         var path = uri.AbsolutePath;
         var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        if (LidarrFails is { } failing)
+        {
+            return Json(failing, new JsonObject { ["message"] = "Down" });
+        }
+
+        if (request.Method == HttpMethod.Get && path == "/api/v1/album/lookup")
+        {
+            var term = query["term"] ?? string.Empty;
+            var rgid = term.StartsWith("lidarr:", StringComparison.Ordinal) ? term[7..] : AlbumMbid;
+            return Json(HttpStatusCode.OK, new JsonArray(LidarrAlbums.GetValueOrDefault(rgid)?.DeepClone() ?? NewAlbum(rgid)));
+        }
+
+        if (request.Method == HttpMethod.Get && path == "/api/v1/album")
+        {
+            return Json(HttpStatusCode.OK, LidarrAlbums.TryGetValue(query["foreignAlbumId"] ?? string.Empty, out var held) ? new JsonArray(held.DeepClone()) : new JsonArray());
+        }
+
+        if (request.Method == HttpMethod.Post && path == "/api/v1/album")
+        {
+            var album = JsonNode.Parse(body!)!.AsObject();
+            album["id"] = 700 + LidarrAlbums.Count;
+            LidarrAlbums[album["foreignAlbumId"]!.GetValue<string>()] = album;
+            LidarrPosts.Enqueue((path, album.DeepClone()));
+            return Json(HttpStatusCode.Created, album.DeepClone());
+        }
+
         if (request.Method == HttpMethod.Get && path == "/api/v1/artist/lookup")
         {
             var term = query["term"] ?? string.Empty;
