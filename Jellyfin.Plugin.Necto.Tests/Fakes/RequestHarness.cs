@@ -41,6 +41,8 @@ public sealed class RequestHarness : IDisposable
 
     public const string SonarrUrl = "http://sonarr.test";
 
+    public const string LidarrUrl = "http://lidarr.test";
+
     /// <summary>The fake server's id, which the request page is served with.</summary>
     public const string ServerId = "5e1f0c2a9b8d4e7f8a6b3c2d1e0f9a8b";
 
@@ -238,6 +240,76 @@ public sealed class RequestHarness : IDisposable
             return false;
         });
 
+    /// <summary>Adds one Lidarr with one profile to the servers set up, answered by the fake.</summary>
+    public void UseLidarr()
+        => Plugin.MutateConfiguration(c =>
+        {
+            c.Requests.ArrServers.Add(new ArrServer
+            {
+                Id = "lidarr1",
+                Name = "Lidarr",
+                Type = RequestType.Music,
+                Url = LidarrUrl,
+                ApiKey = "key",
+                IsDefault = true,
+                Profiles = new List<ArrProfileOption> { new() { Id = "lossless", Name = "Lossless", QualityProfileId = 2, MetadataProfileId = 3, RootFolder = "/music" } }
+            });
+            return false;
+        });
+
+    /// <summary>Gets the artists the fake Lidarr holds, by MusicBrainz id.</summary>
+    public ConcurrentDictionary<string, JsonObject> LidarrArtists { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets what was posted to Lidarr's add and command endpoints, in order.</summary>
+    public ConcurrentQueue<(string Path, JsonNode? Body)> LidarrPosts { get; } = new();
+
+    // Answers as Lidarr would: an artist is found by its MusicBrainz id (lidarr:) or, by name, the one artist it knows.
+    private HttpResponseMessage Lidarr(HttpRequestMessage request, string? body)
+    {
+        var uri = request.RequestUri!;
+        var path = uri.AbsolutePath;
+        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        if (request.Method == HttpMethod.Get && path == "/api/v1/artist/lookup")
+        {
+            var term = query["term"] ?? string.Empty;
+            var mbid = term.StartsWith("lidarr:", StringComparison.Ordinal) ? term[7..] : ArtistMbid;
+            var held = LidarrArtists.GetValueOrDefault(mbid);
+            return Json(HttpStatusCode.OK, new JsonArray(held?.DeepClone() ?? new JsonObject
+            {
+                ["artistName"] = "Artist " + mbid[..4],
+                ["foreignArtistId"] = mbid,
+                ["overview"] = "A band.",
+                ["genres"] = new JsonArray("Rock"),
+                ["images"] = new JsonArray(new JsonObject { ["coverType"] = "poster", ["remoteUrl"] = "https://imagecache.lidarr.audio/v1/poster.jpg" })
+            }));
+        }
+
+        if (request.Method == HttpMethod.Get && path == "/api/v1/artist")
+        {
+            return Json(HttpStatusCode.OK, LidarrArtists.TryGetValue(query["mbId"] ?? string.Empty, out var held) ? new JsonArray(held.DeepClone()) : new JsonArray());
+        }
+
+        if (request.Method == HttpMethod.Post && path == "/api/v1/artist")
+        {
+            var artist = JsonNode.Parse(body!)!.AsObject();
+            artist["id"] = 900 + LidarrArtists.Count;
+            LidarrArtists[artist["foreignArtistId"]!.GetValue<string>()] = artist;
+            LidarrPosts.Enqueue((path, artist.DeepClone()));
+            return Json(HttpStatusCode.Created, artist.DeepClone());
+        }
+
+        if (request.Method == HttpMethod.Post && path == "/api/v1/command")
+        {
+            LidarrPosts.Enqueue((path, body is null ? null : JsonNode.Parse(body)));
+            return Json(HttpStatusCode.Created, new JsonObject { ["id"] = 1 });
+        }
+
+        return Json(HttpStatusCode.NotFound, null);
+    }
+
+    /// <summary>The MusicBrainz id of the artist the fake Lidarr finds by name.</summary>
+    public const string ArtistMbid = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
+
     public void Dispose()
     {
         Requests.Dispose();
@@ -259,6 +331,11 @@ public sealed class RequestHarness : IDisposable
         if (uri.Host == "sonarr.test")
         {
             return Sonarr(request, body);
+        }
+
+        if (uri.Host == "lidarr.test")
+        {
+            return Lidarr(request, body);
         }
 
         if (uri.Host != "radarr.test")

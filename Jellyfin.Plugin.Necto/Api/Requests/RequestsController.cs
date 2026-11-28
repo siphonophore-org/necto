@@ -928,7 +928,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
             return Forbid();
         }
 
-        if (lookup is null || !Enum.IsDefined(lookup.Type) || lookup.Type is not (RequestType.Movie or RequestType.Series))
+        if (lookup is null || !Enum.IsDefined(lookup.Type))
         {
             return BadRequest();
         }
