@@ -668,10 +668,8 @@ public sealed class IssueService
                 _ => IssueState.Reported
             };
             found.DecidedBy = admin.UserName;
-            if (text is not null)
-            {
-                found.Notes.Add(new IssueNote { UserId = admin.UserId, User = admin.UserName, Text = text, Time = now, Admin = true });
-            }
+            // Each decision is noted, with or without words, so the issue's notes show who decided what and when.
+            found.Notes.Add(new IssueNote { UserId = admin.UserId, User = admin.UserName, Text = text ?? string.Empty, Time = now, Admin = true, Action = action });
 
             found.UpdatedUtc = now;
             _db.UpdateIssue(found);

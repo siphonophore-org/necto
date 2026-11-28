@@ -57,7 +57,7 @@ Each issue keeps the item's file as it was reported, with its path, size, and th
 * Select rows to **Resolve**, **Confirm**, or **Decline** them together, with one note. Rows in a state that does not take the choice are skipped.
 * With no issues at all, the page says "No issues yet." in place of the list. A search or a filter other than **All** that finds nothing says "No issues match."
 
-Select a row to open the issue in a sidecar, with its reporters, its file, and every note in order. It offers **Confirm** a reported issue, **Resolve** or **Decline** an open one, **Reopen** a closed one, **Open in library**, and **Open in Sonarr** or **Open in Radarr**. Each action asks for a note, shown to the reporters, which may be left blank.
+Select a row to open the issue in a sidecar, with its file, then **Reported by**, which shows each reporter with their picture, when they reported, and what they said is wrong, and every note and decision in order. A decision reads as its manager's name and what they did, such as "JPKribs confirmed the issue", with its note under it. It offers **Confirm** a reported issue, **Resolve** or **Decline** an open one, **Reopen** a closed one, **Open in library**, and **Open in Sonarr** or **Open in Radarr**. Each action asks for a note, shown to the reporters, which may be left blank.
 
 While **Enable issues** is off, **Issues** leaves the sidebar, and opened by its address it says "Issues is off. Turn it on in Settings to take reports."
 

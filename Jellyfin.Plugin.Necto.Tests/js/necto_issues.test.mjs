@@ -112,6 +112,7 @@ test('an issue is named as the server names it, with what the reporters say is w
     assert.equal(mod.titleOf({ ItemType: 'Movie', Title: 'Dune (2021)', Year: 2021 }, t), 'Dune (2021)');
     assert.equal(mod.subline(issue(), t), 'The Long Night · Audio, Subtitles');
     assert.deepEqual(mod.noteItems(issue().Notes).map(function (n) { return [n.title, n.body, n.icon]; }), [['viewer', 'Sound drops out.', 'person']]);
+    assert.deepEqual(mod.noteItems([{ User: 'admin', Text: '', Action: 0 }], null, t).map(function (n) { return [n.title, n.icon, n.status]; }), [['admin confirmed the issue', 'report', 'red']]);
     globalThis.ApiClient.getUrl = function (path) { return path; };
     var pictured = mod.noteItems([{ UserId: 'u1', User: 'viewer', Text: 'Hi', Time: '2026-11-26T12:00:00Z' }], { u1: 'tag' })[0];
     assert.deepEqual([pictured.avatar, pictured.avatarLabel, pictured.icon], ['Users/u1/Images/Primary', 'viewer', undefined]);
@@ -195,12 +196,17 @@ test('Resolve asks for a note and posts it to the issue\'s Resolve route', async
 
 test('a closed issue opens with Reopen only', async function () {
     var opened = await openPage({ Issues: { Enabled: true } });
-    opened.handle.showIssue(issue({ State: 'Declined', DecidedBy: 'admin' }));
+    var declined = issue({ State: 'Declined', DecidedBy: 'admin' });
+    declined.Notes = declined.Notes.concat([{ UserId: 'a1', User: 'admin', Text: 'Plays fine here.', Time: '2026-11-27T12:00:00Z', Admin: true, Action: 'Decline' }]);
+    opened.handle.showIssue(declined);
     await settle(50);
 
     var sidecar = opened.dom.document.querySelector('.stolon-sidecar');
     assert.deepEqual(texts(sidecar.querySelector('.stolon-sidecar-shelf'), 'button'), ['Open in library', 'Reopen']);
-    assert.match(sidecar.textContent, /Decided by/);
+    // The reporters and the decision show in Reported by, as a request's Requester section shows its approval.
+    var reporters = sidecar.querySelector('[data-role="reporters"]');
+    assert.match(reporters.textContent, /admin declined the issue[\s\S]*Plays fine here\./);
+    assert.match(reporters.textContent, /Reported /);
 });
 
 test('with no issues at all the table stays, with its search and filters, and says No issues yet', async function () {

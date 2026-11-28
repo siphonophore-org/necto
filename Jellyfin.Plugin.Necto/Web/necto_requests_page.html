@@ -2880,7 +2880,8 @@
             var chip = S.webStatusTag(issueStateName(issue.State));
             var who = function (id, name) { return id === me.UserId ? str('RequestsRequesterYou') : name; };
             var by = admin && reporters.length ? str('IssuesReportedBy', reporters.map(function (r) { return who(r.UserId, r.UserName); }).join(', ')) : '';
-            var notes = (issue.Notes || []).map(function (n) {
+            // A decision made without words is noted for the dashboard, and leaves nothing to show here.
+            var notes = (issue.Notes || []).filter(function (n) { return !!n.Text; }).map(function (n) {
                 return { by: n.UserId === me.UserId ? str('RequestsRequesterYou') : admin ? n.User : n.Admin ? str('RequestsLabelAdministrator') : n.User, text: n.Text };
             });
             return S.webNoteRow({ title: types.join(', '), secondary: longDate(issue.CreatedUtc), asideHtml: chip, by: by, notes: notes });

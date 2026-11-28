@@ -26,4 +26,7 @@ public class IssueNote
 
     /// <summary>Gets or sets a value indicating whether an administrator wrote it with a decision, rather than a reporter with their report.</summary>
     public bool Admin { get; set; }
+
+    /// <summary>Gets or sets the decision an administrator's note came with, or null for a note with no decision.</summary>
+    public IssueAction? Action { get; set; }
 }

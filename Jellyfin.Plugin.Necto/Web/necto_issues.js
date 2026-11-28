@@ -272,24 +272,42 @@ function when(iso) {
     return !iso || isNaN(d) ? '' : d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
+// DECISIONS
+// How each decision reads in an issue's notes, as a request's approval does: its words, its icon, and its color.
+var DECISIONS = {
+    Confirm: { key: 'IssuesNoteConfirmed', icon: 'report', status: 'red' },
+    Resolve: { key: 'IssuesNoteResolved', icon: 'check', status: 'green' },
+    Decline: { key: 'IssuesNoteDeclined', icon: 'block', status: 'gray' },
+    Reopen: { key: 'IssuesNoteReopened', icon: 'replay', status: 'orange' }
+};
+var ACTION_NAMES = ['Confirm', 'Resolve', 'Decline', 'Reopen'];
+
 // noteItems
 // Turns an issue's notes into timeline entries in the order they were written, each with its writer and time, and the
-// writer's picture in its marker, or a person for a writer without one.
+// writer's picture in its marker, or a person for a writer without one. A note that came with a decision reads as
+// the decision, such as JPKribs confirmed the issue, with the note's words under it.
 //
 // Inputs
-// notes [object[]]: The notes, as UserId, User, Text, and Time.
+// notes [object[]]: The notes, as UserId, User, Text, Time, and Action.
 // tags [object]: Each user's picture tag by compact id, or null while they are not read. [optional]
+// t [object]: The strings, for the decisions. [optional]
 //
 // Output
 // [object[]]: The entries.
-export function noteItems(notes, tags) {
+export function noteItems(notes, tags, t) {
     return (notes || []).map(function (n) {
+        var action = typeof n.Action === 'number' ? ACTION_NAMES[n.Action] : n.Action;
+        var decision = t && action ? DECISIONS[action] : null;
+        if (decision) {
+            return { title: t.format(decision.key, n.User || ''), time: when(n.Time), datetime: n.Time || undefined, body: n.Text || '', icon: decision.icon, status: decision.status };
+        }
         return nectoModule.withAvatar({ title: n.User || '', time: when(n.Time), datetime: n.Time || undefined, body: n.Text || '' }, n.UserId, n.User, tags);
     });
 }
 
 // detailItems
-// Lists an issue's details for its sidecar: its reporters and their types, when it was reported, who decided it, and its file.
+// Lists an issue's details for its sidecar: its file. Who reported it and who decided it are in its Reported by
+// section.
 //
 // Inputs
 // issue [object]: The issue.
@@ -299,9 +317,6 @@ export function noteItems(notes, tags) {
 // [object[]]: The label and value pairs.
 export function detailItems(issue, t) {
     return [
-        { label: t.tr('IssuesLabelReportedBy'), value: (issue.Reporters || []).map(function (r) { return t.format('IssuesValueReporterType', r.UserName, typeName(r.Type, t)); }).join(', ') },
-        { label: t.tr('IssuesLabelReportedOn'), value: when(issue.CreatedUtc) },
-        issue.DecidedBy ? { label: t.tr('IssuesLabelDecidedBy'), value: issue.DecidedBy } : null,
         issue.Path ? { label: t.tr('File'), value: { text: issue.Path, mono: true } } : null
     ].filter(Boolean);
 }
@@ -499,13 +514,21 @@ export default function (view) {
         });
         var items = detailItems(issue, t);
         var details = nectoModule.createDefinitionList({ items: items });
-        var notes = (issue.Notes || []).length ? nectoModule.createTimeline({ items: noteItems(issue.Notes, imageTags) }) : null;
+        // The reporters with their pictures, then the notes and decisions, as a request's Requester section shows them.
+        var chips = (issue.Reporters || []).map(function (r) {
+            return nectoModule.createUserChip({ name: r.UserName, image: nectoModule.userImage(r.UserId, imageTags), text: t.format('IssuesValueReportedOn', when(r.ReportedUtc || issue.CreatedUtc), typeName(r.Type, t)) });
+        });
+        var notes = (issue.Notes || []).length ? nectoModule.createTimeline({ items: noteItems(issue.Notes, imageTags, t) }) : null;
+        var reporters = nectoModule.createCollapsibleSection({
+            title: t.tr('IssuesLabelReportedBy'), icon: 'person', collapsible: false,
+            content: h('div', { class: 'stolon-stack', 'data-role': 'reporters' }, chips.map(function (c) { return c.element; }).concat(notes ? [notes.element] : []))
+        });
         var status = h('div', { class: 'stolon-status-text', role: 'alert', 'data-role': 'status' });
         var body = h('div', { class: 'stolon-stack', 'data-role': 'issue-detail' }, [
             card.element,
             issue.FileChanged ? h('div', { class: 'stolon-warn', text: t.tr('IssuesHelpFileChanged') }) : null,
-            details.element,
-            notes ? nectoModule.createCollapsibleSection({ title: t.tr('LabelNotes'), icon: 'forum', collapsible: false, content: notes.element }).element : null,
+            items.length ? details.element : null,
+            reporters.element,
             status
         ]);
         var buttons = [];

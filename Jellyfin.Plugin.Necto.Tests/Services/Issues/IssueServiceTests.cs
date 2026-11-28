@@ -92,6 +92,23 @@ public sealed class IssueServiceTests : IDisposable
     }
 
     /// <summary>
+    /// Each decision is noted with its action, so the dashboard shows who decided what.
+    /// True: a confirm with no words and a resolve with words both become notes.
+    /// False: a decision without words would leave no trace in the notes.
+    /// </summary>
+    [Fact]
+    public void Decide_NotesEachDecision_WithOrWithoutWords()
+    {
+        var issue = Report(_viewer, IssueType.Video);
+        _h.Issues.Decide(_h.Access(_admin), issue.Id, IssueAction.Confirm, null);
+        var decided = _h.Issues.Decide(_h.Access(_admin), issue.Id, IssueAction.Resolve, "Replaced the file.").Issue!;
+
+        var notes = decided.Notes.Where(n => n.Admin).ToList();
+        Assert.Equal(new IssueAction?[] { IssueAction.Confirm, IssueAction.Resolve }, notes.Select(n => n.Action));
+        Assert.Equal(new[] { string.Empty, "Replaced the file." }, notes.Select(n => n.Text));
+    }
+
+    /// <summary>
     /// Activity entries name who did what on which title, without the note.
     /// True: the log reads Viewer reported a video issue on The Lighthouse Keeper (2019).
     /// False: the log would lose who acted, or show a private note.
