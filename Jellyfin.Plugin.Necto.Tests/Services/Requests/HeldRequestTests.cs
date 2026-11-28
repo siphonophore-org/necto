@@ -165,6 +165,94 @@ public sealed class HeldRequestTests : IDisposable
         Assert.Equal("Artist a74b", described.ArtistName);
     }
 
+    /// <summary>
+    /// A second Radarr that's long offline holds up no request for the first: one made while it's down doesn't wait,
+    /// and one already waiting goes on once its own Radarr answers.
+    /// True: a 4K Radarr being down doesn't stop every movie request.
+    /// False: every movie request would wait for a server it isn't going to.
+    /// </summary>
+    [Fact]
+    public async Task CheckWaitingAsync_OtherServerOffline_AsksOnlyItsOwn()
+    {
+        var viewer = H.AddUser("viewer");
+        H.RadarrFails = HttpStatusCode.ServiceUnavailable;
+        var waiting = (await H.Requests.SubmitAsync(H.Access(viewer), Movie(607), CancellationToken.None, SendWait)).Request!;
+        Assert.True(waiting.WaitingForServer);
+
+        H.AddOfflineRadarr();
+        H.RadarrFails = null;
+        var fresh = (await H.Requests.SubmitAsync(H.Access(viewer), Movie(608), CancellationToken.None, SendWait)).Request!;
+        Assert.False(fresh.WaitingForServer);
+        Assert.Equal("radarr1", fresh.ServerId);
+
+        Assert.Equal(1, await H.Requests.CheckWaitingAsync(CancellationToken.None));
+        Assert.False(H.Db.Get(waiting.Id)!.WaitingForServer);
+    }
+
+    /// <summary>
+    /// An administrator approving a waiting request whose server answers again sends it at once, without waiting for
+    /// the next check.
+    /// True: an approval goes to the server as soon as it can.
+    /// False: an approved request would sit waiting until the next check.
+    /// </summary>
+    [Fact]
+    public async Task ApproveAsync_WaitingServerAnswers_SendsAtOnce()
+    {
+        var viewer = H.AddUser("viewer");
+        H.RadarrFails = HttpStatusCode.ServiceUnavailable;
+        var request = (await H.Requests.SubmitAsync(H.Access(viewer), Movie(609), CancellationToken.None, SendWait)).Request!;
+
+        H.RadarrFails = null;
+        var approved = await H.Requests.ApproveAsync(request.Id, "admin", CancellationToken.None, waitFor: SendWait);
+
+        Assert.Equal(RequestStatus.Approved, approved!.Status);
+        Assert.False(approved.WaitingForServer);
+        Assert.NotNull(approved.ArrId);
+        Assert.Contains(H.RadarrPosts, p => p.Path == "/api/v3/movie");
+    }
+
+    /// <summary>
+    /// A waiting request whose type has no server left in Settings is declined, saying why.
+    /// True: a request for a server that was removed is closed with a reason.
+    /// False: it would wait for ever, skipped by every check.
+    /// </summary>
+    [Fact]
+    public async Task CheckWaitingAsync_ServerRemoved_Declines()
+    {
+        var viewer = H.AddUser("viewer");
+        H.RadarrFails = HttpStatusCode.ServiceUnavailable;
+        var request = (await H.Requests.SubmitAsync(H.Access(viewer), Movie(610), CancellationToken.None, SendWait)).Request!;
+
+        H.Plugin.MutateConfiguration(c =>
+        {
+            c.Requests.ArrServers = c.Requests.ArrServers.Where(server => server.Type != RequestType.Movie).ToList();
+            return false;
+        });
+        await H.Requests.CheckWaitingAsync(CancellationToken.None);
+
+        var declined = H.Db.Get(request.Id)!;
+        Assert.Equal(RequestStatus.Declined, declined.Status);
+        Assert.Equal("No Radarr is set up to take this request.", declined.Note);
+        Assert.False(H.Requests.AnyWaiting);
+    }
+
+    /// <summary>
+    /// A trusted request made while its server is down keeps who approves it from the moment it's made.
+    /// True: a check that releases it at once still approves and sends it.
+    /// False: a check between making it and keeping its approver would leave it pending.
+    /// </summary>
+    [Fact]
+    public async Task SubmitAsync_TrustedWhileDown_KeepsItsApproverAsItIsMade()
+    {
+        var admin = H.AddUser("admin", admin: true);
+        H.RadarrFails = HttpStatusCode.ServiceUnavailable;
+
+        var request = (await H.Requests.SubmitAsync(H.Access(admin), Movie(611), CancellationToken.None, SendWait)).Request!;
+
+        Assert.Equal("admin", request.HeldApprover);
+        Assert.Equal("admin", H.Db.Get(request.Id)!.HeldApprover);
+    }
+
     private static async Task WaitFor(Func<bool> condition)
     {
         for (var i = 0; i < 100 && !condition(); i++)

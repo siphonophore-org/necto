@@ -13,11 +13,13 @@ A type can be requested only while a server is set up for it: movies with a Rada
 
 ### Waiting for a Server
 
-A request is still made while its type's server is set up but does not answer. It waits as **Waiting for Radarr**, or the name of its server, on the request page and in the **Requests** tool, and an administrator can approve or reject it meanwhile. Necto asks the server again every two minutes and at each **Refresh status**. Once the server answers:
+A request is still made while its own server is set up but does not answer. Another server of the type, such as a second 4K Radarr that is offline, holds nothing up. It waits as **Waiting for Radarr**, or the name of its server, on the request page and in the **Requests** tool, and an administrator can approve or reject it meanwhile. Necto asks its server again every two minutes, at each **Refresh status**, and when an administrator approves it. Once the server answers:
 
 * A title the server already looks after is rejected, with the reason "This is already waiting to download."
 * An artist or album Lidarr cannot find is rejected, with Lidarr's reason.
 * Any other request goes on. An approved one is sent, one from a group that auto approves its type is approved and sent, and the rest wait for approval.
+
+A waiting request whose type has no server left in **Settings** is rejected, with the reason "No Radarr is set up to take this request.", or its server type's name.
 
 ## The Request Page
 
@@ -41,7 +43,7 @@ Titles in libraries the viewer cannot see are never marked as in the library, an
 
 Open a title and select **Request**. The form asks for the **Profile**, the **Seasons** of a show, its **Specials** while **Allow specials** is on, and an optional **Note**. It says whether the request needs approval, and shows a bar for each limit the request counts against. A request past a limit cannot be sent.
 
-An artist is requested whole: Lidarr adds it with every album its metadata profile keeps, and those released later. An album is requested on its own: Lidarr adds it monitored, and adds its artist when it does not have it, with nothing else of the artist monitored. An album request is kept by its MusicBrainz release group id, so it never blocks its artist or the artist's other albums, and it turns available once the library has that album, matched by the same id. Artists and albums share the **Music** permissions on groups, and one **Music quota** counts them together. The blocklist's title list does not hold artists or albums.
+An artist is requested whole: Lidarr adds it with every album its metadata profile keeps, and those released later. An album is requested on its own: Lidarr adds it monitored, and adds its artist when it does not have it, with nothing else of the artist monitored. An album request is kept by its MusicBrainz release group id, so it never blocks its artist or the artist's other albums, and it turns available once the library has that album, matched by that id alone and never by its name and year. An artist or album request keeps Lidarr's genres. Artists and albums share the **Music** permissions on groups, and one **Music quota** counts them together. The blocklist's title list does not hold artists or albums.
 
 While a request waits, its requester can change its seasons, profile, and note, or cancel it. Someone else who wants the same title selects **Join request**, which costs no quota, and hears about it as its requester does, without the requester's note or the reason, and without the requester's name unless they may see requesters. When a requester cancels a request others joined, the first who joined takes it over if it fits their own limits.
 
@@ -124,7 +126,7 @@ The servers are a table with a search. Each row names the server, its address, a
 
 **Test and load options** checks the connection and loads the server's quality profiles, root folders, and tags, and for Lidarr its metadata profiles. Radarr and Sonarr are asked through their v3 API, and Lidarr through its v1 API. Each profile has a **Name**, a **Quality profile**, a **Root folder**, **Tags**, and for Radarr **Minimum availability**, for Sonarr **Series type** and **Season folders**, or for Lidarr a **Metadata profile**. A saved key belongs to its address, so changing the address asks for the key again.
 
-A movie Radarr monitors or has the file for cannot be requested, and neither can seasons Sonarr monitors or has in full, or an artist or album Lidarr monitors.
+A movie Radarr monitors or has the file for cannot be requested, and neither can seasons Sonarr monitors or has in full, an album Lidarr monitors, or an artist Lidarr monitors with every new album. An artist Lidarr added for an album alone can still be requested. Sending it monitors the artist with every new album and every album it lists, then searches for it.
 
 ### Discovery
 

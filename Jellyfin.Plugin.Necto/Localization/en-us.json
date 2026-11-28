@@ -1791,6 +1791,7 @@
   "RequestsErrorArrEnterKeyAgain": "Enter {0}'s API key again for its new address.",
   "RequestsErrorArrExternalScheme": "{0}'s external URL must start with http:// or https://.",
   "RequestsErrorArrMovieNotFound": "{0} could not find this movie by its TMDb or IMDb id.",
+  "RequestsErrorArrNone": "No {0} is set up to take this request.",
   "RequestsErrorArrNoSpecialsYet": "{0} has not listed this show's specials yet.",
   "RequestsErrorArrRefusedKey": "{0} refused the API key.",
   "RequestsErrorArrShowNotFound": "{0} could not find this show.",

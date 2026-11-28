@@ -467,33 +467,6 @@ public sealed partial class RequestService : IDisposable
             }
         }
 
-        // A title a Radarr or Sonarr is already looking after (a monitored movie, or every season still wanted monitored
-        // there) is on its way, so it can't be requested, by administrators either. One it holds but has let go of can,
-        // and sending it switches it back on. One whose server doesn't answer is made and waits for it: the server is
-        // asked once it answers (see CheckWaitingAsync), and the request is sent only then.
-        // Specials aren't asked about: Sonarr looks after them one by one, which sending them works out.
-        switch (specials is not null || waiting ? false : await HasAsync(submit.Type, title, submit.Year, ids, seasons, cancellationToken).ConfigureAwait(false))
-        {
-            case true:
-                return (null, Say(access, TranslationKeys.RequestsErrorAlreadyWaiting));
-            case null:
-                waiting = true;
-                break;
-        }
-
-        if (waiting)
-        {
-            _logger.LogInformation("{Server} did not answer for {Title}, so the request from {User} waits for it", ArrClient.NameFor(submit.Type), title, access.UserName);
-        }
-
-        var seasonCount = seasons?.Count ?? described?.ExpectedEpisodes?.Keys.Count(k => k > 0);
-
-        // A whole show whose seasons can't be counted would slip past a season limit, so with one it's refused.
-        if (submit.Type == RequestType.Series && seasonCount is null && access.MaxSeasonsPerShow > 0)
-        {
-            return (null, Say(access, TranslationKeys.RequestsErrorSeasonsUncounted));
-        }
-
         // The profile picked, from the ones the requester sees; the first of them (the default server's, when they may
         // pick it) when none was sent.
         var permissions = access.Permissions ?? PermissionRules.For(config, access.UserId, access.IsAdministrator);
@@ -505,6 +478,47 @@ public sealed partial class RequestService : IDisposable
         }
 
         var target = options.Count == 0 ? null : ArrServers.Resolve(config, submit.Type, picked.Length > 0 ? picked : options[0].Id);
+
+        // A title a Radarr or Sonarr is already looking after (a monitored movie, or every season still wanted monitored
+        // there) is on its way, so it can't be requested, by administrators either. One it holds but has let go of can,
+        // and sending it switches it back on. One whose own server doesn't answer is made and waits for it: the server
+        // is asked once it answers (see CheckWaitingAsync), and the request is sent only then. Another server of the
+        // type that doesn't answer holds nothing up.
+        // Specials aren't asked about: Sonarr looks after them one by one, which sending them works out.
+        var placed = new MediaRequest { Type = submit.Type, Title = title, Year = submit.Year, ProviderIds = ids, Seasons = seasons, ServerId = target?.Server.Id, ProfileId = target?.Profile.Id };
+        switch (specials is not null || waiting ? false : await HasAsync(placed, everyServer: true, cancellationToken).ConfigureAwait(false))
+        {
+            case true:
+                return (null, Say(access, TranslationKeys.RequestsErrorAlreadyWaiting));
+            case null:
+                waiting = true;
+                break;
+        }
+
+        if (waiting)
+        {
+            _logger.LogInformation("{Server} did not answer for {Title}, so the request from {User} waits for it", ArrClient.NameFor(placed), title, access.UserName);
+        }
+
+        // Approved straight away for administrators and users trusted with the type, and for anyone when the title's
+        // age rating is on the auto-approve list. One waiting for its server keeps who approves it, and is approved
+        // once the server has been asked.
+        var trusted = submit.Type switch
+        {
+            RequestType.Movie => access.AutoApproveMovies,
+            RequestType.Series => access.AutoApproveShows,
+            _ => access.AutoApproveMusic
+        };
+        var byRating = facts.Rating is { } rating && config.AutoApproveRatings.Contains(rating, StringComparer.OrdinalIgnoreCase);
+        var approver = trusted ? access.UserName : byRating ? "Auto-approved (" + facts.Rating + ")" : null;
+
+        var seasonCount = seasons?.Count ?? described?.ExpectedEpisodes?.Keys.Count(k => k > 0);
+
+        // A whole show whose seasons can't be counted would slip past a season limit, so with one it's refused.
+        if (submit.Type == RequestType.Series && seasonCount is null && access.MaxSeasonsPerShow > 0)
+        {
+            return (null, Say(access, TranslationKeys.RequestsErrorSeasonsUncounted));
+        }
 
         // One each: a movie, or a show however many of its seasons.
         const int cost = 1;
@@ -555,6 +569,9 @@ public sealed partial class RequestService : IDisposable
                 Seasons = seasons,
                 Specials = specials,
                 ExpectedEpisodes = described?.ExpectedEpisodes,
+
+                // An artist's or album's genres are Lidarr's, as TMDb has no music. One waiting for Lidarr has none yet.
+                Genres = RequestTypes.IsMusic(submit.Type) ? artist?.Genres.ToList() ?? new List<string>() : null,
                 UserId = access.UserId,
                 UserName = access.UserName,
                 RequesterNote = Truncate(submit.Note, 500),
@@ -566,7 +583,8 @@ public sealed partial class RequestService : IDisposable
                 ServerId = target?.Server.Id,
                 ProfileId = target?.Profile.Id,
                 QuotaCost = cost,
-                WaitingForServer = waiting
+                WaitingForServer = waiting,
+                HeldApprover = waiting ? approver : null
             };
             _db.Insert(created);
             Interlocked.Increment(ref _version);
@@ -586,27 +604,15 @@ public sealed partial class RequestService : IDisposable
 
         // Its genres as TMDb names them, the names the page filters by, filled in once it's made: making a request
         // never waits on TMDb. If TMDb doesn't answer, the hourly task fills them in.
-        _ = FillGenresOfAsync(request.Id, request.Type, request.ProviderIds);
-
-        // Approved straight away for administrators and users trusted with the type, and for anyone when the
-        // title's age rating is on the auto-approve list. The request exists now, so a requester going away mid-way
-        // doesn't leave it waiting unannounced.
-        // One waiting for its server is approved once the server has been asked.
-        var trusted = submit.Type switch
+        if (request.Genres is null)
         {
-            RequestType.Movie => access.AutoApproveMovies,
-            RequestType.Series => access.AutoApproveShows,
-            _ => access.AutoApproveMusic
-        };
-        var byRating = facts.Rating is { } rating && config.AutoApproveRatings.Contains(rating, StringComparer.OrdinalIgnoreCase);
-        if ((trusted || byRating) && request.WaitingForServer)
-        {
-            var approver = trusted ? access.UserName : "Auto-approved (" + facts.Rating + ")";
-            request = Change(request.Id, r => r.Status == RequestStatus.Pending && r.WaitingForServer, r => r.HeldApprover = approver) ?? request;
+            _ = FillGenresOfAsync(request.Id, request.Type, request.ProviderIds);
         }
-        else if (trusted || byRating)
+
+        // The request exists now, so a requester going away mid-way doesn't leave it waiting unannounced.
+        if (approver is not null && !request.WaitingForServer)
         {
-            request = await ApproveAsync(request.Id, trusted ? access.UserName : "Auto-approved (" + facts.Rating + ")", CancellationToken.None, notify: false, waitFor: sendWait).ConfigureAwait(false) ?? request;
+            request = await ApproveAsync(request.Id, approver, CancellationToken.None, notify: false, waitFor: sendWait).ConfigureAwait(false) ?? request;
         }
 
         _notifier.Notify(NotificationEvent.Created, request);
@@ -846,6 +852,13 @@ public sealed partial class RequestService : IDisposable
         {
             foreach (var request in _db.WithoutGenres(GenreFillBatch))
             {
+                // TMDb has no music, so an artist or album without genres is kept as having none and the rest go on.
+                if (RequestTypes.IsMusic(request.Type))
+                {
+                    Change(request.Id, r => r.Genres is null, r => r.Genres = new List<string>(), touch: false);
+                    continue;
+                }
+
                 // TMDb not answering leaves the rest for the next run, rather than waiting on it for each. A title TMDb
                 // doesn't know is marked as having none.
                 if (await _tmdb.GenresOfAsync(request.Type, request.ProviderIds, budget.Token).ConfigureAwait(false) is not { } genres)
@@ -948,21 +961,11 @@ public sealed partial class RequestService : IDisposable
                 userId: request.UserId);
         }
 
-        // One waiting for its server stays approved and is sent once the server answers and doesn't have it.
-        if (request.WaitingForServer)
-        {
-            if (notify)
-            {
-                _notifier.Notify(NotificationEvent.Approved, request);
-            }
-
-            return request;
-        }
-
         // Sent on its own, so it finishes even if the administrator's page goes away mid-way. The answer waits a moment
         // for it: a server that answers quickly is reported as it went, and a slow one finishes in the background (one
-        // cut short is sent again by the status sync).
-        var sending = SendThenTellAsync(request, notify);
+        // cut short is sent again by the status sync). One waiting for its server asks that server first, and stays
+        // approved and waiting while it still doesn't answer.
+        var sending = request.WaitingForServer ? ReleaseApprovedAsync(request, notify) : SendThenTellAsync(request, notify);
         if (await Task.WhenAny(sending, Task.Delay(waitFor ?? SendWait, CancellationToken.None)).ConfigureAwait(false) == sending)
         {
             return await sending.ConfigureAwait(false);
@@ -1567,13 +1570,12 @@ public sealed partial class RequestService : IDisposable
     public bool AnyWaiting => _db.OpenRequests().Any(r => r.WaitingForServer);
 
     /// <summary>
-    /// Checks the requests waiting for their server, whose server didn't answer when they were made, oldest first. For
-    /// each whose server answers now, it asks whether the server already has the title: one it has is declined, as it's
-    /// on its way, and any other goes on as it would have, sent at once when approved, or approved now for someone
-    /// whose requests are approved as they are made. A server that still doesn't answer is asked again next time, and
-    /// is not asked about its other requests in this check. One check runs at a time.
+    /// Checks the requests waiting for their server, whose server didn't answer when they were made, oldest first. Each
+    /// asks only its own server, so another of the type that is offline holds nothing up. One whose type has no server
+    /// left in Settings is declined, as it can never be sent. A server that still doesn't answer is asked again next
+    /// time, and is not asked about its other requests in this check. One check runs at a time.
     /// </summary>
-    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="cancellationToken">The cancellation token, checked between requests.</param>
     /// <returns>How many requests went on.</returns>
     public async Task<int> CheckWaitingAsync(CancellationToken cancellationToken)
     {
@@ -1585,85 +1587,35 @@ public sealed partial class RequestService : IDisposable
         try
         {
             var waiting = _db.List(statuses: new[] { RequestStatus.Pending, RequestStatus.Approved, RequestStatus.PartiallyAvailable })
-                .Where(r => r.WaitingForServer && ArrClient.IsConfigured(r.Type))
+                .Where(r => r.WaitingForServer)
                 .OrderBy(r => r.CreatedUtc)
                 .ToList();
-            var silent = new HashSet<RequestType>();
+            var silent = new HashSet<string>(StringComparer.Ordinal);
             var done = 0;
             foreach (var request in waiting)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var server = RequestTypes.ServerOf(request.Type);
+                if (!ArrClient.AnySetUp(request.Type))
+                {
+                    Decline(request.Id, "Requests", ServerWording.Format(TranslationKeys.RequestsErrorArrNone, ArrClient.NameFor(request.Type)), r => r.WaitingForServer);
+                    continue;
+                }
+
+                // A server that's set up but can't be used for now is known by its type, so its requests wait together.
+                var server = ArrClient.PlacementFor(request).ServerId ?? RequestTypes.ServerOf(request.Type).ToString();
                 if (silent.Contains(server))
                 {
                     continue;
                 }
 
-                // An artist or album is described by Lidarr now, as it would have been when it was made.
-                Models.SearchResult? music = null;
-                if (RequestTypes.IsMusic(request.Type))
-                {
-                    var (found, answered) = await DescribeMusicAsync(request.Type, request.ProviderIds, cancellationToken).ConfigureAwait(false);
-                    if (!answered)
-                    {
-                        silent.Add(server);
-                        continue;
-                    }
-
-                    if (found is null)
-                    {
-                        var missing = request.Type == RequestType.Album ? TranslationKeys.RequestsErrorArrAlbumNotFound : TranslationKeys.RequestsErrorArrArtistNotFound;
-                        Decline(request.Id, "Requests", ServerWording.Format(missing, ArrClient.NameFor(request)), r => r.WaitingForServer);
-                        continue;
-                    }
-
-                    music = found;
-                }
-
-                var has = request.Specials is not null ? false : await HasAsync(request.Type, request.Title, request.Year, request.ProviderIds, request.Seasons, cancellationToken).ConfigureAwait(false);
-                if (has is null)
+                var (answered, released) = await ReleaseAsync(request, notify: false, cancellationToken).ConfigureAwait(false);
+                if (!answered)
                 {
                     silent.Add(server);
-                    continue;
                 }
-
-                if (has == true)
+                else if (released)
                 {
-                    Decline(request.Id, "Requests", ServerWording.Get(TranslationKeys.RequestsErrorAlreadyWaiting), r => r.WaitingForServer);
-                    continue;
-                }
-
-                var approver = request.HeldApprover;
-                var released = Change(request.Id, r => r.WaitingForServer && r.IsOpen, r =>
-                {
-                    r.WaitingForServer = false;
-                    r.HeldApprover = null;
-                    if (music is not null)
-                    {
-                        r.Title = music.Title;
-                        r.ArtistName = music.ArtistName ?? r.ArtistName;
-                        r.Overview ??= Truncate(music.Overview, 2000);
-                        r.PosterUrl ??= music.PosterUrl;
-                        r.BackdropUrl ??= music.BackdropUrl;
-                        r.Year ??= music.Year;
-                    }
-                });
-                if (released is null)
-                {
-                    continue;
-                }
-
-                done++;
-                Interlocked.Increment(ref _version);
-                // Approved, or partly in the library since and approved before, it's sent for what it still wants.
-                if (released.Status == RequestStatus.Approved || (released.Status == RequestStatus.PartiallyAvailable && released.DecidedUtc is not null))
-                {
-                    await SendThenTellAsync(released, notify: false).ConfigureAwait(false);
-                }
-                else if (approver is not null && released.Status == RequestStatus.Pending)
-                {
-                    // Approved by its requester's own trust, there's nothing to tell them; approved by its rating, they hear it.
-                    await ApproveAsync(released.Id, approver, CancellationToken.None, notify: !string.Equals(approver, released.UserName, StringComparison.Ordinal)).ConfigureAwait(false);
+                    done++;
                 }
             }
 
@@ -1673,6 +1625,92 @@ public sealed partial class RequestService : IDisposable
         {
             _checkingWaiting.Release();
         }
+    }
+
+    // Asks a waiting request's own server whether it has the title. One it has is declined, as it's on its way, and any
+    // other goes on as it would have, sent at once when approved, or approved now for someone whose requests are
+    // approved as they are made. An artist or album is described by Lidarr now, as it would have been when it was made.
+    // Gives whether the server answered, and whether the request went on.
+    private async Task<(bool Answered, bool Released)> ReleaseAsync(MediaRequest request, bool notify, CancellationToken cancellationToken)
+    {
+        Models.SearchResult? music = null;
+        if (RequestTypes.IsMusic(request.Type))
+        {
+            var (found, answered) = await DescribeMusicAsync(request.Type, request.ProviderIds, cancellationToken).ConfigureAwait(false);
+            if (!answered)
+            {
+                return (false, false);
+            }
+
+            if (found is null)
+            {
+                var missing = request.Type == RequestType.Album ? TranslationKeys.RequestsErrorArrAlbumNotFound : TranslationKeys.RequestsErrorArrArtistNotFound;
+                Decline(request.Id, "Requests", ServerWording.Format(missing, ArrClient.NameFor(request)), r => r.WaitingForServer);
+                return (true, false);
+            }
+
+            music = found;
+        }
+
+        var has = request.Specials is not null ? false : await HasAsync(request, everyServer: false, cancellationToken).ConfigureAwait(false);
+        if (has is null)
+        {
+            return (false, false);
+        }
+
+        if (has == true)
+        {
+            Decline(request.Id, "Requests", ServerWording.Get(TranslationKeys.RequestsErrorAlreadyWaiting), r => r.WaitingForServer);
+            return (true, false);
+        }
+
+        var approver = request.HeldApprover;
+        var released = Change(request.Id, r => r.WaitingForServer && r.IsOpen, r =>
+        {
+            r.WaitingForServer = false;
+            r.HeldApprover = null;
+            if (music is not null)
+            {
+                r.Title = music.Title;
+                r.ArtistName = music.ArtistName ?? r.ArtistName;
+                r.Overview ??= Truncate(music.Overview, 2000);
+                r.PosterUrl ??= music.PosterUrl;
+                r.BackdropUrl ??= music.BackdropUrl;
+                r.Year ??= music.Year;
+                r.Genres = r.Genres is { Count: > 0 } ? r.Genres : music.Genres.ToList();
+            }
+        });
+        if (released is null)
+        {
+            return (true, false);
+        }
+
+        Interlocked.Increment(ref _version);
+        // Approved, or partly in the library since and approved before, it's sent for what it still wants.
+        if (released.Status == RequestStatus.Approved || (released.Status == RequestStatus.PartiallyAvailable && released.DecidedUtc is not null))
+        {
+            await SendThenTellAsync(released, notify).ConfigureAwait(false);
+        }
+        else if (approver is not null && released.Status == RequestStatus.Pending)
+        {
+            // Approved by its requester's own trust, there's nothing to tell them; approved by its rating, they hear it.
+            await ApproveAsync(released.Id, approver, CancellationToken.None, notify: !string.Equals(approver, released.UserName, StringComparison.Ordinal)).ConfigureAwait(false);
+        }
+
+        return (true, true);
+    }
+
+    // An approved request that waits for its server, sent at once when its own server answers now and doesn't have it.
+    // One whose server still doesn't answer stays approved and waiting, and is told it was approved.
+    private async Task<MediaRequest> ReleaseApprovedAsync(MediaRequest request, bool notify)
+    {
+        var (answered, _) = await ReleaseAsync(request, notify, CancellationToken.None).ConfigureAwait(false);
+        if (!answered && notify && _db.Get(request.Id) is { Status: RequestStatus.Approved } approved)
+        {
+            _notifier.Notify(NotificationEvent.Approved, approved);
+        }
+
+        return _db.Get(request.Id) ?? request;
     }
 
     private async Task SyncProgressOnceAsync(IProgress<double>? progress, CancellationToken cancellationToken)
@@ -2334,11 +2372,11 @@ public sealed partial class RequestService : IDisposable
         => _db.List(statuses: new[] { RequestStatus.Approved, RequestStatus.PartiallyAvailable, RequestStatus.Failed })
             .Any(r => r.Id != request.Id && r.Type == request.Type && r.ArrId == arrId && !r.RemovedFromArr && r.ServerId == (serverId ?? request.ServerId));
 
-    private async Task<bool?> HasAsync(RequestType type, string title, int? year, Dictionary<string, string> ids, List<int>? seasons, CancellationToken cancellationToken)
+    private async Task<bool?> HasAsync(MediaRequest request, bool everyServer, CancellationToken cancellationToken)
     {
         try
         {
-            return await _arr.HasAsync(type, title, year, ids, seasons, cancellationToken).ConfigureAwait(false);
+            return await _arr.HasAsync(request, everyServer, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

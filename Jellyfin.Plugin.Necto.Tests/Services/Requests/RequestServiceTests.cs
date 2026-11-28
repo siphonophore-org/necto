@@ -1259,6 +1259,28 @@ public sealed class RequestServiceTests : IDisposable
     };
 
     /// <summary>
+    /// The genre fill passes over artists and albums, keeping them as having none from TMDb, and goes on to the
+    /// movies and shows after them.
+    /// True: music requests never stop TMDb's genres being filled in.
+    /// False: the oldest music request would end every run, and no later request would get its genres.
+    /// </summary>
+    [Fact]
+    public async Task FillGenresAsync_MusicFirst_FillsTheRest()
+    {
+        H.UseTmdb();
+        var old = DateTime.UtcNow.AddDays(-2);
+        var artist = new MediaRequest { Id = Guid.NewGuid(), Type = RequestType.Music, Title = "Artist", ProviderIds = new Dictionary<string, string> { [ProviderIds.MusicBrainzArtist] = RequestHarness.ArtistMbid }, UserId = Guid.NewGuid(), UserName = "viewer", CreatedUtc = old, UpdatedUtc = old, Status = RequestStatus.Pending };
+        var movie = new MediaRequest { Id = Guid.NewGuid(), Type = RequestType.Movie, Title = "Movie", ProviderIds = new Dictionary<string, string> { [ProviderIds.Tmdb] = "612" }, UserId = artist.UserId, UserName = "viewer", CreatedUtc = DateTime.UtcNow, UpdatedUtc = DateTime.UtcNow, Status = RequestStatus.Pending };
+        H.Db.Insert(artist);
+        H.Db.Insert(movie);
+
+        Assert.Equal(1, await H.Requests.FillGenresAsync(CancellationToken.None));
+
+        Assert.Empty(H.Db.Get(artist.Id)!.Genres!);
+        Assert.Equal(new[] { "Drama" }, H.Db.Get(movie.Id)!.Genres);
+    }
+
+    /// <summary>
     /// The cleanup removes old finished requests and drops the Jellyfin messages still held about them, and leaves
     /// those about other requests.
     /// True: a user coming online never gets a message about a request that is gone.

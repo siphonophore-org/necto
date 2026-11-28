@@ -99,21 +99,100 @@ public sealed class LidarrTests : IDisposable
                 ["artistName"] = "Someone",
                 ["foreignArtistId"] = RequestHarness.ArtistMbid,
                 ["id"] = 4,
+                ["monitored"] = true,
+                ["monitorNewItems"] = "all",
                 ["statistics"] = new JsonObject { ["trackFileCount"] = 3 },
                 ["images"] = new JsonArray(new JsonObject { ["coverType"] = "poster", ["remoteUrl"] = "https://imagecache.lidarr.audio/v1/a.jpg" })
             },
             new JsonObject { ["artistName"] = "Someone again", ["foreignArtistId"] = RequestHarness.ArtistMbid },
-            new JsonObject { ["artistName"] = "Elsewhere", ["foreignArtistId"] = "0383dadf-2a4e-4d10-a46a-e9e041da8eb3", ["images"] = new JsonArray(new JsonObject { ["coverType"] = "poster", ["remoteUrl"] = "https://evil.example.com/a.jpg" }) }).ToJsonString();
+            new JsonObject { ["artistName"] = "Elsewhere", ["foreignArtistId"] = "0383dadf-2a4e-4d10-a46a-e9e041da8eb3", ["images"] = new JsonArray(new JsonObject { ["coverType"] = "poster", ["remoteUrl"] = "https://evil.example.com/a.jpg" }) },
+            new JsonObject { ["artistName"] = "Album only", ["foreignArtistId"] = "5b11f4ce-a62d-471e-81fc-a69a8278c7da", ["id"] = 5, ["monitored"] = true, ["monitorNewItems"] = "none" }).ToJsonString();
 
         var found = ArrClient.MapArtists(body);
 
-        Assert.Equal(new[] { "Someone", "Elsewhere" }, found.Select(f => f.Title));
+        Assert.Equal(new[] { "Someone", "Elsewhere", "Album only" }, found.Select(f => f.Title));
+        Assert.False(found[2].InArr);
         Assert.All(found, f => Assert.Equal(RequestType.Music, f.Type));
         Assert.Equal("https://imagecache.lidarr.audio/v1/a.jpg", found[0].PosterUrl);
         Assert.True(found[0].InArr);
         Assert.True(found[0].ArrHasFiles);
         Assert.Null(found[1].PosterUrl);
         Assert.False(found[1].InArr);
+    }
+
+    /// <summary>
+    /// Lidarr looks after an artist only while it's monitored and takes every new album, and an album while it's
+    /// monitored.
+    /// True: an artist added with an album alone can still be requested whole.
+    /// False: one album request would block its artist for good.
+    /// </summary>
+    /// <param name="monitored">Whether the artist is monitored.</param>
+    /// <param name="newItems">The artist's monitorNewItems.</param>
+    /// <param name="expected">Whether it's looked after.</param>
+    [Theory]
+    [InlineData(true, "all", true)]
+    [InlineData(true, "none", false)]
+    [InlineData(true, null, false)]
+    [InlineData(false, "all", false)]
+    public void LooksAfter_Artist_OnlyWhenWantedWhole(bool monitored, string? newItems, bool expected)
+    {
+        var artist = new JsonObject { ["id"] = 4, ["monitored"] = monitored, ["monitorNewItems"] = newItems };
+
+        Assert.Equal(expected, ArrClient.LooksAfter(artist, RequestType.Music, null));
+        Assert.Equal(monitored, ArrClient.LooksAfter(artist, RequestType.Album, null));
+    }
+
+    /// <summary>
+    /// An artist Lidarr holds for an album alone is requested whole: it takes every new album, its albums are
+    /// monitored, and then it's searched for.
+    /// True: an approved artist downloads its catalogue, as Lidarr searches only monitored albums.
+    /// False: the artist search would find nothing to download.
+    /// </summary>
+    [Fact]
+    public async Task ApproveAsync_ArtistHeldForAnAlbum_MonitorsItWholeThenSearches()
+    {
+        H.UseLidarr();
+        var viewer = H.AddUser("viewer");
+        var album = (await H.Requests.SubmitAsync(H.Access(viewer), Album(), CancellationToken.None, SendWait)).Request!;
+        await H.Requests.ApproveAsync(album.Id, "admin", CancellationToken.None, waitFor: SendWait);
+        var artistId = H.LidarrArtists[RequestHarness.ArtistMbid]["id"]!.GetValue<int>();
+        H.LidarrAlbums["6c8fbcb3-48d4-4d0e-8c4a-6b5d6b0c6f11"] = new JsonObject { ["id"] = 750, ["artistId"] = artistId, ["foreignAlbumId"] = "6c8fbcb3-48d4-4d0e-8c4a-6b5d6b0c6f11", ["monitored"] = false };
+
+        var (request, error) = await H.Requests.SubmitAsync(H.Access(viewer), Artist(), CancellationToken.None, SendWait);
+        Assert.Null(error);
+        var approved = await H.Requests.ApproveAsync(request!.Id, "admin", CancellationToken.None, waitFor: SendWait);
+
+        Assert.Equal(RequestStatus.Approved, approved!.Status);
+        Assert.Equal(artistId, approved.ArrId);
+        var posts = H.LidarrPosts.ToList();
+        var put = posts.FindIndex(p => p.Path == "PUT /api/v1/artist/" + artistId);
+        var monitor = posts.FindIndex(p => p.Path == "PUT /api/v1/album/monitor");
+        var search = posts.FindIndex(p => p.Path == "/api/v1/command" && p.Body?["name"]?.GetValue<string>() == "ArtistSearch");
+        Assert.True(put >= 0 && put < monitor && monitor < search);
+        Assert.Equal("all", posts[put].Body!["monitorNewItems"]!.GetValue<string>());
+        Assert.Equal(new[] { 750 }, posts[monitor].Body!["albumIds"]!.AsArray().Select(i => i!.GetValue<int>()));
+        Assert.True(H.LidarrAlbums["6c8fbcb3-48d4-4d0e-8c4a-6b5d6b0c6f11"]["monitored"]!.GetValue<bool>());
+
+        // Wanted whole now, the artist can't be asked for again.
+        Assert.NotNull((await H.Requests.SubmitAsync(H.Access(H.AddUser("other")), Artist(), CancellationToken.None, SendWait)).Error);
+    }
+
+    /// <summary>
+    /// An artist or album request keeps Lidarr's genres from the moment it's made, as TMDb has no music.
+    /// True: music requests filter by genre, and never wait on the hourly genre fill.
+    /// False: music would sit at the head of the genre fill without end.
+    /// </summary>
+    [Fact]
+    public async Task SubmitAsync_Music_KeepsLidarrsGenres()
+    {
+        H.UseLidarr();
+        var viewer = H.AddUser("viewer");
+
+        var artist = (await H.Requests.SubmitAsync(H.Access(viewer), Artist(), CancellationToken.None, SendWait)).Request!;
+        var album = (await H.Requests.SubmitAsync(H.Access(viewer), Album(), CancellationToken.None, SendWait)).Request!;
+
+        Assert.Equal(new[] { "Rock" }, H.Db.Get(artist.Id)!.Genres);
+        Assert.Equal(new[] { "Rock" }, H.Db.Get(album.Id)!.Genres);
     }
 
     /// <summary>
