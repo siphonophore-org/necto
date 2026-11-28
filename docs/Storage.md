@@ -113,7 +113,7 @@ One table lists the disks and shares, each row with its icon, its name, a line w
 
 ## Disk Details
 
-Select a row to open the disk in a sidecar. Its status badge sits beside its name. It lists the disk's health, type, file system, size, mount point, device, and model, each label beside its value. Each part under the list is a section led by its own icon. A disk that reports SMART data also shows its health, temperature, power-on time, and, for an SSD, its wear.
+Select a row to open the disk in a sidecar. Its status badge sits beside its name. Its **Details** section lists the disk's health, type, file system, size, mount point, device, and model, each label beside its value. Every part of the sidecar is a section led by its own icon. A disk that reports SMART data also shows its health, temperature, power-on time, and, for an SSD, its wear.
 
 ![Disk details](screenshots/Disk%20Detail.png)
 

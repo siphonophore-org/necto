@@ -850,7 +850,7 @@ export default function (view) {
     }
 
     // openDisk
-    // Opens a sidecar with one disk's facts, space, alerts, libraries, folders, and forms. A disk with settings, its
+    // Opens a sidecar with one disk's Details, space, alerts, libraries, folders, and forms. A disk with settings, its
     // alerts or its share address, saves them with Save on the sidecar's shelf.
     function openDisk(disk) {
         var body = h('div', { class: 'stolon-stack', 'data-role': 'disk' });
@@ -880,7 +880,11 @@ export default function (view) {
             banner.classList.add(notice.serious ? 'stolon-callout-error' : 'stolon-callout-warn');
             body.appendChild(banner);
         });
-        body.appendChild(nectoModule.createDefinitionList({ items: facts }).element);
+        // The facts sit in Details, led by its tile, as every other part of the sidecar.
+        var details = section(t.tr('LabelDetails'), 'info');
+        details.element.setAttribute('data-role', 'details');
+        details.content.appendChild(nectoModule.createDefinitionList({ items: facts }).element);
+        body.appendChild(details.element);
 
         if (isRead(disk)) {
             body.appendChild(spaceSection(disk));
