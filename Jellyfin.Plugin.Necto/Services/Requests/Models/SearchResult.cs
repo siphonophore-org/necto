@@ -19,6 +19,9 @@ public class SearchResult
     /// <summary>Gets or sets the title.</summary>
     public string Title { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets, for an album, its artist's name. Null for anything else.</summary>
+    public string? ArtistName { get; set; }
+
     /// <summary>Gets or sets the release year, when known.</summary>
     public int? Year { get; set; }
 
@@ -138,6 +141,7 @@ public class SearchResult
         }
 
         Overview ??= other.Overview;
+        ArtistName ??= other.ArtistName;
         PosterUrl ??= other.PosterUrl;
         OriginalTitle ??= other.OriginalTitle;
         BackdropUrl ??= other.BackdropUrl;

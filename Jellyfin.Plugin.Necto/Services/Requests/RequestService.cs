@@ -80,6 +80,9 @@ public sealed partial class RequestService : IDisposable
 
     // Approvals sent at once in the background, and those waiting their turn.
     private readonly SemaphoreSlim _sendGate = new(4, 4);
+
+    // One check of the requests waiting for their server at a time.
+    private readonly SemaphoreSlim _checkingWaiting = new(1, 1);
     private readonly ConcurrentDictionary<Guid, byte> _queued = new();
 
     /// <summary>
@@ -127,6 +130,7 @@ public sealed partial class RequestService : IDisposable
     {
         _syncing.Dispose();
         _sendGate.Dispose();
+        _checkingWaiting.Dispose();
     }
 
     // ------------------------------------------------------------------ access
@@ -165,12 +169,13 @@ public sealed partial class RequestService : IDisposable
             CanRequest = config.Enabled && permissions.CanRequest,
             AutoApproveMovies = permissions.AutoApproveMovies,
             AutoApproveShows = permissions.AutoApproveShows,
+            AutoApproveMusic = permissions.AutoApproveMusic,
             SeeAllRequests = permissions.SeeAllRequests,
             SeeRequesters = permissions.SeeRequesters,
             // A type is requestable only while a server is set up to send it to.
             Movies = permissions.Movies && ArrServers.Usable(config, RequestType.Movie).Any(),
             Series = permissions.Shows && ArrServers.Usable(config, RequestType.Series).Any(),
-            Music = permissions.CanRequest && ArrServers.Usable(config, RequestType.Music).Any(),
+            Music = permissions.Music && ArrServers.Usable(config, RequestType.Music).Any(),
             MaxOpenRequests = permissions.MaxOpenRequests,
             MaxSeasonsPerShow = permissions.MaxSeasons,
             AllowSpecials = config.AllowSpecials,
@@ -182,7 +187,8 @@ public sealed partial class RequestService : IDisposable
         }.CountedWhenRead(
             () => _db.CountHoldingAPlace(user.Id),
             () => Quota(user.Id, RequestType.Movie, permissions.MovieQuotaLimit, permissions.MovieQuotaDays),
-            () => ShowQuota(user.Id, permissions.ShowQuotaLimit, permissions.ShowQuotaDays, null));
+            () => ShowQuota(user.Id, permissions.ShowQuotaLimit, permissions.ShowQuotaDays, null),
+            () => MusicQuota(user.Id, permissions.MusicQuotaLimit, permissions.MusicQuotaDays));
     }
 
     /// <summary>
@@ -198,12 +204,11 @@ public sealed partial class RequestService : IDisposable
     internal static List<ProfileOption> ProfileOptions(RequestSettings config, RequestType type, RequestGrant permissions, bool isAdmin)
     {
         var usable = ArrServers.Usable(config, type).Select(u => u.Profile).ToList();
-        // Music has no profile permission of its own: whoever may request it picks from every Lidarr profile.
         var allowed = type switch
         {
             RequestType.Movie => permissions.MovieProfiles,
             RequestType.Series => permissions.ShowProfiles,
-            _ => (IReadOnlyList<string>)Array.Empty<string>()
+            _ => permissions.MusicProfiles ?? Array.Empty<string>()
         };
         var profiles = isAdmin || allowed.Count == 0 ? usable : usable.Where(p => allowed.Contains(p.Id, StringComparer.Ordinal)).ToList();
 
@@ -313,7 +318,8 @@ public sealed partial class RequestService : IDisposable
             return (null, NotRequestable(access, submit.Type));
         }
 
-        var ids = ProviderIds.Clean(submit.ProviderIds);
+        // Only the ids its type is known by, so an album isn't taken for its artist, or for another album by it.
+        var ids = ProviderIds.ForType(submit.Type, submit.ProviderIds);
         var title = (submit.Title ?? string.Empty).Trim();
         if (ids.Count == 0 || title.Length == 0 || title.Length > 300 || title.Any(char.IsControl))
         {
@@ -368,30 +374,34 @@ public sealed partial class RequestService : IDisposable
         // The title, its artwork and every id it has, from TMDb by its ids, so what an administrator approves is what
         // gets downloaded, and a request sent with only some of a title's ids (a show without its TVDB id, which Sonarr
         // knows shows by) is checked against the blocklist and the open requests by all of them, and stored with them.
-        var described = submit.Type == RequestType.Music ? null : await DescribeAsync(submit.Type, ids, cancellationToken).ConfigureAwait(false);
+        var described = RequestTypes.IsMusic(submit.Type) ? null : await DescribeAsync(submit.Type, ids, cancellationToken).ConfigureAwait(false);
         if (described is not null)
         {
             title = described.Title;
             ids = described.ProviderIds;
         }
 
-        // An artist is described by Lidarr, which looks it up in MusicBrainz by its id; one it can't find can't be sent.
+        // An artist or album is described by Lidarr, which looks it up in MusicBrainz by its id; one it can't find can't
+        // be sent. While Lidarr doesn't answer, the request waits for it, known by what the requester picked.
         Models.SearchResult? artist = null;
-        if (submit.Type == RequestType.Music)
+        var waiting = false;
+        if (RequestTypes.IsMusic(submit.Type))
         {
-            artist = await ArtistAsync(ids, cancellationToken).ConfigureAwait(false);
-            if (artist is null)
+            var (found, answered) = await DescribeMusicAsync(submit.Type, ids, cancellationToken).ConfigureAwait(false);
+            if (found is null && answered)
             {
                 return (null, Say(access, CouldNotCheck));
             }
 
-            title = artist.Title;
+            waiting = found is null;
+            artist = found;
+            title = found?.Title ?? title;
         }
 
         // A title TMDb can't describe is known only by the ids and name the requester sent, which the blocked titles and
         // words can't be trusted to match (another of its ids may be the blocked one), so with either set it's refused
         // rather than let through unchecked.
-        if (described is null && submit.Type != RequestType.Music && !access.IsAdministrator && _tmdb.Available
+        if (described is null && !RequestTypes.IsMusic(submit.Type) && !access.IsAdministrator && _tmdb.Available
             && (config.BlockedTitles is { Count: > 0 } || config.BlockedKeywords is { Count: > 0 }))
         {
             _logger.LogWarning("Refused a request from {User}: TMDb could not describe the title to check it against the blocklist", access.UserName);
@@ -400,9 +410,10 @@ public sealed partial class RequestService : IDisposable
 
         // The blocklist and release rule, which administrators are not held to. Genres, rating and release come
         // from TMDb, else from the library.
-        // An artist's facts are Lidarr's: its genres, and out, as anything MusicBrainz lists has been released.
-        var facts = artist is not null
-            ? new TitleFacts(artist.Genres, null, true, true) { Traits = new TitleTraits(Array.Empty<int>(), null, null) }
+        // An artist's or album's facts are Lidarr's: its genres, and out, as anything MusicBrainz lists has been released.
+        // One waiting for Lidarr has no genres yet, so it's let through only while no genre is blocked.
+        var facts = RequestTypes.IsMusic(submit.Type)
+            ? new TitleFacts(artist?.Genres ?? new List<string>(), null, true, artist is not null || config.BlockedGenres.Count == 0) { Traits = new TitleTraits(Array.Empty<int>(), null, null) }
             : await FactsAsync(submit.Type, ids, title, submit.Year, described, cancellationToken).ConfigureAwait(false);
 
         if (RuleRefusal(config, access, submit.Type, ids, title, facts) is { } refusal)
@@ -458,15 +469,21 @@ public sealed partial class RequestService : IDisposable
 
         // A title a Radarr or Sonarr is already looking after (a monitored movie, or every season still wanted monitored
         // there) is on its way, so it can't be requested, by administrators either. One it holds but has let go of can,
-        // and sending it switches it back on. One that couldn't be asked can't be checked, so the request waits until it can.
+        // and sending it switches it back on. One whose server doesn't answer is made and waits for it: the server is
+        // asked once it answers (see CheckWaitingAsync), and the request is sent only then.
         // Specials aren't asked about: Sonarr looks after them one by one, which sending them works out.
-        switch (specials is not null ? false : await HasAsync(submit.Type, title, submit.Year, ids, seasons, cancellationToken).ConfigureAwait(false))
+        switch (specials is not null || waiting ? false : await HasAsync(submit.Type, title, submit.Year, ids, seasons, cancellationToken).ConfigureAwait(false))
         {
             case true:
                 return (null, Say(access, TranslationKeys.RequestsErrorAlreadyWaiting));
             case null:
-                _logger.LogWarning("Refused a request for {Title} from {User}: Radarr or Sonarr could not be asked whether it has it", title, access.UserName);
-                return (null, Say(access, CouldNotCheck));
+                waiting = true;
+                break;
+        }
+
+        if (waiting)
+        {
+            _logger.LogInformation("{Server} did not answer for {Title}, so the request from {User} waits for it", ArrClient.NameFor(submit.Type), title, access.UserName);
         }
 
         var seasonCount = seasons?.Count ?? described?.ExpectedEpisodes?.Keys.Count(k => k > 0);
@@ -517,11 +534,8 @@ public sealed partial class RequestService : IDisposable
             }
 
             // Movies count one each; shows one each, however many seasons, and a show already counted in the window
-            // not again.
-            // Music has no quota of its own.
-            var quota = submit.Type == RequestType.Music ? null : submit.Type == RequestType.Movie
-                ? Quota(access.UserId, RequestType.Movie, permissions.MovieQuotaLimit, permissions.MovieQuotaDays, cost)
-                : ShowQuota(access.UserId, permissions.ShowQuotaLimit, permissions.ShowQuotaDays, ids);
+            // not again; artists and albums one each, in one quota.
+            var quota = QuotaFor(submit.Type, access.UserId, permissions, ids, cost);
             if (quota is not null && quota.Need > 0 && quota.Used + quota.Need > quota.Limit)
             {
                 return (null, QuotaMessage(submit.Type, quota, access.Language));
@@ -532,7 +546,8 @@ public sealed partial class RequestService : IDisposable
                 Id = Guid.NewGuid(),
                 Type = submit.Type,
                 Title = title,
-                Year = described?.Year ?? (submit.Year is > 1800 and < 3000 ? submit.Year : null),
+                ArtistName = submit.Type == RequestType.Album ? Truncate(artist?.ArtistName ?? submit.ArtistName, 300) : null,
+                Year = described?.Year ?? artist?.Year ?? (submit.Year is > 1800 and < 3000 ? submit.Year : null),
                 Overview = Truncate(described?.Overview ?? artist?.Overview ?? submit.Overview, 2000),
                 PosterUrl = described is null ? artist?.PosterUrl ?? SafePosterUrl(submit.PosterUrl) : described.PosterUrl,
                 BackdropUrl = described is null ? artist?.BackdropUrl ?? SafeBackdropUrl(submit.BackdropUrl) : described.BackdropUrl,
@@ -550,7 +565,8 @@ public sealed partial class RequestService : IDisposable
                 // The requester's profile on the server it belongs to; an administrator may switch it on approval.
                 ServerId = target?.Server.Id,
                 ProfileId = target?.Profile.Id,
-                QuotaCost = cost
+                QuotaCost = cost,
+                WaitingForServer = waiting
             };
             _db.Insert(created);
             Interlocked.Increment(ref _version);
@@ -575,15 +591,20 @@ public sealed partial class RequestService : IDisposable
         // Approved straight away for administrators and users trusted with the type, and for anyone when the
         // title's age rating is on the auto-approve list. The request exists now, so a requester going away mid-way
         // doesn't leave it waiting unannounced.
-        // Music has no auto-approve permission of its own: only those who manage requests have theirs approved at once.
+        // One waiting for its server is approved once the server has been asked.
         var trusted = submit.Type switch
         {
             RequestType.Movie => access.AutoApproveMovies,
             RequestType.Series => access.AutoApproveShows,
-            _ => access.IsAdministrator
+            _ => access.AutoApproveMusic
         };
         var byRating = facts.Rating is { } rating && config.AutoApproveRatings.Contains(rating, StringComparer.OrdinalIgnoreCase);
-        if (trusted || byRating)
+        if ((trusted || byRating) && request.WaitingForServer)
+        {
+            var approver = trusted ? access.UserName : "Auto-approved (" + facts.Rating + ")";
+            request = Change(request.Id, r => r.Status == RequestStatus.Pending && r.WaitingForServer, r => r.HeldApprover = approver) ?? request;
+        }
+        else if (trusted || byRating)
         {
             request = await ApproveAsync(request.Id, trusted ? access.UserName : "Auto-approved (" + facts.Rating + ")", CancellationToken.None, notify: false, waitFor: sendWait).ConfigureAwait(false) ?? request;
         }
@@ -708,10 +729,8 @@ public sealed partial class RequestService : IDisposable
                 return (null, capped);
             }
 
-            // Changing a request never costs more: it's one movie or one show either way.
-            var quota = r.Type == RequestType.Music ? null : r.Type == RequestType.Movie
-                ? Quota(access.UserId, RequestType.Movie, permissions.MovieQuotaLimit, permissions.MovieQuotaDays, cost, r.Id)
-                : ShowQuota(access.UserId, permissions.ShowQuotaLimit, permissions.ShowQuotaDays, r.ProviderIds, r.Id);
+            // Changing a request never costs more: it's one title either way.
+            var quota = QuotaFor(r.Type, access.UserId, permissions, r.ProviderIds, cost, r.Id);
             if (quota is not null && quota.Need > 0 && quota.Used + quota.Need > quota.Limit)
             {
                 return (null, QuotaMessage(r.Type, quota, access.Language));
@@ -929,6 +948,17 @@ public sealed partial class RequestService : IDisposable
                 userId: request.UserId);
         }
 
+        // One waiting for its server stays approved and is sent once the server answers and doesn't have it.
+        if (request.WaitingForServer)
+        {
+            if (notify)
+            {
+                _notifier.Notify(NotificationEvent.Approved, request);
+            }
+
+            return request;
+        }
+
         // Sent on its own, so it finishes even if the administrator's page goes away mid-way. The answer waits a moment
         // for it: a server that answers quickly is reported as it went, and a slow one finishes in the background (one
         // cut short is sent again by the status sync).
@@ -1016,6 +1046,8 @@ public sealed partial class RequestService : IDisposable
             r.Progress = null;
             r.ProgressText = null;
             r.RetryAfterUtc = null;
+            r.WaitingForServer = false;
+            r.HeldApprover = null;
         });
         if (request is not null)
         {
@@ -1056,6 +1088,8 @@ public sealed partial class RequestService : IDisposable
             r.Progress = null;
             r.ProgressText = null;
             r.RetryAfterUtc = null;
+            r.WaitingForServer = false;
+            r.HeldApprover = null;
             r.RemovedFromArr = false;
             if (r.DecidedUtc is null)
             {
@@ -1294,7 +1328,7 @@ public sealed partial class RequestService : IDisposable
         var ids = ProviderIds.Clean(item.ProviderIds);
         var matched = open
             .Where(r => ProviderIds.Matches(r, type, ids)
-                || (r.Type == type && r.Year.HasValue && !ProviderIds.Overlap(r.ProviderIds, ids) && LibraryMatcher.IsTitleMatch(item, r.ProviderIds, r.Title, r.Year.Value)))
+                || (r.Type == type && type != RequestType.Album && r.Year.HasValue && !ProviderIds.Overlap(r.ProviderIds, ids) && LibraryMatcher.IsTitleMatch(item, r.ProviderIds, r.Title, r.Year.Value)))
             .ToList();
         if (matched.Count == 0)
         {
@@ -1335,6 +1369,8 @@ public sealed partial class RequestService : IDisposable
                     r.Progress = null;
                     r.ProgressText = null;
                     r.RetryAfterUtc = null;
+                    r.WaitingForServer = false;
+                    r.HeldApprover = null;
                 }
             });
             if (updated is null)
@@ -1527,15 +1563,137 @@ public sealed partial class RequestService : IDisposable
         }
     }
 
+    /// <summary>Gets a value indicating whether any open request waits for its server.</summary>
+    public bool AnyWaiting => _db.OpenRequests().Any(r => r.WaitingForServer);
+
+    /// <summary>
+    /// Checks the requests waiting for their server, whose server didn't answer when they were made, oldest first. For
+    /// each whose server answers now, it asks whether the server already has the title: one it has is declined, as it's
+    /// on its way, and any other goes on as it would have, sent at once when approved, or approved now for someone
+    /// whose requests are approved as they are made. A server that still doesn't answer is asked again next time, and
+    /// is not asked about its other requests in this check. One check runs at a time.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>How many requests went on.</returns>
+    public async Task<int> CheckWaitingAsync(CancellationToken cancellationToken)
+    {
+        if (!await _checkingWaiting.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        {
+            return 0;
+        }
+
+        try
+        {
+            var waiting = _db.List(statuses: new[] { RequestStatus.Pending, RequestStatus.Approved, RequestStatus.PartiallyAvailable })
+                .Where(r => r.WaitingForServer && ArrClient.IsConfigured(r.Type))
+                .OrderBy(r => r.CreatedUtc)
+                .ToList();
+            var silent = new HashSet<RequestType>();
+            var done = 0;
+            foreach (var request in waiting)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var server = RequestTypes.ServerOf(request.Type);
+                if (silent.Contains(server))
+                {
+                    continue;
+                }
+
+                // An artist or album is described by Lidarr now, as it would have been when it was made.
+                Models.SearchResult? music = null;
+                if (RequestTypes.IsMusic(request.Type))
+                {
+                    var (found, answered) = await DescribeMusicAsync(request.Type, request.ProviderIds, cancellationToken).ConfigureAwait(false);
+                    if (!answered)
+                    {
+                        silent.Add(server);
+                        continue;
+                    }
+
+                    if (found is null)
+                    {
+                        var missing = request.Type == RequestType.Album ? TranslationKeys.RequestsErrorArrAlbumNotFound : TranslationKeys.RequestsErrorArrArtistNotFound;
+                        Decline(request.Id, "Requests", ServerWording.Format(missing, ArrClient.NameFor(request)), r => r.WaitingForServer);
+                        continue;
+                    }
+
+                    music = found;
+                }
+
+                var has = request.Specials is not null ? false : await HasAsync(request.Type, request.Title, request.Year, request.ProviderIds, request.Seasons, cancellationToken).ConfigureAwait(false);
+                if (has is null)
+                {
+                    silent.Add(server);
+                    continue;
+                }
+
+                if (has == true)
+                {
+                    Decline(request.Id, "Requests", ServerWording.Get(TranslationKeys.RequestsErrorAlreadyWaiting), r => r.WaitingForServer);
+                    continue;
+                }
+
+                var approver = request.HeldApprover;
+                var released = Change(request.Id, r => r.WaitingForServer && r.IsOpen, r =>
+                {
+                    r.WaitingForServer = false;
+                    r.HeldApprover = null;
+                    if (music is not null)
+                    {
+                        r.Title = music.Title;
+                        r.ArtistName = music.ArtistName ?? r.ArtistName;
+                        r.Overview ??= Truncate(music.Overview, 2000);
+                        r.PosterUrl ??= music.PosterUrl;
+                        r.BackdropUrl ??= music.BackdropUrl;
+                        r.Year ??= music.Year;
+                    }
+                });
+                if (released is null)
+                {
+                    continue;
+                }
+
+                done++;
+                Interlocked.Increment(ref _version);
+                // Approved, or partly in the library since and approved before, it's sent for what it still wants.
+                if (released.Status == RequestStatus.Approved || (released.Status == RequestStatus.PartiallyAvailable && released.DecidedUtc is not null))
+                {
+                    await SendThenTellAsync(released, notify: false).ConfigureAwait(false);
+                }
+                else if (approver is not null && released.Status == RequestStatus.Pending)
+                {
+                    // Approved by its requester's own trust, there's nothing to tell them; approved by its rating, they hear it.
+                    await ApproveAsync(released.Id, approver, CancellationToken.None, notify: !string.Equals(approver, released.UserName, StringComparison.Ordinal)).ConfigureAwait(false);
+                }
+            }
+
+            return done;
+        }
+        finally
+        {
+            _checkingWaiting.Release();
+        }
+    }
+
     private async Task SyncProgressOnceAsync(IProgress<double>? progress, CancellationToken cancellationToken)
     {
+        // Requests waiting for a server that answers again go on first, so this run follows those sent.
+        try
+        {
+            await CheckWaitingAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Checking the requests waiting for their server failed");
+        }
+
         var now = DateTime.UtcNow;
         var retry = _db.List(statuses: new[] { RequestStatus.Failed })
             .Where(r => ArrClient.IsConfigured(r.Type) && !_sendBackoff.IsBackingOff(new BackoffState(r.SendFailures, r.RetryAfterUtc), now))
             .Select(r => r.Id)
             .ToList();
         var inFlight = _db.List(statuses: new[] { RequestStatus.Approved, RequestStatus.PartiallyAvailable })
-            .Where(r => ArrClient.IsConfigured(r.Type))
+            .Where(r => ArrClient.IsConfigured(r.Type) && !r.WaitingForServer)
             .ToList();
         var total = Math.Max(1, retry.Count + inFlight.Count);
         var done = 0;
@@ -2197,16 +2355,17 @@ public sealed partial class RequestService : IDisposable
     private static string NotRequestable(UserAccess access, RequestType type) => Say(access, type switch
     {
         RequestType.Movie => TranslationKeys.RequestsErrorMoviesNotRequestable,
-        RequestType.Music => TranslationKeys.RequestsErrorMusicNotRequestable,
+        RequestType.Music or RequestType.Album => TranslationKeys.RequestsErrorMusicNotRequestable,
         _ => TranslationKeys.RequestsErrorShowsNotRequestable
     });
 
-    // An artist as Lidarr looks it up by its MusicBrainz id; null when it can't be found or asked.
-    private async Task<Models.SearchResult?> ArtistAsync(Dictionary<string, string> ids, CancellationToken cancellationToken)
+    // An artist or album as Lidarr looks it up by its MusicBrainz id; null when it can't be found or asked, and whether
+    // Lidarr answered.
+    private async Task<(Models.SearchResult? Found, bool Answered)> DescribeMusicAsync(RequestType type, Dictionary<string, string> ids, CancellationToken cancellationToken)
     {
         try
         {
-            return await _arr.ArtistAsync(ids, cancellationToken).ConfigureAwait(false);
+            return await _arr.DescribeMusicAsync(type, ids, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -2214,8 +2373,8 @@ public sealed partial class RequestService : IDisposable
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Looking up the requested artist in Lidarr failed");
-            return null;
+            _logger.LogWarning(ex, "Looking up the requested music in Lidarr failed");
+            return (null, false);
         }
     }
 
@@ -2279,6 +2438,8 @@ public sealed partial class RequestService : IDisposable
     {
         var message = type == RequestType.Movie
             ? quota.Limit == 1 ? StolonTranslations.Format(TranslationKeys.RequestsQuotaUsedMovieOne, language, quota.Days) : StolonTranslations.Format(TranslationKeys.RequestsQuotaUsedMovies, language, quota.Limit, quota.Days)
+            : RequestTypes.IsMusic(type)
+            ? quota.Limit == 1 ? StolonTranslations.Format(TranslationKeys.RequestsQuotaUsedMusicOne, language, quota.Days) : StolonTranslations.Format(TranslationKeys.RequestsQuotaUsedMusic, language, quota.Limit, quota.Days)
             : quota.Limit == 1 ? StolonTranslations.Format(TranslationKeys.RequestsQuotaUsedShowOne, language, quota.Days) : StolonTranslations.Format(TranslationKeys.RequestsQuotaUsedShows, language, quota.Limit, quota.Days);
 
         if (quota.NextFreeUtc is not { } next)
@@ -2288,7 +2449,7 @@ public sealed partial class RequestService : IDisposable
 
         // Said as a count of days rather than a date, which would be in the server's time zone, not the reader's.
         var days = Math.Max(1, (int)Math.Ceiling((next - DateTime.UtcNow).TotalDays));
-        var nextOne = type == RequestType.Movie || quota.Remaining == 0;
+        var nextOne = type != RequestType.Series || quota.Remaining == 0;
         return message + " " + (days == 1
             ? StolonTranslations.Get(nextOne ? TranslationKeys.RequestsQuotaNextOneDay : TranslationKeys.RequestsQuotaEnoughOneDay, language)
             : StolonTranslations.Format(nextOne ? TranslationKeys.RequestsQuotaNextDays : TranslationKeys.RequestsQuotaEnoughDays, language, days));
@@ -2351,9 +2512,7 @@ public sealed partial class RequestService : IDisposable
         }
 
         var permissions = heir.Permissions;
-        var quota = permissions is null || request.Type == RequestType.Music ? null : request.Type == RequestType.Movie
-            ? Quota(heir.UserId, RequestType.Movie, permissions.MovieQuotaLimit, permissions.MovieQuotaDays, Math.Max(1, request.QuotaCost ?? 1))
-            : ShowQuota(heir.UserId, permissions.ShowQuotaLimit, permissions.ShowQuotaDays, request.ProviderIds);
+        var quota = permissions is null ? null : QuotaFor(request.Type, heir.UserId, permissions, request.ProviderIds, Math.Max(1, request.QuotaCost ?? 1));
         if (quota is not null && quota.Need > 0 && quota.Used + quota.Need > quota.Limit)
         {
             return false;
@@ -2379,6 +2538,31 @@ public sealed partial class RequestService : IDisposable
         var max = access.MaxSeasonsPerShow;
         return total <= max ? null
             : max == 1 ? StolonTranslations.Get(TranslationKeys.RequestsErrorSeasonCapOne, access.Language) : StolonTranslations.Format(TranslationKeys.RequestsErrorSeasonCap, access.Language, max);
+    }
+
+    // The quota a request of a type counts toward: movies, shows, or music (artists and albums together).
+    private QuotaInfo? QuotaFor(RequestType type, Guid userId, RequestGrant permissions, IReadOnlyDictionary<string, string> ids, int cost, Guid? except = null) => type switch
+    {
+        RequestType.Movie => Quota(userId, RequestType.Movie, permissions.MovieQuotaLimit, permissions.MovieQuotaDays, cost, except),
+        RequestType.Series => ShowQuota(userId, permissions.ShowQuotaLimit, permissions.ShowQuotaDays, ids, except),
+        _ => MusicQuota(userId, permissions.MusicQuotaLimit, permissions.MusicQuotaDays, cost, except)
+    };
+
+    // A music quota: artists and albums requested in its window, one each.
+    private QuotaInfo? MusicQuota(Guid userId, int limit, int days, int need = 1, Guid? except = null)
+    {
+        if (limit <= 0)
+        {
+            return null;
+        }
+
+        var since = DateTime.UtcNow.AddDays(-Math.Max(1, days));
+        var used = _db.RequestsSince(userId, RequestType.Music, since).Concat(_db.RequestsSince(userId, RequestType.Album, since))
+            .Where(r => r.Id != except)
+            .OrderBy(r => r.CreatedUtc)
+            .Select(r => (r.CreatedUtc, 1))
+            .ToList();
+        return QuotaFrom(used, limit, Math.Max(1, days), need);
     }
 
     private QuotaInfo? Quota(Guid userId, RequestType type, int limit, int days, int need = 1, Guid? except = null)

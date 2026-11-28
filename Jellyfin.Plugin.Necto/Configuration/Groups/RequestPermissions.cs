@@ -16,6 +16,9 @@ public class RequestPermissions
     /// <summary>Gets or sets a value indicating whether members may request series, while they may request.</summary>
     public bool Series { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether members may request music, artists and albums, while they may request.</summary>
+    public bool Music { get; set; } = true;
+
     /// <summary>Gets or sets a value indicating whether members may request titles that are not out yet.</summary>
     public bool Unreleased { get; set; } = true;
 
@@ -24,6 +27,9 @@ public class RequestPermissions
 
     /// <summary>Gets or sets a value indicating whether members' series requests are approved without review.</summary>
     public bool AutoApproveSeries { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether members' music requests are approved without review.</summary>
+    public bool AutoApproveMusic { get; set; }
 
     /// <summary>Gets or sets how many requests a member may have open at once. 0 is no limit.</summary>
     public int MaxOpenRequests { get; set; } = 10;
@@ -34,6 +40,9 @@ public class RequestPermissions
     /// <summary>Gets or sets how many series a member may request in the window. 0 is no limit.</summary>
     public int SeriesQuota { get; set; }
 
+    /// <summary>Gets or sets how many artists and albums a member may request in the window. 0 is no limit.</summary>
+    public int MusicQuota { get; set; }
+
     /// <summary>Gets or sets how many seasons of one series a member may request. 0 is no limit.</summary>
     public int MaxSeasons { get; set; }
 
@@ -42,6 +51,9 @@ public class RequestPermissions
 
     /// <summary>Gets or sets the series profiles members pick from. Empty is every profile.</summary>
     public List<string> SeriesProfiles { get; set; } = new();
+
+    /// <summary>Gets or sets the music profiles members pick from. Empty is every profile.</summary>
+    public List<string> MusicProfiles { get; set; } = new();
 
     /// <summary>Gets or sets a value indicating whether members see other users' requests.</summary>
     public bool MaySeeOthers { get; set; }

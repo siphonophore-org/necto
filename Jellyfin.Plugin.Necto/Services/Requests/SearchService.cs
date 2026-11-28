@@ -207,15 +207,16 @@ public class SearchService
         // tmdb:603, imdb:tt0133093 or tvdb:81189 finds the title with that id, of each type searched.
         if (IdSearch(query) is { } byId && viewer is not null)
         {
-            var found = await Task.WhenAll(types.Where(t => t != RequestType.Music).Select(t => TitleAsync(t, byId, viewer, cancellationToken))).ConfigureAwait(false);
+            var found = await Task.WhenAll(types.Where(t => !RequestTypes.IsMusic(t)).Select(t => TitleAsync(t, byId, viewer, cancellationToken))).ConfigureAwait(false);
             return found.OfType<SearchResult>().ToList();
         }
 
         var movies = types.Contains(RequestType.Movie) ? SearchKindAsync(RequestType.Movie, query, cancellationToken) : Task.FromResult(new List<SearchResult>());
         var shows = types.Contains(RequestType.Series) ? SearchKindAsync(RequestType.Series, query, cancellationToken) : Task.FromResult(new List<SearchResult>());
 
-        // Artists are looked up by Lidarr, in MusicBrainz.
+        // Artists and albums are looked up by Lidarr, in MusicBrainz.
         var artists = types.Contains(RequestType.Music) ? SearchArtistsAsync(query, cancellationToken) : Task.FromResult(new List<SearchResult>());
+        var albums = types.Contains(RequestType.Album) ? SearchAlbumsAsync(query, cancellationToken) : Task.FromResult(new List<SearchResult>());
 
         var user = viewer?.User;
 
@@ -225,7 +226,10 @@ public class SearchService
         var searchingLibrary = Task.Run(() => _library.Search(query, types, LibraryCandidates, user)
             .Where(item => LibraryMatcher.KindOf(item).HasValue)
             .ToList(), cancellationToken);
-        var remote = Interleave(await movies.ConfigureAwait(false), await shows.ConfigureAwait(false)).Concat(await artists.ConfigureAwait(false)).ToList();
+        var remote = Interleave(await movies.ConfigureAwait(false), await shows.ConfigureAwait(false))
+            .Concat(await artists.ConfigureAwait(false))
+            .Concat(await albums.ConfigureAwait(false))
+            .ToList();
         var requests = _db.OpenRequests();
 
         // Which titles Radarr or Sonarr have, from every server, as the lists say it.
@@ -1382,6 +1386,45 @@ public class SearchService
             {
                 yield return b[i];
             }
+        }
+    }
+
+    /// <summary>
+    /// Lists an artist's albums as Lidarr knows them, newest first, marked as search results are.
+    /// </summary>
+    /// <param name="ids">The artist's ids.</param>
+    /// <param name="viewer">Who is looking.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The albums; none when Lidarr can't be asked.</returns>
+    public async Task<List<SearchResult>> ArtistAlbumsAsync(IReadOnlyDictionary<string, string> ids, UserAccess viewer, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        ArgumentNullException.ThrowIfNull(viewer);
+        List<SearchResult> albums;
+        try
+        {
+            albums = await _arr.ArtistAlbumsAsync(ids, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Listing an artist's albums in Lidarr failed");
+            return new List<SearchResult>();
+        }
+
+        return await MarkTitlesAsync(albums, viewer, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Lidarr's album search; nothing when it can't be asked.
+    private async Task<List<SearchResult>> SearchAlbumsAsync(string query, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _arr.SearchAlbumsAsync(query, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Searching Lidarr for albums failed");
+            return new List<SearchResult>();
         }
     }
 

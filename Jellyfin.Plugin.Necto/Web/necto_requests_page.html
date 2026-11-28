@@ -391,10 +391,16 @@
         var token = null, me = null, typeFilter = '', lastResults = [], lastPeople = [];
         // The types a title can be, the access flag that says each may be requested (its permission and a server set
         // up for it), each type's name in a list, and the ids a title's address carries, by their parameter.
-        var TYPES = ['Movie', 'Series', 'Music'];
-        var TYPE_ACCESS = { Movie: 'Movies', Series: 'Series', Music: 'Music' };
-        var TYPE_NAMES = { Movie: function () { return WC.tr('Movies', 'Movies'); }, Series: function () { return WC.tr('Shows', 'Shows'); }, Music: function () { return WC.tr('TabMusic', 'Music'); } };
-        var ID_PARAMS = [['Tmdb', 'tmdb'], ['Tvdb', 'tvdb'], ['Imdb', 'imdb'], ['MusicBrainzArtist', 'mbid']];
+        // Artists and albums are both music, which one permission and a Lidarr allow.
+        var TYPES = ['Movie', 'Series', 'Music', 'Album'];
+        var TYPE_ACCESS = { Movie: 'Movies', Series: 'Series', Music: 'Music', Album: 'Music' };
+        var TYPE_NAMES = {
+            Movie: function () { return WC.tr('Movies', 'Movies'); }, Series: function () { return WC.tr('Shows', 'Shows'); },
+            Music: function () { return WC.tr('Artists', 'Artists'); }, Album: function () { return WC.tr('Albums', 'Albums'); }
+        };
+        var ID_PARAMS = [['Tmdb', 'tmdb'], ['Tvdb', 'tvdb'], ['Imdb', 'imdb'], ['MusicBrainzArtist', 'mbid'], ['MusicBrainzReleaseGroup', 'rgid']];
+        // Whether a type is music: an artist or an album.
+        function isMusic(type) { return type === 'Music' || type === 'Album'; }
         // Set once the viewer is known (start), cleared when a gate shows: until then nothing may navigate, since
         // every page needs the viewer's access.
         var ready = false;
@@ -1550,6 +1556,8 @@
                 return me.IsAdministrator ? { cls: 'failed', icon: 'error', tag: str('RequestsRequestStatusRetrying') } : { cls: 'approved', icon: 'event', tag: str('StateApproved') };
             }
             if (droppedByArr(req)) return { cls: 'failed', icon: 'error', tag: str('RequestsRequestStatusNotDownloading') };
+            // Made while its server didn't answer: it goes on once the server answers.
+            if (waitingFor(req)) return { cls: 'requested', icon: 'cloud_off', tag: str('RequestsRequestStatusWaitingFor', req.WaitingFor) };
             if (r.LibraryItemId && r.Partial) return { cls: 'library', icon: 'check', tag: str('RequestsRequestStatusPartlyInLibrary') };
             if (r.LibraryItemId) return { cls: 'library', icon: 'check', tag: str('RequestsRequestStatusInLibrary') };
             if (r.RequestStatus === 'Pending') return { cls: 'requested', icon: 'hourglass_empty', tag: str('StatePending') };
@@ -1579,10 +1587,9 @@
         // and a server set up for it.
         function mayType(type, who) { return !!(who || me)[TYPE_ACCESS[type] || 'Movies']; }
         // The profiles someone picks from for a type; none only when its server isn't set up.
-        function profilesOf(type, who) { who = who || me; return (type === 'Series' ? who.ShowProfiles : type === 'Music' ? who.MusicProfiles : who.MovieProfiles) || []; }
-        // Whether someone's requests of a type are approved as they're made. Music has no permission of its own: only
-        // those who manage requests have theirs approved at once.
-        function autoApproves(type, who) { return type === 'Series' ? !!who.AutoApproveShows : type === 'Music' ? !!who.IsAdministrator : !!who.AutoApproveMovies; }
+        function profilesOf(type, who) { who = who || me; return (type === 'Series' ? who.ShowProfiles : isMusic(type) ? who.MusicProfiles : who.MovieProfiles) || []; }
+        // Whether someone's requests of a type are approved as they're made.
+        function autoApproves(type, who) { return type === 'Series' ? !!who.AutoApproveShows : isMusic(type) ? !!who.AutoApproveMusic : !!who.AutoApproveMovies; }
 
         // A movie Radarr has already downloaded is on its way to the library, so it isn't requested or blocked again.
         // Requesters get Downloaded, which doesn't name Radarr; administrators also see ArrHasFiles.
@@ -1604,11 +1611,13 @@
         // A request still open that Radarr or Sonarr no longer has (removed there after it was sent): it no longer
         // holds a place, and its requester may remove it and ask again.
         function droppedByArr(req) { return !!req && !!req.RemovedFromArr && !!openStatus(req.Status); }
+        // The server a request waits for, made while it didn't answer, while it's pending or approved; null for any other.
+        function waitingFor(req) { return req && req.WaitingFor && (req.Status === 'Pending' || req.Status === 'Approved') ? req.WaitingFor : null; }
 
         // A request's card, shaped like a search result so it opens the same details page.
         function fromRequest(req) {
             return {
-                Type: req.Type, Title: req.Title, Year: req.Year, Overview: req.Overview, PosterUrl: req.PosterUrl, BackdropUrl: req.BackdropUrl,
+                Type: req.Type, Title: req.Title, ArtistName: req.ArtistName, Year: req.Year, Overview: req.Overview, PosterUrl: req.PosterUrl, BackdropUrl: req.BackdropUrl,
                 ProviderIds: req.ProviderIds || {}, LibraryItemId: req.LibraryItemId, Genres: [],
                 RequestStatus: openStatus(req.Status), RequestId: req.Id,
                 // As the server's MayRemove: the requester's own while pending or dropped by Radarr or Sonarr; any waiting
@@ -1646,6 +1655,8 @@
         function indicatorOf(s) { return s ? { icon: s.icon, title: s.tag, className: s.cls === 'library' ? '' : s.cls + 'Indicator' } : null; }
         // What shows behind a poster while it loads: a colour for a movie or a show.
         function imageClassOf(type) { return type === 'Movie' ? 'movieCardBackground' : type === 'Series' ? 'seriesCardBackground' : type === 'Music' ? 'musicArtistCardBackground' : ''; }
+        // An album's card is square, as the web client's: in a row, and in a list page's grid.
+        function shapeOf(type, shape) { return type !== 'Album' ? shape : shape === GRID ? 'square' : shape === ROW ? 'overflowSquare' : shape; }
         function cardsHtml(items, card, shape) { return items.map(function (x) { return card(x, shape || ROW); }).join(''); }
         // The year, or the run of years for a show, as the web client's card and info row show it: "2005 - 2013" for
         // one that has ended (EndYear, from the server), "2020 - Present" for one still running.
@@ -1670,6 +1681,7 @@
         // request also shows its download's progress along the poster, and on it Approve and Reject for an
         // administrator while it waits, or Remove for its requester once the download was dropped.
         function titleCard(r, shape) {
+            shape = shapeOf(r.Type, shape);
             var key = 't' + (++cardSeq), req = r.Request;
             cards[key] = { type: 'title', item: r, shape: shape, render: function () { return titleCard(r, shape); } };
             // Each button's accessible name says which title it acts on, under its one word tooltip.
@@ -1684,7 +1696,9 @@
             if (req && req.UserId === me.UserId && droppedByArr(req)) buttons.push({ action: 'cancel', key: key, icon: 'delete_sweep', title: WC.tr('ButtonRemove', 'Remove'), label: str('TitleRemoveName', named) });
             var progress = req && typeof req.Progress === 'number' && (req.Status === 'Approved' || req.Status === 'PartiallyAvailable') ? req.Progress : null;
             var s = standing(r);
-            return S.webCard({ key: key, shape: shape, href: titleHref(r), type: r.Type, image: r.PosterUrl, imageClass: imageClassOf(r.Type), title: r.Title, secondary: years(r), indicator: indicatorOf(s), status: s && s.tag, fab: fab, progress: progress, buttons: buttons });
+            // An album's second line is its artist, as the web client's.
+            var secondary = r.Type === 'Album' ? r.ArtistName || years(r) : years(r);
+            return S.webCard({ key: key, shape: shape, href: titleHref(r), type: r.Type, image: r.PosterUrl, imageClass: imageClassOf(r.Type), title: r.Title, secondary: secondary, indicator: indicatorOf(s), status: s && s.tag, fab: fab, progress: progress, buttons: buttons });
         }
 
         // A request's card: its title's, opened from the request.
@@ -2328,6 +2342,16 @@
                 setChildren(S.webChildrenGrid(cardsHtml(seasons, function (s, shape) { return seasonCard(r, s, shape); })), WC.tr('HeaderSeasons', 'Seasons'));
             }).catch(function () { /* the seasons are a nicety */ });
         }
+        // An artist's albums, a grid of them under its details as the web client's artist page has: each album's card
+        // requests it and opens its own page. Nothing shows when Lidarr lists none or can't be asked.
+        function loadAlbums(r, seq) {
+            setChildren(S.webChildrenGrid(S.webPlaceholderCards(8, 'overflowSquare')), WC.tr('Albums', 'Albums'));
+            cachedTitleCall('Titles/Albums', 'Album', r, { Type: 'Music', Title: r.Title, Year: r.Year, ProviderIds: r.ProviderIds }).then(function (data) {
+                if (seq !== renderSeq) return;
+                var albums = ((data && data.Items) || []).map(function (i) { return i.Result; }).filter(Boolean);
+                setChildren(albums.length ? S.webChildrenGrid(cardsHtml(albums, titleCard)) : '', albums.length ? WC.tr('Albums', 'Albums') : '');
+            }).catch(function () { if (seq === renderSeq) setChildren(''); });
+        }
         function seasonCard(r, s, shape) {
             var key = 's' + (++cardSeq), list = seasonList(r, s);
             cards[key] = { type: 'list', list: list };
@@ -2678,7 +2702,7 @@
         // there's no such row for.
         var resultsFor = null;
         function searchList(key, q) {
-            var kind = { Movies: 'Movie', Shows: 'Series', Artists: 'Music', People: 'Person' }[key];
+            var kind = { Movies: 'Movie', Shows: 'Series', Artists: 'Music', Albums: 'Album', People: 'Person' }[key];
             if (!kind || !q) return null;
             var all = null;
             return {
@@ -2764,7 +2788,7 @@
             el('results').classList.toggle('hide', q != null);
         }
 
-        // Grouped like the web client's search: movies, shows, then people, each a scrolling row under a plain heading.
+        // Grouped like the web client's search: movies, shows, artists, albums, then people, each a scrolling row under a plain heading.
         // q is the query these results are for, which the field may have moved on from. A row draws only its first
         // ROW_RESULTS cards: its heading opens the whole list (searchList), so the rest needn't be built up front.
         var ROW_RESULTS = 24;
@@ -2775,7 +2799,7 @@
                 return;
             }
             var html = '';
-            [['Movie', 'Movies', WC.tr('Movies', 'Movies')], ['Series', 'Shows', WC.tr('Shows', 'Shows')], ['Music', 'Artists', WC.tr('Artists', 'Artists')]].forEach(function (k) {
+            [['Movie', 'Movies', WC.tr('Movies', 'Movies')], ['Series', 'Shows', WC.tr('Shows', 'Shows')], ['Music', 'Artists', WC.tr('Artists', 'Artists')], ['Album', 'Albums', WC.tr('Albums', 'Albums')]].forEach(function (k) {
                 var items = lastResults.filter(function (r) { return r.Type === k[0]; });
                 if (items.length) html += section(k[2], cardsHtml(items.slice(0, ROW_RESULTS), titleCard), true, searchList(k[1], q));
             });
@@ -3081,6 +3105,7 @@
             // asked for at the same time.
             var similar = fetchSimilar(r);
             if (r.Type === 'Series') loadSeasons(r, seq);
+            if (r.Type === 'Music' && mayType('Album')) loadAlbums(r, seq);
             setDetailRow('castCollapsible', WC.tr('HeaderCastAndCrew', 'Cast & Crew'), S.webPlaceholderCards(8));
             cachedTitleCall('Titles/Details', r.Type, r, { Type: r.Type, Title: r.Title, Year: r.Year, ProviderIds: r.ProviderIds, LibraryItemId: r.LibraryItemId }).then(function (d) {
                 if (seq !== renderSeq || !d) return;
@@ -3263,8 +3288,8 @@
             // button, since a block by genre, rating or word isn't the title's and isn't undone here.
             var titleKnown = typeof r.TitleBlocked === 'boolean', titleBlocked = r.TitleBlocked === true;
             var done = (r.LibraryItemId && !r.Partial) || downloaded(r) || !!r.InArr;
-            // The blocklist knows titles by their TMDb, TVDB and IMDb ids, which artists don't have.
-            if (me.IsAdministrator && titleKnown && r.Type !== 'Music' && (!done || titleBlocked)) b += iconButton('blockButton', titleBlocked ? 'do_not_disturb_off' : 'block', str(titleBlocked ? 'ButtonUnblock' : 'ButtonBlock'));
+            // The blocklist knows titles by their TMDb, TVDB and IMDb ids, which artists and albums don't have.
+            if (me.IsAdministrator && titleKnown && !isMusic(r.Type) && (!done || titleBlocked)) b += iconButton('blockButton', titleBlocked ? 'do_not_disturb_off' : 'block', str(titleBlocked ? 'ButtonUnblock' : 'ButtonBlock'));
             el('detailButtons').innerHTML = b;
 
             var bind = function (id, fn) { var x = el(id); if (x) x.addEventListener('click', fn); };
@@ -3340,6 +3365,7 @@
             var info = function (title) { return { icon: 'info_outline', title: title }; };
             if (status === 'Declined') return info(str('RequestsRequestStatusRejected'));
             if (droppedByArr(req)) return info(str('RequestsRequestStatusNotDownloading'));
+            if (waitingFor(req)) return info(str('RequestsRequestStatusWaitingFor', req.WaitingFor));
             if (status === 'Pending') return info(str('StatePending'));
             if (status === 'Failed') return info(str('RequestsRequestStatusWaitingToSend'));
             if (downloaded(r)) return info(str('RequestsRequestStatusAwaitingScan'));
@@ -3370,6 +3396,7 @@
             var req = r.Request, state = requestState(r), declined = req.Status === 'Declined', lines = '';
             var said = droppedByArr(req) && req.UserId === me.UserId ? str('RequestsRequestStatusDroppedOwn') : state && state.title;
             if (said) lines += attribute(WC.tr('HeaderStatus', 'Status'), esc(said));
+            if (waitingFor(req)) lines += attribute(WC.tr('HeaderStatus', 'Status'), esc(str('RequestsHelpWaitingFor', req.WaitingFor)));
             if (!droppedByArr(req) && req.ProgressText && (req.Status === 'Approved' || req.Status === 'PartiallyAvailable')) {
                 lines += attribute(str('RequestsLabelRequestProgress'), esc(req.ProgressText + timeLeft(req.DownloadDoneUtc)));
                 // A show's seasons one by one, as Sonarr last had them.
@@ -3441,10 +3468,11 @@
         // title's type and the requests open at once, each with what's left (or, with none, when more come back) over a
         // bar of how much is used. Empty without either.
         function limitsHtml(r, access) {
-            var series = r.Type === 'Series', q = r.Type === 'Music' ? null : series ? access.ShowQuota : access.MovieQuota, rows = [];
+            var q = quotaOf(r, access), rows = [];
+            var name = r.Type === 'Series' ? WC.tr('Shows', 'Shows') : isMusic(r.Type) ? WC.tr('TabMusic', 'Music') : WC.tr('Movies', 'Movies');
             if (q && q.Limit > 0) {
                 rows.push({
-                    label: WC.tr(series ? 'Shows' : 'Movies', series ? 'Shows' : 'Movies') + ' \u00b7 ' + str('EveryNDays', q.Days),
+                    label: name + ' \u00b7 ' + str('EveryNDays', q.Days),
                     amount: q.Remaining > 0 ? str('RequestsQuotaLeft', q.Remaining, q.Limit) : q.NextFreeUtc && longDate(q.NextFreeUtc) ? str('RequestsQuotaMoreOn', longDate(q.NextFreeUtc)) : str('RequestsQuotaNoneLeft'),
                     percent: Math.min(100, q.Used / q.Limit * 100)
                 });
@@ -3459,7 +3487,9 @@
             }
             return rows.length ? S.webLimitsBox(str('HeaderLimits'), rows) : '';
         }
-        function quotaSpent(r, access) { var q = r.Type === 'Music' ? null : r.Type === 'Series' ? access.ShowQuota : access.MovieQuota; return !!q && q.Remaining <= 0; }
+        // The quota a title's request counts against: movies, shows, or music (artists and albums together).
+        function quotaOf(r, access) { return r.Type === 'Series' ? access.ShowQuota : isMusic(r.Type) ? access.MusicQuota : access.MovieQuota; }
+        function quotaSpent(r, access) { var q = quotaOf(r, access); return !!q && q.Remaining <= 0; }
         function openSpent(access) { return !!access.MaxOpenRequests && (access.OpenRequests || 0) >= access.MaxOpenRequests; }
 
         // The request form, for a new request or, given the requester's own still waiting (editing), to change its
@@ -3687,7 +3717,7 @@
         function sendRequest(r, seasons, note, profileId, forUser, specials) {
             var other = forUser && forUser.UserId !== me.UserId ? forUser : null;
             return call('/Requests' + (other ? '?userId=' + encodeURIComponent(other.UserId) : ''), 'POST', {
-                Type: r.Type, Title: r.Title, Year: r.Year, Overview: r.Overview, PosterUrl: r.PosterUrl, BackdropUrl: r.BackdropUrl,
+                Type: r.Type, Title: r.Title, ArtistName: r.ArtistName || null, Year: r.Year, Overview: r.Overview, PosterUrl: r.PosterUrl, BackdropUrl: r.BackdropUrl,
                 ProviderIds: r.ProviderIds, Seasons: seasons, Specials: specials || null, Note: note || '', ProfileId: profileId || null
             }).then(requestOf).then(function (created) {
                 // Specials asked for of a show that's otherwise as it was: its card and page say what they did.
@@ -3916,13 +3946,14 @@
 
         // ---------- links, people rows, more like this ----------
 
-        // The web client's external links line: IMDb, TMDb, TVDB, and MusicBrainz for an artist.
+        // The web client's external links line: IMDb, TMDb, TVDB, and MusicBrainz for an artist or album.
         function renderLinks(r) {
             var ids = r.ProviderIds || {}, links = [];
             if (ids.Imdb && /^tt\d+$/.test(ids.Imdb)) links.push({ text: 'IMDb', href: 'https://www.imdb.com/title/' + ids.Imdb });
             if (ids.Tmdb && /^\d+$/.test(ids.Tmdb)) links.push({ text: 'TMDb', href: 'https://www.themoviedb.org/' + (r.Type === 'Series' ? 'tv' : 'movie') + '/' + ids.Tmdb });
             if (ids.Tvdb && /^\d+$/.test(ids.Tvdb)) links.push({ text: 'TVDB', href: 'https://www.thetvdb.com/?tab=series&id=' + ids.Tvdb });
             if (ids.MusicBrainzArtist && /^[0-9a-f-]{36}$/.test(ids.MusicBrainzArtist)) links.push({ text: 'MusicBrainz', href: 'https://musicbrainz.org/artist/' + ids.MusicBrainzArtist });
+            if (ids.MusicBrainzReleaseGroup && /^[0-9a-f-]{36}$/.test(ids.MusicBrainzReleaseGroup)) links.push({ text: 'MusicBrainz', href: 'https://musicbrainz.org/release-group/' + ids.MusicBrainzReleaseGroup });
             el('detailLinks').innerHTML = S.webExternalLinks(links);
             el('detailLinks').classList.toggle('hide', !links.length);
         }
@@ -3938,6 +3969,9 @@
             }
             var rows = '';
             var tr = WC.tr;
+            // An album's artist, as the web client's album page names it.
+            var artist = r.Type === 'Album' ? r.ArtistName || (r.Request && r.Request.ArtistName) : null;
+            if (artist) rows += row(tr('AlbumArtist', 'Album artist'), artist);
             if (d && d.Directors && d.Directors.length) rows += row(d.Directors.length > 1 ? tr('Directors', 'Directors') : tr('Director', 'Director'), people(d.Directors), true);
             if (d && d.Writers && d.Writers.length) rows += row(d.Writers.length > 1 ? tr('Writers', 'Writers') : tr('Writer', 'Writer'), people(d.Writers), true);
             // Names as given, blanks left out; the label singular or plural by count, as the web client's.

@@ -59,6 +59,9 @@ public class UserAccess
     /// <summary>Gets or sets a value indicating whether the user's show requests are approved straight away.</summary>
     public bool AutoApproveShows { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the user's music requests, artists and albums, are approved straight away.</summary>
+    public bool AutoApproveMusic { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the user sees everyone's requests.</summary>
     public bool SeeAllRequests { get; set; }
 
@@ -80,7 +83,7 @@ public class UserAccess
     /// <summary>Gets or sets a value indicating whether shows can be requested: the user may, and a Sonarr is set up.</summary>
     public bool Series { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether music can be requested: the user may request, and a Lidarr is set up.</summary>
+    /// <summary>Gets or sets a value indicating whether music, artists and albums, can be requested: the user may, and a Lidarr is set up.</summary>
     public bool Music { get; set; }
 
     /// <summary>Gets whether the user may request a type: its permission, and a server set up for it.</summary>
@@ -90,7 +93,7 @@ public class UserAccess
     {
         RequestType.Movie => Movies,
         RequestType.Series => Series,
-        RequestType.Music => Music,
+        RequestType.Music or RequestType.Album => Music,
         _ => false
     };
 
@@ -100,7 +103,7 @@ public class UserAccess
     public List<ProfileOption> ProfilesFor(RequestType type) => type switch
     {
         RequestType.Movie => MovieProfiles,
-        RequestType.Music => MusicProfiles,
+        RequestType.Music or RequestType.Album => MusicProfiles,
         _ => ShowProfiles
     };
 
@@ -121,6 +124,7 @@ public class UserAccess
     private Lazy<int>? _openRequests;
     private Lazy<QuotaInfo?>? _movieQuota;
     private Lazy<QuotaInfo?>? _showQuota;
+    private Lazy<QuotaInfo?>? _musicQuota;
 
     /// <summary>Gets or sets how many requests the user has open.</summary>
     public int OpenRequests { get => _openRequests?.Value ?? 0; set => _openRequests = new Lazy<int>(value); }
@@ -131,16 +135,21 @@ public class UserAccess
     /// <summary>Gets or sets the show quota, or null when shows are not limited for this user.</summary>
     public QuotaInfo? ShowQuota { get => _showQuota?.Value; set => _showQuota = new Lazy<QuotaInfo?>(value); }
 
+    /// <summary>Gets or sets the music quota, artists and albums together, or null when music is not limited for this user.</summary>
+    public QuotaInfo? MusicQuota { get => _musicQuota?.Value; set => _musicQuota = new Lazy<QuotaInfo?>(value); }
+
     /// <summary>Has the open requests and quotas counted when first read, rather than now.</summary>
     /// <param name="openRequests">Counts the open requests.</param>
     /// <param name="movieQuota">Works out the movie quota.</param>
     /// <param name="showQuota">Works out the show quota.</param>
+    /// <param name="musicQuota">Works out the music quota.</param>
     /// <returns>This access.</returns>
-    internal UserAccess CountedWhenRead(Func<int> openRequests, Func<QuotaInfo?> movieQuota, Func<QuotaInfo?> showQuota)
+    internal UserAccess CountedWhenRead(Func<int> openRequests, Func<QuotaInfo?> movieQuota, Func<QuotaInfo?> showQuota, Func<QuotaInfo?>? musicQuota = null)
     {
         _openRequests = new Lazy<int>(openRequests);
         _movieQuota = new Lazy<QuotaInfo?>(movieQuota);
         _showQuota = new Lazy<QuotaInfo?>(showQuota);
+        _musicQuota = new Lazy<QuotaInfo?>(musicQuota ?? (() => null));
         return this;
     }
 }

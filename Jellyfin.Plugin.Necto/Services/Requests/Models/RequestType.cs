@@ -18,5 +18,8 @@ public enum RequestType
     Series = 1,
 
     /// <summary>A music artist, requested as a whole and sent to Lidarr.</summary>
-    Music = 2
+    Music = 2,
+
+    /// <summary>A music album, sent to Lidarr with its artist, which is added to watch that album alone.</summary>
+    Album = 3
 }

@@ -9,7 +9,7 @@ using Jellyfin.Plugin.Necto.Services.Issues.Models;
 namespace Jellyfin.Plugin.Necto.Services.Requests.Models;
 
 /// <summary>
-/// One user's request for a movie or show.
+/// One user's request for a movie, show, artist or album.
 /// </summary>
 public class MediaRequest
 {
@@ -21,6 +21,9 @@ public class MediaRequest
 
     /// <summary>Gets or sets the title.</summary>
     public string Title { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets, for an album, its artist's name, as Lidarr gave it. Null for anything else.</summary>
+    public string? ArtistName { get; set; }
 
     /// <summary>Gets or sets the release year, when known.</summary>
     public int? Year { get; set; }
@@ -34,7 +37,10 @@ public class MediaRequest
     /// <summary>Gets or sets a wide background image address, when known, for the request's details page.</summary>
     public string? BackdropUrl { get; set; }
 
-    /// <summary>Gets or sets the provider ids (Tmdb, Imdb, Tvdb) the title is matched by.</summary>
+    /// <summary>
+    /// Gets or sets the provider ids the title is matched by: Tmdb, Imdb and Tvdb for a movie or show,
+    /// MusicBrainzArtist for an artist, MusicBrainzReleaseGroup for an album.
+    /// </summary>
     public Dictionary<string, string> ProviderIds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Gets or sets the seasons asked for, or null for a whole show (and for every movie).</summary>
@@ -150,11 +156,27 @@ public class MediaRequest
     /// </summary>
     public int? ExpiringNotifiedDays { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the request waits for its server, which did not answer when it was made:
+    /// whether the server already has the title is asked once it answers, and an approved one is sent only then.
+    /// </summary>
+    public bool WaitingForServer { get; set; }
+
+    /// <summary>
+    /// Gets or sets who approves a request waiting for its server once the server has been asked, for one made by
+    /// someone whose requests are approved as they are made. Null for any other.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? HeldApprover { get; set; }
+
+    /// <summary>Gets the name of the server a request waiting for its server waits for, such as Radarr; null for any other.</summary>
+    public string? WaitingFor => WaitingForServer ? ArrClient.NameFor(this) : null;
+
     /// <summary>Gets a value indicating whether the request is still waiting on something.</summary>
     public bool IsOpen => Status is RequestStatus.Pending or RequestStatus.Approved or RequestStatus.Failed or RequestStatus.PartiallyAvailable;
 
-    /// <summary>Gets a value indicating whether Radarr or Sonarr is expected to be working on it.</summary>
-    public bool IsInFlight => Status is RequestStatus.Approved or RequestStatus.PartiallyAvailable;
+    /// <summary>Gets a value indicating whether Radarr, Sonarr or Lidarr is expected to be working on it.</summary>
+    public bool IsInFlight => (Status is RequestStatus.Approved or RequestStatus.PartiallyAvailable) && !WaitingForServer;
 
     /// <summary>
     /// Gets a value indicating whether the request holds a place: open, and not one Radarr or Sonarr has dropped. Only

@@ -88,7 +88,7 @@ public static class PermissionMerger
         IsAdministrator = true,
         Requests = new RequestPermissions
         {
-            MayRequest = true, AutoApproveMovies = true, AutoApproveSeries = true, MaxOpenRequests = 0, MaySeeOthers = true, MaySeeRequesters = true, MayManage = true
+            MayRequest = true, AutoApproveMovies = true, AutoApproveSeries = true, AutoApproveMusic = true, MaxOpenRequests = 0, MaySeeOthers = true, MaySeeRequesters = true, MayManage = true
         },
         Issues = new IssuePermissions { MayReport = true, Limit = 0, MayManage = true },
         Invites = new InvitePermissions { MayCreate = true, MaxInvites = 0 },
@@ -107,7 +107,7 @@ public static class PermissionMerger
     {
         UserId = userId,
         Exists = false,
-        Requests = new RequestPermissions { Movies = false, Series = false, Unreleased = false, MaxOpenRequests = 0 },
+        Requests = new RequestPermissions { Movies = false, Series = false, Music = false, Unreleased = false, MaxOpenRequests = 0 },
         Issues = new IssuePermissions { Limit = 0 },
         Invites = new InvitePermissions { MaxInvites = 0 },
         WireGuard = new WireGuardPermissions { MaxPeers = 0 }
@@ -136,15 +136,19 @@ public static class PermissionMerger
             MayRequest = may,
             Movies = may && r.Movies,
             Series = may && r.Series,
+            Music = may && r.Music,
             Unreleased = may && r.Unreleased,
             AutoApproveMovies = may && r.AutoApproveMovies,
             AutoApproveSeries = may && r.AutoApproveSeries,
+            AutoApproveMusic = may && r.AutoApproveMusic,
             MaxOpenRequests = may ? Limit(r.MaxOpenRequests) : 0,
             MovieQuota = may ? Limit(r.MovieQuota) : 0,
             SeriesQuota = may ? Limit(r.SeriesQuota) : 0,
+            MusicQuota = may ? Limit(r.MusicQuota) : 0,
             MaxSeasons = may ? Limit(r.MaxSeasons) : 0,
             MovieProfiles = may ? Union(r.MovieProfiles ?? new List<string>()) : new List<string>(),
             SeriesProfiles = may ? Union(r.SeriesProfiles ?? new List<string>()) : new List<string>(),
+            MusicProfiles = may ? Union(r.MusicProfiles ?? new List<string>()) : new List<string>(),
             MaySeeOthers = may && r.MaySeeOthers,
             MaySeeRequesters = may && r.MaySeeRequesters,
             MayManage = r.MayManage

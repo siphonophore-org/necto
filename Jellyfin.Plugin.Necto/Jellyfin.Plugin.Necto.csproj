@@ -206,6 +206,8 @@
     <!-- The Jellyfin strings Requests and Issues use. -->
     <JellyfinString Include="AddToFavorites" />
     <JellyfinString Include="AgeValue" />
+    <JellyfinString Include="AlbumArtist" />
+    <JellyfinString Include="Albums" />
     <JellyfinString Include="AllLibraries" />
     <JellyfinString Include="Anime" />
     <JellyfinString Include="Audio" />

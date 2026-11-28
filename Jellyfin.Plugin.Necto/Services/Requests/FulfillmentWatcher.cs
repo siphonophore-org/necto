@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
@@ -97,6 +98,12 @@ public sealed class FulfillmentWatcher : IHostedService, IDisposable
         // One whose check has just taken it starts a wait of its own.
         var now = DateTime.UtcNow;
         _pending.AddOrUpdate(item.Id, _ => new Waiting(item, now), (_, waiting) => waiting with { Item = item });
+
+        // An album arriving fulfils requests for its artist too.
+        if (item is MusicAlbum { MusicArtist: { } artist })
+        {
+            _pending.AddOrUpdate(artist.Id, _ => new Waiting(artist, now), (_, waiting) => waiting with { Item = artist });
+        }
     }
 
     private void OnItemRemoved(object? sender, ItemChangeEventArgs e)
@@ -104,7 +111,7 @@ public sealed class FulfillmentWatcher : IHostedService, IDisposable
         // The movie or show whose requests may have lost what fulfilled them.
         var id = e?.Item switch
         {
-            Movie or Series => e.Item.Id,
+            Movie or Series or MusicArtist or MusicAlbum => e.Item.Id,
             Episode episode => episode.SeriesId,
             Season season => season.SeriesId,
             _ => Guid.Empty

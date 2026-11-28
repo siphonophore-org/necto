@@ -16,7 +16,7 @@ using Jellyfin.Plugin.Necto.Services.Issues.Models;
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
 /// <summary>
-/// Every movie and show in the library by its provider ids and by its title and year, held in memory, so a list of
+/// Every movie, show, artist and album in the library by its provider ids and by its title and year, held in memory, so a list of
 /// titles from outside the library is matched to it without asking the database about each one. Read once in the
 /// background the first time it's needed, then kept as the library changes. Who may see an item is still decided for
 /// each viewer, as the web client decides it.
@@ -178,7 +178,7 @@ public partial class LibraryMatcher
         {
             var items = _libraryManager.GetItemList(new InternalItemsQuery
             {
-                IncludeItemTypes = new[] { BaseItemKind.Movie, BaseItemKind.Series, BaseItemKind.MusicArtist },
+                IncludeItemTypes = new[] { BaseItemKind.Movie, BaseItemKind.Series, BaseItemKind.MusicArtist, BaseItemKind.MusicAlbum },
                 Recursive = true,
                 IsVirtualItem = false
             });

@@ -18,6 +18,9 @@ public class RequestSettings
     /// <summary>Gets or sets how many days a series quota counts requests back over.</summary>
     public int SeriesQuotaDays { get; set; } = 7;
 
+    /// <summary>Gets or sets how many days a music quota counts requests back over.</summary>
+    public int MusicQuotaDays { get; set; } = 7;
+
     /// <summary>
     /// Gets or sets how many days declined and available requests are kept before the cleanup task removes
     /// them. 0 keeps them forever.

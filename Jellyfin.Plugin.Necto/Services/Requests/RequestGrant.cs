@@ -26,6 +26,11 @@ namespace Jellyfin.Plugin.Necto.Services.Requests;
 /// <param name="IssueQuotaDays">The issue limit's window in days.</param>
 /// <param name="ManageRequests">Whether they may approve, decline, and remove anyone's requests.</param>
 /// <param name="ManageIssues">Whether they may confirm, resolve, decline, and reopen issues.</param>
+/// <param name="Music">Whether they may request music, artists and albums.</param>
+/// <param name="AutoApproveMusic">Whether their music requests are approved as soon as they are made.</param>
+/// <param name="MusicQuotaLimit">The music quota, 0 for no limit.</param>
+/// <param name="MusicQuotaDays">The music quota's window in days.</param>
+/// <param name="MusicProfiles">The Lidarr profiles they pick from, or empty for every one.</param>
 public sealed record RequestGrant(
     bool CanRequest,
     bool Movies,
@@ -47,4 +52,9 @@ public sealed record RequestGrant(
     int IssueQuotaLimit = 0,
     int IssueQuotaDays = 1,
     bool ManageRequests = false,
-    bool ManageIssues = false);
+    bool ManageIssues = false,
+    bool Music = false,
+    bool AutoApproveMusic = false,
+    int MusicQuotaLimit = 0,
+    int MusicQuotaDays = 7,
+    IReadOnlyList<string>? MusicProfiles = null);

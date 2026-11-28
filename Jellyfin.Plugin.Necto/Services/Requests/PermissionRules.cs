@@ -73,7 +73,12 @@ public static class PermissionRules
             Math.Max(0, i.Limit),
             Math.Max(1, issueDays),
             r.MayManage || permissions.IsAdministrator,
-            i.MayManage || permissions.IsAdministrator);
+            i.MayManage || permissions.IsAdministrator,
+            can && r.Music,
+            can && r.AutoApproveMusic,
+            Math.Max(0, r.MusicQuota),
+            Math.Max(1, settings.MusicQuotaDays),
+            (r.MusicProfiles ?? new()).ToList());
     }
 
     /// <summary>Gets the longest quota window any group holds its members to, so cleanup keeps the requests quotas still count.</summary>
@@ -89,6 +94,7 @@ public static class PermissionRules
         var settings = config.Requests ?? new();
         var movie = groups.Any(r => r.MovieQuota > 0) ? Math.Max(1, settings.MovieQuotaDays) : 0;
         var show = groups.Any(r => r.SeriesQuota > 0) ? Math.Max(1, settings.SeriesQuotaDays) : 0;
-        return Math.Max(movie, show);
+        var music = groups.Any(r => r.MusicQuota > 0) ? Math.Max(1, settings.MusicQuotaDays) : 0;
+        return Math.Max(Math.Max(movie, show), music);
     }
 }

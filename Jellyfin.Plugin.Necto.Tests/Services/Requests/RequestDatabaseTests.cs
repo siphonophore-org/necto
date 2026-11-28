@@ -188,6 +188,9 @@ public sealed class RequestDatabaseTests : IDisposable
         r.SeasonProgress = new List<SeasonProgress> { new() { Season = 1, Files = 4, Episodes = 10, Downloading = 2 } };
         r.Specials = new List<SpecialEpisode> { new() { Number = 3, Name = "Christmas Special", AirDate = new DateTime(2020, 12, 25, 0, 0, 0, DateTimeKind.Utc) } };
         r.Joined = new List<RequestJoiner> { new() { UserId = Guid.NewGuid(), UserName = "Dana", JoinedUtc = new DateTime(2030, 1, 5, 6, 7, 8, DateTimeKind.Utc) } };
+        r.WaitingForServer = true;
+        r.HeldApprover = "Dana";
+        r.ArtistName = "Someone";
 
         // Every stored property holds a value unlike its default, so one the database drops shows up below.
         var fresh = new MediaRequest();
@@ -210,6 +213,7 @@ public sealed class RequestDatabaseTests : IDisposable
         Assert.Equal(r.RequesterNote, back.RequesterNote);
         Assert.Equal(r.LibraryItemId, back.LibraryItemId);
         Assert.Equal(42, back.ArrId);
+        Assert.Equal("Dana", back.HeldApprover);
         Assert.Equal(0.5, back.Progress);
         Assert.Equal(2, back.SendFailures);
         Assert.Equal(r.RetryAfterUtc, back.RetryAfterUtc);
@@ -371,7 +375,7 @@ public sealed class RequestDatabaseTests : IDisposable
         using var tables = check.CreateCommand();
         tables.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('HeldMessages', 'PushSubscriptions')";
         Assert.Equal(0L, (long)tables.ExecuteScalar()!);
-        Assert.Equal(19, DatabaseSchema.GetVersion(check));
+        Assert.Equal(20, DatabaseSchema.GetVersion(check));
     }
 
     /// <summary>
@@ -639,6 +643,9 @@ public sealed class RequestDatabaseTests : IDisposable
         Assert.NotNull(_db.Get(added.Id));
     }
 
+    // Takes away the columns version 20 added, for a database stamped with an older version.
+    private const string DropTwenty = " ALTER TABLE Requests DROP COLUMN WaitingForServer; ALTER TABLE Requests DROP COLUMN HeldApprover; ALTER TABLE Requests DROP COLUMN ArtistName;";
+
     /// <summary>
     /// A version 14 database gains the indexes its queries use.
     /// True: the queue's queries stay fast on large databases.
@@ -687,7 +694,7 @@ public sealed class RequestDatabaseTests : IDisposable
             connection.Open();
             using var cmd = connection.CreateCommand();
             cmd.CommandText = @"DROP INDEX idx_requests_status_created; DROP INDEX idx_requests_created; DROP INDEX idx_requests_library; DROP INDEX idx_requests_user_counts;
-                CREATE INDEX idx_requests_status ON Requests(Status); ALTER TABLE Requests DROP COLUMN Specials;";
+                CREATE INDEX idx_requests_status ON Requests(Status); ALTER TABLE Requests DROP COLUMN Specials;" + DropTwenty;
             cmd.ExecuteNonQuery();
             DatabaseSchema.Stamp(connection, 14, 4);
             Assert.Equal(new[] { "idx_requests_status", "idx_requests_user" }, Indexes(connection).Order(StringComparer.Ordinal));
@@ -702,7 +709,7 @@ public sealed class RequestDatabaseTests : IDisposable
         using (var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + path + ";Pooling=False"))
         {
             connection.Open();
-            Assert.Equal(19, DatabaseSchema.GetVersion(connection));
+            Assert.Equal(20, DatabaseSchema.GetVersion(connection));
             Assert.Equal(
                 new[] { "idx_requests_created", "idx_requests_library", "idx_requests_status_created", "idx_requests_user", "idx_requests_user_counts" },
                 Indexes(connection).Order(StringComparer.Ordinal));
@@ -731,7 +738,7 @@ public sealed class RequestDatabaseTests : IDisposable
         {
             connection.Open();
             using var cmd = connection.CreateCommand();
-            cmd.CommandText = "DROP TABLE Issues";
+            cmd.CommandText = "DROP TABLE Issues;" + DropTwenty;
             cmd.ExecuteNonQuery();
             DatabaseSchema.Stamp(connection, 17, 4);
         }
@@ -760,7 +767,7 @@ public sealed class RequestDatabaseTests : IDisposable
         using (var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + path + ";Pooling=False"))
         {
             connection.Open();
-            Assert.Equal(19, DatabaseSchema.GetVersion(connection));
+            Assert.Equal(20, DatabaseSchema.GetVersion(connection));
         }
     }
 }

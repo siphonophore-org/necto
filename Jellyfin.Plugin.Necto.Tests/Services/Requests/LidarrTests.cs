@@ -167,4 +167,135 @@ public sealed class LidarrTests : IDisposable
         // Lidarr has it now, so it can't be asked for again.
         Assert.NotNull((await H.Requests.SubmitAsync(H.Access(H.AddUser("other")), Artist(), CancellationToken.None, SendWait)).Error);
     }
+
+    private static NewMediaRequest Album(string rgid = RequestHarness.AlbumMbid) => new()
+    {
+        Type = RequestType.Album,
+        Title = "Something",
+        ProviderIds = new(StringComparer.OrdinalIgnoreCase) { [ProviderIds.MusicBrainzReleaseGroup] = rgid, [ProviderIds.MusicBrainzArtist] = RequestHarness.ArtistMbid }
+    };
+
+    /// <summary>
+    /// A title keeps only the ids its type is known by: an album its release group's, an artist its own.
+    /// True: an album is never matched to its artist, or to another album by the same artist.
+    /// False: requesting one album of an artist would block every other, and the artist.
+    /// </summary>
+    [Fact]
+    public void ForType_KeepsTheIdsOfItsType()
+    {
+        var ids = new Dictionary<string, string> { [ProviderIds.MusicBrainzReleaseGroup] = RequestHarness.AlbumMbid, [ProviderIds.MusicBrainzArtist] = RequestHarness.ArtistMbid, [ProviderIds.Tmdb] = "603" };
+
+        Assert.Equal(new[] { ProviderIds.MusicBrainzReleaseGroup }, ProviderIds.ForType(RequestType.Album, ids).Keys);
+        Assert.Equal(new[] { ProviderIds.MusicBrainzArtist }, ProviderIds.ForType(RequestType.Music, ids).Keys);
+        Assert.Equal(new[] { ProviderIds.Tmdb }, ProviderIds.ForType(RequestType.Movie, ids).Keys);
+        Assert.Empty(ProviderIds.Clean(new Dictionary<string, string> { [ProviderIds.MusicBrainzReleaseGroup] = "nope" }));
+    }
+
+    /// <summary>
+    /// An album is added to Lidarr monitored, searched for when the server searches on add, with its artist added
+    /// with the profile's settings and nothing else of its own monitored; one already there is searched for as an album.
+    /// True: an approved album downloads alone.
+    /// False: Lidarr would download the artist's whole catalogue, or not the album.
+    /// </summary>
+    [Fact]
+    public void PrepareNew_Album_WatchesOnlyThatAlbum()
+    {
+        var item = new JsonObject { ["title"] = "Something", ["foreignAlbumId"] = RequestHarness.AlbumMbid, ["artist"] = new JsonObject { ["artistName"] = "Someone" } };
+        ArrClient.PrepareNew(item, RequestType.Album, 2, "/music", new AddSettings(true, new[] { 7 }, ArrMinimumAvailability.Released, ArrSeriesType.Standard, true, 3), null);
+
+        Assert.True(item["monitored"]!.GetValue<bool>());
+        Assert.True(item["addOptions"]!["searchForNewAlbum"]!.GetValue<bool>());
+        var artist = item["artist"]!;
+        Assert.Equal(2, artist["qualityProfileId"]!.GetValue<int>());
+        Assert.Equal(3, artist["metadataProfileId"]!.GetValue<int>());
+        Assert.Equal("/music", artist["rootFolderPath"]!.GetValue<string>());
+        Assert.Equal("none", artist["monitorNewItems"]!.GetValue<string>());
+        Assert.Equal("none", artist["addOptions"]!["monitor"]!.GetValue<string>());
+        Assert.False(artist["addOptions"]!["searchForMissingAlbums"]!.GetValue<bool>());
+        Assert.Null(item["qualityProfileId"]);
+        var search = Assert.Single(ArrClient.SearchCommands(RequestType.Album, 9, null));
+        Assert.Equal("AlbumSearch", search["name"]!.GetValue<string>());
+        Assert.Equal(9, search["albumIds"]![0]!.GetValue<int>());
+    }
+
+    /// <summary>
+    /// With a Lidarr set up, an album is requested, described by Lidarr with its artist, kept by its release group, and
+    /// once approved added to Lidarr; the artist and another album of theirs can still be requested.
+    /// True: albums are requested on their own, end to end.
+    /// False: an album would go nowhere, or block its artist's other albums.
+    /// </summary>
+    [Fact]
+    public async Task SubmitAsync_Album_IsSentToLidarrWithItsArtist()
+    {
+        H.UseLidarr();
+        var viewer = H.AddUser("viewer");
+        Assert.True(H.Access(viewer).May(RequestType.Album));
+
+        var (request, error) = await H.Requests.SubmitAsync(H.Access(viewer), Album(), CancellationToken.None, SendWait);
+        Assert.Null(error);
+        Assert.Equal("Album 1dc4", request!.Title);
+        Assert.Equal("Artist a74b", request.ArtistName);
+        Assert.Equal(1999, request.Year);
+        Assert.Equal(new[] { ProviderIds.MusicBrainzReleaseGroup }, request.ProviderIds.Keys);
+
+        var approved = await H.Requests.ApproveAsync(request.Id, "admin", CancellationToken.None, waitFor: SendWait);
+        Assert.Equal(RequestStatus.Approved, approved!.Status);
+        Assert.Equal(700, approved.ArrId);
+        var added = H.LidarrPosts.First(p => p.Path == "/api/v1/album").Body!;
+        Assert.Equal(RequestHarness.AlbumMbid, added["foreignAlbumId"]!.GetValue<string>());
+        Assert.Equal("none", added["artist"]!["addOptions"]!["monitor"]!.GetValue<string>());
+
+        Assert.Null((await H.Requests.SubmitAsync(H.Access(viewer), Artist(), CancellationToken.None, SendWait)).Error);
+        Assert.Null((await H.Requests.SubmitAsync(H.Access(viewer), Album("6c8fbcb3-48d4-4d0e-8c4a-6b5d6b0c6f11"), CancellationToken.None, SendWait)).Error);
+        Assert.NotNull((await H.Requests.SubmitAsync(H.Access(H.AddUser("other")), Album(), CancellationToken.None, SendWait)).Error);
+    }
+
+    /// <summary>
+    /// An album request is available once the library has that album, by its release group id, and only then.
+    /// True: an album request is fulfilled when Lidarr's download is scanned in.
+    /// False: it would wait for ever, or be fulfilled by another album of the same name and year.
+    /// </summary>
+    [Fact]
+    public async Task Fulfill_Album_ByItsReleaseGroup()
+    {
+        H.UseLidarr();
+        var viewer = H.AddUser("viewer");
+        var request = (await H.Requests.SubmitAsync(H.Access(viewer), Album(), CancellationToken.None, SendWait)).Request!;
+        var namesake = new MediaBrowser.Controller.Entities.Audio.MusicAlbum { Id = Guid.NewGuid(), Name = "Album 1dc4", ProductionYear = 1999 };
+        var album = new MediaBrowser.Controller.Entities.Audio.MusicAlbum { Id = Guid.NewGuid(), Name = "Album 1dc4", ProductionYear = 1999, ProviderIds = new() { [ProviderIds.MusicBrainzReleaseGroup] = RequestHarness.AlbumMbid } };
+
+        H.Library.Add(namesake);
+        Assert.Empty(H.Requests.Fulfill(namesake));
+        H.Library.Add(album);
+        var fulfilled = Assert.Single(H.Requests.Fulfill(album));
+
+        Assert.Equal(request.Id, fulfilled.Id);
+        Assert.Equal(RequestStatus.Available, fulfilled.Status);
+        Assert.Equal(album.Id, fulfilled.LibraryItemId);
+    }
+
+    /// <summary>
+    /// Music has permissions of its own: auto approve, and one quota for artists and albums together.
+    /// True: a group can trust or limit music as it does movies and shows.
+    /// False: music would be approved only for managers, and never limited.
+    /// </summary>
+    [Fact]
+    public async Task SubmitAsync_MusicPermissions_ApproveAndLimit()
+    {
+        H.UseLidarr();
+        var trusted = H.AddUser("trusted", permissions: p => p.Requests.AutoApproveMusic = true);
+        var limited = H.AddUser("limited", permissions: p => p.Requests.MusicQuota = 1);
+
+        var approved = (await H.Requests.SubmitAsync(H.Access(trusted), Album(), CancellationToken.None, SendWait)).Request!;
+        Assert.Equal(RequestStatus.Approved, approved.Status);
+
+        Assert.Equal(1, H.Access(limited).MusicQuota!.Limit);
+        Assert.Null((await H.Requests.SubmitAsync(H.Access(limited), Artist(), CancellationToken.None, SendWait)).Error);
+        Assert.Equal(
+            "You have used your 1 music request for the last 7 days.",
+            (await H.Requests.SubmitAsync(H.Access(limited), Album("6c8fbcb3-48d4-4d0e-8c4a-6b5d6b0c6f11"), CancellationToken.None, SendWait)).Error!.Split(" The next")[0]);
+
+        var none = H.AddUser("none", permissions: p => p.Requests.Music = false);
+        Assert.False(H.Access(none).May(RequestType.Album));
+    }
 }

@@ -20,7 +20,7 @@ var SERIES_TYPES = ['Standard', 'Daily', 'Anime'];
 
 // Each number setting's default, used when its field is blank or below its least value.
 export var NUMBER_DEFAULTS = {
-    AgingAfterDays: 0, AutoDeclineAfterDays: 0, RetentionDays: 90, MovieQuotaDays: 7, SeriesQuotaDays: 7,
+    AgingAfterDays: 0, AutoDeclineAfterDays: 0, RetentionDays: 90, MovieQuotaDays: 7, SeriesQuotaDays: 7, MusicQuotaDays: 7,
     IssueRetentionDays: 90, IssueLimitDays: 1
 };
 
@@ -31,6 +31,25 @@ var ARR = {
     Series: { name: 'Sonarr', example: 'http://localhost:8989', icon: 'tv', add: 'RequestsButtonAddSonarr', help: 'RequestsChoiceSonarrHelp', defaultHelp: 'RequestsHelpDefaultServerShow' },
     Music: { name: 'Lidarr', example: 'http://localhost:8686', icon: 'library_music', add: 'RequestsButtonAddLidarr', help: 'RequestsChoiceLidarrHelp', defaultHelp: 'RequestsHelpDefaultServerShow' }
 };
+
+// serverTypes
+// Tells which types have a server set up, as the server decides whether a type can be requested: a server of the type
+// with an address and a profile that has what it needs. Settings for a type, here and on groups, show only then.
+//
+// Inputs
+// servers [object[]]: The Radarr, Sonarr and Lidarr servers, as the configuration holds them.
+//
+// Output
+// [object]: Movie, Series and Music, each true when a server for it is set up.
+export function serverTypes(servers) {
+    var out = { Movie: false, Series: false, Music: false };
+    (servers || []).forEach(function (s) {
+        var type = s && enumName(s.Type, TYPES);
+        if (!type || !(type in out) || !String(s.Url || '').trim()) return;
+        if ((s.Profiles || []).some(function (p) { return profileComplete(type, p); })) out[type] = true;
+    });
+    return out;
+}
 
 // What a blocked title of each type is called on its row.
 var TYPE_LABELS = { Movie: 'Movie', Series: 'LabelShow', Music: 'MusicArtist' };
@@ -424,6 +443,8 @@ function buildRequestSettings(content, ctx) {
     var order = [];
     var hidden = [];
     var blocked = [];
+    // The settings that apply to one type, each with the types it shows for.
+    var typed = [];
     var rowCards = null;
     var handles = [];
     var suggestions = null;
@@ -441,10 +462,26 @@ function buildRequestSettings(content, ctx) {
     function sub(key, icon, help) {
         var part = h('div', { class: 'stolon-stack' });
         if (help) part.appendChild(h('div', { class: 'fieldDescription', text: t.tr(help) }));
-        var fold = nectoModule.createCollapsibleSection({ title: t.tr(key), icon: icon, collapsed: true, content: part });
-        fold.element.setAttribute('data-part', key);
-        content.appendChild(fold.element);
+        var fold = nectoModule.createPart(t, key, icon, [part]);
+        content.appendChild(fold);
         body = part;
+        return fold;
+    }
+
+    // forTypes
+    // Shows a setting only while a server for one of these types is set up.
+    function forTypes(element, types) {
+        typed.push({ element: element, types: types });
+        return element;
+    }
+
+    // syncTypes
+    // Shows each setting for a type while a server for it is listed, and a part only while something in it shows.
+    function syncTypes() {
+        var set = serverTypes(servers);
+        typed.forEach(function (x) {
+            x.element.classList.toggle('stolon-hidden', !x.types.some(function (type) { return set[type]; }));
+        });
     }
 
     // numberField
@@ -452,14 +489,14 @@ function buildRequestSettings(content, ctx) {
     function numberField(path, label, help, min, helpText) {
         var id = fieldId(path);
         inputs[path] = numberInput(id, path, min);
-        body.appendChild(field(id, t.tr(label), inputs[path], helpText || (help ? t.tr(help) : '')));
+        return body.appendChild(field(id, t.tr(label), inputs[path], helpText || (help ? t.tr(help) : '')));
     }
 
     // checkSetting
     // Adds an on or off setting to the section.
     function checkSetting(path, label, help) {
         inputs[path] = checkbox(fieldId(path), path);
-        body.appendChild(checkField(inputs[path], t.tr(label), help ? t.tr(help) : ''));
+        return body.appendChild(checkField(inputs[path], t.tr(label), help ? t.tr(help) : ''));
     }
 
     // chipField
@@ -470,7 +507,7 @@ function buildRequestSettings(content, ctx) {
         if (input) input.setAttribute('aria-label', t.tr(label));
         chips[path] = made;
         handles.push(made);
-        body.appendChild(h('div', { class: 'inputContainer', 'data-field': path }, [
+        made.container = body.appendChild(h('div', { class: 'inputContainer', 'data-field': path }, [
             h('div', { class: 'inputLabel', text: t.tr(label) }),
             made.element,
             help ? h('div', { class: 'fieldDescription', text: t.tr(help) }) : null
@@ -531,19 +568,21 @@ function buildRequestSettings(content, ctx) {
 
     // Rules
     sub('RequestsHeaderRules', 'gavel');
-    chipField('AutoApproveRatings', 'RequestsLabelAutoApproveRated', 'RequestsHelpAutoApproveRated', { allowCreate: true, placeholder: t.tr('RequestsPlaceholderSearchRatings') });
+    // Age ratings are TMDb's, for movies and shows.
+    forTypes(chipField('AutoApproveRatings', 'RequestsLabelAutoApproveRated', 'RequestsHelpAutoApproveRated', { allowCreate: true, placeholder: t.tr('RequestsPlaceholderSearchRatings') }).container, ['Movie', 'Series']);
     numberField('AgingAfterDays', 'RequestsLabelRemindAfterDays', null, 0, t.format('RequestsHelpAging', t.tr('RequestsEventAging')));
     numberField('AutoDeclineAfterDays', 'RequestsLabelRejectAfterDays', 'RequestsHelpRejectAfter', 0);
     var reasonId = fieldId('reason');
     inputs.AutoDeclineReason = h('input', { is: 'emby-input', type: 'text', id: reasonId, 'data-field': 'AutoDeclineReason', maxlength: '500' });
     body.appendChild(field(reasonId, t.tr('RequestsLabelAutoRejectReason'), inputs.AutoDeclineReason, t.tr('RequestsHelpAutoRejectReason')));
-    checkSetting('FullSeriesOnly', 'RequestsLabelFullSeriesOnly', 'RequestsHelpFullSeriesOnly');
-    checkSetting('AllowSpecials', 'RequestsLabelAllowSpecials', 'RequestsHelpAllowSpecials');
+    forTypes(checkSetting('FullSeriesOnly', 'RequestsLabelFullSeriesOnly', 'RequestsHelpFullSeriesOnly'), ['Series']);
+    forTypes(checkSetting('AllowSpecials', 'RequestsLabelAllowSpecials', 'RequestsHelpAllowSpecials'), ['Series']);
 
-    // Quota windows
-    sub('RequestsHeaderQuotaWindows', 'hourglass_empty');
-    numberField('MovieQuotaDays', 'RequestsLabelMovieQuotaDays', 'RequestsHelpMovieQuotaDays', 1);
-    numberField('SeriesQuotaDays', 'RequestsLabelSeriesQuotaDays', 'RequestsHelpSeriesQuotaDays', 1);
+    // Quota windows, each for its type, and the part only while one of them shows.
+    forTypes(sub('RequestsHeaderQuotaWindows', 'hourglass_empty'), ['Movie', 'Series', 'Music']);
+    forTypes(numberField('MovieQuotaDays', 'RequestsLabelMovieQuotaDays', 'RequestsHelpMovieQuotaDays', 1), ['Movie']);
+    forTypes(numberField('SeriesQuotaDays', 'RequestsLabelSeriesQuotaDays', 'RequestsHelpSeriesQuotaDays', 1), ['Series']);
+    forTypes(numberField('MusicQuotaDays', 'RequestsLabelMusicQuotaDays', 'RequestsHelpMusicQuotaDays', 1), ['Music']);
 
     // Blocklist
     sub('RequestsHeaderBlocklist', 'block', 'RequestsHelpBlocklist');
@@ -700,7 +739,7 @@ function buildRequestSettings(content, ctx) {
 
     // renderServers
     // Draws a row for each server: its icon, its name, where it is with its profiles, and its state. A row opens its
-    // editor.
+    // editor. The settings for each type follow which types have a server.
     function renderServers() {
         serverTable.setRows(servers.map(function (s, i) {
             var arr = ARR[s.Type];
@@ -715,6 +754,7 @@ function buildRequestSettings(content, ctx) {
                 badge: serverBadge(s)
             };
         }));
+        syncTypes();
     }
 
     // pickServer
@@ -1234,6 +1274,7 @@ function buildRequestSettings(content, ctx) {
             inputs.AllowSpecials.checked = !!r.AllowSpecials;
             inputs.MovieQuotaDays.value = String(typeof r.MovieQuotaDays === 'number' ? r.MovieQuotaDays : NUMBER_DEFAULTS.MovieQuotaDays);
             inputs.SeriesQuotaDays.value = String(typeof r.SeriesQuotaDays === 'number' ? r.SeriesQuotaDays : NUMBER_DEFAULTS.SeriesQuotaDays);
+            inputs.MusicQuotaDays.value = String(typeof r.MusicQuotaDays === 'number' ? r.MusicQuotaDays : NUMBER_DEFAULTS.MusicQuotaDays);
             inputs.RetentionDays.value = String(typeof r.RetentionDays === 'number' ? r.RetentionDays : NUMBER_DEFAULTS.RetentionDays);
             inputs.RefreshOnAvailable.value = enumName(r.RefreshOnAvailable, REFRESH_MODES);
             inputs.HideAvailableInRows.checked = !!r.HideAvailableInRows;
@@ -1270,6 +1311,7 @@ function buildRequestSettings(content, ctx) {
             r.AllowSpecials = !!inputs.AllowSpecials.checked;
             r.MovieQuotaDays = intOf(inputs.MovieQuotaDays, NUMBER_DEFAULTS.MovieQuotaDays, 1);
             r.SeriesQuotaDays = intOf(inputs.SeriesQuotaDays, NUMBER_DEFAULTS.SeriesQuotaDays, 1);
+            r.MusicQuotaDays = intOf(inputs.MusicQuotaDays, NUMBER_DEFAULTS.MusicQuotaDays, 1);
             r.BlockedGenres = list('BlockedGenres');
             r.BlockedRatings = list('BlockedRatings');
             r.BlockedKeywords = list('BlockedKeywords');

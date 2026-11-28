@@ -153,6 +153,29 @@ test('a request goes to its own profile, else its server\'s first, and profiles 
     assert.equal(mod.profileLabel(profiles, null), null);
 });
 
+test('an album reads as one with its artist, and goes to a Lidarr profile', async function () {
+    var t = await strings();
+    var mod = await loadScript('necto_requests.js');
+    var profiles = [{ Id: 'l', Name: 'Lossless', Type: 'Music', ServerId: 's1', Server: 'Lidarr' }];
+
+    assert.equal(mod.subline({ Type: 'Album', ArtistName: 'Someone', Year: 1999 }, t), t.tr('MusicAlbum') + ' · Someone · 1999');
+    assert.equal(mod.subline({ Type: 'Music' }, t), t.tr('MusicArtist'));
+    assert.equal(mod.placedProfile(profiles, { Type: 'Album' }).Id, 'l');
+    assert.equal(mod.serverType('Album'), 'Music');
+    assert.equal(mod.serverType('Series'), 'Series');
+});
+
+test('a request waiting for its server says so in its badge until it is decided', async function () {
+    var t = await strings();
+    var mod = await loadScript('necto_requests.js');
+
+    assert.deepEqual(mod.requestBadge({ Status: 'Pending', WaitingFor: 'Radarr' }, t), { label: 'Waiting for Radarr', color: 'orange' });
+    assert.deepEqual(mod.requestBadge({ Status: 'Approved', WaitingFor: 'Lidarr' }, t), { label: 'Waiting for Lidarr', color: 'orange' });
+    assert.deepEqual(mod.requestBadge({ Status: 'Declined', WaitingFor: 'Radarr' }, t), { label: 'Rejected', color: 'gray' });
+    assert.deepEqual(mod.requestBadge({ Status: 'Pending' }, t), { label: 'Pending', color: 'purple' });
+    assert.equal(mod.waitingFor({ Status: 'Available', WaitingFor: 'Radarr' }), null);
+});
+
 test('each status offers its own actions in shelf order', async function () {
     var mod = await loadScript('necto_requests.js');
 

@@ -113,6 +113,7 @@ public static class RequestSettingsNormalizer
         incoming.RetentionDays = Math.Clamp(incoming.RetentionDays, 0, 3650);
         incoming.MovieQuotaDays = Math.Clamp(incoming.MovieQuotaDays, 1, 365);
         incoming.SeriesQuotaDays = Math.Clamp(incoming.SeriesQuotaDays, 1, 365);
+        incoming.MusicQuotaDays = Math.Clamp(incoming.MusicQuotaDays, 1, 365);
         incoming.AutoDeclineAfterDays = Math.Clamp(incoming.AutoDeclineAfterDays, 0, 3650);
         incoming.AgingAfterDays = Math.Clamp(incoming.AgingAfterDays, 0, 3650);
         if (!Enum.IsDefined(incoming.RefreshOnAvailable))

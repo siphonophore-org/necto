@@ -6,6 +6,7 @@
 import * as nectoModule from './configurationpage?name=necto_shared.js';
 import * as nectoTemplates from './configurationpage?name=necto_groups_templates.js';
 import { createPendingResets } from './configurationpage?name=necto_groups_sections.js';
+import { serverTypes } from './configurationpage?name=necto_requests_sections.js';
 
 var h = nectoModule.h;
 
@@ -237,7 +238,8 @@ export function groupItems(groups, users, shared) {
 // sectionSpecs
 // Describes the permission sections of the editor after Account rules, one per tool, in sidebar order. Each field
 // names its path in the group's permissions. A field with reveals shows them while it is on, and fallback is its
-// value while the group has none. grants names the paths that give the tool to members, which color the tile.
+// value while the group has none. grants names the paths that give the tool to members, which color the tile. A field
+// with server applies to one type of request and shows only while a server for it, Radarr, Sonarr or Lidarr, is set up.
 //
 // Output
 // [object[]]: Each section's tool key, title key, icon, grants, and fields.
@@ -246,17 +248,21 @@ export function sectionSpecs() {
         {
             key: 'requests', title: 'TabRequests', icon: 'movie_filter', grants: ['Requests.MayRequest', 'Requests.MayManage'], fields: [
                 { path: 'Requests.MayRequest', kind: 'check', label: 'LabelMayRequest', reveals: [
-                    { path: 'Requests.Movies', kind: 'check', label: 'Movies', fallback: true },
-                    { path: 'Requests.Series', kind: 'check', label: 'Series', fallback: true },
+                    { path: 'Requests.Movies', kind: 'check', label: 'Movies', fallback: true, server: 'Movie' },
+                    { path: 'Requests.Series', kind: 'check', label: 'Series', fallback: true, server: 'Series' },
+                    { path: 'Requests.Music', kind: 'check', label: 'TabMusic', fallback: true, server: 'Music' },
                     { path: 'Requests.Unreleased', kind: 'check', label: 'RequestsLabelUnreleasedTitles', help: 'RequestsHelpUnreleasedTitles', fallback: true },
-                    { path: 'Requests.AutoApproveMovies', kind: 'check', label: 'RequestsLabelAutoApproveMovies' },
-                    { path: 'Requests.AutoApproveSeries', kind: 'check', label: 'RequestsLabelAutoApproveSeries' },
+                    { path: 'Requests.AutoApproveMovies', kind: 'check', label: 'RequestsLabelAutoApproveMovies', server: 'Movie' },
+                    { path: 'Requests.AutoApproveSeries', kind: 'check', label: 'RequestsLabelAutoApproveSeries', server: 'Series' },
+                    { path: 'Requests.AutoApproveMusic', kind: 'check', label: 'RequestsLabelAutoApproveMusic', server: 'Music' },
                     { path: 'Requests.MaxOpenRequests', kind: 'number', label: 'RequestsLabelOpenRequestsAtOnce', help: 'RequestsHelpOpenAtOnce', min: 0, fallback: 10 },
-                    { path: 'Requests.MovieQuota', kind: 'number', label: 'LabelMovieQuota', help: 'RequestsHelpMovieQuota', min: 0 },
-                    { path: 'Requests.SeriesQuota', kind: 'number', label: 'LabelSeriesQuota', help: 'RequestsHelpSeriesQuota', min: 0 },
-                    { path: 'Requests.MaxSeasons', kind: 'number', label: 'RequestsLabelSeasonsPerSeries', help: 'RequestsHelpSeasonsPerSeries', min: 0 },
-                    { path: 'Requests.MovieProfiles', kind: 'profiles', type: 'Movie', label: 'RequestsLabelMovieProfiles', help: 'RequestsHelpProfileList' },
-                    { path: 'Requests.SeriesProfiles', kind: 'profiles', type: 'Series', label: 'RequestsLabelSeriesProfiles', help: 'RequestsHelpProfileList' },
+                    { path: 'Requests.MovieQuota', kind: 'number', label: 'LabelMovieQuota', help: 'RequestsHelpMovieQuota', min: 0, server: 'Movie' },
+                    { path: 'Requests.SeriesQuota', kind: 'number', label: 'LabelSeriesQuota', help: 'RequestsHelpSeriesQuota', min: 0, server: 'Series' },
+                    { path: 'Requests.MusicQuota', kind: 'number', label: 'LabelMusicQuota', help: 'RequestsHelpMusicQuota', min: 0, server: 'Music' },
+                    { path: 'Requests.MaxSeasons', kind: 'number', label: 'RequestsLabelSeasonsPerSeries', help: 'RequestsHelpSeasonsPerSeries', min: 0, server: 'Series' },
+                    { path: 'Requests.MovieProfiles', kind: 'profiles', type: 'Movie', label: 'RequestsLabelMovieProfiles', help: 'RequestsHelpProfileList', server: 'Movie' },
+                    { path: 'Requests.SeriesProfiles', kind: 'profiles', type: 'Series', label: 'RequestsLabelSeriesProfiles', help: 'RequestsHelpProfileList', server: 'Series' },
+                    { path: 'Requests.MusicProfiles', kind: 'profiles', type: 'Music', label: 'RequestsLabelMusicProfiles', help: 'RequestsHelpProfileList', server: 'Music' },
                     { path: 'Requests.MaySeeOthers', kind: 'check', label: 'RequestsLabelSeeAll', help: 'RequestsHelpSeeAll' },
                     { path: 'Requests.MaySeeRequesters', kind: 'check', label: 'RequestsTagSeeRequesters', help: 'RequestsHelpSeeRequesters' }
                 ] },
@@ -554,9 +560,14 @@ export function createGroupEditor(group, ctx) {
         return spec.help ? h('div', { class: className || 'fieldDescription', text: t.tr(spec.help) }) : null;
     }
 
+    // The types with a server set up, whose fields show. Without the configuration, every type's do.
+    var servers = ctx.config && ctx.config.Requests ? serverTypes(ctx.config.Requests.ArrServers) : null;
+
     // drawField
-    // Draws one field of a section, and the fields it reveals under it while it is on.
+    // Draws one field of a section, and the fields it reveals under it while it is on. A field for a type with no server
+    // set up isn't drawn, and keeps its value.
     function drawField(spec, into) {
+        if (spec.server && servers && !servers[spec.server]) return;
         var id = nextId('field');
         var value = getPath(draft.Permissions, spec.path);
         var input = null;
