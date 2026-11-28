@@ -67,7 +67,7 @@ function pick(opened, places) {
     });
 }
 
-test('the table shows each invite with its group, uses, PIN, and maker on one line, and its state badge and link buttons at the row end', async function () {
+test('the table shows each invite with its group, uses, PIN, and maker on one line, and its state badge alone at the row end', async function () {
     var opened = await openPage();
     var rows = rowsOf(opened);
     var cells = function (row) { return Array.prototype.map.call(row.querySelectorAll('.stolon-table-cell:not(.stolon-table-cell-checkbox)'), function (c) { return c.innerHTML; }); };
@@ -77,7 +77,7 @@ test('the table shows each invite with its group, uses, PIN, and maker on one li
     assert.match(first[0], /data-role="row-icon"[\s\S]*Family[\s\S]*Family · 2 of 5 uses · Never expires · Asks for a PIN/);
     assert.equal((first[0].match(/stolon-table-item-sub/g) || []).length, 1);
     assert.match(first[1], /data-role="row-state"><span class="stolon-badge stolon-green[^"]*">Active/);
-    assert.match(first[1], /data-row-action="copy-link"[^>]*aria-label="Copy link"[\s\S]*data-row-action="show-qr"[^>]*aria-label="Show QR code"/);
+    assert.doesNotMatch(first[1], /data-row-action/);
     assert.match(cells(rows[1])[0], /Untitled invite[\s\S]*Made by viewer/);
     assert.match(cells(rows[1])[1], /Used up/);
     assert.ok(opened.page.requests.some(function (r) { return /^Invites\/All\?/.test(r.url); }));
@@ -101,40 +101,6 @@ test('with no invites the table frame says No invites yet, and keeps its toolbar
     assert.match(opened.view.querySelector('#invitesTable').textContent, /No invites yet\./);
     assert.doesNotMatch(opened.view.querySelector('#invitesTable').textContent, /Select Add invite/);
     assert.ok(opened.view.querySelector('.stolon-table-controls #btnAddInvite'));
-});
-
-// rowButton
-// Puts a row button, as the state cell draws it, into the table and clicks it.
-function clickRowButton(opened, action, id) {
-    var btn = opened.dom.el('button', { 'data-row-action': action, 'data-id': id });
-    opened.view.querySelector('.stolon-table-row').appendChild(btn);
-    btn.click();
-    return btn;
-}
-
-test('Copy link copies the invite link without opening the invite', async function () {
-    var opened = await openPage();
-    var copied = [];
-    var clipboard = globalThis.navigator.clipboard;
-    Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: function (text) { copied.push(text); return Promise.resolve(); } } });
-
-    clickRowButton(opened, 'copy-link', INVITE);
-    await settle(50);
-    assert.deepEqual(copied, ['https://media.example.com/invites/abc123']);
-    assert.match(opened.view.querySelector('#invitesStatus').textContent, /Invite link copied/);
-    assert.equal(opened.dom.document.querySelector('.stolon-sidecar'), null);
-    Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: clipboard });
-});
-
-test('Show QR code opens the invite link\'s code in a sidecar, not the editor', async function () {
-    var opened = await openPage();
-    clickRowButton(opened, 'show-qr', INVITE);
-    await settle(50);
-    var sidecar = opened.dom.document.querySelector('.stolon-sidecar');
-
-    assert.ok(sidecar);
-    assert.ok(sidecar.querySelector('.stolon-qr-code'));
-    assert.equal(sidecar.querySelector('[data-field="Label"]'), null);
 });
 
 test('an invite opens with its link, its fields, and Disable, Save as preset, Remove, and Save', async function () {
@@ -266,8 +232,9 @@ test('inviteRequest and inviteLink build what the server and the invitee get', a
         { Label: 'Family', Message: '', GroupId: null, ExpiresAt: '2026-12-31T00:00:00', MaxUses: 0, Pin: null, Resources: [] });
     assert.equal(mod.stateName(3), 'UsedUp');
     assert.equal(mod.stateName('GroupExpired'), 'Expired');
-    var t = { tr: function (k) { return k; }, format: function (k, a, b) { return k + ':' + a + (b === undefined ? '' : ':' + b); } };
-    assert.equal(mod.inviteLine({ GroupName: 'Kids', GroupExpired: true, MaxUses: 0, UsedCount: 1 }, { t: t }), 'Kids · InvitesValueGroupExpired · InvitesUses:1 · InvitesNeverExpires');
+    var t = { tr: function (k) { return k; }, format: function (k, a, b) { return k + ':' + a + (b === undefined ? '' : ':' + b); }, plural: function (n, one, many, b) { return (n === 1 ? one : many) + ':' + n + (b === undefined ? '' : ':' + b); } };
+    assert.equal(mod.inviteLine({ GroupName: 'Kids', GroupExpired: true, MaxUses: 0, UsedCount: 1 }, { t: t }), 'Kids · InvitesValueGroupExpired · InvitesUsesOne:1 · InvitesNeverExpires');
+    assert.equal(mod.usesText({ MaxUses: 1, UsedCount: 0 }, t), 'InvitesUsesOfOne:1:0');
 });
 
 test('the Invites section of Settings saves the link address and the limits into the config', async function () {
@@ -322,10 +289,10 @@ test('the sign-up form names the first field to fix before it sends anything', a
 test('a member invite row reads its state, its group, and its uses', async function () {
     installPage({});
     var member = await loadScript('necto_invites_member.js');
-    var t = { tr: function (k) { return k; }, format: function (k, a, b) { return k + ':' + a + (b === undefined ? '' : '/' + b); } };
+    var t = { tr: function (k) { return k; }, plural: function (n, one, many, b) { return (n === 1 ? one : many) + ':' + (b === undefined ? n : b + '/' + n); } };
 
-    assert.equal(member.inviteLine({ State: 0, GroupName: 'Family', MaxUses: 5, UsedCount: 2 }, t), 'StateActive · Family · InvitesUsesOf:2/5');
-    assert.equal(member.inviteLine({ State: 'UsedUp', GroupName: '', MaxUses: 0, UsedCount: 3 }, t), 'StateUsedUp · InvitesUses:3');
+    assert.equal(member.inviteLine({ State: 0, GroupName: 'Family', MaxUses: 5, UsedCount: 2 }, t), 'StateActive · Family · InvitesUsesOfMany:2/5');
+    assert.equal(member.inviteLine({ State: 'UsedUp', GroupName: '', MaxUses: 0, UsedCount: 3 }, t), 'StateUsedUp · InvitesUsesMany:3');
 });
 
 test('the counts, the expired group warning, and the http warning follow the invites and the settings', async function () {
@@ -336,8 +303,7 @@ test('the counts, the expired group warning, and the http warning follow the inv
 
     var cards = mod.stateCards(invites(), t);
     assert.deepEqual(cards.map(function (c) { return c.count; }), [1, 0, 0, 0, 1]);
-    assert.deepEqual(cards.map(function (c) { return c.color; }), ['green', 'purple', 'red', 'orange', 'gray']);
-    assert.equal(new Set(cards.map(function (c) { return c.color; })).size, cards.length);
+    assert.deepEqual(cards.map(function (c) { return c.color; }), ['green', 'purple', 'gray', 'orange', 'gray']);
     assert.equal(mod.stateName(4), 'Disabled');
     assert.equal(cards[0].color, 'green');
     var now = new Date('2026-11-26T12:00:00Z');

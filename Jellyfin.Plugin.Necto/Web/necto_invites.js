@@ -1,6 +1,6 @@
 // necto_invites.js
 // The Invites tool. It counts the invites by state and lists them with search and a state filter, each row with its
-// state, Copy link, and its QR code, and enables, disables, or removes the rows picked. Each invite opens in an editor
+// state badge, and enables, disables, or removes the rows picked. Each invite opens in an editor
 // sidecar with its link, its group, limits, PIN, message, and links, with Enable or Disable, Save as preset, and
 // Remove. Add invite starts a blank invite or one filled from a preset, and the Presets tab lists the presets.
 
@@ -13,12 +13,11 @@ var h = nectoModule.h;
 var EVERYONE_ID = '5a1f0c7e-0000-4000-8000-000000000001';
 
 // The state of each invite, by the number the server keeps it as, with its badge. Expired covers an invite past its
-// own expiry date and one whose group has expired. Each state has its own color, from Stolon's badge states where it
-// has one, so the count cards and the Dashboard's bar tell them apart.
+// own expiry date and one whose group has expired. Disabled and Used up are gray, since each means the link is off.
 var STATES = ['Active', 'Locked', 'Expired', 'UsedUp', 'Disabled'];
 var STATE_ORDER = ['Active', 'Locked', 'Disabled', 'Expired', 'UsedUp'];
 var BADGE_COLORS = nectoModule.BADGE_STATES.stateColors;
-var STATE_COLORS = { Active: BADGE_COLORS.Active, Locked: BADGE_COLORS.Locked, Expired: BADGE_COLORS.Expired, UsedUp: 'gray', Disabled: BADGE_COLORS.Disabled };
+var STATE_COLORS = { Active: BADGE_COLORS.Active, Locked: BADGE_COLORS.Locked, Expired: BADGE_COLORS.Expired, UsedUp: 'gray', Disabled: 'gray' };
 
 // STATE_KEYS
 // The string key of each state's badge.
@@ -65,7 +64,7 @@ export function inviteLink(token, linkUrl, serverAddress) {
 // Output
 // [string]: Such as "2 of 5 uses".
 export function usesText(invite, t) {
-    return invite.MaxUses > 0 ? t.format('InvitesUsesOf', invite.UsedCount, invite.MaxUses) : t.format('InvitesUses', invite.UsedCount);
+    return invite.MaxUses > 0 ? t.plural(invite.MaxUses, 'InvitesUsesOfOne', 'InvitesUsesOfMany', invite.UsedCount) : t.plural(invite.UsedCount, 'InvitesUsesOne', 'InvitesUsesMany');
 }
 
 // PAGE_SIZE
@@ -267,7 +266,7 @@ export function presetLine(preset, groups, t) {
         : (preset.GroupId ? ((groups || []).find(function (g) { return g.Id === preset.GroupId; }) || {}).Name : t.tr('LabelNewUserGroup'));
     return [
         group,
-        preset.MaxUses > 0 ? t.format('InvitesPresetUses', preset.MaxUses) : t.tr('InvitesPresetAnyUses'),
+        preset.MaxUses > 0 ? t.plural(preset.MaxUses, 'InvitesPresetUsesOne', 'InvitesPresetUsesMany') : t.tr('InvitesPresetAnyUses'),
         preset.ExpiryDays > 0 ? t.format('InvitesPresetExpiresAfter', preset.ExpiryDays) : t.tr('InvitesNeverExpires')
     ].filter(Boolean).join(' · ');
 }
@@ -435,7 +434,6 @@ export default function (view) {
     var shared = null;
     var page = null;
     var table = null;
-    var qr = null;
     var groups = [];
     var linkUrl = '';
     var newUserGroupId = '';
@@ -503,10 +501,6 @@ export default function (view) {
             icon: function () { return 'mail'; },
             lines: function (invite) { return [inviteLine(invite, shared)]; },
             status: stateBadge,
-            buttons: function (invite) {
-                return invite.Token ? [{ action: 'copy-link', icon: 'content_copy', label: t.tr('InvitesButtonCopyLink') }, { action: 'show-qr', icon: 'qr_code_2', label: t.tr('InvitesButtonShowQr') }] : [];
-            },
-            onButton: rowAction,
             add: [{ id: 'btnAddInvite', icon: 'add', text: t.tr('InvitesButtonAdd'), onClick: function () { pickStart(); } }],
             bulk: [{ verb: 'enable', text: t.tr('EnablePlugin'), variant: 'primary' }, { verb: 'disable', text: t.tr('DisablePlugin') }, { verb: 'remove', text: t.tr('ButtonRemove'), variant: 'destructive' }],
             onBulk: function (verb) { bulk(verb); },
@@ -515,29 +509,9 @@ export default function (view) {
         });
     }
 
-    // rowAction
-    // Copies an invite's link or opens its QR code, for the buttons at the end of its row.
-    function rowAction(action, invite) {
-        var t = shared.t;
-        if (action === 'copy-link') {
-            shared.copyToClipboard(linkOf(invite)).then(function (ok) { report(t.tr(ok ? 'InvitesLinkCopied' : 'InvitesErrorCopyLink'), !ok); });
-        } else if (action === 'show-qr') {
-            showQr(invite);
-        }
-    }
-
-    // showQr
-    // Opens an invite's QR code in a sidecar.
-    function showQr(invite) {
-        if (qr) qr.destroy();
-        qr = nectoModule.createQrCode({ value: linkOf(invite), layout: 'inline', showValue: false, label: invite.Label || shared.t.tr('InvitesUntitled'), fileName: 'invite.png' });
-        return qr.open();
-    }
-
     // destroyTable
-    // Takes the list and any open QR code down when the page hides.
+    // Takes the list down when the page hides.
     function destroyTable() {
-        if (qr) { qr.destroy(); qr = null; }
         if (table) { table.destroy(); table = null; }
     }
 
@@ -644,7 +618,7 @@ export default function (view) {
     }
 
     // createPresetTab
-    // Builds the Presets tab: a table of the presets, each opening its editor, with the tab's help under it.
+    // Builds the Presets tab: a table of the presets, each opening its editor, with its status line under it.
     function createPresetTab() {
         var t = shared.t;
         presetStatus = h('div', { class: 'stolon-status-text', role: 'status' });
@@ -660,7 +634,6 @@ export default function (view) {
         });
         return h('div', { class: 'stolon-stack', 'data-role': 'invite-presets' }, [
             presetTable.element,
-            h('div', { class: 'fieldDescription', text: t.tr('InvitesPresetsHelp') }),
             presetStatus
         ]);
     }
@@ -780,5 +753,5 @@ export default function (view) {
     shared = made.shared;
     page = made.page;
 
-    return { reload: function () { return loadInvites(); }, pickStart: function () { return pickStart(); }, bulk: function (verb) { return bulk(verb); }, showQr: function (invite) { return showQr(invite); } };
+    return { reload: function () { return loadInvites(); }, pickStart: function () { return pickStart(); }, bulk: function (verb) { return bulk(verb); } };
 }
