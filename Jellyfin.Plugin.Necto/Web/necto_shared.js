@@ -627,7 +627,8 @@ export function createToolTable(view, shared, o) {
 
     var controls = table.getControlsContainer();
     (o.add || []).forEach(function (a) {
-        var button = h('button', { is: 'emby-button', type: 'button', id: a.id, class: 'raised stolon-button stolon-' + (a.variant || 'primary') }, [
+        // The text names the button for a screen reader too, since a narrow toolbar shows its icon alone.
+        var button = h('button', { is: 'emby-button', type: 'button', id: a.id, class: 'raised stolon-button stolon-' + (a.variant || 'primary'), 'aria-label': a.text, title: a.text }, [
             a.icon ? h('span', { class: 'material-icons', 'aria-hidden': 'true', text: a.icon }) : null,
             h('span', { text: a.text })
         ]);
@@ -782,7 +783,11 @@ export function createRowsTable(shared, options) {
     var bag = Object.create(shared);
     bag.apiPrefix = '';
     bag.apiRequest = function (url) { return Promise.resolve(rowsPage(rows, url, options)); };
-    var table = createPaginatedTable(element, bag, Object.assign({ pagination: { pageSize: 50 } }, options, { containerId: id, endpoint: 'rows' }));
+    // The first column is the row's main cell, whose icon or thumbnail sits beside its name as in every tool table.
+    var columns = (options.columns || []).map(function (c, i) {
+        return i === 0 && !c.className ? Object.assign({}, c, { className: 'stolon-table-cell-with-thumb' }) : c;
+    });
+    var table = createPaginatedTable(element, bag, Object.assign({ pagination: { pageSize: 50 } }, options, { columns: columns, containerId: id, endpoint: 'rows' }));
     return {
         element: element,
         table: table,
