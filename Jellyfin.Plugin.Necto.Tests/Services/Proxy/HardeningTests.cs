@@ -240,15 +240,14 @@ public sealed class HardeningTests : IDisposable
         var filter = new Switch();
         var holder = new ProxyRuntimeHolder(Runtime());
         using var gate = new ConnectionGate(holder, new[] { filter });
-        var context = new DefaultConnectionContext { RemoteEndPoint = new IPEndPoint(IPAddress.Parse("203.0.113.9"), 1) };
+        var context = new TrackedConnection("203.0.113.9");
         var never = new TaskCompletionSource();
         _ = gate.OnConnectionAsync(context, _ => never.Task);
-        Assert.False(context.ConnectionClosed.IsCancellationRequested);
+        Assert.False(context.Aborted);
 
-        // Aborting signals the connection on the thread pool, so the close is awaited briefly.
         filter.Refuse = true;
         holder.Current = Runtime();
-        Assert.True(context.ConnectionClosed.WaitHandle.WaitOne(TimeSpan.FromSeconds(5)));
+        Assert.True(context.Aborted);
         never.SetResult();
     }
 

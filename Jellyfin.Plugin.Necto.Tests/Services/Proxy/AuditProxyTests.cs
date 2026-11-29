@@ -180,8 +180,8 @@ public sealed class AuditProxyTests : IAsyncLifetime
         // The whole limit is full of one address's idle connections. A newcomer gets in, the oldest goes.
         var newcomer = Context("198.51.100.7");
         Assert.False(gate.OnConnectionAsync(newcomer, _ => never.Task).IsCompleted);
-        Assert.True(hog[0].ConnectionClosed.WaitHandle.WaitOne(TimeSpan.FromSeconds(5)));
-        Assert.False(hog[1].ConnectionClosed.IsCancellationRequested);
+        Assert.True(hog[0].Aborted);
+        Assert.False(hog[1].Aborted);
         Assert.Equal(0, counter.Count);
 
         // The hog itself gets no room by closing its own, and the refusal is counted.
@@ -202,7 +202,7 @@ public sealed class AuditProxyTests : IAsyncLifetime
 
         // Each holds one, so nobody is closed to make room.
         Assert.True(gate.OnConnectionAsync(Context("203.0.113.3"), _ => never.Task).IsCompleted);
-        Assert.False(first.ConnectionClosed.IsCancellationRequested);
+        Assert.False(first.Aborted);
         Assert.Equal(1, counter.Count);
         never.SetResult();
     }
@@ -228,8 +228,8 @@ public sealed class AuditProxyTests : IAsyncLifetime
         Assert.Equal(0, gate.InternetConnections);
 
         holder.Current = Runtime();
-        Assert.True(trusted.ConnectionClosed.WaitHandle.WaitOne(TimeSpan.FromSeconds(5)));
-        Assert.False(lan.ConnectionClosed.IsCancellationRequested);
+        Assert.True(trusted.Aborted);
+        Assert.False(lan.Aborted);
         never.SetResult();
     }
 
@@ -398,8 +398,7 @@ public sealed class AuditProxyTests : IAsyncLifetime
         }
     }
 
-    private static DefaultConnectionContext Context(string ip)
-        => new() { RemoteEndPoint = new IPEndPoint(IPAddress.Parse(ip), 1234) };
+    private static TrackedConnection Context(string ip) => new(ip);
 
     private BanList Bans()
     {
