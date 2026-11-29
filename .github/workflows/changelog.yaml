@@ -170,12 +170,14 @@ jobs:
               fi
             done
 
-            # Update release notes
-            gh release edit "${TAG}" --notes "${CHANGELOG}"
+            # Update release notes, and point the tag at the commit this run built, since a draft with no
+            # target tags the default branch when it is published
+            gh release edit "${TAG}" --notes "${CHANGELOG}" --target "$(git rev-parse HEAD)"
           else
             echo "Creating new draft release ${TAG}"
             gh release create "${TAG}" \
               --draft \
+              --target "$(git rev-parse HEAD)" \
               --title "${TAG}" \
               --notes "${CHANGELOG}"
           fi
