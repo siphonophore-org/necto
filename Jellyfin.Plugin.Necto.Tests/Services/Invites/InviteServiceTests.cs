@@ -354,6 +354,25 @@ public sealed class InviteServiceTests : IDisposable
     }
 
     /// <summary>
+    /// A member's invite makes one account, whatever number of uses the request names.
+    /// True: only an administrator makes a link that signs up several accounts.
+    /// False: a member could send a large number and share a link that never runs out.
+    /// </summary>
+    [Fact]
+    public void CreateForMember_AllowsOneUse()
+    {
+        var member = _h.Users.Add("member");
+        _h.Config.Configuration.Groups.AddRange(new[] { TestGroups.Make("Guests"), TestGroups.Make("Inviters", p => { p.Invites.MayCreate = true; p.Invites.MaxInvites = 0; }, member.Id) });
+
+        var (many, error) = _h.Service.CreateForMember(member.Id, new InviteRequest { MaxUses = 50 }, null);
+        var (unlimited, _) = _h.Service.CreateForMember(member.Id, new InviteRequest { MaxUses = 0 }, null);
+
+        Assert.Null(error);
+        Assert.Equal(1, many!.MaxUses);
+        Assert.Equal(1, unlimited!.MaxUses);
+    }
+
+    /// <summary>
     /// A member's invite always joins the group set for new users, whatever group the request names.
     /// True: a member never picks where new accounts land.
     /// False: a member could send a group and sign users into it.

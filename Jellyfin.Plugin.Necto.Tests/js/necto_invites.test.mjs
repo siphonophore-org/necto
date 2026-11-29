@@ -270,7 +270,7 @@ test('the signup page reads the token from its address and keeps only web links'
     assert.equal(signup.tokenOf('/invites/'), '');
     assert.deepEqual(signup.safeLinks([{ Url: 'https://example.com' }, { Url: 'javascript:alert(1)' }, null]), [{ Url: 'https://example.com' }]);
     assert.equal(member.inviteLink('t', '', 'https://media.example.com/'), 'https://media.example.com/invites/t');
-    assert.deepEqual(member.memberRequest({ label: 'x', group: FAMILY, uses: '2', expiry: '' }), { Label: 'x', MaxUses: 2, ExpiresAt: null, Resources: [] });
+    assert.deepEqual(member.memberRequest({ label: 'x', group: FAMILY, uses: '2', expiry: '' }), { Label: 'x', MaxUses: 1, ExpiresAt: null, Resources: [] });
 });
 
 test('the sign-up form names the first field to fix before it sends anything', async function () {
