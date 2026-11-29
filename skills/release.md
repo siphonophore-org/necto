@@ -44,7 +44,7 @@ A feature release is cut on `unstable`, then **Sync Branches** with `promote` mo
     node --test 'Jellyfin.Plugin.Necto.Tests/js/*.test.mjs'
     ```
 
-    Every check must run on the commit that is released. Run them again after any later change.
+    Every check must run on the commit that is released. Run them again after any later change. When a check fails on `main` after the promote, fix it on `unstable` and promote again, since the draft is not published yet.
 
 4. **Artwork.** The build downloads the installed plugin's image from `brand/necto/catalog.png` in the Siphonophore repository, and the catalog, docs, and README load theirs from the same folder. Change the artwork there, never in this repository.
 5. **Docs.** Every page describes this release. Retake any screenshot whose subject changed, and all of them when the Stolon version changed.

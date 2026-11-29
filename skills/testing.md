@@ -58,6 +58,7 @@ public void Name_IsNecto()
 * Never sleep. Pass a `TimeProvider` in and move it from the test.
 * A test never reaches the network. Use a stub `HttpMessageHandler`.
 * A test that runs a real process allows it many times what it needs, and waits for the process's output to close rather than a fixed time. CI runners are slow and run tests side by side, so a tight timing assert fails there and passes locally.
+* A proxy gate test uses `Fakes/TrackedConnection`, whose `Aborted` is set the moment the gate closes it. The default context signals its close on the thread pool, which a busy runner can hold back for seconds.
 * A store test uses a real SQLite file in a temp folder and deletes it in `Dispose`.
 
 ### Fakes
