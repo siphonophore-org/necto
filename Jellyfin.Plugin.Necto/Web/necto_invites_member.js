@@ -23,18 +23,17 @@ export function inviteLink(token, linkUrl, baseHref) {
 
 // memberRequest
 // Builds what the new invite form sends. It names no group, since the server puts every member invite in the group
-// set for new users.
+// set for new users, and has one use, since only administrators make invites with more.
 //
 // Inputs
-// form [object]: label, uses, and expiry as the form holds them.
+// form [object]: label and expiry as the form holds them.
 //
 // Output
 // [object]: The request for Invites/Mine.
 export function memberRequest(form) {
-    var uses = parseInt(form.uses, 10);
     return {
         Label: String(form.label || '').trim(),
-        MaxUses: isNaN(uses) || uses < 1 ? 1 : uses,
+        MaxUses: 1,
         ExpiresAt: form.expiry ? form.expiry + 'T00:00:00' : null,
         Resources: []
     };
@@ -192,7 +191,7 @@ export async function start(doc) {
 
     byId('newInviteForm').addEventListener('submit', function (e) {
         e.preventDefault();
-        var request = memberRequest({ label: byId('inviteLabel').value, uses: byId('inviteUses').value, expiry: byId('inviteExpiry').value });
+        var request = memberRequest({ label: byId('inviteLabel').value, expiry: byId('inviteExpiry').value });
         byId('createInvite').disabled = true;
         session.request('Invites/Mine', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) }).then(function (r) {
             return r.json().catch(function () { return null; }).then(function (answer) {

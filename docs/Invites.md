@@ -33,7 +33,7 @@ The sidecar of an invite shows its state badge beside its name and sets it out i
 * **Name** names the invite in the Invites tool. The sign-up page never shows it.
 * **Welcome message** shows under the sign-up page's heading.
 * **Group** sets the group a new account joins. **Group for new users** follows **Settings > Groups > Group for new users** at the moment the link is used, and **Everyone** joins no group. A group that disallows password changes cannot take invites, so it is not listed. A warning shows while the picked group has expired, since that expires the invite.
-* **Uses** sets how many accounts the link makes. 0 is no limit.
+* **Uses** sets how many accounts the link makes. 0 is no limit. Only administrators set it, since a member's invite always makes one account.
 * **Expiry date** stops the link on that day. Leave it blank to keep the link until it is used up.
 * **PIN** asks for six digits on the sign-up page. A stored PIN stays hidden, and **Remove PIN** beside the field clears it on save.
 * **Links for new users** shows each link as a button once the account is made, such as a guide. Each needs button text and a full http or https address.
@@ -62,7 +62,7 @@ The account joins the invite's group, takes that group's password rules and Jell
 
 ## Members' Invites
 
-A member whose groups allow invites makes and shares their own at `/invites`, in the web client with its header, libraries, and user menu. **Your invites** lists each invite with its state, group, and uses, and **Copy link**, **Show QR code**, and **Remove** buttons. **New invite** makes one with **Name**, **Uses**, and **Expiry date**, and **Add invite** adds it. A member's invite has at least one use, so it always runs out. A member's invite always joins **Group for new users**, and the server ignores any group a member's request names. **Groups > Invites** sets who may do this.
+A member whose groups allow invites makes and shares their own at `/invites`, in the web client with its header, libraries, and user menu. **Your invites** lists each invite with its state, group, and uses, and **Copy link**, **Show QR code**, and **Remove** buttons. **New invite** makes one with **Name** and **Expiry date**, and **Add invite** adds it. A member's invite makes one account. Only an administrator makes an invite with more uses, in **Invites**. A member's invite always joins **Group for new users**, and the server ignores any group a member's request names. **Groups > Invites** sets who may do this.
 
 ![Members' invites](screenshots/Member%20Invites.png)
 

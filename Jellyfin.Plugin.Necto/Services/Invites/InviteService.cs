@@ -273,9 +273,9 @@ public sealed class InviteService : IDisposable
             return (null, StolonTranslations.Get(TranslationKeys.InvitesErrorNotAllowed, language));
         }
 
-        // A member's invite always ends, so a member can never make a link that signs up anyone without limit.
+        // A member's invite makes one account, so only an administrator makes a link that signs up several.
         request.GroupId = null;
-        request.MaxUses = Math.Max(1, request.MaxUses);
+        request.MaxUses = 1;
         var isAdmin = user.HasPermission(Jellyfin.Database.Implementations.Enums.PermissionKind.IsAdministrator);
         return Create(request, userId, language, c =>
         {
