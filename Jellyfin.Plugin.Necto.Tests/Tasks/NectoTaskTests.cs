@@ -33,7 +33,7 @@ public sealed class NectoTaskTests : IDisposable
     public async System.Threading.Tasks.Task InviteExpiryTask_RunsDaily_AndExpiresInvites()
     {
         var task = new InviteExpiryTask(_h.Service, FakeServerConfig.Create());
-        _h.Service.Create(new InviteRequest { ExpiresAt = DateTime.UtcNow.Date.AddDays(-2) }, Guid.Empty, null);
+        _h.Service.Create(new InviteRequest { ExpiresAt = _h.Time.GetUtcNow().UtcDateTime.Date.AddDays(-2) }, Guid.Empty, null);
 
         await task.ExecuteAsync(new Progress<double>(), default);
 

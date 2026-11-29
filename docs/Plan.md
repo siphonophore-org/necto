@@ -68,7 +68,7 @@ A status card per tool that is on, one world map, the share card, and recent act
 * The map's controller is named `NectoDashboardController` and answers at `/Dashboard`, since Jellyfin has a `DashboardController` of its own, whose routes are under `/web`. **Review**
 * While VPN is on, the location database stays loaded at country detail, even with **Record visitors** off, so the map can place the tunnel ends. The map loads it when it is missing, and looks up this server's own country while it is not known, each at most once every 10 minutes. **Review**
 * A tunnel end is placed only by an address. A connection whose endpoint is a name is placed once its tunnel reports the address, and no name is resolved for the map. The host is this server, so it marks **This server** rather than adding a peer. **Review**
-* The map keeps Remote Access's country table under it, joined to the map both ways, beside the Proxy page's own totals by country. **Review**
+* The map keeps Remote Access's country table under it, with its **Last seen** column while the proxy is on, joined to the map both ways, beside the Proxy page's own totals by country. **Review**
 * Recent activity lists Necto's entries by their types, which start with `Necto`, `Requests`, `WireGuard`, `Storage`, or `Scripts`, from the latest 500 entries of the activity log. **Review**
 * The map and recent activity are read again every minute while the page is open, as Remote Access's dashboard read its tables every 30 seconds. The cards are read each time the page opens, since the Storage and Proxy routes check disks and look names up. **Review**
 

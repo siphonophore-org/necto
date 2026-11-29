@@ -71,6 +71,7 @@ public static class MapBuilder
                 if (At(total.CountryCode, total.Country) is { } country)
                 {
                     country.Visitors += total.Count;
+                    Seen(country, total.LastUtc);
                 }
             }
 
@@ -79,6 +80,7 @@ public static class MapBuilder
                 if (At(total.CountryCode, total.Country) is { } country)
                 {
                     country.Failed += total.Count;
+                    Seen(country, total.LastUtc);
                 }
             }
 
@@ -87,7 +89,16 @@ public static class MapBuilder
                 if (At(total.CountryCode, total.Country) is { } country)
                 {
                     country.Blocked += total.Count;
+                    Seen(country, total.LastUtc);
                 }
+            }
+        }
+
+        static void Seen(MapCountry country, DateTime lastUtc)
+        {
+            if (lastUtc > DateTime.MinValue && (country.LastUtc is null || lastUtc > country.LastUtc))
+            {
+                country.LastUtc = lastUtc;
             }
         }
 

@@ -31,7 +31,7 @@ namespace Jellyfin.Plugin.Necto.Services.Proxy.Acme;
 /// <c>http://name/.well-known/acme-challenge/</c> on port 80, which the router forwards to the proxy's HTTP
 /// listener, and <see cref="Http01ChallengeStore"/> answers it there. The issued chain and key are written as PEM
 /// files that <see cref="CertificateStore"/> loads like any other PEM certificate. Setting the
-/// <c>DDNS_ACME_DIRECTORY</c> environment variable points it at another ACME server, such as Let's Encrypt's
+/// <c>NECTO_ACME_DIRECTORY</c> environment variable points it at another ACME server, such as Let's Encrypt's
 /// staging server for testing.
 /// </summary>
 public sealed class AcmeCertificateService : IDisposable

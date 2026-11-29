@@ -1,3 +1,5 @@
+using System;
+
 namespace Jellyfin.Plugin.Necto.Services.Dashboard;
 
 /// <summary>
@@ -25,6 +27,9 @@ public sealed class MapCountry
 
     /// <summary>Gets or sets the WireGuard connections to hosts in the country.</summary>
     public int Connections { get; set; }
+
+    /// <summary>Gets or sets when the proxy last saw a visitor, a failed sign-in, or a refused connection from the country (UTC), or null when it has none.</summary>
+    public DateTime? LastUtc { get; set; }
 
     /// <summary>Gets or sets a value indicating whether this server is in the country.</summary>
     public bool Server { get; set; }

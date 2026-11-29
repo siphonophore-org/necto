@@ -324,6 +324,10 @@ test('the map keeps only the layers of the tools that are on, and counts the ser
 
     var rows = dashboard.countryRows(map, layers, ['visitors', 'blocked'], function (code) { return code === 'DE' ? 'Germany' : ''; });
     assert.deepEqual(rows.map(function (r) { return [r.code, r.name, r.total]; }), [['DE', 'Germany', 7], ['US', 'United States', 4]]);
+    assert.equal(dashboard.hasProxy(layers), true, 'the proxy layers give the table its Last seen column');
+    assert.equal(dashboard.hasProxy(dashboard.mapLayers(t, { WireGuard: true })), false);
+    assert.equal(dashboard.placeholderRow(layers).last, '–');
+    assert.equal(dashboard.countryRows({ Countries: [{ CountryCode: 'US', Country: 'United States', Visitors: 1, LastUtc: '2026-11-27T10:00:00Z' }] }, layers, ['visitors'], function () { return ''; })[0].last, '2026-11-27T10:00:00Z');
     assert.deepEqual(dashboard.countryRows(map, layers, ['failed'], function () { return ''; }).map(function (r) { return r.code; }), ['US']);
 
     // Until the location database is loaded the table keeps its dashes rather than saying it has no locations.

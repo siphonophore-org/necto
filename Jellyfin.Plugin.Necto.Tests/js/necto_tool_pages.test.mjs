@@ -110,7 +110,7 @@ test('the Scripts tool draws a saved script from its own markup', async function
     assert.deepEqual(Array.from(new Set(tiles)), ['description', 'bolt', 'groups', 'rule', 'format_list_bulleted', 'key', 'settings', 'science']);
     assert.equal(opened.view.querySelectorAll('[data-fold] .stolon-collapsible-content.stolon-flow').length, 8);
     assert.deepEqual(Array.prototype.map.call(opened.view.querySelectorAll('#scriptSidecar .stolon-sidecar-shelf button'), function (b) { return b.id; }),
-        ['btnRemoveScript', 'btnRenameScript', 'btnSaveScript']);
+        ['btnRemoveScript', 'btnRenameScript', 'btnDuplicateScript', 'btnSaveScript']);
     assert.equal(opened.view.querySelector('#scriptEditor').classList.contains('stolon-hidden'), false);
     assert.equal(opened.view.querySelector('#scriptGroupScope input[value="some"]').checked, true);
     assert.equal(opened.view.querySelector('#scriptGroupPicks').classList.contains('stolon-hidden'), false);

@@ -1,6 +1,6 @@
 // necto_scripts.js
 // The Scripts tool: the table of scripts, and the editor sidecar for one script's triggers, filters, conditions,
-// steps, secrets, and behavior, with Remove, Rename, Save, Test, and Run now. A script runs for every user, or for the
+// steps, secrets, and behavior, with Remove, Rename, Duplicate, Save, Test, and Run now. A script runs for every user, or for the
 // groups it picks.
 
 import {
@@ -1634,6 +1634,21 @@ export default function (view) {
         });
     }
 
+    // duplicateScript
+    // Adds a turned off copy of the open script with its groups, a new webhook address, and no secret values.
+    function duplicateScript() {
+        var source = current();
+        if (!source) return;
+        var name = t.format('ScriptsScriptCopyName', source.Name || t.tr('ScriptsScriptUntitled')).slice(0, 200);
+        var copy = sanitize(JSON.parse(JSON.stringify(source)), blankScript(name));
+        copy.Name = name;
+        copy.Enabled = false;
+        copy.AllGroups = source.AllGroups !== false;
+        copy.GroupIds = (source.GroupIds || []).slice();
+        addScript(copy);
+        Shared.setStatus('scriptStatus', t.tr('ScriptsStatusDuplicated'), false, { timeout: 8000 });
+    }
+
     // removeScript
     // Asks first, then removes the open script and saves only that, and closes its sidecar.
     function removeScript() {
@@ -1739,6 +1754,7 @@ export default function (view) {
             });
         }
         el('btnRenameScript').addEventListener('click', renameScript);
+        el('btnDuplicateScript').addEventListener('click', duplicateScript);
         el('btnRemoveScript').addEventListener('click', removeScript);
         el('btnSaveScript').addEventListener('click', function () {
             var button = el('btnSaveScript');

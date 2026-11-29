@@ -1032,6 +1032,10 @@
             old.parentNode.replaceChild(image, old);
             el('backgroundContainer').classList.toggle('withBackdrop', !!page);
             el('view-details').classList.toggle('noBackdropTransparency', !!page && !enableBackdrops);
+            // The TMDb notice sits under the details, outside them: on the background the theme gives them, so the
+            // page's backdrop ends at the banner and does not show again behind the notice.
+            var details = document.querySelector('#view-details .detailPageWrapperContainer');
+            el('tmdbFooter').style.background = page && !enableBackdrops && details ? getComputedStyle(details).background : '';
             // A fresh banner each time, so it fades in for each title as the web client's new page does.
             var banner = el('itemBackdrop'), fresh = banner.cloneNode(false);
             fresh.style.backgroundImage = url && mobile && detailsBanner ? cssUrl(url) : '';

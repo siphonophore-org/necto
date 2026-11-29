@@ -23,11 +23,11 @@ The cards at the top count the scripts **Succeeded**, **Failed**, **Not run**, a
 | :---: | :---: |
 | ![Scripts](screenshots/Scripts.png) | ![Scripts on a phone](screenshots/Scripts%20Phone.png) |
 
-Each script has a **Name** and an optional **Description** saying what it is for. **Add script** asks first, with **Blank script**, which asks for both, or **Import a file**, then **Next**. The [importable examples](#importable-examples) give ready scripts to start from. **Rename** asks for the open script's new name, which is kept until you **Save**. **Remove** asks first, then removes the open script and saves that at once. Unsaved edits to other scripts stay unsaved.
+Each script has a **Name** and an optional **Description** saying what it is for. **Add script** asks first, with **Blank script**, which asks for both, or **Import a file**, then **Next**. The [importable examples](#importable-examples) give ready scripts to start from. **Rename** asks for the open script's new name, which is kept until you **Save**. **Duplicate** adds a copy of the open script named with "(copy)", turned off and unsaved. The copy keeps the steps, triggers, conditions, groups, and secret names, gets its own webhook address, and has empty secret values. **Remove** asks first, then removes the open script and saves that at once. Unsaved edits to other scripts stay unsaved.
 
 The editor's sections open and close from their headings, each led by an icon, and all start closed. **General** holds the **Description** and **Enabled**. Each heading says what its section holds, such as *1 trigger*, *2 steps*, *2 groups*, or *2 conditions, all must match*. **General** shows the script's description and whether it is **Enabled** or **Disabled**, and **Testing** names the trigger to test with. A section with a warning names it in an orange badge. **Groups** shows what ignores its groups, such as **Schedule ignored**. **Conditions** counts the conditions a selected trigger never matches, such as **1 never matches**. **Behavior** shows **No item kinds** when it runs for each library item with none chosen, or **For each ignored** when every trigger already has its own item or user.
 
-Every other change is kept until you **Save**. **Remove**, **Rename**, and **Save** sit at the foot of the sidecar, and **Save** closes it. Closing the sidecar with unsaved changes asks first, with **Discard** and **Keep editing**, and so does leaving the page.
+Every other change is kept until you **Save**. **Remove**, **Rename**, **Duplicate**, and **Save** sit at the foot of the sidecar, and **Save** closes it. Closing the sidecar with unsaved changes asks first, with **Discard** and **Keep editing**, and so does leaving the page.
 
 
 ## Triggers

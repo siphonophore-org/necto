@@ -119,11 +119,51 @@ Nothing is asked of Let's Encrypt until **Settings > Proxy > Accept the Let's En
 
 **Test route** sends one request through the running proxy for the route's name and says whether its service answered.
 
+!!! tip "Testing with Let's Encrypt's staging server"
+    Set the environment variable `NECTO_ACME_DIRECTORY` to `https://acme-staging-v02.api.letsencrypt.org/directory` for Jellyfin and restart it. Necto then asks Let's Encrypt's test server, whose certificates no device trusts but which do not count against the real rate limits. Remove the variable and request each certificate again when the setup works.
+
+### Self-signed Certificates
+
+Necto makes its own root certificate, valid for three years, and issues each self-signed route's certificate from it. A route's certificate renews itself about every 13 months, and a device that trusts the root trusts every renewal, so the root is installed once per device. The root vouches only for the self-signed routes' names and private addresses, so a device that installed it never trusts it for any other site.
+
+1. Open a self-signed route and select **Download root**. It saves `necto-root.crt`, which holds no private key.
+2. Install it on each device as below. Before trusting it, check that the device shows the same SHA-256 fingerprint as the route's sidecar.
+
+| Device | How to install |
+| :--- | :--- |
+| Windows | Open the file, select **Install Certificate**, choose **Place all certificates in the following store**, and pick **Trusted Root Certification Authorities**. Edge and Chrome use this store. |
+| macOS | Open the file to add it to Keychain Access, open it there, and set **When using this certificate** to **Always Trust**. |
+| iPhone and iPad | Send the file to the device and open it, install it under **Settings > Profile Downloaded**, then turn it on under **Settings > General > About > Certificate Trust Settings**. |
+| Android | Install it under **Settings > Security > Encryption & credentials > Install a certificate > CA certificate**. Browsers trust it, but most apps ignore certificates you install, so check the Jellyfin app. |
+| Firefox | Firefox can keep its own list: **Settings > Privacy & Security > Certificates > View Certificates > Authorities > Import**. |
+| TVs and streaming boxes | Roku, Fire TV, Android TV, and most smart TVs cannot install a certificate, so their Jellyfin apps refuse the connection. Use Let's Encrypt for routes they reach. |
+
+A new root is made within a year of the old one's end, and the activity log says "Root certificate created". Every device then needs the new root, and the old one can be removed from each.
+
+!!! warning "Keep the root's file private"
+    The root's private key is in `selfsigned-root.pfx` in the proxy's folder, readable only by Jellyfin's account. Anyone with a copy of that file, from a backup for example, could make certificates for your names that your devices trust. Keep backups of Jellyfin's data folder private, and remove the root from your devices if you stop using it.
+
 ## Trust
 
 The **Trust** part of a route to Jellyfin's sidecar sets Jellyfin to trust the proxy, so Jellyfin sees each visitor's real address and its own remote access rules and bitrate limits apply. Internet visitors cannot reach a Jellyfin route until it does. Routes to other services do not wait for it.
 
 Its badge says **Trusted**, **Restarting**, or **Not trusted**. **Trust the proxy** asks first. It then starts a test copy of the proxy and checks it reaches this Jellyfin, writes Jellyfin's network settings, and restarts Jellyfin once. Forward only ports 80 and 443 to this server, since anyone who reaches Jellyfin's own ports gets past the proxy. **Undo trusting the proxy** shows under it once Jellyfin trusts the proxy. Its **Undo** asks first, then puts them back as they were, and keeps anything an administrator changed since. Jellyfin keeps its own ports throughout, so a proxy that fails to start never locks anyone out. Uninstalling Necto also puts them back.
+
+## Turning Necto Off
+
+Disabling Necto on Jellyfin's **Plugins** page stops the proxy but leaves Jellyfin trusting it. With **Only through the proxy** on, Jellyfin listens on this machine alone, so nobody can reach it at all.
+
+!!! danger "Undo before disabling"
+    Select **Undo** under **Undo trusting the proxy** before disabling Necto on the **Plugins** page. Uninstalling Necto puts the network settings back by itself.
+
+If you are already locked out:
+
+1. With Necto enabled, create an empty file named `DISABLE` in `plugins/configurations/Jellyfin.Plugin.Necto.Proxy` in Jellyfin's data folder, and restart Jellyfin. The proxy stays off and Jellyfin's network settings go back to how they were before **Trust the proxy**. Jellyfin may restart once more on its own.
+2. If Necto is disabled, or Jellyfin still cannot be reached, stop Jellyfin and copy `network.before-necto-proxy.xml` over `network.xml` in Jellyfin's config folder, then start it.
+3. Once the proxy is fixed, delete the `DISABLE` file and restart Jellyfin to turn the proxy on again.
+
+!!! danger "Close the router first"
+    Until the proxy is on again, make sure your router forwards no ports to this server, including 80, 443, 8096, and 8920. With the proxy off, a forwarded port reaches Jellyfin directly with none of the proxy's protection.
 
 ## Protection
 
@@ -135,6 +175,25 @@ Its badge says **Trusted**, **Restarting**, or **Not trusted**. **Trust the prox
 * On a Jellyfin route, Jellyfin's startup wizard and API docs are refused from the internet, and its sign-in is read for failed sign-ins.
 
 Every response drops the `Server`, `X-Powered-By`, and timing headers, and gets `nosniff`, a referrer policy, **Same origin frames only**, and **HSTS** for a route's name over HTTPS. Forwarding headers a client sends are replaced, so no client can claim a local address. A save that would block the administrator's own address or country is refused.
+
+## Docker and Tunnels
+
+The proxy needs each visitor's real address. Some setups hide it, because something in front of the proxy makes the connections itself:
+
+* rootless Docker or rootless Podman,
+* Docker's IPv6 handling when ip6tables is off,
+* a tunnel such as Cloudflare Tunnel, or another reverse proxy in front of this one.
+
+In Docker, use host networking, `network_mode: host`. Do not also publish Jellyfin's own port with `-p 8096:8096`, since Docker opens published ports past firewalls such as ufw.
+
+### When Visitors Look Local
+
+When something hides the real addresses, visitors seem to come from one local address, and the proxy treats them as your home network, strangers included:
+
+* bans, the block list, and country rules never apply to them,
+* the Visitors tab and the Dashboard map show them as local, with no countries.
+
+The proxy page shows a notice, and the `proxy.visitors_hidden` event sends once, when an hour brings 100 or more requests for your public names from one local address, with none from anywhere else or with that address carrying more than half of them. The only fix is to let the real addresses reach the proxy, for example with host networking. No setting works around it.
 
 ## Visitors
 

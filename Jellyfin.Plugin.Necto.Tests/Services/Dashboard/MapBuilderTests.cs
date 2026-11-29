@@ -61,6 +61,26 @@ public class MapBuilderTests
     }
 
     /// <summary>
+    /// A country's last seen is the latest of the proxy's visitors, failed sign-ins, and refusals, and a country only
+    /// the tunnels place has none.
+    /// True: the country table can say how recent each country's activity is.
+    /// False: an older layer would hide a newer one, or a tunnel end would get a time the proxy never saw.
+    /// </summary>
+    [Fact]
+    public void Build_LastSeenIsTheLatestProxyTime()
+    {
+        var early = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
+        var late = new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc);
+        var visitors = new List<CountryTotal> { new() { CountryCode = "US", Country = "United States", Count = 2, LastUtc = early } };
+        var failed = new List<CountryTotal> { new() { CountryCode = "US", Country = "United States", Count = 1, LastUtc = late } };
+
+        var map = MapBuilder.Build(true, true, Us, visitors, failed, Totals(), Ends(), Locate);
+
+        Assert.Equal(late, map.Countries.Single(c => c.CountryCode == "US").LastUtc);
+        Assert.Null(map.Countries.Single(c => c.CountryCode == "DE").LastUtc);
+    }
+
+    /// <summary>
     /// Every tunnel end is listed with its place, the host in the server's country, and an end with no address unplaced.
     /// True: the WireGuard card and the map read the same ends.
     /// False: an end without an address would be dropped, or the host left unplaced behind a name.

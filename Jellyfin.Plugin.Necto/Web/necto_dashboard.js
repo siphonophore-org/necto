@@ -759,7 +759,7 @@ export function mapLayers(t, map) {
         if (layer.tool === 'wireguard') return !!(map.WireGuard === true || (map.WireGuard && map.WireGuard.Enabled));
         return true;
     }).map(function (layer) {
-        return { key: layer.key, label: t.tr(layer.label), color: layer.color, field: layer.field, icon: layer.icon, column: layer.column !== false, outline: !!layer.outline };
+        return { key: layer.key, tool: layer.tool, label: t.tr(layer.label), color: layer.color, field: layer.field, icon: layer.icon, column: layer.column !== false, outline: !!layer.outline };
     });
 }
 
@@ -794,11 +794,12 @@ export function mapCounts(map, layers) {
 // nameOf [function]: Names a country by its code, for one the location database did not name.
 //
 // Output
-// [object[]]: Rows of { code, name, total } and a count per layer key, without countries that have nothing.
+// [object[]]: Rows of { code, name, total, last } and a count per layer key, without countries that have nothing. last is
+// when the proxy last saw the country, or empty.
 export function countryRows(map, layers, active, nameOf) {
     var shown = layers.filter(function (layer) { return active.indexOf(layer.key) >= 0; });
     return (map.Countries || []).map(function (country) {
-        var row = { code: country.CountryCode, name: country.Country || nameOf(country.CountryCode) || country.CountryCode, total: 0 };
+        var row = { code: country.CountryCode, name: country.Country || nameOf(country.CountryCode) || country.CountryCode, total: 0, last: country.LastUtc || '' };
         layers.forEach(function (layer) {
             var value = country[layer.field];
             row[layer.key] = value === true ? 1 : (Number(value) || 0);
@@ -838,7 +839,20 @@ export function tableRows(map, layers, active, nameOf) {
 export function placeholderRow(layers) {
     var row = { code: '', name: PLACEHOLDER };
     layers.filter(function (layer) { return layer.column !== false; }).forEach(function (layer) { row[layer.key] = PLACEHOLDER; });
+    if (hasProxy(layers)) row.last = PLACEHOLDER;
     return row;
+}
+
+// hasProxy
+// Whether the proxy gives the map layers, so the country table has its Last seen column.
+//
+// Inputs
+// layers [object[]]: The layers, from mapLayers.
+//
+// Output
+// [boolean]: True while a proxy layer is on the map.
+export function hasProxy(layers) {
+    return layers.some(function (layer) { return layer.tool === 'proxy'; });
 }
 
 // toolOfType
@@ -898,6 +912,7 @@ export default function (view) {
     var mapHost = null;
     var tableHost = null;
     var mapNote = null;
+    var relativeTime = null;
     var attribution = null;
     var layers = [];
     var mapData = null;
@@ -990,7 +1005,11 @@ export default function (view) {
             // turns into its icon heading on a narrow table.
             columns: [{ key: 'name', label: t.tr('HeaderCountry'), width: 'minmax(7rem, 2fr)' }].concat(layers.filter(function (l) { return l.column; }).map(function (l) {
                 return { key: l.key, label: l.label, icon: l.icon, align: 'end', width: 'minmax(3rem, 1fr)' };
-            })),
+            })).concat(hasProxy(layers) ? [{
+                key: 'last', label: t.tr('HeaderLastSeen'), icon: 'schedule', align: 'end', width: 'minmax(5rem, 1.5fr)',
+                value: function (r) { return r.last === PLACEHOLDER ? '' : r.last; },
+                render: function (r) { return nectoModule.h('span', { text: r.last && r.last !== PLACEHOLDER && relativeTime ? relativeTime(new Date(r.last)) : PLACEHOLDER }); }
+            }] : []),
             rows: [],
             rowKey: 'code',
             selectable: true,
@@ -1013,6 +1032,7 @@ export default function (view) {
 
     // Shows the map's table with a dash in every column until the map is read.
     function prepareMap(shared, config) {
+        relativeTime = shared.formatRelativeTime;
         if (useLayers(shared.t, mapLayers(shared.t, config)) || !mapData) countries.setRows([placeholderRow(layers)]);
     }
 
