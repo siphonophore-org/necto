@@ -19,8 +19,8 @@ namespace Jellyfin.Plugin.Necto.Tests.Services.Scripts;
 public sealed class ScriptSavingLogTests
 {
     /// <summary>
-    /// A save after the start writes a vault it cannot read to the server log.
-    /// True: an administrator sees in the log why a script secret was not kept.
+    /// A save after the start writes a vault it cannot read to the server log, and refuses.
+    /// True: an administrator sees in the log why the save was refused.
     /// False: a broken vault is replaced with no trace.
     /// </summary>
     [Fact]
@@ -35,7 +35,7 @@ public sealed class ScriptSavingLogTests
         {
             await new ScriptSavingLog(logger).StartAsync(CancellationToken.None);
 
-            ScriptSettingsSaving.Saving(new ScriptSettings(), null, paths);
+            Assert.Throws<System.ArgumentException>(() => ScriptSettingsSaving.Saving(new ScriptSettings(), null, paths));
 
             Assert.Same(logger, ScriptSettingsSaving.Logger);
             Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("Necto.Scripts.Secrets.json", System.StringComparison.Ordinal));

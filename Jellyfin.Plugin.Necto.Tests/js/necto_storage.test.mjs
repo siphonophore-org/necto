@@ -218,7 +218,7 @@ test('the Storage section of Troubleshooting asks before it resets the settings,
     assert.equal(section.querySelector('[data-action="run-check"]'), null);
     section.querySelector('[data-action="reset-settings"]').click();
     await settle(50);
-    assert.equal(dialogText(opened.dom).title, 'Reset the Storage settings');
+    assert.equal(dialogText(opened.dom).title, 'Reset the storage settings');
     assert.equal(clickDialogButton(opened.dom, 'Reset'), true);
     await settle(50);
 

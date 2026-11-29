@@ -148,7 +148,7 @@ A test checks that every key a tool sends is in a list, so no event is left out 
 
 | Key | Name | For users | Sent when |
 | :--- | :--- | :--- | :--- |
-| `notifications.test` | Test notification | Yes | **Test** or **Send a test to me** is selected |
+| `notifications.test` | Test notification | Yes | **Test**, **Test browser notifications**, or **Test Jellyfin messages** is selected |
 | `invites.used` | Invite used | Yes, to the member who made the invite | An invite makes an account |
 | `invites.usedUp` | Invite used up | Yes, to the member who made the invite | An invite makes its last account |
 | `invites.locked` | Invite locked | Yes, to the member who made the invite | Wrong PINs lock an invite |

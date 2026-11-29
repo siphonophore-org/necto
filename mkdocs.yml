@@ -42,6 +42,7 @@ markdown_extensions:
 
 nav:
   - Overview: index.md
+  - Installation: Installation.md
   - Getting Started: GettingStarted.md
   - Tools:
       - Dashboard: Dashboard.md

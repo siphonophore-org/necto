@@ -34,7 +34,7 @@ Necto 12.4.0.0 is a first release. It reads nothing the old plugins stored, so a
 
 ### Menu Links
 
-* **Settings > Menu links** edits the `menuLinks` of the web client's `config.json`, found beside the web client as the Requests link always was, through `GET` and `PUT /Necto/MenuLinks` for administrators. **Review**
+* **Settings > Menu links** edits the `menuLinks` of the web client's `config.json`, found beside the web client, through `GET` and `PUT /Necto/MenuLinks` for administrators. **Review**
 * A save reads the file, replaces only `menuLinks`, and swaps the file in whole. Every other key keeps its value and its place, and a link's own keys beyond name, icon, and address stay on the link to the same address. **Review**
 * The Requests link is **Managed** while Requests is on, and the Issues link while Issues is on. It cannot be removed and keeps its address, and its name and icon are stored, so the link comes back with them after its tool is turned off and on. **Review**
 * Stolon has no icon picker, so the Icon field is a text field over a grid of about 70 common Material icons that the typed text narrows. Any Material icon name can be typed. **Review**
@@ -193,7 +193,7 @@ One service every tool sends events to, and one set of channels.
 * Every other secret stays in the configuration, encrypted, and any JSON the server sends writes it as the kept marker, through `KeptSecretConverter`. That covers the WireGuard keys, DDNS credentials, certificate passwords, the Radarr, Sonarr, Lidarr, and TMDb keys, route passwords, script secrets, and invite PINs. Copies kept on the server use Stolon's `SecretJson`, which alone writes the stored value, and a whole configuration save resolves each marker against what is stored. Moving every tool's secrets into stores was weighed and left, since each tool reads them in many places and pages save them with the whole configuration. **Review**
 * Invite links and the script webhook tokens stay readable in the configuration, since the Invites and Scripts pages show them to administrators to copy. **Review**
 * Each request and issue event keeps the Discord color it had, such as amber for a new request and green for an available one. Every other event takes its level's color. **Review**
-* The Requests database has no held messages or browsers table, and schema version 19 drops them from an older file, since Notifications keeps both in its own files. The cleanup task drops the held messages of the requests it removes. **Review**
+* The Requests database has no held messages or browsers table, since Notifications keeps both in its own files. The cleanup task drops the held messages of the requests it removes. **Review**
 * A tool writes its own event's words, and every channel's **Use a custom body** covers a custom format. Requests' per update wording is dropped. Its post fields are switches on each Discord, webhook, and email channel, **Requester or reporter** off by default as before. **Review**
 * See [Notifications](Notifications.md) for what is built.
 

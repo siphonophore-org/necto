@@ -1,10 +1,9 @@
 # Yandex PDD
 
 !!! warning "Retired API"
-    Yandex has retired the PDD (Pochta dlya domena) API this provider talks to. Its documentation now
-    redirects to the Yandex 360 API, and `pddimp.yandex.ru` no longer serves a TLS certificate for its own
-    name, so updates are expected to fail. The provider is kept so existing records still load. Move the
-    domain's DNS to another supported provider for new setups.
+    Yandex retired the PDD (Pochta dlya domena) API this provider talks to, and `pddimp.yandex.ru`
+    serves no valid TLS certificate for its own name, so updates are expected to fail. Move the domain's
+    DNS to another supported provider.
 
 Open a record on the **DDNS** page, or select **Add record**, set **Provider** to **Yandex PDD**, then fill in:
 

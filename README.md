@@ -6,14 +6,14 @@ A Jellyfin plugin that keeps your server reachable, secure and healthy. It bring
 
 A [nectophore](https://en.wikipedia.org/wiki/Siphonophore#Nectophores) is one of the "medusae that assist in the propulsion and movement of some siphonophores." Necto is the part of the colony that keeps a server moving: reachable, secure and healthy.
 
-## Status
+## Documentation
 
-Necto ships on the unstable channel only. The docs are at [necto.siphonophore.org](https://necto.siphonophore.org), and [docs/Plan.md](docs/Plan.md) records how each tool is built.
+Installation, getting started, and every tool are covered in the **[Necto documentation](https://necto.siphonophore.org)**. [docs/Plan.md](docs/Plan.md) records how each tool is built.
 
-Plugin repository URL for Jellyfin, from [Siphonophore](https://github.com/siphonophore-org/siphonophore), unstable channel:
+Plugin repository URL for Jellyfin, from [Siphonophore](https://github.com/siphonophore-org/siphonophore), which also has an unstable channel:
 
 ```
-https://repo.siphonophore.org/unstable
+https://repo.siphonophore.org/stable
 ```
 
 ## License

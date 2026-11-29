@@ -159,7 +159,7 @@ The token is kept in Necto's configuration, readable by administrators, and left
 
 ### Run Now
 
-**Run now** in the editor runs the saved script at once, whatever its triggers, filters, and cooldown say, and records the run in the history as **Run now**. It carries no user, session, or item. Save first: it runs the saved script, not unsaved edits.
+**Run now** in the editor runs the saved script at once, whatever its triggers, filters, and cooldown say, and records the run in the history as **Run now**. It carries no user, session, or item. Save first, since it runs the saved script and not unsaved edits.
 
 ## Running for Each Item or User
 
@@ -266,7 +266,7 @@ Under **Behavior**, **When this script fails, run** names another script to run 
 
 ### HTTP Request
 
-Fill in the method, URL, headers, content type, and body for the service, as in [Requests for Common Services](#requests-for-common-services). Put tokens in the script's [secrets](#secrets). **Retries**, a slider, tries again up to 5 times and waiting longer each time, after no answer, a 5xx, or a 429.
+Fill in the method, URL, headers, content type, and body for the service, as in [Requests for Common Services](#requests-for-common-services). Put tokens in the script's [secrets](#secrets). **Retries**, a slider, tries again up to 5 times, waiting longer each time, after no answer, a 5xx, or a 429. A redirect is followed only on the same server, so headers and secrets never reach another one.
 
 ### Run Command
 
@@ -1026,7 +1026,7 @@ Scans every library when its webhook address is called, at most once a minute, a
 }
 ```
 
-#### Call a Service, then Message Administrators If It Is Down
+#### Call a Service, Then Message Administrators If It Is Down
 
 Checks an address every 15 minutes and messages the administrators when it does not answer 200.
 

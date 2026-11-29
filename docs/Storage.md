@@ -251,7 +251,7 @@ Storage also writes to Jellyfin's server log. Information lines record a disk re
 
 ![Storage troubleshooting](screenshots/troubleshooting/Storage.png)
 
-* **Reset** beside **Reset the Storage settings** asks first, then puts every Storage setting back to its default. Each disk's own alerts and every share address set by hand go with it.
+* **Reset** beside **Reset the storage settings** asks first, then puts every Storage setting back to its default. Each disk's own alerts and every share address set by hand go with it.
 
 | Reason | What to do |
 | :--- | :--- |

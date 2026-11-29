@@ -74,7 +74,8 @@ public partial class OperationExecutor
         ICollectionManager collectionManager,
         ILogger<OperationExecutor> logger)
     {
-        _httpClientFactory = httpClientFactory;
+        // HTTP steps carry secrets in headers, so their client follows a redirect only on the same server.
+        _httpClientFactory = httpClientFactory is null ? null! : new Services.Ddns.Providers.ProviderHttpClientFactory(httpClientFactory);
         _sessionManager = sessionManager;
         _providerManager = providerManager;
         _taskManager = taskManager;

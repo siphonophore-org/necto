@@ -1,6 +1,8 @@
 using System;
+using System.IO;
 using Jellyfin.Plugin.Necto.Configuration.Scripts;
 using Jellyfin.Plugin.Necto.Services.Scripts;
+using Jellyfin.Plugin.Necto.Tests.Fakes;
 using Xunit;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.Scripts;
@@ -33,4 +35,29 @@ public class ScriptSettingsSavingTests
     [Fact]
     public void Saving_RefusesOutOfRangeSettings()
         => Assert.Throws<ArgumentException>(() => ScriptSettingsSaving.Saving(new ScriptSettings { MaxConcurrentRuns = 0 }, null, null));
+
+    /// <summary>
+    /// A vault file that cannot be read refuses the save and is left as it is.
+    /// True: a corrupt or locked file never loses every script secret.
+    /// False: one save from any page writes the secrets back as empty.
+    /// </summary>
+    [Fact]
+    public void Saving_RefusesWhenTheVaultCannotBeRead()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "necto-saving-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var paths = Stubs.Paths(root);
+            var file = SecretVault.FileIn(paths);
+            File.WriteAllText(file, "{ not json");
+
+            Assert.Throws<ArgumentException>(() => ScriptSettingsSaving.Saving(new ScriptSettings(), null, paths));
+            Assert.Equal("{ not json", File.ReadAllText(file));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

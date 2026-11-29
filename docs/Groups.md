@@ -98,7 +98,6 @@ A refused change shows the reason on the password form, and writes "Password cha
 * **Preferences** starts with when the preferences are written. **Maintain** writes them on every save and sync, so members always match the group. **On join only** writes them once, as a user joins the group, and leaves members free to change them after.
 * The settings are written when a group is saved, when a user is created or joins through an invite, when the server starts, and daily, with the **Apply group Jellyfin settings** task. A setting changed by hand on a member's Jellyfin page goes back to the group's on the next sync, while a row on **Member** is never touched.
 * A group that sets **Disable this user** off never turns on an account its expiry or inactivity turned off.
-* A group stored with **Set Jellyfin settings** off loads with every row on **Member**, so nothing it never wrote starts being written.
 
 ## Tool Permissions
 

@@ -37,7 +37,13 @@ public static class ScriptSettingsSaving
         {
             var vault = new SecretVault(SecretVault.FileIn(paths), Logger);
             var protector = StableSecretProtection.CreateProtector(paths, SecretsName, Logger);
-            vault.Save(ScriptSecrets.Store(result, stored, vault.Load(), protector));
+            // A vault that exists but cannot be read is left as it is, so its secrets are not saved over as empty.
+            if (!vault.TryLoad(out var kept))
+            {
+                throw new ArgumentException(StolonTranslations.Get(TranslationKeys.ScriptsErrorSecretsUnreadable, null));
+            }
+
+            vault.Save(ScriptSecrets.Store(result, stored, kept, protector));
         }
 
         return result;
