@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.Necto.Services.Groups;
 
 /// <summary>
-/// Drops a deleted user from every group and from the password rule records at once.
+/// Drops a deleted user from every group and the password rule records, and removes the invites they made, at once.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton, ServiceType = typeof(IEventConsumer<UserDeletedEventArgs>))]
 public sealed class UserDeletedConsumer : IEventConsumer<UserDeletedEventArgs>
@@ -20,7 +20,7 @@ public sealed class UserDeletedConsumer : IEventConsumer<UserDeletedEventArgs>
     /// <summary>
     /// Initializes a new instance of the <see cref="UserDeletedConsumer"/> class.
     /// </summary>
-    /// <param name="store">Changes the groups.</param>
+    /// <param name="store">Changes the groups and the invites.</param>
     /// <param name="logger">Writes the server log.</param>
     public UserDeletedConsumer(IConfigurationStore store, ILogger<UserDeletedConsumer> logger)
     {
@@ -37,19 +37,9 @@ public sealed class UserDeletedConsumer : IEventConsumer<UserDeletedEventArgs>
         var userId = eventArgs.Argument.Id;
         try
         {
-            _store.Mutate(c =>
-            {
-                var removed = 0;
-                foreach (var group in c.Groups)
-                {
-                    removed += group.MemberIds.RemoveAll(id => id == userId);
-                }
-
-                removed += c.ProviderEnrollments.RemoveAll(e => e.UserId == userId);
-                return removed > 0;
-            });
+            _store.Mutate(c => GroupMembership.Forget(c, userId) > 0);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Could not drop deleted user {UserId} from the groups", userId);
         }

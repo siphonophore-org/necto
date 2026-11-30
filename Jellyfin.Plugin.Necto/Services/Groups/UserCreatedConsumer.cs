@@ -82,7 +82,7 @@ public sealed class UserCreatedConsumer : IEventConsumer<UserCreatedEventArgs>
                 return true;
             });
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Could not add new user {UserId} to the group for new users", user.Id);
         }
@@ -93,7 +93,7 @@ public sealed class UserCreatedConsumer : IEventConsumer<UserCreatedEventArgs>
         {
             await _templates.ApplyAsync(user, joined: true).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Could not write the group template onto new user {UserId}", user.Id);
         }
@@ -110,7 +110,7 @@ public sealed class UserCreatedConsumer : IEventConsumer<UserCreatedEventArgs>
                 await _userManager.UpdatePolicyAsync(user.Id, policy).ConfigureAwait(false);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "Could not hold invited user {UserId} disabled until their password is set", user.Id);
         }

@@ -162,30 +162,25 @@ public class GroupsControllerTests
     }
 
     /// <summary>
-    /// The user list gives each member the expiry date, inactivity window, and last activity their groups give.
-    /// True: the Groups page counts the inactive and soon expiring users as the account rules task sees them.
+    /// The user list gives each member the expiry date their groups give, and none for an administrator.
+    /// True: the Groups page counts the soon expiring users as the account rules task sees them.
     /// False: the count cards would miss users or count administrators.
     /// </summary>
     [Fact]
-    public async Task ListUsers_GivesTheAccountRulesOfEachUser()
+    public async Task ListUsers_GivesTheExpiryOfEachUser()
     {
-        var seen = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
-        var member = _users.Add("member", lastActivity: seen);
-        var admin = _users.Add("admin", admin: true, lastActivity: seen);
+        var member = _users.Add("member");
+        var admin = _users.Add("admin", admin: true);
         var expires = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
         var rules = new Group { Name = "Family", MemberIds = { member.Id } };
         rules.Permissions.Accounts.Expiry.ExpiresOn = expires;
-        rules.Permissions.Accounts.Inactivity.Enabled = true;
-        rules.Permissions.Accounts.Inactivity.Days = 30;
         await Controller().CreateGroup(rules);
 
         var users = Assert.IsAssignableFrom<IReadOnlyList<GroupUser>>(Assert.IsType<OkObjectResult>(Controller().ListUsers().Result).Value);
 
         var row = users.First(u => u.Id == member.Id);
-        Assert.Equal((expires, 30, seen), (row.ExpiresOn!.Value, row.InactiveDays!.Value, row.LastActivityDate!.Value));
-        var adminRow = users.First(u => u.Id == admin.Id);
-        Assert.Null(adminRow.ExpiresOn);
-        Assert.Null(adminRow.InactiveDays);
+        Assert.Equal(expires, row.ExpiresOn);
+        Assert.Null(users.First(u => u.Id == admin.Id).ExpiresOn);
     }
 
     /// <summary>

@@ -518,14 +518,10 @@ export function createGroupEditor(group, ctx) {
     }
 
     if (!everyone) {
-        var nameId = nextId('name');
-        var nameInput = h('input', { is: 'emby-input', type: 'text', id: nameId, 'data-field': 'Name', required: true });
-        nameInput.value = draft.Name || '';
-        root.appendChild(h('div', { class: 'inputContainer' }, [
-            h('label', { class: 'inputLabel inputLabelUnfocused', for: nameId, text: t.tr('LabelName') }),
-            nameInput
-        ]));
-        readers.push(function (out) { out.Name = nameInput.value.trim(); });
+        var nameField = nectoModule.createInputField({ label: t.tr('LabelName'), id: nextId('name'), field: 'Name', required: true, value: draft.Name || '' });
+        handles.push(nameField);
+        root.appendChild(nameField.element);
+        readers.push(function (out) { out.Name = nameField.input.value.trim(); });
     }
 
     // Members
@@ -556,8 +552,16 @@ export function createGroupEditor(group, ctx) {
 
     // describe
     // Builds a field's description, or nothing when it has none.
-    function describe(spec, className) {
-        return spec.help ? h('div', { class: className || 'fieldDescription', text: t.tr(spec.help) }) : null;
+    function describe(spec) {
+        return spec.help ? h('div', { class: 'fieldDescription', text: t.tr(spec.help) }) : null;
+    }
+
+    // place
+    // Adds a Stolon form field to the section and keeps its handle, and gives its control.
+    function place(field, into) {
+        handles.push(field);
+        into.appendChild(field.element);
+        return field.input;
     }
 
     // The types with a server set up, whose fields show. Without the configuration, every type's do.
@@ -571,23 +575,14 @@ export function createGroupEditor(group, ctx) {
         var id = nextId('field');
         var value = getPath(draft.Permissions, spec.path);
         var input = null;
+        var help = spec.help ? t.tr(spec.help) : undefined;
 
         if (spec.kind === 'check' || spec.kind === 'expiry') {
-            input = h('input', { type: 'checkbox', is: 'emby-checkbox', id: id, 'data-field': spec.path });
-            input.checked = value == null ? !!spec.fallback : !!value;
-            into.appendChild(h('div', { class: 'checkboxContainer' + (spec.help ? ' checkboxContainer-withDescription' : '') }, [
-                h('label', {}, [input, h('span', { text: t.tr(spec.label) })]),
-                describe(spec, 'fieldDescription checkboxFieldDescription')
-            ]));
+            input = place(nectoModule.createCheckboxField({ label: t.tr(spec.label), help: help, id: id, field: spec.path, checked: value == null ? !!spec.fallback : !!value }), into);
             if (spec.kind === 'check') readers.push(function (out) { setPath(out.Permissions, spec.path, !!input.checked); });
             else expiryBox = input;
         } else if (spec.kind === 'number' || spec.kind === 'date') {
-            input = h('input', { is: 'emby-input', type: spec.kind, id: id, 'data-field': spec.path, min: spec.kind === 'number' ? String(spec.min || 0) : null });
-            into.appendChild(h('div', { class: 'inputContainer' }, [
-                h('label', { class: 'inputLabel inputLabelUnfocused', for: id, text: t.tr(spec.label) }),
-                input,
-                describe(spec)
-            ]));
+            input = place(nectoModule.createInputField({ label: t.tr(spec.label), help: help, id: id, field: spec.path, type: spec.kind, min: spec.kind === 'number' ? (spec.min || 0) : undefined }), into);
             if (spec.kind === 'number') {
                 input.value = value == null ? String(spec.fallback || 0) : String(value);
                 readers.push(function (out) {
@@ -601,14 +596,11 @@ export function createGroupEditor(group, ctx) {
                 });
             }
         } else if (spec.kind === 'select') {
-            input = h('select', { is: 'emby-select', id: id, 'data-field': spec.path });
-            spec.names.forEach(function (name, i) { input.appendChild(h('option', { value: name, text: t.tr(spec.options[i]) })); });
-            input.value = enumName(value, spec.names);
-            into.appendChild(h('div', { class: 'selectContainer' }, [
-                h('label', { class: 'selectLabel', for: id, text: t.tr(spec.label) }),
-                input,
-                describe(spec)
-            ]));
+            input = place(nectoModule.createSelectField({
+                label: t.tr(spec.label), help: help, id: id, field: spec.path,
+                options: spec.names.map(function (name, i) { return { value: name, text: t.tr(spec.options[i]) }; }),
+                value: enumName(value, spec.names)
+            }), into);
             readers.push(function (out) { setPath(out.Permissions, spec.path, enumName(input.value, spec.names)); });
         } else if (spec.kind === 'groups') {
             var list = nectoModule.createCheckboxList({
@@ -621,13 +613,10 @@ export function createGroupEditor(group, ctx) {
             handles.push(list);
             readers.push(function (out) { setPath(out.Permissions, spec.path, list.getValue()); });
         } else if (spec.kind === 'gigabytes') {
-            input = h('input', { is: 'emby-input', type: 'number', id: id, 'data-field': spec.path, min: '0', step: 'any' });
-            input.value = value ? String(Math.round((value / 1073741824) * 100) / 100) : '0';
-            into.appendChild(h('div', { class: 'inputContainer' }, [
-                h('label', { class: 'inputLabel inputLabelUnfocused', for: id, text: t.tr(spec.label) }),
-                input,
-                describe(spec)
-            ]));
+            input = place(nectoModule.createInputField({
+                label: t.tr(spec.label), help: help, id: id, field: spec.path, type: 'number', min: 0, step: 'any',
+                value: value ? String(Math.round((value / 1073741824) * 100) / 100) : '0'
+            }), into);
             readers.push(function (out) {
                 var gb = parseFloat(input.value);
                 setPath(out.Permissions, spec.path, isNaN(gb) || gb <= 0 ? 0 : Math.round(gb * 1073741824));
@@ -924,6 +913,11 @@ export function createGroupEditor(group, ctx) {
     };
 }
 
+// default
+// Wires the Groups tool: the count cards, the list of groups, the Password resets tab, and each editor sidecar.
+//
+// Inputs
+// view [HTMLElement]: The tool's page.
 export default function (view) {
     'use strict';
 

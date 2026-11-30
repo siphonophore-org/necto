@@ -1,15 +1,6 @@
 using System;
-using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
-using System.Net;
 using System.Net.Mime;
-using System.Threading;
-using System.Threading.Tasks;
-using Jellyfin.Data;
-using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.Necto.Configuration;
-using Jellyfin.Plugin.Necto.Configuration.Invites;
 using Jellyfin.Plugin.Necto.Services.Configuration;
 using Jellyfin.Plugin.Necto.Services.Groups;
 using Jellyfin.Plugin.Necto.Services.Invites;
@@ -18,7 +9,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
-using Microsoft.Extensions.Logging;
 using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Api.Invites;
@@ -33,6 +23,7 @@ namespace Jellyfin.Plugin.Necto.Api.Invites;
 public class MemberInvitesController : ControllerBase, IActionFilter
 {
     private readonly InviteService _invites;
+    private readonly PermissionService _permissions;
     private readonly IConfigurationStore _store;
     private readonly IUserManager _userManager;
 
@@ -40,11 +31,13 @@ public class MemberInvitesController : ControllerBase, IActionFilter
     /// Initializes a new instance of the <see cref="MemberInvitesController"/> class.
     /// </summary>
     /// <param name="invites">Makes and deletes the member's invites.</param>
-    /// <param name="store">Reads the settings and the groups.</param>
+    /// <param name="permissions">Says what the member's groups allow.</param>
+    /// <param name="store">Reads the invite settings.</param>
     /// <param name="userManager">Finds the caller.</param>
-    public MemberInvitesController(InviteService invites, IConfigurationStore store, IUserManager userManager)
+    public MemberInvitesController(InviteService invites, PermissionService permissions, IConfigurationStore store, IUserManager userManager)
     {
         _invites = invites ?? throw new ArgumentNullException(nameof(invites));
+        _permissions = permissions ?? throw new ArgumentNullException(nameof(permissions));
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _userManager = userManager ?? throw new ArgumentNullException(nameof(userManager));
     }
@@ -83,13 +76,9 @@ public class MemberInvitesController : ControllerBase, IActionFilter
             return Forbid();
         }
 
-        var admin = user.HasPermission(PermissionKind.IsAdministrator);
-        var view = _store.Read(c =>
-        {
-            var p = PermissionService.Resolve(c, userId, admin);
-            return new MemberInvitesView(p.Invites.MayCreate, p.Invites.MaxInvites, InvitesController.LinkBase(c), new List<InviteSummary>());
-        });
-        return Ok(view with { Invites = _invites.SummariesOf(userId) });
+        var invites = _permissions.For(user).Invites;
+        var linkBase = _store.Read(InvitesController.LinkBase);
+        return Ok(new MemberInvitesView(invites.MayCreate, invites.MaxInvites, linkBase, _invites.SummariesOf(userId)));
     }
 
     /// <summary>

@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using Jellyfin.Data;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
-using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.Policies;
 using Jellyfin.Plugin.Necto.Services.Configuration;
 using Jellyfin.Plugin.Necto.Services.Groups;
@@ -15,7 +14,6 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Dto;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Policies;
 

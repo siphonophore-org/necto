@@ -57,15 +57,23 @@ public sealed class Plugin : PluginBase<Plugin, PluginConfiguration>
     public override string Description => "Tools to keep your Jellyfin server reachable, secure and healthy.";
 
     /// <summary>
-    /// Normalizes the groups of a configuration before it is saved, so a save from any page keeps Everyone, every
-    /// section, and only groups that exist in the settings that name one. The Requests and Issues settings are cleaned too.
+    /// Prepares a whole configuration save. The parts that change only through their own routes, such as the groups,
+    /// invites, DDNS, Proxy, and Notifications, are taken from the stored configuration, and the settings that name a
+    /// group keep only groups that exist. The Requests and Issues settings are cleaned too.
     /// </summary>
     /// <param name="incoming">The configuration about to be saved.</param>
     /// <param name="stored">The configuration in effect.</param>
     protected override void OnConfigurationSaving(PluginConfiguration incoming, PluginConfiguration stored)
     {
         ArgumentNullException.ThrowIfNull(incoming);
-        Services.Invites.InviteNormalizer.KeepPins(incoming.Invites, stored?.Invites);
+
+        // Groups, invites, and password rule records change only through their own routes, which write each change
+        // under the lock, so a page's older copy never undoes one.
+        incoming.Groups = stored?.Groups ?? new();
+        incoming.Everyone = stored?.Everyone ?? PluginConfiguration.NewEveryone();
+        incoming.ProviderEnrollments = stored?.ProviderEnrollments ?? new();
+        incoming.Invites = stored?.Invites ?? new();
+        incoming.InvitePresets = stored?.InvitePresets ?? new();
         GroupNormalizer.Normalize(incoming);
         Services.Scripts.ScriptGroupFilter.Migrate(incoming, stored);
         incoming.WireGuard = WireGuardValidator.Saving(incoming.WireGuard, stored?.WireGuard ?? new());

@@ -560,6 +560,7 @@
   "InvitesErrorLoad": "Could not load the invites.",
   "InvitesErrorLoadPresets": "Could not load the presets.",
   "InvitesErrorLocked": "Too many wrong PINs. This invite is locked.",
+  "InvitesErrorMakerCannotInvite": "The person who sent this invite can no longer invite people.",
   "InvitesErrorNetwork": "Could not reach the server. Try again.",
   "InvitesErrorNotAllowed": "Your groups do not allow invites.",
   "InvitesErrorPasswordsDiffer": "The passwords do not match.",

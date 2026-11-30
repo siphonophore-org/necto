@@ -103,7 +103,7 @@ test('with no invites the table frame says No invites yet, and keeps its toolbar
     assert.ok(opened.view.querySelector('.stolon-table-controls #btnAddInvite'));
 });
 
-test('an invite opens with its link, its fields, and Disable, Save as preset, Remove, and Save', async function () {
+test('an invite opens with its link, its fields held to the server limits, and Disable, Save as preset, Remove, and Save', async function () {
     var opened = await openPage();
     rowsOf(opened)[0].click();
     await settle(50);
@@ -111,6 +111,8 @@ test('an invite opens with its link, its fields, and Disable, Save as preset, Re
 
     assert.match(sidecar.querySelector('[data-role="link"]').textContent + sidecar.querySelector('[data-role="link"]').innerHTML, /https:\/\/media\.example\.com\/invites\/abc123/);
     assert.equal(sidecar.querySelector('[data-field="Label"]').value, 'Family');
+    assert.equal(sidecar.querySelector('[data-field="Label"]').getAttribute('maxlength'), '100');
+    assert.equal(sidecar.querySelector('[data-field="Message"]').getAttribute('maxlength'), '2000');
     assert.equal(sidecar.querySelector('[data-field="GroupId"]').value, FAMILY);
     assert.deepEqual(texts(sidecar.querySelector('[data-field="GroupId"]'), 'option'), ['Group for new users', 'Everyone', 'Family']);
     assert.deepEqual(texts(sidecar.querySelector('.stolon-sidecar-shelf'), 'button'), ['Remove', 'Disable', 'Save as preset', 'Save']);
@@ -231,7 +233,6 @@ test('inviteRequest and inviteLink build what the server and the invitee get', a
     assert.deepEqual(mod.inviteRequest({ label: ' Family ', group: '', uses: '-3', expiry: '2026-12-31', pin: '', pinKept: true, resources: [{ title: '', url: '' }] }),
         { Label: 'Family', Message: '', GroupId: null, ExpiresAt: '2026-12-31T00:00:00', MaxUses: 0, Pin: null, Resources: [] });
     assert.equal(mod.stateName(3), 'UsedUp');
-    assert.equal(mod.stateName('GroupExpired'), 'Expired');
     var t = { tr: function (k) { return k; }, format: function (k, a, b) { return k + ':' + a + (b === undefined ? '' : ':' + b); }, plural: function (n, one, many, b) { return (n === 1 ? one : many) + ':' + n + (b === undefined ? '' : ':' + b); } };
     assert.equal(mod.inviteLine({ GroupName: 'Kids', GroupExpired: true, MaxUses: 0, UsedCount: 1 }, { t: t }), 'Kids · InvitesValueGroupExpired · InvitesUsesOne:1 · InvitesNeverExpires');
     assert.equal(mod.usesText({ MaxUses: 1, UsedCount: 0 }, t), 'InvitesUsesOfOne:1:0');
@@ -269,7 +270,6 @@ test('the signup page reads the token from its address and keeps only web links'
     assert.equal(signup.tokenOf('/jellyfin/invites/abc123'), 'abc123');
     assert.equal(signup.tokenOf('/invites/'), '');
     assert.deepEqual(signup.safeLinks([{ Url: 'https://example.com' }, { Url: 'javascript:alert(1)' }, null]), [{ Url: 'https://example.com' }]);
-    assert.equal(member.inviteLink('t', '', 'https://media.example.com/'), 'https://media.example.com/invites/t');
     assert.deepEqual(member.memberRequest({ label: 'x', group: FAMILY, uses: '2', expiry: '' }), { Label: 'x', MaxUses: 1, ExpiresAt: null, Resources: [] });
 });
 

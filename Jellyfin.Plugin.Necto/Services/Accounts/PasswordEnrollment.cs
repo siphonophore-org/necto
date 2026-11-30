@@ -98,7 +98,7 @@ public sealed class PasswordEnrollment
     /// </summary>
     /// <param name="user">The user.</param>
     /// <returns><c>true</c> when the user moved.</returns>
-    public async Task<bool> EnrollAsync(User user)
+    private async Task<bool> EnrollAsync(User user)
     {
         ArgumentNullException.ThrowIfNull(user);
         if (string.Equals(user.AuthenticationProviderId, ProviderId, StringComparison.Ordinal))
@@ -134,7 +134,7 @@ public sealed class PasswordEnrollment
     /// </summary>
     /// <param name="user">The user.</param>
     /// <returns><c>true</c> when the user moved.</returns>
-    public async Task<bool> UnenrollAsync(User user)
+    private async Task<bool> UnenrollAsync(User user)
     {
         ArgumentNullException.ThrowIfNull(user);
         if (!string.Equals(user.AuthenticationProviderId, ProviderId, StringComparison.Ordinal))

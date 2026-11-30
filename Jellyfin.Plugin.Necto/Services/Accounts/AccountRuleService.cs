@@ -1,12 +1,10 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.Necto.Configuration.Accounts;
-using Jellyfin.Plugin.Necto.Configuration.Groups;
 using Jellyfin.Plugin.Necto.Services.Configuration;
 using Jellyfin.Plugin.Necto.Services.Groups;
 using MediaBrowser.Controller.Configuration;
@@ -35,7 +33,7 @@ public sealed class AccountRuleService
     /// <summary>
     /// Initializes a new instance of the <see cref="AccountRuleService"/> class.
     /// </summary>
-    /// <param name="store">Reads the groups, and drops deleted users from them.</param>
+    /// <param name="store">Reads the groups.</param>
     /// <param name="userManager">Lists, disables, and deletes users.</param>
     /// <param name="activity">Writes one entry for each outcome of a run.</param>
     /// <param name="serverConfig">Gives the server's language for the entries.</param>
@@ -73,7 +71,6 @@ public sealed class AccountRuleService
         var deleted = new UserRunTally();
         var expired = new UserRunTally();
         var inactive = new UserRunTally();
-        var deletedIds = new List<Guid>();
 
         // The entries are written even when the run is cancelled, so no change goes unrecorded.
         try
@@ -92,7 +89,6 @@ public sealed class AccountRuleService
                     {
                         var username = user.Username;
                         await _userManager.DeleteUserAsync(user.Id).ConfigureAwait(false);
-                        deletedIds.Add(user.Id);
                         deleted.Add(names, username);
                         _logger.LogDebug("Deleted expired user {UserId}", user.Id);
                     }
@@ -131,20 +127,6 @@ public sealed class AccountRuleService
             deleted.Log(_activity, UserRunWording.ExpiryDeleted, "Necto.ExpiryDeleted", language, attachUser: false);
             expired.Log(_activity, UserRunWording.ExpiryDisabled, "Necto.ExpiryDisabled", language);
             inactive.Log(_activity, UserRunWording.InactiveDisabled, "Necto.InactiveDisabled", language);
-
-            if (deletedIds.Count > 0)
-            {
-                _store.Mutate(c =>
-                {
-                    foreach (var group in c.Groups)
-                    {
-                        group.MemberIds.RemoveAll(deletedIds.Contains);
-                    }
-
-                    c.ProviderEnrollments.RemoveAll(e => deletedIds.Contains(e.UserId));
-                    return true;
-                });
-            }
         }
 
         progress?.Report(100);

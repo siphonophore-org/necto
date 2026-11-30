@@ -172,7 +172,7 @@ Every route is for administrators.
 | `POST /Groups` | Creates a group |
 | `PUT /Groups/{id}` | Saves a group's name, members, and permissions, moving its members out of any other group |
 | `DELETE /Groups/{id}` | Removes a group |
-| `GET /Groups/Users` | Lists the users with the groups that apply to each, and the expiry date and inactivity window those groups give |
+| `GET /Groups/Users` | Lists the users with the groups that apply to each, and the expiry date those groups give |
 | `GET /Groups/Users/{userId}/Permissions` | Gives what a user may do in every tool |
 | `POST /Groups/PasswordRules/Apply` | Moves users onto or off password rules |
 | `GET /Groups/ResetCodes` | Lists the pending password resets of members whose group has **Show reset codes** on |

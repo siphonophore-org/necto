@@ -7,6 +7,7 @@ using Jellyfin.Plugin.Necto.Api;
 using Jellyfin.Plugin.Necto.Api.Groups;
 using Jellyfin.Plugin.Necto.Api.Invites;
 using Jellyfin.Plugin.Necto.Api.Notifications;
+using Jellyfin.Plugin.Necto.Services.Groups;
 using Jellyfin.Plugin.Necto.Services.Invites;
 using Jellyfin.Plugin.Necto.Tests.Fakes;
 using Microsoft.AspNetCore.Authorization;
@@ -126,7 +127,7 @@ public sealed class RouteTests : IDisposable
 
     private MemberInvitesController MemberInvites(Guid user)
     {
-        var controller = new MemberInvitesController(_h.Service, _h.Config, _h.Users.Manager);
+        var controller = new MemberInvitesController(_h.Service, new PermissionService(_h.Config, _h.Users.Manager), _h.Config, _h.Users.Manager);
         var context = new DefaultHttpContext
         {
             User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(Caller.UserIdClaim, user.ToString()) }, "test"))
@@ -137,7 +138,7 @@ public sealed class RouteTests : IDisposable
 
     private InvitesController Invites(InviteAttemptLimiter? limiter = null, Guid? user = null)
     {
-        var controller = new InvitesController(_h.Service, limiter ?? new InviteAttemptLimiter(), _h.Config, _h.Users.Manager, NullLogger<InvitesController>.Instance);
+        var controller = new InvitesController(_h.Service, limiter ?? new InviteAttemptLimiter(), NullLogger<InvitesController>.Instance);
         var context = new DefaultHttpContext();
         context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("203.0.113.5");
         if (user is { } id)

@@ -21,3 +21,11 @@ artifacts:
 changelog:
   changed:
   - "A member's invite at /invites makes one account, and its form has no Uses field. Only administrators make invites with more uses, in Invites"
+  - "A member's invite has no welcome message or links, since only administrators write those"
+  - "An invite's name keeps up to 100 characters and its welcome message up to 2,000"
+  fixed:
+  - "A member's invites kept making accounts after the member was deleted or lost Allow invites. They stop working, and deleting a member removes them"
+  - "Saving Settings could undo a change made meanwhile, such as an invite locked by wrong PINs, a member's new invite, or a new group member. Groups and invites change only through their own routes"
+  developer:
+  - "GET /Groups/Users leaves out IsDisabled, InactiveDays, and LastActivityDate, which no page read"
+  - "The Invites state filter no longer takes GroupExpired"

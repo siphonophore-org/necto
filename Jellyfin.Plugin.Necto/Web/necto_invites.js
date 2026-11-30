@@ -27,7 +27,7 @@ export var STATE_KEYS = { Active: 'StateActive', Locked: 'StateLocked', Expired:
 var fieldSeq = 0;
 
 // stateName
-// Reads an invite's state, which the server may send as its number or its name. GroupExpired reads as Expired.
+// Reads an invite's state, which the server may send as its number or its name.
 //
 // Inputs
 // state [number|string]: The state.
@@ -35,7 +35,6 @@ var fieldSeq = 0;
 // Output
 // [string]: The state's name.
 export function stateName(state) {
-    if (state === 'GroupExpired') return 'Expired';
     return typeof state === 'number' ? (STATES[state] || 'Active') : (STATES.indexOf(state) >= 0 ? state : 'Active');
 }
 
@@ -70,6 +69,14 @@ export function usesText(invite, t) {
 // PAGE_SIZE
 // The rows a page of the list holds.
 export var PAGE_SIZE = 50;
+
+// MAX_LABEL_LENGTH
+// The most characters the server keeps of an invite's name or a preset's name.
+var MAX_LABEL_LENGTH = 100;
+
+// MAX_MESSAGE_LENGTH
+// The most characters the server keeps of a welcome message.
+var MAX_MESSAGE_LENGTH = 2000;
 
 // expiryDay
 // Writes an invite's expiry as its day alone, in the viewer's locale, since an invite stops at the start of its day.
@@ -325,19 +332,15 @@ export function createInviteEditor(invite, ctx) {
     };
 
     // input
-    // Adds a labelled input with its description.
-    var input = function (label, type, value, data, help, placeholder) {
-        var id = nextId(data);
-        var node = type === 'textarea'
-            ? h('textarea', { is: 'emby-textarea', class: 'emby-textarea', id: id, rows: '3', 'data-field': data })
-            : h('input', { is: 'emby-input', type: type, id: id, 'data-field': data, min: type === 'number' ? '0' : null, placeholder: placeholder || null });
-        node.value = value == null ? '' : String(value);
-        target.appendChild(h('div', { class: 'inputContainer' }, [
-            h('label', { class: 'inputLabel inputLabelUnfocused', for: id, text: label }),
-            node,
-            help ? h('div', { class: 'fieldDescription', text: help }) : null
-        ]));
-        return node;
+    // Adds a labelled input, or a text area, with its description, and gives its control.
+    var input = function (label, type, value, data, help, maxLength) {
+        var options = { label: label, help: help, id: nextId(data), field: data, value: value == null ? '' : String(value), maxLength: maxLength };
+        var field = type === 'textarea'
+            ? nectoModule.createTextareaField(Object.assign(options, { rows: 3 }))
+            : nectoModule.createInputField(Object.assign(options, { type: type, min: type === 'number' ? 0 : undefined }));
+        handles.push(field);
+        target.appendChild(field.element);
+        return field.input;
     };
 
     if (ctx.link) {
@@ -348,20 +351,19 @@ export function createInviteEditor(invite, ctx) {
     step(t.tr(isPreset ? 'ProxyLabelPreset' : 'InvitesHeaderSettings'), isPreset ? 'bookmark' : 'mail');
 
     var label = isPreset
-        ? input(t.tr('LabelName'), 'text', invite.Name, 'Name', t.tr('InvitesPresetNameHelp'))
-        : input(t.tr('LabelName'), 'text', invite.Label, 'Label', t.tr('InvitesNameAdminHelp'));
-    var message = input(t.tr('InvitesLabelMessage'), 'textarea', invite.Message, 'Message', t.tr('InvitesMessageHelp'));
+        ? input(t.tr('LabelName'), 'text', invite.Name, 'Name', t.tr('InvitesPresetNameHelp'), MAX_LABEL_LENGTH)
+        : input(t.tr('LabelName'), 'text', invite.Label, 'Label', t.tr('InvitesNameAdminHelp'), MAX_LABEL_LENGTH);
+    var message = input(t.tr('InvitesLabelMessage'), 'textarea', invite.Message, 'Message', t.tr('InvitesMessageHelp'), MAX_MESSAGE_LENGTH);
 
-    var groupId = nextId('group');
-    var group = h('select', { is: 'emby-select', id: groupId, 'data-field': 'GroupId' });
-    groupChoices(ctx.groups, t).forEach(function (o) { group.appendChild(h('option', { value: o.value, text: o.label })); });
-    group.value = invite.GroupId || '';
+    var groupField = nectoModule.createSelectField({
+        label: t.tr('LabelGroup'), help: t.tr('InvitesGroupHelp'), id: nextId('group'), field: 'GroupId',
+        options: groupChoices(ctx.groups, t).map(function (o) { return { value: o.value, text: o.label }; }),
+        value: invite.GroupId || ''
+    });
+    handles.push(groupField);
+    var group = groupField.input;
     var expiredWarn = h('div', { class: 'stolon-warn', 'data-role': 'group-expired', text: t.tr('InvitesGroupExpiredWarning') });
-    target.appendChild(h('div', { class: 'selectContainer' }, [
-        h('label', { class: 'selectLabel', for: groupId, text: t.tr('LabelGroup') }),
-        group,
-        h('div', { class: 'fieldDescription', text: t.tr('InvitesGroupHelp') })
-    ]));
+    target.appendChild(groupField.element);
     target.appendChild(expiredWarn);
     // checkGroup
     // Shows the warning while the picked group, or the group for new users, has expired.
@@ -428,6 +430,14 @@ export function createInviteEditor(invite, ctx) {
     };
 }
 
+// default
+// Wires the Invites tool: the count cards, the list of invites, the Presets tab, and each editor sidecar.
+//
+// Inputs
+// view [HTMLElement]: The tool's page.
+//
+// Output
+// [object]: A handle with reload, pickStart, and bulk, for the tests.
 export default function (view) {
     'use strict';
 
@@ -745,10 +755,10 @@ export default function (view) {
             pg.addCleanup(function () { if (presetTable) presetTable.destroy(); });
         },
         load: function () {
-            page.addCleanup(destroyTable);
             if (presetTab && presetTab.parentNode) loadPresets();
             return loadInvites();
-        }
+        },
+        onHide: destroyTable
     });
     shared = made.shared;
     page = made.page;
