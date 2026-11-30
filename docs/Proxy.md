@@ -285,7 +285,7 @@ Every route needs an administrator.
 | `POST /Proxy/Routes/{id}/Certificate` | Uploads a certificate, as `multipart/form-data` with `certificate`, `key`, and `password`. |
 | `POST /Proxy/Routes/{id}/Certificate/Request` | Orders a Let's Encrypt certificate at once. |
 | `POST /Proxy/Routes/{id}/Test` | Tests a route through the running proxy. |
-| `GET /Proxy/Status` | Describes the proxy. |
+| `GET /Proxy/Status` | Describes the proxy, with `Limits`, the connection, upload, and timeout limits it runs with. |
 | `POST /Proxy/Reachability` | Runs the check from outside. |
 | `POST /Proxy/Trust` and `POST /Proxy/Trust/Undo` | Trust the proxy in Jellyfin, and undo it. |
 | `POST /Proxy/Restart` | Restarts the proxy. |
