@@ -357,19 +357,6 @@ export default function (view) {
         return ApiClient.fetch({ url: ApiClient.getUrl('WireGuard/Peers/' + id + '/Config'), type: 'GET', dataType: 'text' });
     }
 
-    // downloadText
-    // Saves text as a file in the browser, such as a peer's config file.
-    function downloadText(fileName, text) {
-        var url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-        var a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-    }
-
     // part
     // A section of a detail sidecar, led by its icon tile and always open, holding the nodes given.
     function part(key, icon, nodes) {
@@ -423,7 +410,7 @@ export default function (view) {
             page: page,
             buttons: [
                 { text: t.tr('Edit'), icon: 'edit', className: 'stolon-button stolon-secondary', action: function (close) { close(); editPeer(peer); } },
-                { text: t.tr('Download'), icon: 'download', className: 'stolon-button stolon-primary', action: function () { if (configText) downloadText(safeFileName(peer.Name) + '.conf', configText); } }
+                { text: t.tr('Download'), icon: 'download', className: 'stolon-button stolon-primary', action: function () { if (configText) nectoModule.downloadText(safeFileName(peer.Name) + '.conf', configText); } }
             ]
         });
     }

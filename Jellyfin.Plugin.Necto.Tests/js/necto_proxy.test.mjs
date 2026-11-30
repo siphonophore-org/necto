@@ -959,5 +959,7 @@ test('a page upload posts the picked files with the language header, and Downloa
     mode.dispatchEvent(new globalThis.Event('change'));
     sidecar.querySelector('[data-action="root"]').click();
     await settle(50);
+    // The page's clock holds timers, so the link's deferred release runs by hand.
+    opened.timers.filter(function (x) { return !x.ms; }).forEach(function (x) { x.fn(); });
     assert.deepEqual(revoked, ['blob:root']);
 });

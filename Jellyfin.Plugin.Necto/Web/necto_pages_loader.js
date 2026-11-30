@@ -2,7 +2,7 @@
 // The script of a custom page's loading screen. It asks for the page with this server's sign-ins in turn and writes it
 // into the document, or shows Stolon's sign in, not authorized, not found, or error screen in the web client's look.
 
-import { startWebClientShell, stopWebClientShell, createSignIn, createUnauthorized, createNotFound, showScreen, WEB_SPINNER } from './configurationpage?name=necto_shared.js';
+import { startWebClientShell, stopWebClientShell, createSignIn, createUnauthorized, createErrorScreen, createNotFound, showScreen, WEB_SPINNER } from './configurationpage?name=necto_shared.js';
 
 // normalizeId
 // Gives a server id without dashes, in lower case.
@@ -156,7 +156,7 @@ export async function start(doc, loc) {
             if (next === 'denied') return showScreen(createUnauthorized({ message: denied }));
             if (next === 'missing') return showScreen(createNotFound());
             // A server error is never written in as the page, since it is not the author's content.
-            if (next === 'error') return showScreen(createUnauthorized({ title: errorTitle, message: errorMessage }));
+            if (next === 'error') return showScreen(createErrorScreen({ title: errorTitle, message: errorMessage }));
             return r.text().then(function (html) {
                 stopWebClientShell();
                 doc.open();

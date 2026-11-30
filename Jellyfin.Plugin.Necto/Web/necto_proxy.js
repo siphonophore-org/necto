@@ -1070,12 +1070,7 @@ export default function (view) {
     // Saves the self-signed root as a file a device can install.
     function downloadRoot(editor) {
         return shared.request('Proxy/Certificate/Root').then(function (root) {
-            var blob = new Blob([root.Pem], { type: 'application/x-pem-file' });
-            var link = document.createElement('a');
-            link.href = URL.createObjectURL(blob);
-            link.download = 'necto-root.crt';
-            link.click();
-            URL.revokeObjectURL(link.href);
+            nectoModule.downloadText('necto-root.crt', root.Pem, 'application/x-pem-file');
             editor.setStatus(shared.t.format('ProxyRootFingerprint', root.Fingerprint), false);
             editor.setRoot(root);
         }).catch(function (err) {

@@ -39,5 +39,6 @@ changelog:
   - "A page whose head or body tag had attributes got its scripts before the doctype"
   - "Leaving Troubleshooting, Scripts, or Storage stopped their work only the first time, and the Invites presets tab broke after one visit"
   developer:
+  - "Uses Siphonophore.Stolon 12.4.32"
   - "GET /Groups/Users leaves out IsDisabled, InactiveDays, and LastActivityDate, which no page read"
   - "The Invites state filter no longer takes GroupExpired"

@@ -848,7 +848,6 @@ export default function (view) {
                 text: notice.text,
                 onDismiss: function () { dismissNotice(disk, notice.key); }
             }).element;
-            banner.classList.add(notice.serious ? 'stolon-callout-error' : 'stolon-callout-warn');
             body.appendChild(banner);
         });
         // The facts sit in Details, led by its tile, as every other part of the sidecar.

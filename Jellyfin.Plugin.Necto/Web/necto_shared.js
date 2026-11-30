@@ -55,7 +55,7 @@ export {
     createCheckbox, createChoiceGroup, createSliderField, escapeHtml, createSubTabs, createFilePicker, SECRET_KEPT,
     openDialog, promptSidecar, bindSidecar, createTagInput, createComboBox, adornField, createUserMultiSelector,
     createSortableCardList, createTimeline, createDataTable, createPaginatedTable, createDurationField,
-    createBarChart, createQrCode, createNumberUnitField, createInheritField, generateGuid, downloadJson, pickJsonFile,
+    createBarChart, createQrCode, createNumberUnitField, createInheritField, generateGuid, downloadText, downloadJson, pickJsonFile,
     setFieldState, createTranslations as createToolTranslations, createAccessSchedule, createOrderedList,
     createNotifyPreview, bindSecretField, readSecretField, placeholderHint, bindPlaceholders,
     subscribeWebPush, unsubscribeWebPush, webPushState, startWebClientShell,
@@ -63,7 +63,7 @@ export {
     createBanner, createWorldMap, linkWorldMap, createStatusCardGrid, h, bindTileToSwitch, createResetRow,
     createResetGroup, createSaveBars, createInputField, createSelectField, createTextareaField, createCheckboxField,
     createSecretField, readNumber, readLines, WEB_SPINNER, webSelectOptions, webSettingsCheckbox,
-    copyToClipboard, createSignIn, createUnauthorized, createNotFound, showScreen, BADGE_STATES, stopWebClientShell, webConfirm,
+    copyToClipboard, createSignIn, createUnauthorized, createErrorScreen, createNotFound, showScreen, BADGE_STATES, stopWebClientShell, webConfirm,
     openWebDialog, webEmptyState, badgeHtml, createMatrixGrid, createUserChip, createKeyValueEditor,
     createFolderPicker
 } from './configurationpage?name=necto_stolon.js';

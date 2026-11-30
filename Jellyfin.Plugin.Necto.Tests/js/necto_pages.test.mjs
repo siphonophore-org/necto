@@ -442,6 +442,8 @@ test('the loading screen shows an error screen for a server error, never writing
 
     assert.deepEqual(written, []);
     assert.ok(gate.textContent.indexOf('Reload to try again.') >= 0, gate.textContent);
+    assert.ok(gate.querySelector('.stolon-error-screen'));
+    assert.equal(gate.querySelector('.stolon-unauthorized'), null);
 });
 
 test('the loading screen tries the stored sign-in, then asks to sign in again with the expired sentence', async function () {
