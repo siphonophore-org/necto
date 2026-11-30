@@ -111,7 +111,7 @@ Each route has its own certificate, unless a [wildcard](#wildcard-certificates) 
     * **HTTP challenge** answers on port 80, so the name must reach this server from the internet.
     * **DNS challenge** publishes a TXT record through a DDNS provider that can, as [Wildcard Certificates](#wildcard-certificates) lists. It needs no open port and covers wildcards, **Local network only** routes, and local addresses. **DNS record** picks the DDNS record whose credentials publish it, or the record whose zone covers the name.
     * **Pick for me** uses a DNS challenge when a DDNS record covers the name, and an HTTP challenge otherwise.
-* **PKCS#12 file** and **PEM files** load a certificate from files on this server and reload it when the files change. **Upload a certificate** takes a `.pfx` with its password, or a PEM chain with its key, and keeps them in the route's folder, readable only by Jellyfin's account.
+* **PKCS#12 file** and **PEM files** load a certificate from files on this server and reload it when the files change. **Upload a certificate** takes a `.pfx` with its password, or a PEM chain with its key, each up to 256 KB, and keeps them in the route's folder, readable only by Jellyfin's account. The route serves them once it saves, and a refused save keeps the files it had.
 * **Self-signed** issues a certificate from Necto's own root. **Download root** saves the root, to install once on each device. The root vouches only for the self-signed routes' names and private addresses.
 * **No certificate** serves the route over HTTP only.
 
@@ -230,6 +230,8 @@ Every setting under **Enable proxy** shows while it is on. The rest sit in folda
 * **Locations**: **Country rule**, **Countries**, **Refuse unknown places**, and **Refuse without the database**.
 * **Rate limits** and **Timeouts**, as [Protection](#protection) describes.
 
+A save changes only the block list entries and countries edited here, so an address blocked or a country let through on the **Visitors** tab since stays. A refused save changes nothing, the visitor history settings included.
+
 The description under **Country rule** says what the picked rule does and, for **This server's country**, where this server is. It warns while the location database is missing, when country rules either let everyone through or, with **Refuse without the database**, refuse every internet connection. **Countries** hides while the rule is **Off**. The description under **Location lookup** says what each choice costs, and **Country and city** downloads a database of about 130 MB.
 
 ## Troubleshooting
@@ -275,7 +277,7 @@ Every route needs an administrator.
 
 | Route | What it does |
 | :--- | :--- |
-| `GET /Proxy/Settings` and `POST /Proxy/Settings` | Read and save the settings. The routes stay as they are. |
+| `GET /Proxy/Settings` and `POST /Proxy/Settings` | Read and save the settings, the visitor history's included. The routes stay as they are. With `LoadedBlockedAddresses` and `LoadedCountries`, the lists the save was edited from, only the entries added or removed since change. |
 | `GET /Proxy/Routes` | Lists the routes and their status. Certificate passwords come back as a marker. |
 | `GET /Proxy/Routes/All` | Gives one page of route rows with each state, for the table and the cards. |
 | `POST /Proxy/Routes`, `PUT /Proxy/Routes/{id}`, `DELETE /Proxy/Routes/{id}` | Add, save, and remove a route. |
@@ -288,7 +290,7 @@ Every route needs an administrator.
 | `POST /Proxy/Trust` and `POST /Proxy/Trust/Undo` | Trust the proxy in Jellyfin, and undo it. |
 | `POST /Proxy/Restart` | Restarts the proxy. |
 | `GET /Proxy/Certificate/Root` | Gives the self-signed root. |
-| `GET /Proxy/Defaults` | Gives the defaults in effect. |
+| `GET /Proxy/Defaults` | Gives the defaults in effect, and what each Jellyfin preset forwards with. |
 | `GET /Proxy/DdnsHostnames` | Lists the names the DDNS records keep. |
 | `GET /Proxy/PublicAddress` | Gives the address Jellyfin's apps use, for the share card. |
 | `GET /Proxy/Visitors` | Gives the visitors, the bans, the totals by country, this server's location, and the location database status. |

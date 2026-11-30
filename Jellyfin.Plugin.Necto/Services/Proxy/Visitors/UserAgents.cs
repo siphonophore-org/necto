@@ -1,19 +1,11 @@
 using System;
 using System.Buffers;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 
 /// <summary>
-/// Turns a User-Agent header into a few words, like <c>Firefox, Windows</c>. Only the common cases are named;
-/// anything else falls back to the first product token, so scanners and scripts show as what they claim to be.
+/// Turns a User-Agent header into a few words, like <c>Firefox, Windows</c>. Only the common cases are named.
+/// Anything else falls back to the first product token, so scanners and scripts show as what they claim to be.
 /// </summary>
 public static class UserAgents
 {

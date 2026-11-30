@@ -3,34 +3,25 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Siphonophore.Stolon;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy;
 
 /// <summary>
 /// Checks at startup that Jellyfin's account can still read and write the plugin's private folders. They are
-/// restricted to the account that ran Jellyfin when they were made; if Jellyfin now runs as another one (a
+/// restricted to the account that ran Jellyfin when they were made. If Jellyfin now runs as another one (a
 /// Windows service account, a changed Docker user id), its keys, certificates and history cannot be opened,
 /// and saying so plainly, with the command that fixes it, beats a stream of unrelated failures.
 /// </summary>
 internal static class FolderAccess
 {
-    /// <summary>Gets what is wrong with the folders, with the fix; empty when every one can be used.</summary>
+    /// <summary>Gets what is wrong with the folders, with the fix. Empty when every one can be used.</summary>
     public static string Problem { get; private set; } = string.Empty;
 
     /// <summary>
     /// Checks the folders and remembers the first problem found.
     /// </summary>
-    /// <param name="folders">The folders to check; ones that do not exist yet are fine.</param>
+    /// <param name="folders">The folders to check. Ones that do not exist yet are fine.</param>
     /// <returns>The problem, or empty.</returns>
     public static string Check(IEnumerable<string> folders)
     {

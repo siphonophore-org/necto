@@ -1,16 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
 
@@ -32,7 +22,7 @@ public sealed class LocalTrafficWatch
     /// <summary>How many requests for the public names an hour must see before it says anything.</summary>
     public const int Threshold = 100;
 
-    // Local addresses counted per hour. A household has a few; beyond this, new ones are not counted apart.
+    // Local addresses counted per hour. A household has a few. Beyond this, new ones are not counted apart.
     private const int MaxSources = 256;
 
     private static readonly TimeSpan _window = TimeSpan.FromHours(1);

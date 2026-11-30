@@ -8,16 +8,6 @@ using System.Xml.Linq;
 using Microsoft.AspNetCore.DataProtection.XmlEncryption;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy;
@@ -29,7 +19,7 @@ namespace Jellyfin.Plugin.Necto.Services.Proxy;
 /// <para>
 /// On Windows each key is wrapped with DPAPI for this machine: a copy taken elsewhere cannot be read, and the
 /// key still works if Jellyfin later runs under another account. Data Protection reads a wrapped key without
-/// being told how, so nothing else changes. Linux and macOS have no such store a service can use; there the
+/// being told how, so nothing else changes. Linux and macOS have no such store a service can use. There the
 /// folder is kept private instead (<see cref="OwnerOnly.ProtectFolder"/>).
 /// </para>
 /// </summary>
@@ -67,7 +57,7 @@ internal static class KeyRingProtection
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException or CryptographicException or InvalidOperationException)
             {
-                // The key stays as it was and keeps working; only its protection is missing.
+                // The key stays as it was and keeps working. Only its protection is missing.
                 logger.LogWarning(ex, "Could not encrypt the credential key {File}", Path.GetFileName(file));
             }
         }

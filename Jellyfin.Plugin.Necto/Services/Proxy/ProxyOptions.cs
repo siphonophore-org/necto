@@ -1,16 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy;
 
@@ -35,7 +26,7 @@ public sealed record ProxyOptions
     public static ProxyOptions LowMemory { get; } = Standard with { MaxConnections = 500, MaxConnectionsPerIp = 32, KeepAliveSeconds = 60 };
 
     /// <summary>
-    /// Gets the memory available to Jellyfin in bytes, which honours a container's limit; 0 while unknown.
+    /// Gets the memory available to Jellyfin in bytes, which honours a container's limit. 0 while unknown.
     /// </summary>
     public static long MemoryBytes
     {
@@ -63,7 +54,7 @@ public sealed record ProxyOptions
     /// <summary>The HTTPS port seen from the internet: always 443, forwarded on the router.</summary>
     public const int PublicHttpsPort = 443;
 
-    /// <summary>Gets the plain HTTP port. Jellyfin keeps its own ports; the proxy uses the standard ones.</summary>
+    /// <summary>Gets the plain HTTP port. Jellyfin keeps its own ports. The proxy uses the standard ones.</summary>
     public int HttpPort { get; init; } = PublicHttpPort;
 
     /// <summary>Gets the HTTPS port.</summary>
@@ -96,13 +87,13 @@ public sealed record ProxyOptions
     /// <summary>Gets internet addresses that are always refused, as addresses or CIDR blocks.</summary>
     public IReadOnlyList<string> BlockedAddresses { get; init; } = Array.Empty<string>();
 
-    /// <summary>Gets how many failed sign-ins within the window ban an internet address; 0 turns bans off.</summary>
+    /// <summary>Gets how many failed sign-ins within the window ban an internet address. 0 turns bans off.</summary>
     public int BanFailures { get; init; } = 5;
 
     /// <summary>Gets the window failed sign-ins are counted over, in minutes.</summary>
     public int BanWindowMinutes { get; init; } = 10;
 
-    /// <summary>Gets how long a ban lasts, in minutes; 0 lasts until it is lifted.</summary>
+    /// <summary>Gets how long a ban lasts, in minutes. 0 lasts until it is lifted.</summary>
     public int BanMinutes { get; init; } = 60;
 
     /// <summary>Gets how internet connections are treated by country.</summary>

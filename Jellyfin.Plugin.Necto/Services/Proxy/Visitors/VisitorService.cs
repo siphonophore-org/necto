@@ -6,21 +6,14 @@ using MediaBrowser.Common.Net;
 using MediaBrowser.Controller.Session;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 
 /// <summary>
 /// Turns sign-ins and open sessions into People history: who, from which IP and location, on which device,
-/// and through which address. Recording never throws into Jellyfin; a failure is logged and skipped.
+/// and through which address. Recording never throws into Jellyfin. A failure is logged and skipped.
 /// </summary>
 public sealed class VisitorService
 {
@@ -118,7 +111,7 @@ public sealed class VisitorService
         var ip = ParseAddress(remote);
         var ipText = ip?.ToString() ?? string.Empty;
 
-        // The proxy saw this failure too; claiming it keeps it from also being logged as an unknown username.
+        // The proxy saw this failure too. Claiming it keeps it from also being logged as an unknown username.
         var url = success ? _access.UrlFor(ipText) : _access.Claim(ipText, username);
         var location = _geo.Lookup(ip);
         var local = IsLocal(ip, TrustedNetworks());

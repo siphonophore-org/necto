@@ -1,15 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy;
 
@@ -130,25 +121,4 @@ public static class HostnameMatcher
         var tld = labels[^1];
         return !_privateSuffixes.Contains(tld) && !name.EndsWith(".home.arpa", StringComparison.Ordinal);
     }
-
-    /// <summary>
-    /// Whether a request host matches any of the patterns.
-    /// </summary>
-    /// <param name="host">The request host, without port.</param>
-    /// <param name="patterns">The normalized patterns.</param>
-    /// <returns>True when any pattern matches.</returns>
-    public static bool MatchesAny(string? host, IEnumerable<string> patterns)
-        => patterns.Any(p => Matches(host, p));
-
-    /// <summary>
-    /// Normalizes a list of names, dropping invalid entries and duplicates.
-    /// </summary>
-    /// <param name="values">The raw names.</param>
-    /// <returns>The normalized, distinct names.</returns>
-    public static List<string> NormalizeAll(IEnumerable<string>? values)
-        => (values ?? Enumerable.Empty<string>())
-            .Select(Normalize)
-            .Where(n => n.Length > 0)
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
 }

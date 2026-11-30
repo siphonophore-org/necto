@@ -8,23 +8,12 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Connections;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
 
 /// <summary>
 /// Catches plain HTTP sent to the HTTPS port, which a browser otherwise reports as an empty response. A TLS
-/// connection always opens with a handshake record (first byte 0x16); anything else is plain HTTP. Local
+/// connection always opens with a handshake record (first byte 0x16). Anything else is plain HTTP. Local
 /// clients get a redirect to the same address over HTTPS. Internet clients are dropped, like every other
 /// plain-HTTP request from the internet.
 /// </summary>
@@ -204,8 +193,8 @@ public static class PlainHttpRedirect
 
             host = value[..(close + 1)];
 
-            // A scope id after '%' is free text to the parser, so only hex digits, colons and dots get through;
-            // nothing a client sends can add a line to the response.
+            // A scope id after '%' is free text to the parser, so only hex digits, colons and dots get through.
+            // Nothing a client sends can add a line to the response.
             var inner = host.Trim('[', ']');
             return inner.All(c => Uri.IsHexDigit(c) || c is ':' or '.') && IPAddress.TryParse(inner, out _) ? host : null;
         }

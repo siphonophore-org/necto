@@ -9,15 +9,9 @@ using MediaBrowser.Common.Net;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
 using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
 using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 using Jellyfin.Plugin.Necto.Api.Ddns;
 
@@ -45,6 +39,7 @@ public class VisitorsController : ControllerBase
     private readonly INetworkManager _network;
     private readonly AccessRecorder _access;
     private readonly BlockFilter _blocks;
+    private readonly ProxySettingsLock _settingsLock;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="VisitorsController"/> class.
@@ -59,8 +54,11 @@ public class VisitorsController : ControllerBase
     /// <param name="network">Jellyfin's network manager, for the LAN test.</param>
     /// <param name="access">The proxy's buffered visits and failures.</param>
     /// <param name="blocks">The proxy's buffered refusals.</param>
-    public VisitorsController(VisitorStore store, VisitorService people, GeoIpService geo, ActivityLogger activity, ProxyManager proxy, ServerLocation server, BanList bans, INetworkManager network, AccessRecorder access, BlockFilter blocks)
+    /// <param name="settingsLock">Lets one change to the proxy's settings run at a time.</param>
+    public VisitorsController(VisitorStore store, VisitorService people, GeoIpService geo, ActivityLogger activity, ProxyManager proxy, ServerLocation server, BanList bans, INetworkManager network, AccessRecorder access, BlockFilter blocks, ProxySettingsLock settingsLock)
     {
+        ArgumentNullException.ThrowIfNull(settingsLock);
+        _settingsLock = settingsLock;
         _access = access;
         _blocks = blocks;
         _bans = bans;
@@ -171,17 +169,20 @@ public class VisitorsController : ControllerBase
 
         var text = BlockGuard.Text(target);
         var added = false;
-        plugin.MutateConfiguration(c =>
+        using (await _settingsLock.EnterAsync().ConfigureAwait(false))
         {
-            var list = c.Proxy.Advanced.BlockedAddresses;
-            added = !list.Any(e => BlockGuard.NamesOnly(e, target));
-            if (added)
+            plugin.MutateConfiguration(c =>
             {
-                list.Add(text);
-            }
+                var list = c.Proxy.Advanced.BlockedAddresses;
+                added = !list.Any(e => BlockGuard.NamesOnly(e, target));
+                if (added)
+                {
+                    list.Add(text);
+                }
 
-            return added;
-        });
+                return added;
+            });
+        }
 
         // Already blocked, by a second click or another page: nothing changed, so nothing to log or apply.
         if (!added)
@@ -218,11 +219,14 @@ public class VisitorsController : ControllerBase
 
         var address = BlockGuard.Text(target);
         var removed = 0;
-        plugin.MutateConfiguration(c =>
+        using (await _settingsLock.EnterAsync().ConfigureAwait(false))
         {
-            removed = c.Proxy.Advanced.BlockedAddresses.RemoveAll(e => BlockGuard.NamesOnly(e, target));
-            return removed > 0;
-        });
+            plugin.MutateConfiguration(c =>
+            {
+                removed = c.Proxy.Advanced.BlockedAddresses.RemoveAll(e => BlockGuard.NamesOnly(e, target));
+                return removed > 0;
+            });
+        }
         if (removed == 0)
         {
             return Refuse(ServerText.Reply(Request, TranslationKeys.ProxyErrorNotListed));
@@ -240,12 +244,13 @@ public class VisitorsController : ControllerBase
     /// <returns>The saved settings.</returns>
     [HttpPost("Visitors/Settings")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public ActionResult<VisitorSettings> SaveSettings([FromBody] VisitorSettings incoming)
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<VisitorSettings>> SaveSettings([FromBody] VisitorSettings incoming)
     {
         var plugin = Plugin.Instance;
         if (incoming is null || plugin is null)
         {
-            return BadRequest();
+            return Refuse(ServerText.Reply(Request, TranslationKeys.ErrorNothingSent));
         }
 
         if (!Enum.IsDefined(incoming.Location))
@@ -255,25 +260,17 @@ public class VisitorsController : ControllerBase
 
         incoming.HistoryDays = Math.Clamp(incoming.HistoryDays, 1, 3650);
         VisitorSettings? before = null;
-        plugin.MutateConfiguration(c =>
+        using (await _settingsLock.EnterAsync().ConfigureAwait(false))
         {
-            before = c.Proxy.Visitors;
-            c.Proxy.Visitors = incoming;
-            return true;
-        });
-
-        // The Settings section saves these with every save, so only an actual change is an event.
-        if (before is null || before.Enabled != incoming.Enabled || before.HistoryDays != incoming.HistoryDays || before.Location != incoming.Location)
-        {
-            var overview = incoming.Enabled
-                ? ServerText.Format(TranslationKeys.ProxyActivityHistoryOn, ActivityUser.NameOf(User), incoming.HistoryDays, incoming.Location)
-                : ServerText.Format(TranslationKeys.ProxyActivityHistoryOff, ActivityUser.NameOf(User));
-            _activity.Log(ServerText.Get(TranslationKeys.ProxyActivityHistorySettingsChanged), "Necto.Proxy.HistorySettingsChanged", overview, userId: ActivityUser.Of(User));
+            plugin.MutateConfiguration(c =>
+            {
+                before = c.Proxy.Visitors;
+                c.Proxy.Visitors = incoming;
+                return true;
+            });
         }
 
-        // Loading or downloading the database can take a while; the status shows progress.
-        _ = Task.Run(() => _geo.EnsureAsync(VisitorService.RequiredLocation, CancellationToken.None));
-        _people.Prune();
+        HistorySettings.Saved(before, incoming, User, _activity, _geo, _people);
         return Ok(incoming);
     }
 
@@ -367,27 +364,30 @@ public class VisitorsController : ControllerBase
         }
 
         var changed = false;
-        plugin.MutateConfiguration(c =>
+        using (await _settingsLock.EnterAsync().ConfigureAwait(false))
         {
-            var advanced = c.Proxy.Advanced;
-            switch (ProxyOptions.From(advanced).CountryMode)
+            plugin.MutateConfiguration(c =>
             {
-                case CountryRuleMode.Block:
-                    changed = advanced.Countries.RemoveAll(x => string.Equals(x, country, StringComparison.OrdinalIgnoreCase)) > 0;
-                    break;
-                case CountryRuleMode.AllowOnly:
-                case CountryRuleMode.ServerCountry:
-                    if (!advanced.Countries.Contains(country, StringComparer.OrdinalIgnoreCase))
-                    {
-                        advanced.Countries.Add(country);
-                        changed = true;
-                    }
+                var advanced = c.Proxy.Advanced;
+                switch (ProxyOptions.From(advanced).CountryMode)
+                {
+                    case CountryRuleMode.Block:
+                        changed = advanced.Countries.RemoveAll(x => string.Equals(x, country, StringComparison.OrdinalIgnoreCase)) > 0;
+                        break;
+                    case CountryRuleMode.AllowOnly:
+                    case CountryRuleMode.ServerCountry:
+                        if (!advanced.Countries.Contains(country, StringComparer.OrdinalIgnoreCase))
+                        {
+                            advanced.Countries.Add(country);
+                            changed = true;
+                        }
 
-                    break;
-            }
+                        break;
+                }
 
-            return changed;
-        });
+                return changed;
+            });
+        }
         if (!changed)
         {
             return Refuse(ServerText.Reply(Request, TranslationKeys.ProxyErrorCountryNotBlocked));

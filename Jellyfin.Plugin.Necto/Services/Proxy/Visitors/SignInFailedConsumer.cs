@@ -2,20 +2,11 @@ using System;
 using System.Threading.Tasks;
 using MediaBrowser.Controller.Events;
 using MediaBrowser.Controller.Events.Authentication;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 
 /// <summary>
-/// Records failed sign-ins Jellyfin reports. Jellyfin only reports them for usernames that exist; the proxy
+/// Records failed sign-ins Jellyfin reports. Jellyfin only reports them for usernames that exist. The proxy
 /// catches the rest.
 /// </summary>
 public sealed class SignInFailedConsumer : IEventConsumer<AuthenticationRequestEventArgs>

@@ -12,7 +12,9 @@ export var LOCATION_TASK = 'NectoProxyLocations';
 export var EXTERNAL_TASK = 'NectoProxyExternalAccess';
 
 var COUNTRY_MODES = ['Off', 'ServerCountry', 'Block', 'AllowOnly'];
-var LOCATIONS = ['Country', 'City', 'Off'];
+
+// The location lookups in the order the server numbers them.
+export var LOCATIONS = ['Country', 'City', 'Off'];
 
 // advancedSpecs
 // Describes the listener and protection settings, by subsection. Each field names its key in the advanced
@@ -145,6 +147,23 @@ export function countryName(code) {
 
 // The settings a reset keeps, since they are lists the administrator built rather than tuning.
 export var KEPT_ON_RESET = ['TrustedNetworks', 'BlockedAddresses', 'CountryMode', 'Countries'];
+
+// withLoadedLists
+// Adds the block list and country list a save was edited from, so the server keeps every address blocked or country
+// let through on the Visitors tab since.
+//
+// Inputs
+// body [object]: The settings to save.
+// loaded [object]: The advanced settings the page loaded.
+//
+// Output
+// [object]: The body, with LoadedBlockedAddresses and LoadedCountries.
+export function withLoadedLists(body, loaded) {
+    loaded = loaded || {};
+    body.LoadedBlockedAddresses = (loaded.BlockedAddresses || []).slice();
+    body.LoadedCountries = (loaded.Countries || []).slice();
+    return body;
+}
 
 // countryNote
 // Says what the picked country rule does, where this server is for the server country rule, and what happens while
@@ -413,12 +432,9 @@ function buildSettings(content, ctx) {
     }
 
     // send
-    // Saves the history through its own route first, which loads the location database it needs and prunes, then
-    // the rest through Proxy/Settings.
+    // Saves the settings, the visitor history's included, through Proxy/Settings, so a refused save changes nothing.
     function send(body) {
-        return shared.request('Proxy/Visitors/Settings', 'POST', body.Visitors).then(function () {
-            return shared.request('Proxy/Settings', 'POST', body);
-        }).then(function (result) {
+        return shared.request('Proxy/Settings', 'POST', body).then(function (result) {
             if (result && result.Restart) shared.setStatus(status, result.Restart, false);
             if (result && result.Settings) fill(result.Settings);
         }, function (err) {
@@ -448,6 +464,7 @@ function buildSettings(content, ctx) {
             body.Visitors = { Enabled: !!history.input.checked, HistoryDays: Math.max(1, nectoModule.readNumber(days.input) || 90), Location: location.input.value };
             body.Advanced = readAdvanced(inputs, defaults, countries);
             body.Routes = [];
+            withLoadedLists(body, stored && stored.Advanced);
             if (!turnsOnLoopback(stored && stored.Advanced, inputs.JellyfinLoopbackOnly.input.checked, defaults)) return send(body);
             return nectoModule.confirmDialog(t.tr('ProxyConfirmLoopbackOnly'), { title: t.tr('ProxyTitleLoopbackOnly'), confirmText: t.tr('ButtonTurnOn') }).then(function (ok) {
                 if (!ok) throw new Error(t.tr('ProxyErrorNothingSaved'));
@@ -636,6 +653,7 @@ function buildTroubleshooting(content, ctx) {
             ]);
             return nectoModule.confirmDialog(t.tr('ProxyConfirmResetDefaults'), { title: t.tr('ProxyTitleResetDefaults'), confirmText: t.tr('Reset'), destructive: true, context: context }).then(function (ok) {
                 if (!ok) return null;
+                withLoadedLists(s, s.Advanced);
                 s.Advanced = resetAdvanced(s.Advanced);
                 s.Routes = [];
                 return shared.request('Proxy/Settings', 'POST', s).then(function () { report(t.tr('ProxyToastDefaultsReset'), false); });

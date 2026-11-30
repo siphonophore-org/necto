@@ -1,15 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Acme;
 
@@ -44,7 +35,7 @@ public sealed class AcmeState
     public string Directory { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets when the certificate from the last issue starts (UTC), to tell it from an older file; null
+    /// Gets or sets when the certificate from the last issue starts (UTC), to tell it from an older file. Null
     /// for state saved by versions that did not record it.
     /// </summary>
     public DateTime? IssuedNotBeforeUtc { get; set; }

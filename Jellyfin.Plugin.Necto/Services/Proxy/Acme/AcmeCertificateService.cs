@@ -11,16 +11,9 @@ using Certes.Acme.Resource;
 using Siphonophore.Stolon;
 using Microsoft.Extensions.Logging;
 using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
 using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
 using Jellyfin.Plugin.Necto.Services.Notifications;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Acme;
 
@@ -131,7 +124,7 @@ public sealed class AcmeCertificateService : IDisposable
     }
 
     /// <summary>
-    /// Gets or renews the certificate when the planner says so. Only one run happens at a time; a call while
+    /// Gets or renews the certificate when the planner says so. Only one run happens at a time. A call while
     /// one is running returns at once.
     /// </summary>
     /// <param name="request">The route's files, names and challenge.</param>
@@ -294,7 +287,7 @@ public sealed class AcmeCertificateService : IDisposable
         => ex is AcmeRequestException { Error: { } error }
             && ((error.Type?.ToString() ?? string.Empty).Contains("rateLimited", StringComparison.OrdinalIgnoreCase) || error.Status == System.Net.HttpStatusCode.TooManyRequests);
 
-    // Let's Encrypt's own message says what it could not reach; the rest are network or file problems.
+    // Let's Encrypt's own message says what it could not reach. The rest are network or file problems.
     private static string Explain(Exception ex) => ex switch
     {
         AcmeRequestException { Error.Detail: { Length: > 0 } detail } => detail,
@@ -352,7 +345,7 @@ public sealed class AcmeCertificateService : IDisposable
             }
 
             var key = KeyFactory.NewKey(KeyAlgorithm.ES256);
-            // Let's Encrypt refuses a common name over 64 characters; the names stay in the certificate either way.
+            // Let's Encrypt refuses a common name over 64 characters. The names stay in the certificate either way.
             var chain = await order.Generate(new CsrInfo { CommonName = names.FirstOrDefault(n => n.Length <= 64) }, key).ConfigureAwait(false);
             // The key also goes into the chain file, which is replaced in one rename, so a crash or a read between
             // two writes never pairs a new chain with the old key. The separate key file is written too, for tools that read it.

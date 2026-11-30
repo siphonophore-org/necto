@@ -366,7 +366,7 @@ public sealed class ProxyManager : IAsyncDisposable
             return string.IsNullOrEmpty(_error) ? ServerText.Get(TranslationKeys.ProxyErrorProxyNotRunning) : _error;
         }
 
-        var route = host is null ? null : _holder?.Current.Routes.FirstOrDefault(r => string.Equals(r.Id, routeId, StringComparison.Ordinal));
+        var route = _holder?.Current.Routes.FirstOrDefault(r => string.Equals(r.Id, routeId, StringComparison.Ordinal));
         if (route is null)
         {
             return ServerText.Get(TranslationKeys.ProxyErrorRouteNotActive);
@@ -374,7 +374,7 @@ public sealed class ProxyManager : IAsyncDisposable
 
         // A wildcard is tried with a sample name under it, since the proxy routes by the name asked for.
         var name = route.Host.StartsWith("*.", StringComparison.Ordinal) ? "test" + route.Host[1..] : route.Host;
-        var address = new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), host!.Listener.HttpPort).Uri;
+        var address = new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), host.Listener.HttpPort).Uri;
         if (route.IsJellyfin)
         {
             return await CheckJellyfinAsync(address, _jellyfin.BaseUrl, name, cancellationToken).ConfigureAwait(false);
@@ -393,11 +393,21 @@ public sealed class ProxyManager : IAsyncDisposable
                 ? ServerText.Format(TranslationKeys.ProxyErrorUpstreamUnreachable, route.Backend.Authority)
                 : null;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (IsUnreachable(ex, cancellationToken))
         {
             return ServerText.Format(TranslationKeys.ProxyErrorUpstreamUnreachable, route.Backend.Authority) + " " + CredentialRedactor.Redact(ex.Message);
         }
     }
+
+    /// <summary>
+    /// Tells whether a failed route test means the service did not answer. A test the caller cancelled is not a
+    /// failure of the service, so it is never reported as one.
+    /// </summary>
+    /// <param name="ex">What the request threw.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <returns><c>true</c> when the service could not be reached.</returns>
+    internal static bool IsUnreachable(Exception ex, CancellationToken cancellationToken)
+        => (ex is HttpRequestException or TaskCanceledException) && !cancellationToken.IsCancellationRequested;
 
     /// <summary>
     /// Reloads the certificates from their files, replaces a self-signed one that is close to expiring, asks Let's
@@ -423,8 +433,9 @@ public sealed class ProxyManager : IAsyncDisposable
     /// </summary>
     /// <param name="routeId">The route.</param>
     /// <param name="cancellationToken">Cancels the order.</param>
+    /// <param name="onSending">Runs once the order passes every check and goes to Let's Encrypt.</param>
     /// <returns>Whether a certificate was issued, and what to tell the administrator.</returns>
-    public async Task<(bool Ok, string Message)> RequestCertificateAsync(string routeId, CancellationToken cancellationToken)
+    public async Task<(bool Ok, string Message)> RequestCertificateAsync(string routeId, CancellationToken cancellationToken, Action? onSending = null)
     {
         var settings = ReadSettings();
         var route = settings.Routes.FirstOrDefault(r => string.Equals(r.Id, routeId, StringComparison.Ordinal));
@@ -451,6 +462,7 @@ public sealed class ProxyManager : IAsyncDisposable
             return (false, ServerText.Get(TranslationKeys.ProxyErrorChooseLetsEncrypt));
         }
 
+        onSending?.Invoke();
         if (await _acme.EnsureAsync(request, records, store.Status, cancellationToken, force: true).ConfigureAwait(false))
         {
             store.Refresh();

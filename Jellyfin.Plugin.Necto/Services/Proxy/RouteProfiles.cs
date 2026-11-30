@@ -52,6 +52,21 @@ public static class RouteProfiles
     }
 
     /// <summary>
+    /// Builds the settings of every Jellyfin profile, by the profile's name, for the route editor to show.
+    /// </summary>
+    /// <returns>Each profile's settings.</returns>
+    public static Dictionary<string, RouteOptions> ByName()
+    {
+        var all = new Dictionary<string, RouteOptions>(StringComparer.Ordinal);
+        foreach (var profile in Enum.GetValues<JellyfinProfile>())
+        {
+            all[profile.ToString()] = For(profile);
+        }
+
+        return all;
+    }
+
+    /// <summary>
     /// Works out what a route to Jellyfin forwards with: its profile's settings, or under
     /// <see cref="JellyfinProfile.Custom"/> its own upload limit, timeouts, and connections. WebSockets, no
     /// buffering, and the visitor's host name always hold, and no path prefix or header is added.

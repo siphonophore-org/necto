@@ -1,6 +1,6 @@
 // necto_proxy.test.mjs
-// Tests for the Proxy tool: the route rows and their certificate tags, the route editor, the status cards and
-// notices, the activity row actions, the page, and the Proxy sections of Settings and Troubleshooting.
+// Tests for the Proxy tool: the route rows and their states, the route editor, the status cards and notices, the
+// activity row actions, the page, and the Proxy sections of Settings and Troubleshooting.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,6 +25,15 @@ var ROUTES = [
     { Id: 'b', Enabled: false, Host: 'home.example.com', Upstream: 'http://192.168.1.20:8096', LocalOnly: true, Certificate: { Mode: 'None' } }
 ];
 
+// PROFILE_VALUES
+// What each Jellyfin preset forwards with, as Proxy/Defaults answers.
+var PROFILE_VALUES = {
+    Recommended: { MaxBodyMb: null, TimeoutSeconds: null, MediaTimeoutMinutes: 360, BackendConnections: 256 },
+    LowMemory: { MaxBodyMb: 20, TimeoutSeconds: 120, MediaTimeoutMinutes: 60, BackendConnections: 32 },
+    HighBandwidth: { MaxBodyMb: 2048, TimeoutSeconds: 900, MediaTimeoutMinutes: 720, BackendConnections: 512 },
+    Custom: { MaxBodyMb: null, TimeoutSeconds: null, MediaTimeoutMinutes: 360, BackendConnections: 256 }
+};
+
 // routeRows
 // The rows Proxy/Routes/All answers with for the routes.
 function routeRows() {
@@ -48,16 +57,6 @@ test('a route row ends with its one state badge, and its line says where it forw
     assert.deepEqual(proxy.routeFilters(bag.t).map(function (f) { return f.label; }), ['Untrusted', 'HTTP', 'Incomplete', 'HTTPS', 'Off']);
     var cards = proxy.routeCards(rows.concat([{ Route: ROUTES[0], State: 'Untrusted' }]), bag.t);
     assert.deepEqual(cards.map(function (c) { return [c.label, c.count, c.color]; }), [['Untrusted', 1, 'orange'], ['HTTP', 0, 'gray'], ['Incomplete', 0, 'gray'], ['HTTPS', 1, 'green'], ['Off', 1, 'gray']]);
-});
-
-test('certificateTag tells a certificate expiring soon, one being requested, and one that failed', async function () {
-    var bag = await strings();
-    var proxy = await loadScript('necto_proxy.js');
-    var route = ROUTES[0];
-    assert.equal(proxy.certificateTag({ Certificate: { Loaded: true, NotAfterUtc: new Date(Date.now() + 86400000).toISOString() }, Acme: {} }, route, bag.t).label, 'Expires soon');
-    assert.equal(proxy.certificateTag({ Certificate: {}, Acme: { Issuing: true } }, route, bag.t).color, 'purple');
-    assert.equal(proxy.certificateTag({ Certificate: {}, Acme: { LastError: 'no' } }, route, bag.t).color, 'red');
-    assert.equal(proxy.certificateTag(null, route, bag.t).label, 'No certificate yet');
 });
 
 test('the route editor reads an upstream only for another service and shows what each source uses', async function () {
@@ -86,7 +85,7 @@ test('the route editor reads an upstream only for another service and shows what
 test('a route to Jellyfin picks a preset, Custom opens its fields from the last preset, and one to another service shows every setting', async function () {
     var bag = await strings();
     var proxy = await loadScript('necto_proxy.js');
-    var editor = proxy.createRouteEditor(ROUTES[0], { shared: bag, status: null, records: [], hostnames: [] });
+    var editor = proxy.createRouteEditor(ROUTES[0], { shared: bag, status: null, records: [], hostnames: [], profiles: PROFILE_VALUES });
     var field = function (name) { return editor.element.querySelector('[data-field="' + name + '"]'); };
     var hidden = function (node) { return node.closest('.stolon-hidden') !== null; };
     var summary = editor.element.querySelector('[data-role="profile-summary"]');
@@ -304,7 +303,8 @@ test('Settings and Troubleshooting draw the Proxy and DDNS sections, filled from
     assert.equal(body.AcceptTerms, true);
     assert.equal(body.Advanced.HttpsPort, 8443);
     assert.equal(body.Advanced.HttpPort, null);
-    assert.ok(page.requests.find(function (r) { return r.type === 'POST' && r.url === 'Proxy/Visitors/Settings'; }));
+    assert.equal(body.Visitors.Location, 'City');
+    assert.equal(page.requests.filter(function (r) { return r.url === 'Proxy/Visitors/Settings'; }).length, 0);
 });
 
 test('Troubleshooting holds only the Proxy and DDNS rows, one Reset per DDNS record', async function () {
@@ -385,6 +385,7 @@ async function openProxyPage(answers) {
         'GET Proxy/Routes/All': { Items: routeRows(), TotalCount: 2 },
         'GET Proxy/Status': { Enabled: true, Running: true, Routes: [], TakeoverPhase: 'Unmanaged' },
         'GET Proxy/Settings': { AcceptTerms: true },
+        'GET Proxy/Defaults': { Profiles: PROFILE_VALUES },
         'GET Proxy/Visitors': { Recording: true, Activity: [], Banned: [], PeopleByCountry: [], Settings: { Location: 'Country' } }
     }, answers || {}));
     var mod = await loadScript('necto_proxy.js');
@@ -674,8 +675,9 @@ test('Reset to defaults in Troubleshooting lists what goes back and keeps the li
     assert.match(dialog.body, /trusted networks, block list and country rules stay/);
     clickDialogButton(dom, 'Reset');
     await settle(50);
-    var advanced = JSON.parse(posts(opened, 'Proxy/Settings')[0].data).Advanced;
-    assert.deepEqual(advanced, { TrustedNetworks: ['100.64.0.0/10'], BlockedAddresses: ['203.0.113.0/24'], CountryMode: 'Block', Countries: ['CN'] });
+    var body = JSON.parse(posts(opened, 'Proxy/Settings')[0].data);
+    assert.deepEqual(body.Advanced, { TrustedNetworks: ['100.64.0.0/10'], BlockedAddresses: ['203.0.113.0/24'], CountryMode: 'Block', Countries: ['CN'] });
+    assert.deepEqual([body.LoadedBlockedAddresses, body.LoadedCountries], [['203.0.113.0/24'], ['CN']]);
 });
 
 test('every text field of the Proxy settings is sent as text, never null', async function () {
@@ -755,4 +757,153 @@ test('a route opens with its row badge beside the title', async function () {
 
     assert.ok(badge);
     assert.equal(badge.textContent, 'HTTPS');
+});
+
+test('a Settings save sends the block list and countries it loaded, so blocks made on the Visitors tab since stay', async function () {
+    var opened = await openSettings({ Enabled: true, Advanced: { BlockedAddresses: ['203.0.113.7'], CountryMode: 'Block', Countries: ['CN'] }, Visitors: { Enabled: true, HistoryDays: 90, Location: 'Country' } });
+    clickButton(opened.section, 'Save');
+    await settle(50);
+
+    var body = JSON.parse(posts(opened, 'Proxy/Settings')[0].data);
+    assert.deepEqual(body.LoadedBlockedAddresses, ['203.0.113.7']);
+    assert.deepEqual(body.LoadedCountries, ['CN']);
+    assert.deepEqual(body.Advanced.BlockedAddresses, ['203.0.113.7']);
+});
+
+test('a refused Settings save saves no visitor history settings either', async function () {
+    var page = installPage({ config: {} });
+    var dom = page.dom;
+    var view = pageView(dom, [dom.el('div', { id: 'settingsStatus' }), dom.el('div', { id: 'settingsSections' })]);
+    dom.document.documentElement.appendChild(view);
+    routeApi(page, {
+        'GET Proxy/Settings': { Enabled: true, Advanced: {}, Visitors: { Enabled: true, HistoryDays: 90, Location: 'Country' } },
+        'GET Proxy/Defaults': { Values: {} },
+        'POST Proxy/Settings': new Error('refused'),
+        'GET Ddns/Settings': {}
+    });
+    var mod = await loadScript('necto_settings.js');
+    mod.default(view);
+    view.dispatchEvent(new globalThis.CustomEvent('viewshow'));
+    await settle();
+    var section = view.querySelector('[data-tool="proxy"]');
+    section.querySelector('[data-field="Visitors.HistoryDays"]').value = '30';
+    clickButton(section, 'Save');
+    await settle(50);
+
+    assert.equal(posts({ page: page }, 'Proxy/Settings').length, 1);
+    assert.equal(page.requests.filter(function (r) { return r.url === 'Proxy/Visitors/Settings'; }).length, 0);
+});
+
+test('a route opened on the page shows the preset values Proxy/Defaults gives', async function () {
+    var low = Object.assign({}, PROFILE_VALUES, { LowMemory: { MaxBodyMb: 15, TimeoutSeconds: 100, MediaTimeoutMinutes: 45, BackendConnections: 24 } });
+    var opened = await openProxyPage({ 'GET Proxy/Defaults': { Profiles: low } });
+    opened.view.querySelectorAll('#proxyRoutes .stolon-table-row')[0].click();
+    await settle(50);
+    var sidecar = opened.dom.document.querySelector('.stolon-sidecar');
+    var radios = Array.prototype.slice.call(sidecar.querySelectorAll('[data-field="Options.Profile"] input[type="radio"]'));
+    radios.forEach(function (r) { r.checked = r.value === 'LowMemory'; });
+    var radio = radios.find(function (r) { return r.value === 'LowMemory'; });
+    radio.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
+
+    assert.match(sidecar.querySelector('[data-role="profile-summary"]').textContent, /15 MB/);
+});
+
+test('the Locations list is defined once and the Proxy page reads it from the sections module', async function () {
+    var sections = await loadScript('necto_proxy_sections.js');
+    var proxy = await loadScript('necto_proxy.js');
+
+    assert.deepEqual(sections.LOCATIONS, ['Country', 'City', 'Off']);
+    assert.equal(proxy.showsCity({ Settings: { Location: 1 } }), true);
+});
+
+test('leaving the page takes down its tabs and the tables in them, and coming back draws them again', async function () {
+    var opened = await openProxyPage();
+    clickButton(opened.view, 'Visitors');
+    await settle(50);
+    clickButton(opened.view, 'Checks');
+    await settle(50);
+    assert.ok(opened.view.querySelector('#proxyActivity'));
+    assert.ok(opened.view.querySelector('[data-role="proxy-details"]'));
+
+    opened.view.dispatchEvent(new globalThis.CustomEvent('viewhide'));
+    assert.equal(opened.view.querySelector('#proxyTabs').children.length, 0);
+    assert.equal(opened.view.querySelector('#proxyActivity'), null);
+    assert.equal(opened.view.querySelector('[data-role="proxy-details"]'), null);
+    assert.ok(opened.view.querySelector('#proxyRoutes'));
+
+    opened.view.dispatchEvent(new globalThis.CustomEvent('viewshow'));
+    await settle(50);
+    assert.equal(opened.view.querySelector('#proxyTabs').children.length, 1);
+    assert.equal(opened.view.querySelectorAll('#proxyRoutes .stolon-table-row').length, 2);
+});
+
+test('the route cards keep the newest counts when an older answer lands last', async function () {
+    var pending = [];
+    var opened = await openProxyPage();
+    routeApiByPath(opened.page, {
+        'GET Proxy/Routes': { Routes: ROUTES, Status: [] },
+        'GET Proxy/Status': { Enabled: true, Running: true, Routes: [], TakeoverPhase: 'Unmanaged' },
+        'GET Proxy/Routes/All': function (options) {
+            if (String(options.url).indexOf('take=1000') < 0) return { Items: routeRows(), TotalCount: 2 };
+            return new Promise(function (resolve) { pending.push(resolve); });
+        }
+    });
+    var tick = opened.timers.filter(function (x) { return x.ms === 10000; }).pop();
+    tick.fn();
+    await settle(50);
+    tick.fn();
+    await settle(50);
+    assert.equal(pending.length, 2);
+
+    pending[1]({ Items: [{ Route: ROUTES[0], State: 'Https' }], TotalCount: 1 });
+    await settle(50);
+    pending[0]({ Items: [{ Route: ROUTES[0], State: 'Off' }, { Route: ROUTES[1], State: 'Off' }], TotalCount: 2 });
+    await settle(50);
+
+    var cards = opened.view.querySelector('#proxyCards').textContent;
+    assert.match(cards, /1\s*HTTPS/);
+    assert.match(cards, /0\s*Off/);
+});
+
+test('a certificate upload sends the page language with the files, as every other request does', async function () {
+    var bag = await strings();
+    var proxy = await loadScript('necto_proxy.js');
+
+    assert.deepEqual(proxy.uploadHeaders('abc', 'fr'), { 'Authorization': 'MediaBrowser Token="abc"', 'X-Jellyfin-Plugin-Language': 'fr' });
+    var route = Object.assign({}, ROUTES[1], { Id: 'b', Certificate: { Mode: 'Pkcs12File' } });
+    var editor = proxy.createRouteEditor(route, { shared: bag, status: null, records: [], hostnames: [], profiles: PROFILE_VALUES });
+    assert.ok(editor.element.querySelector('[data-field="UploadCertificate"]').querySelector('input[type="file"]'));
+    assert.equal(typeof editor.uploadInputs.certificate.getValue, 'function');
+});
+
+test('a page upload posts the picked files with the language header, and Download root frees its file link', async function () {
+    var opened = await openProxyPage({
+        'GET Proxy/Routes': { Routes: [ROUTES[0], Object.assign({}, ROUTES[1], { Enabled: true, Certificate: { Mode: 'Pkcs12File' } })], Status: [] },
+        'GET Proxy/Certificate/Root': { Pem: '-----BEGIN CERTIFICATE-----', Fingerprint: 'AB:CD' }
+    });
+    var sent = [];
+    globalThis.ApiClient.accessToken = function () { return 'tok'; };
+    globalThis.fetch = function (url, init) { sent.push({ url: url, init: init }); return Promise.resolve({ ok: true, json: function () { return Promise.resolve({ Status: [] }); } }); };
+    var revoked = [];
+    globalThis.URL.createObjectURL = function () { return 'blob:root'; };
+    globalThis.URL.revokeObjectURL = function (u) { revoked.push(u); };
+    opened.view.querySelectorAll('#proxyRoutes .stolon-table-row')[1].click();
+    await settle(50);
+    var sidecar = opened.dom.document.querySelector('.stolon-sidecar:not(.stolon-hidden)');
+    var picker = sidecar.querySelector('[data-field="UploadCertificate"] input[type="file"]');
+    Object.defineProperty(picker, 'files', { value: [new globalThis.File(['x'], 'media.pfx')], configurable: true });
+    picker.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
+    sidecar.querySelector('[data-action="upload"]').click();
+    await settle(50);
+
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].url, 'Proxy/Routes/b/Certificate');
+    assert.equal(sent[0].init.headers['X-Jellyfin-Plugin-Language'], 'en-us');
+
+    var mode = sidecar.querySelector('[data-field="Certificate.Mode"]');
+    mode.value = 'SelfSigned';
+    mode.dispatchEvent(new globalThis.Event('change'));
+    sidecar.querySelector('[data-action="root"]').click();
+    await settle(50);
+    assert.deepEqual(revoked, ['blob:root']);
 });

@@ -5,17 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Threading;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
 using Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 
@@ -26,7 +16,7 @@ namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 /// </summary>
 public sealed class BlockFilter : IConnectionFilter
 {
-    // Enough for a long scan; beyond it, new address groups are counted by country but not listed. Groups, not
+    // Enough for a long scan. Beyond it, new address groups are counted by country but not listed. Groups, not
     // addresses, so one /64 rotating addresses takes a single slot rather than every one.
     private const int MaxPending = 5000;
 
@@ -62,7 +52,7 @@ public sealed class BlockFilter : IConnectionFilter
     /// <returns>The counts.</returns>
     public Dictionary<string, int> Refused() => _refused.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
 
-    /// <summary>Gets the country this server is in; empty fields while unknown.</summary>
+    /// <summary>Gets the country this server is in. Empty fields while unknown.</summary>
     public GeoLocation ServerCountry => _server.Location;
 
     /// <summary>

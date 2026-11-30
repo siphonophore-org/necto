@@ -6,17 +6,6 @@ using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Connections;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
 
@@ -28,16 +17,16 @@ namespace Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
 /// </summary>
 public sealed class ConnectionGate : IDisposable
 {
-    // Concurrent sign-in requests per address group, and per IPv6 /56 and /48. Requests already in flight when a
-    // ban lands would otherwise each get a guess, so a client opening many at once, or spreading them over many
-    // /64s, multiplied what one ban allows.
+    // Concurrent sign-in requests per address group, and per IPv6 /56 and /48. Each request in flight when a ban
+    // lands gets its guess, so these caps keep a client that opens many at once, or spreads them over many /64s,
+    // to a few guesses past one ban.
     private const int MaxSignInsPerGroup = 2;
     private const int MaxSignInsPerSite = 4;
     private const int MaxSignInsPerNetwork = 8;
 
     // Requests in flight per address group, /56 and /48, as a multiple of each one's connection cap. Generous, so
-    // a household streaming over HTTP/2 never meets it, while one address can no longer hold its connection cap
-    // times the streams each connection allows.
+    // a household streaming over HTTP/2 never meets it, while one address never holds its connection cap times the
+    // streams each connection allows.
     private const int RequestsPerConnection = 4;
 
     private static readonly int[] _signInLimits = { MaxSignInsPerGroup, MaxSignInsPerSite, MaxSignInsPerNetwork };
@@ -88,7 +77,7 @@ public sealed class ConnectionGate : IDisposable
     /// <param name="next">The rest of the connection pipeline (TLS, then HTTP).</param>
     /// <param name="countries">
     /// Whether country rules apply. Plain HTTP skips them, since Let's Encrypt validates over port 80 from many
-    /// countries; bans and the block list apply on every port.
+    /// countries. Bans and the block list apply on every port.
     /// </param>
     /// <returns>A task that completes when the connection closes.</returns>
     public async Task OnConnectionAsync(ConnectionContext connection, ConnectionDelegate next, bool countries = true)
@@ -179,7 +168,7 @@ public sealed class ConnectionGate : IDisposable
     /// Takes one of an address group's sign-in slots.
     /// </summary>
     /// <param name="address">The normalized address.</param>
-    /// <returns>True when a slot was free; it must then be released with <see cref="ExitSignIn"/>.</returns>
+    /// <returns>True when a slot was free. It must then be released with <see cref="ExitSignIn"/>.</returns>
     public bool TryEnterSignIn(IPAddress address)
     {
         var taken = new List<string>(3);
@@ -269,7 +258,7 @@ public sealed class ConnectionGate : IDisposable
         _holder.Changed -= OnRuntimeChanged;
     }
 
-    // An IPv6 attacker can spread connections over many /64s; a /56 gets a few addresses' worth in all, and a
+    // An IPv6 attacker can spread connections over many /64s. A /56 gets a few addresses' worth in all, and a
     // /48 twice that. Each also gets only a small share of the whole limit, a 64th for a /56 and a 32nd for a
     // /48, so a few networks cannot fill it. The share is never below one address's worth.
     internal static int WideLimit(int perAddress, int total) => Capped(perAddress, 4, total, 64);

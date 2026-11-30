@@ -36,6 +36,7 @@ public static class ProxyServices
         services.AddSingleton<AcmeCertificateService>();
         services.AddSingleton<ReachabilityChecker>();
         services.AddSingleton<PublicAddresses>();
+        services.AddSingleton<ProxySettingsLock>();
         services.AddSingleton<ProxyManager>();
         services.AddSingleton<JellyfinNetworkOrchestrator>();
         services.AddHostedService<FolderProtection>();

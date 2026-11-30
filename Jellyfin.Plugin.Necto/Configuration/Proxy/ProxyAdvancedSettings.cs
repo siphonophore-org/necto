@@ -14,14 +14,14 @@ namespace Jellyfin.Plugin.Necto.Configuration.Proxy;
 
 /// <summary>
 /// Advanced proxy values, stored only when the administrator changes them. A null value means "use the
-/// default"; see <see cref="ProxyOptions"/> for the defaults and the resolved values the proxy runs with.
+/// default". See <see cref="ProxyOptions"/> for the defaults and the resolved values the proxy runs with.
 /// </summary>
 public class ProxyAdvancedSettings
 {
-    /// <summary>Gets or sets the port the proxy serves plain HTTP on; the router forwards port 80 to it.</summary>
+    /// <summary>Gets or sets the port the proxy serves plain HTTP on. The router forwards port 80 to it.</summary>
     public int? HttpPort { get; set; }
 
-    /// <summary>Gets or sets the port the proxy serves HTTPS on; the router forwards port 443 to it.</summary>
+    /// <summary>Gets or sets the port the proxy serves HTTPS on. The router forwards port 443 to it.</summary>
     public int? HttpsPort { get; set; }
 
     /// <summary>Gets or sets the LAN address advertised to local clients. Empty detects it.</summary>
@@ -48,13 +48,13 @@ public class ProxyAdvancedSettings
     /// <summary>Gets or sets internet addresses that are always refused, as addresses or CIDR blocks.</summary>
     public List<string> BlockedAddresses { get; set; } = new();
 
-    /// <summary>Gets or sets how many failed sign-ins within the window ban an internet address; 0 turns bans off.</summary>
+    /// <summary>Gets or sets how many failed sign-ins within the window ban an internet address. 0 turns bans off.</summary>
     public int? BanFailures { get; set; }
 
     /// <summary>Gets or sets the window failed sign-ins are counted over, in minutes.</summary>
     public int? BanWindowMinutes { get; set; }
 
-    /// <summary>Gets or sets how long a ban lasts, in minutes; 0 lasts until it is lifted.</summary>
+    /// <summary>Gets or sets how long a ban lasts, in minutes. 0 lasts until it is lifted.</summary>
     public int? BanMinutes { get; set; }
 
     /// <summary>Gets or sets how internet connections are treated by country.</summary>

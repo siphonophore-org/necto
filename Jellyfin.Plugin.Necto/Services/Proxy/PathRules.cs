@@ -2,16 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.AspNetCore.Http;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy;
 
@@ -94,7 +84,7 @@ public static class PathRules
 
     /// <summary>
     /// Whether a path may stream media. Only download, stream and item file paths are matched precisely
-    /// under <c>/Items</c>; other item APIs keep the minimum send rate.
+    /// under <c>/Items</c>. Other item APIs keep the minimum send rate.
     /// </summary>
     /// <param name="path">The base-relative path.</param>
     /// <returns>True for media streams.</returns>

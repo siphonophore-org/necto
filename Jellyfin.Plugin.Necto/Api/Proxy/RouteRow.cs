@@ -46,13 +46,6 @@ public sealed record RouteRow(ProxyRoute Route, RouteStatus? Status, string Stat
     public const string Restarting = "Restarting";
 
     /// <summary>
-    /// Tells whether a route forwards to Jellyfin, which has no upstream of its own.
-    /// </summary>
-    /// <param name="route">The route.</param>
-    /// <returns>True for a route to Jellyfin.</returns>
-    public static bool ToJellyfin(ProxyRoute route) => string.IsNullOrWhiteSpace(route?.Upstream);
-
-    /// <summary>
     /// Gives the state a route's row ends with: Off while it is off, Untrusted for a route to Jellyfin while Jellyfin
     /// does not trust the proxy, HTTP for a route with no certificate, HTTPS once its certificate is loaded, and
     /// Incomplete while its certificate or Jellyfin's trust is still to come.
@@ -69,7 +62,7 @@ public sealed record RouteRow(ProxyRoute Route, RouteStatus? Status, string Stat
             return Off;
         }
 
-        if (ToJellyfin(route) && trust != TakeoverPhase.Managed)
+        if (route.IsJellyfin && trust != TakeoverPhase.Managed)
         {
             return trust == TakeoverPhase.PendingRestart ? Incomplete : Untrusted;
         }
@@ -96,10 +89,10 @@ public sealed record RouteRow(ProxyRoute Route, RouteStatus? Status, string Stat
         ArgumentNullException.ThrowIfNull(route);
         if (!route.Enabled || route.Certificate?.Mode == CertificateMode.None)
         {
-            return ToJellyfin(route) && route.Enabled && trust == TakeoverPhase.PendingRestart ? Restarting : string.Empty;
+            return route.IsJellyfin && route.Enabled && trust == TakeoverPhase.PendingRestart ? Restarting : string.Empty;
         }
 
-        if (ToJellyfin(route) && trust == TakeoverPhase.PendingRestart)
+        if (route.IsJellyfin && trust == TakeoverPhase.PendingRestart)
         {
             return Restarting;
         }

@@ -1,13 +1,4 @@
 using System;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 
@@ -19,7 +10,7 @@ public sealed class ActivityRow
     /// <summary>Gets or sets what the address did.</summary>
     public ActivityType Type { get; set; }
 
-    /// <summary>Gets or sets the user, or the username tried for a failure; empty otherwise.</summary>
+    /// <summary>Gets or sets the user, or the username tried for a failure. Empty otherwise.</summary>
     public string User { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the address.</summary>
@@ -37,7 +28,7 @@ public sealed class ActivityRow
     /// <summary>Gets or sets the country name, empty when unknown.</summary>
     public string Country { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the city, when the location database has city detail; empty otherwise.</summary>
+    /// <summary>Gets or sets the city, when the location database has city detail. Empty otherwise.</summary>
     public string City { get; set; } = string.Empty;
 
     /// <summary>Gets or sets a value indicating whether the address is on the local network.</summary>

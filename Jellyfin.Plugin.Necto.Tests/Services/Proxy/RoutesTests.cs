@@ -276,7 +276,7 @@ public sealed class RoutesTests : IDisposable
         var keyPem = System.Text.Encoding.UTF8.GetBytes(key.ExportPkcs8PrivateKeyPem());
 
         Assert.Null(ProxyController.UploadProblem(pfx, null, "secret", pem: false));
-        Assert.NotNull(ProxyController.UploadProblem(pfx, null, "wrong", pem: false));
+        Assert.Equal(Siphonophore.Stolon.TranslationKeys.ProxyErrorCertificateUnloadable, ProxyController.UploadProblem(pfx, null, "wrong", pem: false));
         Assert.Null(ProxyController.UploadProblem(chain, keyPem, string.Empty, pem: true));
         Assert.NotNull(ProxyController.UploadProblem(chain, null, string.Empty, pem: true));
     }
