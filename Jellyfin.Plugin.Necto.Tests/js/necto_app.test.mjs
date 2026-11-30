@@ -84,6 +84,54 @@ test('the sidebar drops every optional tool while all are off, keeping the alway
     assert.deepEqual(sidebar(view).names, ['Dashboard', 'Groups', 'Settings', 'Troubleshooting']);
 });
 
+test('userImage asks for a picture only for a user who has one, and usersImageTags reads them from the users', async function () {
+    installPage({});
+    var shared = await loadScript('necto_shared.js');
+    globalThis.ApiClient.getUrl = function (path, query) { return path + '?tag=' + query.tag; };
+    globalThis.ApiClient.getUsers = function () { return Promise.resolve([{ Id: 'AAAA-1', PrimaryImageTag: 'p1' }, { Id: 'bbbb2' }]); };
+
+    var tags = await shared.usersImageTags();
+
+    assert.deepEqual(tags, { aaaa1: 'p1' });
+    assert.equal(shared.userImage('AAAA-1', tags), 'Users/AAAA-1/Images/Primary?tag=p1');
+    assert.equal(shared.userImage('bbbb2', tags), '');
+    assert.equal(shared.userImage('bbbb2', null), '');
+});
+
+test('kept filters are read back under their key, each falling back to its default, and a full storage is ignored', async function () {
+    installPage({});
+    var shared = await loadScript('necto_shared.js');
+    var store = {};
+    var storage = { getItem: function (k) { return store[k] || null; }, setItem: function (k, v) { store[k] = v; } };
+    var kept = shared.keptFilters('test-filters', { status: 'Open', user: '' });
+
+    assert.deepEqual(kept.read(storage), { status: 'Open', user: '' });
+    kept.keep(storage, { status: 'Failed', user: 'u1', other: 'x' });
+    assert.deepEqual(JSON.parse(store['test-filters']), { status: 'Failed', user: 'u1' });
+    assert.deepEqual(kept.read(storage), { status: 'Failed', user: 'u1' });
+    kept.keep(storage, { status: '', user: '' });
+    assert.deepEqual(kept.read(storage), { status: 'Open', user: '' });
+    store['test-filters'] = '{not json';
+    assert.deepEqual(kept.read(storage), { status: 'Open', user: '' });
+    store['test-filters'] = JSON.stringify({ status: 3, user: null });
+    assert.deepEqual(kept.read(storage), { status: 'Open', user: '' });
+    assert.deepEqual(kept.read(null), { status: 'Open', user: '' });
+    assert.doesNotThrow(function () { kept.keep({ setItem: function () { throw new Error('full'); } }, { status: 'All' }); });
+});
+
+test('the user filter lists each user with a count, and a kept user with none left falls back to everyone', async function () {
+    installPage({});
+    var shared = await loadScript('necto_shared.js');
+    var list = [{ UserId: 'u1', UserName: 'viewer', Count: 3 }];
+
+    assert.deepEqual(shared.userFilterOptions(list), [{ value: 'u1', label: 'viewer (3)' }]);
+    assert.deepEqual(shared.userFilterOptions(null), []);
+    assert.equal(shared.keptUser('u1', list), 'u1');
+    assert.equal(shared.keptUser('gone', list), '');
+    assert.equal(shared.keptUser('', list), '');
+    assert.equal(shared.keptUser('u1', null), '');
+});
+
 test('the sidebar has its fold button', async function () {
     var view = await openApp();
     assert.ok(view.querySelector('.stolon-tool-shell-fold'));

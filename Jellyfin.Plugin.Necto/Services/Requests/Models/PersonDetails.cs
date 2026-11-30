@@ -1,10 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests.Models;
 
@@ -36,7 +31,7 @@ public class PersonDetails
 
     /// <summary>
     /// Gets or sets Jellyfin's own id for the person when the library has them in something the viewer may see, so the
-    /// page opens their Jellyfin page instead; null otherwise.
+    /// page opens their Jellyfin page instead. Null otherwise.
     /// </summary>
     public Guid? LibraryPersonId { get; set; }
 

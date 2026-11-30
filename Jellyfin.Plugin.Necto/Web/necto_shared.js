@@ -896,3 +896,66 @@ export function browserNotificationsItem(t, request) {
         }
     }];
 }
+
+// browserStorage
+// Gives the browser storage, or null where the browser refuses it.
+//
+// Output
+// [object|null]: The storage, or null.
+export function browserStorage() {
+    try { return globalThis.localStorage || null; } catch (e) { return null; }
+}
+
+// keptFilters
+// Keeps a list's filters in the browser for the next visit, all under one key, each falling back to its default.
+//
+// Inputs
+// key [string]: Where the filters are kept.
+// defaults [object]: Each filter's name and its value when none is kept.
+//
+// Output
+// [object]: read(storage), which gives each filter's kept value or its default, and keep(storage, filters), which
+// keeps them. Both take the browser storage, or null.
+export function keptFilters(key, defaults) {
+    var names = Object.keys(defaults);
+    return {
+        read: function (storage) {
+            var kept = null;
+            try { kept = JSON.parse((storage && storage.getItem(key)) || 'null'); } catch (e) { kept = null; }
+            kept = kept || {};
+            var out = {};
+            names.forEach(function (name) { out[name] = typeof kept[name] === 'string' && kept[name] ? kept[name] : defaults[name]; });
+            return out;
+        },
+        keep: function (storage, filters) {
+            var out = {};
+            names.forEach(function (name) { out[name] = filters[name] || defaults[name]; });
+            try { if (storage) storage.setItem(key, JSON.stringify(out)); } catch (e) { /* kept for this visit only */ }
+        }
+    };
+}
+
+// userFilterOptions
+// Turns the users a list counts into its user filter's choices, each with their count.
+//
+// Inputs
+// users [object[]]: The users, each with UserId, UserName, and Count.
+//
+// Output
+// [object[]]: Each choice's value and label.
+export function userFilterOptions(users) {
+    return (users || []).map(function (u) { return { value: u.UserId, label: u.UserName + ' (' + u.Count + ')' }; });
+}
+
+// keptUser
+// Keeps the user a filter picked while they are still listed, and falls back to everyone once they are not.
+//
+// Inputs
+// userId [string]: The user picked, or empty.
+// users [object[]]: The users there are.
+//
+// Output
+// [string]: The user to filter by, or empty for everyone.
+export function keptUser(userId, users) {
+    return userId && (users || []).some(function (u) { return u.UserId === userId; }) ? userId : '';
+}

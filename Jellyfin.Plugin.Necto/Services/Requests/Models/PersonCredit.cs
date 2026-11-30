@@ -1,9 +1,3 @@
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
-
 namespace Jellyfin.Plugin.Necto.Services.Requests.Models;
 
 /// <summary>
@@ -25,7 +19,7 @@ public class PersonCredit
 
     /// <summary>
     /// Gets or sets Jellyfin's own id for the person when the library has them in something the viewer may see, so the
-    /// page opens their Jellyfin page; null otherwise.
+    /// page opens their Jellyfin page. Null otherwise.
     /// </summary>
     public System.Guid? LibraryPersonId { get; set; }
 }

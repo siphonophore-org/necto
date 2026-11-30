@@ -12,18 +12,14 @@ using SearchResult = Jellyfin.Plugin.Necto.Services.Requests.Models.SearchResult
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Querying;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
 /// <summary>
 /// Turns requests into Jellyfin's item format (<see cref="BaseItemDto"/>): the library's own item, built by Jellyfin
-/// for the viewer, once the title is there; otherwise the title as requested, marked as not in the library yet.
+/// for the viewer, once the title is there. Otherwise the title as requested, marked as not in the library yet.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton)]
 public class RequestItems
@@ -65,7 +61,7 @@ public class RequestItems
     /// leaves it off for a viewer who can't see it.
     /// </summary>
     /// <param name="shown">The request, as the viewer may see it.</param>
-    /// <param name="viewer">Who is looking, for their own view of a library item; null for an API key.</param>
+    /// <param name="viewer">Who is looking, for their own view of a library item. Null for an API key.</param>
     /// <returns>The item.</returns>
     public RequestItemDto For(MediaRequest shown, Jellyfin.Database.Implementations.Entities.User? viewer)
     {
@@ -80,7 +76,7 @@ public class RequestItems
     /// gets each, in the same order: the library items among them read together and built by Jellyfin in one go.
     /// </summary>
     /// <param name="shown">The requests, as the viewer may see them.</param>
-    /// <param name="viewer">Who is looking; null for an API key.</param>
+    /// <param name="viewer">Who is looking. Null for an API key.</param>
     /// <param name="loaded">Library items already read for this page, by id, so they aren't read again.</param>
     /// <returns>The items.</returns>
     public List<RequestItemDto> For(IReadOnlyList<MediaRequest> shown, Jellyfin.Database.Implementations.Entities.User? viewer, IReadOnlyDictionary<Guid, BaseItem>? loaded = null)
@@ -115,7 +111,7 @@ public class RequestItems
 
         // Where the request stands, in the item's own status field where Jellyfin leaves it empty (a movie, or a title
         // not in the library yet), so an app that only knows Jellyfin's items can still tell Pending from Approved. A
-        // show's airing status (Continuing or Ended), which Jellyfin sets, is left as it is; Request.Status has it then.
+        // show's airing status (Continuing or Ended), which Jellyfin sets, is left as it is. Request.Status has it then.
         if (string.IsNullOrEmpty(item.Status))
         {
             item.Status = shown.Status.ToString();
@@ -131,7 +127,7 @@ public class RequestItems
     /// (which it does only for one the viewer may see), otherwise the title as found.
     /// </summary>
     /// <param name="result">The result, as the viewer may see it.</param>
-    /// <param name="viewer">Who is looking; null for an API key.</param>
+    /// <param name="viewer">Who is looking. Null for an API key.</param>
     /// <returns>The item.</returns>
     public SearchItemDto For(SearchResult result, Jellyfin.Database.Implementations.Entities.User? viewer)
     {
@@ -146,7 +142,7 @@ public class RequestItems
     /// gets each, in the same order: the library items among them read together and built by Jellyfin in one go.
     /// </summary>
     /// <param name="results">The results, as the viewer may see them.</param>
-    /// <param name="viewer">Who is looking; null for an API key.</param>
+    /// <param name="viewer">Who is looking. Null for an API key.</param>
     /// <returns>The items.</returns>
     public List<SearchItemDto> For(IReadOnlyList<SearchResult> results, Jellyfin.Database.Implementations.Entities.User? viewer)
     {
@@ -314,7 +310,7 @@ public class RequestItems
             .Where(i => !string.IsNullOrWhiteSpace(i.Value))
             .Select(i => i.Key.ToLowerInvariant() + ":" + i.Value.Trim())
             .FirstOrDefault() ?? "name:" + (name ?? string.Empty).Trim().ToLowerInvariant();
-#pragma warning disable CA5351 // MD5 is what a version 3 GUID is made with; nothing secret rides on it.
+#pragma warning disable CA5351 // MD5 is what a version 3 GUID is made with, and nothing secret rides on it.
         var hash = System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes("jellyfin-plugin-requests/" + kind + "/" + key));
 #pragma warning restore CA5351
         hash[6] = (byte)((hash[6] & 0x0F) | 0x30);
@@ -332,7 +328,7 @@ public class RequestItems
         return to;
     }
 
-    // (from, to) => { to.A = from.A; to.B = from.B; ... } over every property BaseItemDto can read and set.
+    // A copy of every property BaseItemDto can read and set, from one item to another, compiled once.
     private static Action<BaseItemDto, BaseItemDto> CompileCopy()
     {
         var from = Expression.Parameter(typeof(BaseItemDto), "from");

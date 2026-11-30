@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Threading.Tasks;
 using Jellyfin.Data;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
@@ -13,11 +12,7 @@ using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
@@ -69,12 +64,12 @@ public partial class LibraryMatcher
     // Who may see what, as last decided, shared by every item the answer can't differ for (see VisibilityKey).
     private static readonly ConcurrentDictionary<string, (DateTime AtUtc, bool Visible)> _visible = new(StringComparer.Ordinal);
 
-    // A movie or show changing may change a match; a show, season or episode changing changes that show's counts;
-    // any of them may change who appears in what a viewer may see.
+    // A movie or show changing may change a match. A show, season or episode changing changes that show's counts.
+    // Any of them may change who appears in what a viewer may see.
     private void OnLibraryChanged(BaseItem item, bool comeOrGone, bool gone = false)
     {
         // A movie or show is kept in the index as it is now. One updated without a change to anything a match or who
-        // sees it depends on (as scans, image and metadata refreshes mostly are) leaves what's kept alone; until the
+        // sees it depends on (as scans, image and metadata refreshes mostly are) leaves what's kept alone. Until the
         // library has been read, every update counts as a change.
         if (item is Movie or Series or MusicArtist or MusicAlbum)
         {
@@ -91,7 +86,7 @@ public partial class LibraryMatcher
             }
         }
 
-        // Something new can only make a person newly seen, which the ten minutes an answer is kept catches up with; so
+        // Something new can only make a person newly seen, which the ten minutes an answer is kept catches up with. So
         // what's kept of people is forgotten only for what's gone or changed (its rating, tags or library), which can
         // hide someone. Asked about after every episode a scan adds, forgetting nothing is checked for first.
         var hides = gone || !comeOrGone;
@@ -109,7 +104,7 @@ public partial class LibraryMatcher
                 break;
             case Episode episode:
                 _counts.TryRemove(episode.SeriesId, out _);
-                // An episode going may take the only thing someone's in that a viewer may see; an episode's update
+                // An episode going may take the only thing someone's in that a viewer may see. An episode's update
                 // (every scan touches them) is left to the ten minutes a person's answer is kept.
                 if (gone && !_seenPeople.IsEmpty)
                 {
@@ -151,13 +146,13 @@ public partial class LibraryMatcher
     // so this only bounds how long an answer could be out of step with a change that was somehow missed.
     private static readonly TimeSpan CountedFor = TimeSpan.FromHours(6);
 
-    // How long who may see an item is kept: a user changing, or a movie, show or library changing, forgets it at once;
-    // the rest (an episode or season re-rated) catches up within this.
+    // How long who may see an item is kept: a user changing, or a movie, show or library changing, forgets it at once.
+    // The rest (an episode or season re-rated) catches up within this.
     private static readonly TimeSpan VisibleFor = TimeSpan.FromMinutes(2);
 
     /// <summary>
     /// Returns the library movie or show this title is, or null when the library does not have it. Provider
-    /// ids decide when they match; otherwise the same title (or original title) and year counts, so an item
+    /// ids decide when they match. Otherwise the same title (or original title) and year counts, so an item
     /// Jellyfin never matched to TMDb is still found. An item whose ids contradict the title's is never a
     /// title match, since remakes and same-named shows share titles and years.
     /// </summary>
@@ -165,7 +160,7 @@ public partial class LibraryMatcher
     /// <param name="ids">The provider ids to match.</param>
     /// <param name="title">The title, for the fallback.</param>
     /// <param name="year">The release year, for the fallback. Without one there is no fallback, since remakes share titles.</param>
-    /// <param name="user">Only items this user may see, with their library access and parental rating; every item when null.</param>
+    /// <param name="user">Only items this user may see, with their library access and parental rating. Every item when null.</param>
     /// <param name="titleLimit">The most library items to compare by title in the fallback.</param>
     /// <returns>The item, or null.</returns>
     public BaseItem? Find(RequestType type, IReadOnlyDictionary<string, string> ids, string? title = null, int? year = null, User? user = null, int titleLimit = 25)
@@ -224,7 +219,7 @@ public partial class LibraryMatcher
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(user);
-        // IsVisible checks only the parental rating; IsVisibleStandalone also checks the user may open the library the
+        // IsVisible checks only the parental rating. IsVisibleStandalone also checks the user may open the library the
         // item is in, which is what hiding a library from someone means. It walks the item's folders and libraries each
         // time, and a page asks about many items in the same few places with the same few ratings, so the answer is
         // kept for a little while for everything it can't differ for.
@@ -297,7 +292,7 @@ public partial class LibraryMatcher
     /// <param name="term">What to search for.</param>
     /// <param name="types">The types to search.</param>
     /// <param name="limit">The most items to return.</param>
-    /// <param name="user">Only items this user may see; every item when null.</param>
+    /// <param name="user">Only items this user may see. Every item when null.</param>
     /// <returns>The matching movies and shows, best matches first.</returns>
     public IReadOnlyList<BaseItem> Search(string term, IReadOnlyCollection<RequestType> types, int limit, User? user = null)
     {
@@ -324,7 +319,7 @@ public partial class LibraryMatcher
     /// </summary>
     /// <param name="personIds">The library person ids.</param>
     /// <param name="limit">The most items to return.</param>
-    /// <param name="user">Only items this user may see; every item when null.</param>
+    /// <param name="user">Only items this user may see. Every item when null.</param>
     /// <returns>The movies and shows.</returns>
     public IReadOnlyList<BaseItem> ItemsWithPeople(Guid[] personIds, int limit, User? user = null)
     {
@@ -383,8 +378,8 @@ public partial class LibraryMatcher
     // MARK: RecentlyWatched
 
     /// <summary>
-    /// Returns the movies and shows a user watched most recently, newest first, a show by its latest episode watched;
-    /// then their favourites, when they've watched fewer than the limit.
+    /// Returns the movies and shows a user watched most recently, newest first, a show by its latest episode watched.
+    /// Then their favourites, when they've watched fewer than the limit.
     /// </summary>
     /// <param name="types">The types to include.</param>
     /// <param name="limit">The most items to return.</param>
@@ -434,7 +429,7 @@ public partial class LibraryMatcher
     /// person page for them that the user can open.
     /// </summary>
     /// <param name="personId">The person's library id.</param>
-    /// <param name="user">The user; anyone's when null.</param>
+    /// <param name="user">The user. Anyone's when null.</param>
     /// <returns>True when they are.</returns>
     public bool IsSeenPerson(Guid personId, User? user)
     {
@@ -469,7 +464,7 @@ public partial class LibraryMatcher
         return _libraryManager.GetItemList(query).Count > 0;
     }
 
-    // Movies or shows that are really there; with a user, only what they may see, as the web client shows them.
+    // Movies or shows that are really there. With a user, only what they may see, as the web client shows them.
     private static InternalItemsQuery Query(User? user, RequestType? type)
     {
         var query = user is null ? new InternalItemsQuery() : new InternalItemsQuery(user);
@@ -548,7 +543,7 @@ public partial class LibraryMatcher
     public SeasonCounts CountEpisodes(BaseItem series)
     {
         ArgumentNullException.ThrowIfNull(series);
-        // Kept until the show, one of its seasons or one of its episodes changes; no one changes what's returned.
+        // Kept until the show, one of its seasons or one of its episodes changes. No one changes what's returned.
         if (_counts.TryGetValue(series.Id, out var kept) && DateTime.UtcNow - kept.AtUtc < CountedFor)
         {
             return kept.Counts;

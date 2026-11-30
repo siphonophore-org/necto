@@ -64,7 +64,7 @@ public sealed class LidarrTests : IDisposable
 
     /// <summary>
     /// An artist is added to Lidarr with the profile's quality and metadata profiles, every album monitored, and a
-    /// search when the server searches on add; one already there is searched for as an artist.
+    /// search when the server searches on add. One already there is searched for as an artist.
     /// True: an approved artist is downloaded whole.
     /// False: Lidarr would add the artist without its albums, or never search.
     /// </summary>
@@ -196,7 +196,7 @@ public sealed class LidarrTests : IDisposable
     }
 
     /// <summary>
-    /// Music can be requested only while a Lidarr is set up, and shows only while a Sonarr is; a request for a type with
+    /// Music can be requested only while a Lidarr is set up, and shows only while a Sonarr is. A request for a type with
     /// no server is refused.
     /// True: the request page offers only what can be sent somewhere.
     /// False: requests would be made that no server could download.
@@ -272,7 +272,7 @@ public sealed class LidarrTests : IDisposable
 
     /// <summary>
     /// An album is added to Lidarr monitored, searched for when the server searches on add, with its artist added
-    /// with the profile's settings and nothing else of its own monitored; one already there is searched for as an album.
+    /// with the profile's settings and nothing else of its own monitored. One already there is searched for as an album.
     /// True: an approved album downloads alone.
     /// False: Lidarr would download the artist's whole catalogue, or not the album.
     /// </summary>
@@ -299,7 +299,7 @@ public sealed class LidarrTests : IDisposable
 
     /// <summary>
     /// With a Lidarr set up, an album is requested, described by Lidarr with its artist, kept by its release group, and
-    /// once approved added to Lidarr; the artist and another album of theirs can still be requested.
+    /// once approved added to Lidarr. The artist and another album of theirs can still be requested.
     /// True: albums are requested on their own, end to end.
     /// False: an album would go nowhere, or block its artist's other albums.
     /// </summary>

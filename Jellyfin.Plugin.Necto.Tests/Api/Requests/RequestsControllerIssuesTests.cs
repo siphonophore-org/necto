@@ -119,6 +119,42 @@ public sealed class RequestsControllerIssuesTests : IDisposable
         Assert.Equal(0, _h.Db.IssuePage(new PagedQuery(), null, null, Guid.NewGuid()).TotalCount);
     }
 
+    /// <summary>
+    /// An API key that names no user is told to name one with userId when it changes an issue, and refused a report.
+    /// True: a script changing an issue learns how to name the user, in the caller's language.
+    /// False: a change would be refused with no reason, or the reason would be English for every caller.
+    /// </summary>
+    [Fact]
+    public void IssueChange_ApiKeyWithoutUser_IsToldToNameOne()
+    {
+        var api = _h.Api(null);
+
+        var edited = api.EditIssue(Guid.NewGuid(), new IssueSubmit { ItemId = _movie.Id, Type = IssueType.Audio });
+
+        var value = Assert.IsType<BadRequestObjectResult>(edited.Result).Value!;
+        Assert.Equal(StolonTranslations.Get(TranslationKeys.IssuesErrorNameUser), value.GetType().GetProperty("Error")!.GetValue(value));
+        Assert.IsType<ForbidResult>(api.ReportIssue(new IssueSubmit { ItemId = _movie.Id, Type = IssueType.Audio }).Result);
+    }
+
+    /// <summary>
+    /// The managers' search matches a reporter's name and never the stored reporter fields around it.
+    /// True: a search for "user" or "type" finds only issues with those words in a title or a reporter's name.
+    /// False: a search for a field name or a hex digit would match every issue.
+    /// </summary>
+    /// <param name="search">A word found in the stored reporter fields but in no title or name.</param>
+    [Theory]
+    [InlineData("user")]
+    [InlineData("type")]
+    [InlineData("reported")]
+    [InlineData("0")]
+    public void IssuePage_Search_MatchesOnlyReporterNames(string search)
+    {
+        _h.Issues.Report(_h.Access(_viewer), new IssueSubmit { ItemId = _movie.Id, Type = IssueType.Audio });
+
+        Assert.Equal(0, _h.Db.IssuePage(new PagedQuery { Search = search }).TotalCount);
+        Assert.Equal(1, _h.Db.IssuePage(new PagedQuery { Search = "view" }).TotalCount);
+    }
+
     private Movie Movie(string name, int year)
     {
         var movie = new Movie

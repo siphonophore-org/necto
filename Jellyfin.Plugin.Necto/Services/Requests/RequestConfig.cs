@@ -69,15 +69,5 @@ public sealed class RequestConfig
         Loaded().MutateConfiguration(c => mutate(c.Requests ??= new RequestSettings()));
     }
 
-    /// <summary>
-    /// Changes the whole configuration, and saves it when the change asks.
-    /// </summary>
-    /// <param name="mutate">Changes the configuration, and returns <c>true</c> to save it.</param>
-    public void MutateAll(Func<PluginConfiguration, bool> mutate)
-    {
-        ArgumentNullException.ThrowIfNull(mutate);
-        Loaded().MutateConfiguration(mutate);
-    }
-
     private static Plugin Loaded() => Plugin.Instance ?? throw new InvalidOperationException("The plugin is not loaded.");
 }

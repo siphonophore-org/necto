@@ -14,10 +14,7 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
 using Microsoft.Extensions.Logging;
 using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
@@ -218,7 +215,7 @@ public sealed partial class RequestService : IDisposable
             profiles = usable.Take(1).ToList();
         }
 
-        // Two servers may each have a "4K"; requesters see names only, so repeats are numbered rather than named by server.
+        // Two servers may each have a "4K". Requesters see names only, so repeats are numbered rather than named by server.
         var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         return profiles.Select(p =>
         {
@@ -241,7 +238,7 @@ public sealed partial class RequestService : IDisposable
     {
         ArgumentNullException.ThrowIfNull(show);
         var ids = ProviderIds.Clean(show.ProviderIds);
-        // TMDb is asked first; the library and the requests are read meanwhile.
+        // TMDb is asked first. The library and the requests are read meanwhile.
         var asking = _tmdb.SeasonsAsync(ids, cancellationToken);
         var series = viewer?.User is { } user
             ? _library.Find(RequestType.Series, ids, show.Title, show.Year, user)
@@ -296,7 +293,7 @@ public sealed partial class RequestService : IDisposable
     /// <param name="access">The requester's access.</param>
     /// <param name="submit">What they picked.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <param name="sendWait">How long one approved straight away waits for its send; a second when not given.</param>
+    /// <param name="sendWait">How long one approved straight away waits for its send. A second when not given.</param>
     /// <returns>The new request, or an error to show them.</returns>
     public async Task<(MediaRequest? Request, string? Error)> SubmitAsync(UserAccess access, NewMediaRequest submit, CancellationToken cancellationToken, TimeSpan? sendWait = null)
     {
@@ -381,7 +378,7 @@ public sealed partial class RequestService : IDisposable
             ids = described.ProviderIds;
         }
 
-        // An artist or album is described by Lidarr, which looks it up in MusicBrainz by its id; one it can't find can't
+        // An artist or album is described by Lidarr, which looks it up in MusicBrainz by its id. One it can't find can't
         // be sent. While Lidarr doesn't answer, the request waits for it, known by what the requester picked.
         Models.SearchResult? artist = null;
         var waiting = false;
@@ -467,7 +464,7 @@ public sealed partial class RequestService : IDisposable
             }
         }
 
-        // The profile picked, from the ones the requester sees; the first of them (the default server's, when they may
+        // The profile picked, from the ones the requester sees. The first of them (the default server's, when they may
         // pick it) when none was sent.
         var permissions = access.Permissions ?? PermissionRules.For(config, access.UserId, access.IsAdministrator);
         var options = ProfileOptions(config, submit.Type, permissions, access.IsAdministrator);
@@ -532,9 +529,7 @@ public sealed partial class RequestService : IDisposable
             var existing = Duplicate(_db.OpenRequests(), submit.Type, ids, seasons, specials);
             if (existing is not null)
             {
-                return (null, existing.UserId == access.UserId ? Say(access, TranslationKeys.RequestsErrorYouRequested)
-                    : (access.IsAdministrator || access.SeeRequesters) && existing.UserName.Length > 0 ? existing.UserName + " already requested this."
-                    : Say(access, TranslationKeys.RequestsErrorSomeoneRequested));
+                return (null, AlreadyRequested(access, existing));
             }
 
             if (access.MaxOpenRequests > 0 && _db.CountHoldingAPlace(access.UserId) >= access.MaxOpenRequests)
@@ -547,8 +542,8 @@ public sealed partial class RequestService : IDisposable
                 return (null, capped);
             }
 
-            // Movies count one each; shows one each, however many seasons, and a show already counted in the window
-            // not again; artists and albums one each, in one quota.
+            // Movies count one each. Shows one each, however many seasons, and a show already counted in the window
+            // not again. Artists and albums one each, in one quota.
             var quota = QuotaFor(submit.Type, access.UserId, permissions, ids, cost);
             if (quota is not null && quota.Need > 0 && quota.Used + quota.Need > quota.Limit)
             {
@@ -579,7 +574,7 @@ public sealed partial class RequestService : IDisposable
                 UpdatedUtc = now,
                 Status = RequestStatus.Pending,
 
-                // The requester's profile on the server it belongs to; an administrator may switch it on approval.
+                // The requester's profile on the server it belongs to. An administrator may switch it on approval.
                 ServerId = target?.Server.Id,
                 ProfileId = target?.Profile.Id,
                 QuotaCost = cost,
@@ -635,7 +630,7 @@ public sealed partial class RequestService : IDisposable
     /// <param name="access">The access of whoever changes it.</param>
     /// <param name="id">The request id.</param>
     /// <param name="edit">What they picked.</param>
-    /// <returns>The changed request and no error; an error to show them; or neither when there's no such request of
+    /// <returns>The changed request and no error. An error to show them. Or neither when there's no such request of
     /// theirs still waiting.</returns>
     public (MediaRequest? Request, string? Error) Edit(UserAccess access, Guid id, MediaRequestEdit edit)
     {
@@ -725,9 +720,7 @@ public sealed partial class RequestService : IDisposable
             var others = _db.OpenRequests().Where(o => o.Id != r.Id);
             if (r.Type == RequestType.Series && Duplicate(others, r.Type, r.ProviderIds, seasons, r.Specials) is { } existing)
             {
-                return (null, existing.UserId == access.UserId ? Say(access, TranslationKeys.RequestsErrorYouRequested)
-                    : (access.IsAdministrator || access.SeeRequesters) && existing.UserName.Length > 0 ? existing.UserName + " already requested this."
-                    : Say(access, TranslationKeys.RequestsErrorSomeoneRequested));
+                return (null, AlreadyRequested(access, existing));
             }
 
             if (r.Type == RequestType.Series && SeasonCapRefusal(access, r.ProviderIds, wanted, r.Id) is { } capped)
@@ -775,13 +768,13 @@ public sealed partial class RequestService : IDisposable
     /// <param name="access">Who joins or leaves.</param>
     /// <param name="id">The request id.</param>
     /// <param name="join">True to join, false to leave.</param>
-    /// <returns>The request and no error; an error to show them; or neither when there's no such open request.</returns>
+    /// <returns>The request and no error. An error to show them. Or neither when there's no such open request.</returns>
     public (MediaRequest? Request, string? Error) Join(UserAccess access, Guid id, bool join)
     {
         ArgumentNullException.ThrowIfNull(access);
         return _db.Atomic<(MediaRequest?, string?)>(() =>
         {
-            // Joining needs a request still holding a place; leaving one is always allowed, however it ended.
+            // Joining needs a request still holding a place. Leaving one is always allowed, however it ended.
             var r = _db.Get(id);
             if (r is null || (join && !r.HoldsAPlace) || access.UserId == Guid.Empty)
             {
@@ -833,7 +826,7 @@ public sealed partial class RequestService : IDisposable
 
     /// <summary>
     /// Fills in the genres of requests made before they were kept, from TMDb, a few at a time so the hourly task stays
-    /// quick; the rest follow on later runs. One TMDb doesn't know is marked as having none, so it isn't asked again.
+    /// quick. The rest follow on later runs. One TMDb doesn't know is marked as having none, so it isn't asked again.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>How many were filled in.</returns>
@@ -844,7 +837,7 @@ public sealed partial class RequestService : IDisposable
             return 0;
         }
 
-        // At most GenreFillTime a run, so a slow TMDb never holds up the rest of the task; the rest follow next run.
+        // At most GenreFillTime a run, so a slow TMDb never holds up the rest of the task. The rest follow next run.
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(GenreFillTime);
         var filled = 0;
@@ -880,7 +873,7 @@ public sealed partial class RequestService : IDisposable
         return filled;
     }
 
-    // Fills in a new request's genres from TMDb, in the background; left for the hourly task when TMDb doesn't answer.
+    // Fills in a new request's genres from TMDb, in the background. Left for the hourly task when TMDb doesn't answer.
     private async Task FillGenresOfAsync(Guid requestId, RequestType type, Dictionary<string, string> ids)
     {
         try
@@ -917,10 +910,10 @@ public sealed partial class RequestService : IDisposable
     /// <param name="id">The request id.</param>
     /// <param name="approver">The administrator's name.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <param name="notify">Whether to send the approval as an update; a request approved as it is made is sent as a new request instead.</param>
+    /// <param name="notify">Whether to send the approval as an update. A request approved as it is made is sent as a new request instead.</param>
     /// <param name="profileId">A profile to send it with instead of the one it has, on whichever server holds it.</param>
-    /// <param name="waitFor">How long to wait for the send before answering; a second when not given.</param>
-    /// <param name="logActivity">Whether to write its activity entry; a bulk action writes one for all instead.</param>
+    /// <param name="waitFor">How long to wait for the send before answering. A second when not given.</param>
+    /// <param name="logActivity">Whether to write its activity entry. A bulk action writes one for all instead.</param>
     /// <returns>The updated request, or null when there is no such pending or failed request.</returns>
     public async Task<MediaRequest?> ApproveAsync(Guid id, string approver, CancellationToken cancellationToken, bool notify = true, string? profileId = null, TimeSpan? waitFor = null, bool logActivity = true)
     {
@@ -971,7 +964,7 @@ public sealed partial class RequestService : IDisposable
             return await sending.ConfigureAwait(false);
         }
 
-        // Left to finish on its own, so a failure is logged here; nothing else awaits it.
+        // Left to finish on its own, so a failure is logged here. Nothing else awaits it.
         _ = sending.ContinueWith(
             t => _logger.LogError(t.Exception, "Sending the approved request {Id} failed", request.Id),
             CancellationToken.None,
@@ -1036,7 +1029,7 @@ public sealed partial class RequestService : IDisposable
     /// <param name="decider">The administrator's name.</param>
     /// <param name="reason">The reason shown to the requester, if any.</param>
     /// <param name="only">Declines only a request that also passes this check.</param>
-    /// <param name="logActivity">Whether to write its activity entry; a bulk action writes one for all instead.</param>
+    /// <param name="logActivity">Whether to write its activity entry. A bulk action writes one for all instead.</param>
     /// <returns>The updated request, or null when there is no such request.</returns>
     public MediaRequest? Decline(Guid id, string decider, string? reason, Func<MediaRequest, bool>? only = null, bool logActivity = true)
     {
@@ -1116,11 +1109,11 @@ public sealed partial class RequestService : IDisposable
 
     /// <summary>
     /// Removes a request. Requesters may remove their own while it is pending, or once Radarr or Sonarr has dropped
-    /// it; administrators may remove any. A requester's own that others joined passes to the first who joined instead.
+    /// it. Administrators may remove any. A requester's own that others joined passes to the first who joined instead.
     /// </summary>
     /// <param name="id">The request id.</param>
     /// <param name="access">Who is removing it.</param>
-    /// <param name="logActivity">Whether to write its activity entry; a bulk action writes one for all instead.</param>
+    /// <param name="logActivity">Whether to write its activity entry. A bulk action writes one for all instead.</param>
     /// <returns>True when it was removed.</returns>
     public bool Remove(Guid id, UserAccess access, bool logActivity = true)
     {
@@ -1290,7 +1283,7 @@ public sealed partial class RequestService : IDisposable
 
     /// <summary>
     /// Updates every open request for this library movie or show: a movie, or a show with every requested
-    /// season present, becomes available; a show with some of them becomes partially available.
+    /// season present, becomes available. A show with some of them becomes partially available.
     /// </summary>
     /// <param name="item">A movie or series in the library.</param>
     /// <param name="open">The open requests, when the caller already has them.</param>
@@ -1327,7 +1320,7 @@ public sealed partial class RequestService : IDisposable
             return new List<MediaRequest>();
         }
 
-        // Ids decide when they match; a request for the same title and year counts when no id says otherwise.
+        // Ids decide when they match. A request for the same title and year counts when no id says otherwise.
         var ids = ProviderIds.Clean(item.ProviderIds);
         var matched = open
             .Where(r => ProviderIds.Matches(r, type, ids)
@@ -1693,7 +1686,7 @@ public sealed partial class RequestService : IDisposable
         }
         else if (approver is not null && released.Status == RequestStatus.Pending)
         {
-            // Approved by its requester's own trust, there's nothing to tell them; approved by its rating, they hear it.
+            // Approved by its requester's own trust, there's nothing to tell them. Approved by its rating, they hear it.
             await ApproveAsync(released.Id, approver, CancellationToken.None, notify: !string.Equals(approver, released.UserName, StringComparison.Ordinal)).ConfigureAwait(false);
         }
 
@@ -1881,7 +1874,7 @@ public sealed partial class RequestService : IDisposable
     /// Rejects requests left waiting longer than the setting allows, with its reason. Run hourly with the reminders as
     /// well as by the daily cleanup, so a request is rejected within the hour its time comes.
     /// </summary>
-    /// <param name="now">The time now; tests pass their own.</param>
+    /// <param name="now">The time now. Tests pass their own.</param>
     /// <returns>How many were rejected.</returns>
     public int AutoDecline(DateTime now)
     {
@@ -1914,7 +1907,7 @@ public sealed partial class RequestService : IDisposable
     /// aging setting, and once a day in the last three days before one is rejected automatically. Each reminder is
     /// recorded on its request before it is sent, so a restart or a second run never sends it again.
     /// </summary>
-    /// <param name="now">The time now; tests pass their own.</param>
+    /// <param name="now">The time now. Tests pass their own.</param>
     /// <returns>How many reminders were sent.</returns>
     public int Remind(DateTime now)
     {
@@ -1949,7 +1942,7 @@ public sealed partial class RequestService : IDisposable
 
     /// <summary>Gets whether administrators are due a reminder that a request has waited long for approval.</summary>
     /// <param name="request">The request.</param>
-    /// <param name="agingAfterDays">After how many days a waiting request is brought up; 0 never.</param>
+    /// <param name="agingAfterDays">After how many days a waiting request is brought up. 0 never.</param>
     /// <param name="now">The time now.</param>
     /// <returns>True when it is still waiting, has waited that long, and hasn't been brought up before.</returns>
     internal static bool AgingDue(MediaRequest request, int agingAfterDays, DateTime now)
@@ -1962,7 +1955,7 @@ public sealed partial class RequestService : IDisposable
     /// left only go down, so one other than the last told of is a new day, or the setting was changed since.
     /// </summary>
     /// <param name="request">The request.</param>
-    /// <param name="autoDeclineAfterDays">After how many days a waiting request is rejected; 0 never.</param>
+    /// <param name="autoDeclineAfterDays">After how many days a waiting request is rejected. 0 never.</param>
     /// <param name="now">The time now.</param>
     /// <returns>The days left to tell them of, or null when no reminder is due.</returns>
     internal static int? ExpiringDue(MediaRequest request, int autoDeclineAfterDays, DateTime now)
@@ -2045,7 +2038,7 @@ public sealed partial class RequestService : IDisposable
             r.ProfileId = status.ProfileId;
         }
 
-        // Its server was removed, so it is now followed on the one that took over; the old id meant nothing there.
+        // Its server was removed, so it is now followed on the one that took over. The old id meant nothing there.
         else if (status.ServerId is not null && status.ServerId != r.ServerId)
         {
             r.ServerId = status.ServerId;
@@ -2065,7 +2058,7 @@ public sealed partial class RequestService : IDisposable
         r.SeasonProgress = status.Seasons ?? r.SeasonProgress;
     }
 
-    // Whether someone may remove a request: administrators any; requesters their own while it waits for a decision,
+    // Whether someone may remove a request: administrators any. Requesters their own while it waits for a decision,
     // or once Radarr or Sonarr has dropped it, since nothing will come of it then.
     internal static bool MayRemove(MediaRequest request, UserAccess access)
         => access.IsAdministrator || (request.UserId == access.UserId && (request.Status == RequestStatus.Pending || (request.IsOpen && request.RemovedFromArr)));
@@ -2081,7 +2074,7 @@ public sealed partial class RequestService : IDisposable
                 : r.Specials is not null && r.Specials.Any(x => specials.Any(y => y.Number == x.Number))));
 
     // Why a requester may not request a title by the blocklist and the release rule, or null when they may. The
-    // blocklist's own titles and words need no details; blocked genres and ratings, and the release rule, do, so when
+    // blocklist's own titles and words need no details. Blocked genres and ratings, and the release rule, do, so when
     // those are set and the details couldn't be read the request is refused rather than let through unchecked.
     // Without Radarr or Sonarr, the name the providers know it by is checked against the blocked words as well.
     internal static string? RuleRefusal(RequestSettings config, UserAccess access, RequestType type, IReadOnlyDictionary<string, string> ids, string title, TitleFacts facts)
@@ -2170,7 +2163,7 @@ public sealed partial class RequestService : IDisposable
         return sorted.Count == 1 ? ServerWording.Format(TranslationKeys.NameSeasonNumber, parts[0]) : ServerWording.Format(TranslationKeys.RequestsSeasonNumbers, string.Join(", ", parts));
     }
 
-    // Posters come from the metadata providers over https; anything else is dropped rather than rendered.
+    // Posters come from the metadata providers over https. Anything else is dropped rather than rendered.
     // TMDb hands out its full-size originals, several megabytes each, so they are swapped for a poster-sized copy.
     internal static string? SafePosterUrl(string? url) => SafeImageUrl(url, "w342");
 
@@ -2252,7 +2245,7 @@ public sealed partial class RequestService : IDisposable
         => a is null || b is null || a.Intersect(b).Any();
 
     // Where a request stands against the library. A show is available once every season it asked for is
-    // complete; a whole show, once every season Sonarr knows of is, or, without Sonarr, once the library has a
+    // complete. A whole show, once every season Sonarr knows of is, or, without Sonarr, once the library has a
     // season and nothing it holds is missing episodes. Only an approved request becomes partially available:
     // one still waiting for a decision, or for a retry, keeps that state so it can still be approved or sent.
     internal static (RequestStatus Status, List<int>? Have) Availability(MediaRequest request, RequestType type, SeasonCounts? counts)
@@ -2264,7 +2257,7 @@ public sealed partial class RequestService : IDisposable
 
         counts ??= new SeasonCounts();
 
-        // Specials are there once the library has each one asked for; until then the request stays as it stands.
+        // Specials are there once the library has each one asked for. Until then the request stays as it stands.
         if (request.Specials is { Count: > 0 } specials)
         {
             return specials.All(counts.HasSpecial) ? (RequestStatus.Available, new List<int> { 0 }) : (request.Status, null);
@@ -2397,7 +2390,7 @@ public sealed partial class RequestService : IDisposable
         _ => TranslationKeys.RequestsErrorShowsNotRequestable
     });
 
-    // An artist or album as Lidarr looks it up by its MusicBrainz id; null when it can't be found or asked, and whether
+    // An artist or album as Lidarr looks it up by its MusicBrainz id. Null when it can't be found or asked, and whether
     // Lidarr answered.
     private async Task<(Models.SearchResult? Found, bool Answered)> DescribeMusicAsync(RequestType type, Dictionary<string, string> ids, CancellationToken cancellationToken)
     {
@@ -2437,7 +2430,7 @@ public sealed partial class RequestService : IDisposable
     /// Works out a quota from what was requested in its window, oldest first, each with what it cost.
     /// </summary>
     /// <param name="used">When each request was made and what it cost, oldest first.</param>
-    /// <param name="limit">The quota; 0 for none.</param>
+    /// <param name="limit">The quota. 0 for none.</param>
     /// <param name="days">The window in days.</param>
     /// <param name="need">What the next request would cost, to say when there is room for it.</param>
     /// <returns>The quota, or null for none.</returns>
@@ -2495,6 +2488,13 @@ public sealed partial class RequestService : IDisposable
 
     private static bool SameSeasons(List<int>? a, List<int>? b)
         => (a is null && b is null) || (a is not null && b is not null && a.SequenceEqual(b));
+
+    // The refusal for a request someone already made, naming them only to those who may see who requested.
+    private static string AlreadyRequested(UserAccess access, MediaRequest existing)
+        => existing.UserId == access.UserId ? Say(access, TranslationKeys.RequestsErrorYouRequested)
+            : (access.IsAdministrator || access.SeeRequesters) && existing.UserName.Length > 0
+                ? StolonTranslations.Format(TranslationKeys.RequestsErrorNamedRequested, access.Language, existing.UserName)
+            : Say(access, TranslationKeys.RequestsErrorSomeoneRequested);
 
     // A refusal in the language of whoever asked.
     private static string Say(UserAccess access, string key) => StolonTranslations.Get(key, access.Language);
@@ -2561,7 +2561,7 @@ public sealed partial class RequestService : IDisposable
     }
 
     // Why a show's seasons would pass the most one requester may have of it, counting their other requests for it
-    // still open or fulfilled; null when they don't.
+    // still open or fulfilled. Null when they don't.
     private string? SeasonCapRefusal(UserAccess access, IReadOnlyDictionary<string, string> ids, List<int>? wanted, Guid? except)
     {
         if (access.MaxSeasonsPerShow <= 0 || wanted is null)
@@ -2681,7 +2681,7 @@ public sealed partial class RequestService : IDisposable
                 r.Note = null;
                 r.SendFailures = 0;
                 r.RetryAfterUtc = null;
-                r.ProgressText = sent.ArrId.HasValue ? "Sent for download" : null;
+                r.ProgressText = sent.ArrId.HasValue ? "Sent" : null;
             }) ?? request;
         }
 

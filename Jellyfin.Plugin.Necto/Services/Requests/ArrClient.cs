@@ -14,10 +14,7 @@ using System.Threading.Tasks;
 using Siphonophore.Stolon;
 using Microsoft.Extensions.Logging;
 using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
@@ -41,8 +38,8 @@ public class ArrClient : IDisposable
     // Marking lists from elsewhere asks about many titles anyone can pick, so its failures have breakers of their own:
     // they must never stop a request being checked as it's made.
     private readonly ConcurrentDictionary<string, CircuitBreaker> _markingBreakers = new(StringComparer.Ordinal);
-    // Whether Radarr or Sonarr has a title and its files, by type and id, as last asked, for marking lists from elsewhere;
-    // and the questions being asked now, so lists marked at once share them.
+    // Whether Radarr or Sonarr has a title and its files, by type and id, as last asked, for marking lists from elsewhere.
+    // And the questions being asked now, so lists marked at once share them.
     private readonly ConcurrentDictionary<string, (DateTime AtUtc, bool Has, bool Files, bool Answered)> _held = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<Task<(bool Has, bool Files)>>> _asking = new(StringComparer.Ordinal);
     // How many titles are asked about at once, by every list being marked together, so busy pages don't flood the servers.
@@ -65,7 +62,7 @@ public class ArrClient : IDisposable
     /// </summary>
     /// <param name="httpClientFactory">The HTTP client factory.</param>
     /// <param name="logger">The logger.</param>
-    /// <param name="paths">The server's folders, for the cache folder the libraries read are kept in; none keeps them in memory only.</param>
+    /// <param name="paths">The server's folders, for the cache folder the libraries read are kept in. None keeps them in memory only.</param>
     public ArrClient(IHttpClientFactory httpClientFactory, ILogger<ArrClient> logger, MediaBrowser.Common.Configuration.IApplicationPaths? paths = null)
         : this(logger, paths, new NoRedirectHttpClientFactory(httpClientFactory))
     {
@@ -288,13 +285,13 @@ public class ArrClient : IDisposable
         var added = await AddNewAsync(target, request, item, cancellationToken).ConfigureAwait(false);
         if (added.Error is null)
         {
-            // A show added for its specials is added with nothing monitored; they're then switched on one by one.
+            // A show added for its specials is added with nothing monitored. They're then switched on one by one.
             return request.Specials is not null && added.ArrId is { } newId
                 ? await SendSpecialsAsync(target, request, newId, justAdded: true, cancellationToken).ConfigureAwait(false)
                 : added;
         }
 
-        // Adding is not retried, since a timed-out add may still have gone through; look again before calling it
+        // Adding is not retried, since a timed-out add may still have gone through. Look again before calling it
         // a failure. A title that is there now (added by that attempt, or by someone else meanwhile) is a success.
         var again = await LookUpAsync(target, request, cancellationToken).ConfigureAwait(false);
         return Int(again.Item?["id"]) is > 0 and var id
@@ -321,7 +318,7 @@ public class ArrClient : IDisposable
     private const long MaxLibraryBytes = 512L * 1024 * 1024;
 
     // A server's library as read: when, each title's files, and whether its shows were kept by their TMDb ids too (Sonarr
-    // from version 4 lists them; version 3 doesn't).
+    // from version 4 lists them. Version 3 doesn't).
     private sealed record ArrLibrary(DateTime AtUtc, Dictionary<string, bool> Files, bool ByTmdb = true);
 
     private static string LibraryKey(Target target, RequestType type) => type + "|" + (target.ServerId ?? target.Url);
@@ -350,7 +347,7 @@ public class ArrClient : IDisposable
     /// </summary>
     public void ClearHeld() => _held.Clear();
 
-    // Reads each server's library; how many answered.
+    // Reads each server's library. How many answered.
     private async Task<int> ReadLibrariesAsync(CancellationToken cancellationToken)
     {
         var answered = 0;
@@ -581,7 +578,7 @@ public class ArrClient : IDisposable
     /// <summary>
     /// Gets which of some titles any Radarr (movies) or Sonarr (shows) set up already has, by TMDb id for movies and TVDB
     /// id for shows, and which of those it has files for: so a list from elsewhere marks them as search does. Each server
-    /// whose whole library was read lately answers from that; any other is asked about each title on its own (Radarr's
+    /// whose whole library was read lately answers from that. Any other is asked about each title on its own (Radarr's
     /// movie?tmdbId=, Sonarr's series?tvdbId=), a few at a time. Each server's answer is kept for a few minutes, and one
     /// a server didn't give for a minute, so a server that's down isn't asked again on every page.
     /// </summary>
@@ -649,7 +646,7 @@ public class ArrClient : IDisposable
                 return (Id: id, kept.Has, kept.Files);
             }
 
-            // One question per server and title however many lists want it; each caller stops waiting when it's cancelled.
+            // One question per server and title however many lists want it. Each caller stops waiting when it's cancelled.
             var asking = _asking.GetOrAdd(key, _ => new Lazy<Task<(bool Has, bool Files)>>(() => AskHeldAsync(key, type, id, target)));
             var (has, files) = await asking.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
             return (Id: id, Has: has, Files: files);
@@ -764,14 +761,14 @@ public class ArrClient : IDisposable
     }
 
     // Asks one server whether it looks after a request's title. One whose whole library was read lately and has the
-    // title says so from it; otherwise a title with the id the server keeps it by is asked about in its own library,
+    // title says so from it. Otherwise a title with the id the server keeps it by is asked about in its own library,
     // which is quick, and only one without is looked up by its other ids or title. Null when it couldn't be asked.
     private async Task<bool?> AskHasAsync(Target target, MediaRequest request, CancellationToken cancellationToken)
     {
         var type = request.Type;
         var key = request.ProviderIds.GetValueOrDefault(HeldIdKey(type));
 
-        // The whole library only says whether there are files, which settles a movie; anything else is asked.
+        // The whole library only says whether there are files, which settles a movie. Anything else is asked.
         if (type == RequestType.Movie && key is not null && Library(target, type) is { } library && library.Files.GetValueOrDefault(key))
         {
             return true;
@@ -802,12 +799,12 @@ public class ArrClient : IDisposable
 
     /// <summary>
     /// Gets whether a title Radarr, Sonarr or Lidarr holds is still looked after there: a movie monitored or with its
-    /// file; an artist wanted whole, monitored and taking every new album; a monitored album; a monitored show whose every season asked for is monitored or has all its episodes. A season it doesn't list
-    /// yet isn't looked after; a show that lists none is, as nothing says otherwise.
+    /// file. An artist wanted whole, monitored and taking every new album. A monitored album. A monitored show whose every season asked for is monitored or has all its episodes. A season it doesn't list
+    /// yet isn't looked after. A show that lists none is, as nothing says otherwise.
     /// </summary>
     /// <param name="item">The movie or series as the server returns it.</param>
     /// <param name="type">The type.</param>
-    /// <param name="seasons">The seasons of a show asked for; null for all of them but specials.</param>
+    /// <param name="seasons">The seasons of a show asked for. Null for all of them but specials.</param>
     /// <returns>Whether it is looked after.</returns>
     public static bool LooksAfter(JsonObject item, RequestType type, IReadOnlyCollection<int>? seasons)
     {
@@ -859,7 +856,7 @@ public class ArrClient : IDisposable
     /// </summary>
     /// <param name="request">An approved request.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The status, marked missing when the server does not have the title; null when it is not set up or unreachable.</returns>
+    /// <returns>The status, marked missing when the server does not have the title. Null when it is not set up or unreachable.</returns>
     public async Task<ArrStatus?> GetStatusAsync(MediaRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -895,7 +892,7 @@ public class ArrClient : IDisposable
     // lookUp finds the title again by its ids rather than the id it was sent with.
     private async Task<ArrStatus?> ReadStatusAsync(Target target, MediaRequest request, CancellationToken cancellationToken, bool lookUp = false)
     {
-        // Its id only means something on the server it was sent to; on one that took over, it is looked up again. A
+        // Its id only means something on the server it was sent to. On one that took over, it is looked up again. A
         // request from before servers were recorded was sent to the first listed, which is the one it resolves to.
         var arrId = lookUp || (request.ServerId is not null && target.ServerId != request.ServerId) ? null : request.ArrId;
         if (arrId is null)
@@ -909,7 +906,7 @@ public class ArrClient : IDisposable
             arrId = Int(lookup.Item?["id"]);
             if (arrId is not > 0)
             {
-                return new ArrStatus(null, null, "Not sent yet", Missing: true);
+                return new ArrStatus(null, null, "NotSent", Missing: true);
             }
         }
 
@@ -942,14 +939,7 @@ public class ArrClient : IDisposable
             // When the last of it should be done, as the download client estimates it.
             var done = records.Select(r => DateTime.TryParse(r["estimatedCompletionTime"]?.GetValue<string>(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var at) ? at : (DateTime?)null)
                 .Where(d => d is not null).Max();
-            var text = state switch
-            {
-                "importPending" or "importing" => "Importing",
-                "failedPending" or "failed" => "Retrying download",
-                "paused" => "Paused",
-                "queued" or "delay" => "Queued",
-                _ => progress is { } p ? "Downloading " + (p * 100).ToString("0", CultureInfo.InvariantCulture) + "%" : "Downloading"
-            };
+            var text = QueueText(state, progress);
             if (isMovie || isAlbum)
             {
                 return new ArrStatus(arrId, progress, text) { DoneUtc = done };
@@ -957,13 +947,13 @@ public class ArrClient : IDisposable
 
             if (isMusic)
             {
-                return new ArrStatus(arrId, progress, text + " (" + ActivityText.Count(records.Count, "album") + ")") { DoneUtc = done };
+                return new ArrStatus(arrId, progress, text + "|AlbumCount:" + records.Count.ToString(CultureInfo.InvariantCulture)) { DoneUtc = done };
             }
 
-            // A show's seasons from the series itself, with what the queue holds of each; without it, none.
+            // A show's seasons from the series itself, with what the queue holds of each. Without it, none.
             var downloading = records.GroupBy(r => Int(r["seasonNumber"]) ?? Int(r["episode"]?["seasonNumber"]) ?? -1).ToDictionary(g => g.Key, g => g.Count());
             var show = await SendAsync(target, HttpMethod.Get, "/api/v3/series/" + arrId.Value.ToString(CultureInfo.InvariantCulture), cancellationToken, retries: 1).ConfigureAwait(false);
-            return new ArrStatus(arrId, progress, text + EpisodeCount(records))
+            return new ArrStatus(arrId, progress, text + "|EpisodeCount:" + records.Count.ToString(CultureInfo.InvariantCulture))
             {
                 DoneUtc = done,
                 Seasons = show.Ok && Parse(show.Body) is JsonObject series ? SeasonsOf(series, request, downloading) : null
@@ -973,9 +963,9 @@ public class ArrClient : IDisposable
         var item = await SendAsync(target, HttpMethod.Get, Api(request.Type) + Titles(request.Type) + "/" + arrId.Value.ToString(CultureInfo.InvariantCulture), cancellationToken, retries: 1).ConfigureAwait(false);
         if (item.Status == 404)
         {
-            // Removed there. Re-added since, it has a new id, so it is looked for again, once; otherwise it stays gone.
+            // Removed there. Re-added since, it has a new id, so it is looked for again, once. Otherwise it stays gone.
             var again = lookUp ? null : await ReadStatusAsync(target, request, cancellationToken, lookUp: true).ConfigureAwait(false);
-            return again is null or { Missing: true } ? new ArrStatus(null, null, "No longer downloading", Missing: true) : again;
+            return again is null or { Missing: true } ? new ArrStatus(null, null, "Gone", Missing: true) : again;
         }
 
         if (!item.Ok || Parse(item.Body) is not JsonObject found)
@@ -986,7 +976,7 @@ public class ArrClient : IDisposable
         if (isMovie)
         {
             var hasFile = found["hasFile"]?.GetValue<bool>() == true;
-            return new ArrStatus(arrId, hasFile ? 1 : null, hasFile ? "Awaiting library scan" : "Searching")
+            return new ArrStatus(arrId, hasFile ? 1 : null, hasFile ? "AwaitingScan" : "Searching")
             {
                 Folder = Text(found["path"]),
                 Files = hasFile ? 1 : 0
@@ -1001,9 +991,7 @@ public class ArrClient : IDisposable
             return new ArrStatus(
                 arrId,
                 wantedTracks > 0 ? Math.Clamp((double)tracks / wantedTracks, 0, 1) : null,
-                wantedTracks > 0 && tracks >= wantedTracks ? "Awaiting library scan"
-                    : tracks > 0 ? tracks.ToString(CultureInfo.InvariantCulture) + "/" + wantedTracks.ToString(CultureInfo.InvariantCulture) + " tracks"
-                    : "Searching")
+                CountText("Tracks", tracks, wantedTracks))
             {
                 Folder = isAlbum ? null : Text(found["path"]),
                 Files = tracks
@@ -1023,9 +1011,7 @@ public class ArrClient : IDisposable
             return new ArrStatus(
                 arrId,
                 (double)files / specials.Count,
-                files >= specials.Count ? "Awaiting library scan"
-                    : files > 0 ? files.ToString(CultureInfo.InvariantCulture) + "/" + specials.Count.ToString(CultureInfo.InvariantCulture) + " specials"
-                    : "Searching",
+                CountText("Specials", files, specials.Count),
                 ExpectedEpisodes: EpisodesBySeason(found))
             {
                 Folder = Text(found["path"]),
@@ -1042,9 +1028,7 @@ public class ArrClient : IDisposable
         return new ArrStatus(
             arrId,
             total > 0 ? (double)have / total : null,
-            total > 0 && have >= total ? "Awaiting library scan"
-                : have > 0 ? have.ToString(CultureInfo.InvariantCulture) + "/" + total.ToString(CultureInfo.InvariantCulture) + " episodes"
-                : "Searching",
+            CountText("Episodes", have, total),
             ExpectedEpisodes: EpisodesBySeason(found))
         {
             Folder = Text(found["path"]),
@@ -1134,7 +1118,7 @@ public class ArrClient : IDisposable
 
     /// <summary>Maps a server's quality or metadata profile list.</summary>
     /// <param name="body">The server's answer: a JSON array of { id, name }.</param>
-    /// <returns>The profiles with an id; empty when the answer isn't a list.</returns>
+    /// <returns>The profiles with an id. Empty when the answer isn't a list.</returns>
     internal static List<ArrProfile> MapProfiles(string body)
         => (Parse(body) as JsonArray ?? new JsonArray()).OfType<JsonObject>()
             .Select(p => new ArrProfile { Id = Int(p["id"]) ?? 0, Name = Text(p["name"]) ?? string.Empty })
@@ -1183,7 +1167,7 @@ public class ArrClient : IDisposable
     /// <param name="type">Music for an artist, Album for an album.</param>
     /// <param name="ids">Its ids.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The artist or album, or null; and whether Lidarr answered, so null with an answer is one it can't find.</returns>
+    /// <returns>The artist or album, or null. And whether Lidarr answered, so null with an answer is one it can't find.</returns>
     public async Task<(SearchResult? Found, bool Answered)> DescribeMusicAsync(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
         if (Target.For(type) is not { } target)
@@ -1210,7 +1194,7 @@ public class ArrClient : IDisposable
     /// </summary>
     /// <param name="ids">The artist's ids.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The albums; empty when no Lidarr is set up, it doesn't answer, or the artist has none.</returns>
+    /// <returns>The albums. Empty when no Lidarr is set up, it doesn't answer, or the artist has none.</returns>
     public async Task<List<SearchResult>> ArtistAlbumsAsync(IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
         var clean = ProviderIds.ForType(RequestType.Music, ids);
@@ -1324,7 +1308,7 @@ public class ArrClient : IDisposable
 
     /// <summary>Maps Radarr's or Sonarr's tag list, each tag once, by label.</summary>
     /// <param name="body">The server's answer: a JSON array of { id, label }.</param>
-    /// <returns>The tags; empty when the answer isn't a list.</returns>
+    /// <returns>The tags. Empty when the answer isn't a list.</returns>
     internal static List<ArrTag> MapTags(string body)
         => (Parse(body) as JsonArray ?? new JsonArray()).OfType<JsonObject>()
             .Select(t => new ArrTag { Id = Int(t["id"]) ?? 0, Label = Text(t["label"]) ?? string.Empty })
@@ -1336,7 +1320,7 @@ public class ArrClient : IDisposable
 
     /// <summary>
     /// Returns where an administrator opens a request's title in Radarr or Sonarr: its page at the server's browser
-    /// address (its External URL, else its address). Radarr's movie pages go by TMDb id; Sonarr's by the show's
+    /// address (its External URL, else its address). Radarr's movie pages go by TMDb id. Sonarr's by the show's
     /// slug, which is read from Sonarr. Null when the title isn't known there or its server isn't set up.
     /// </summary>
     /// <param name="request">The request.</param>
@@ -1501,7 +1485,7 @@ public class ArrClient : IDisposable
         item["rootFolderPath"] = rootFolder;
         item["monitored"] = true;
 
-        // A lookup result can carry tags of its own (none, usually); the profile's are added to them, never in place of them.
+        // A lookup result can carry tags of its own (none, usually). The profile's are added to them, never in place of them.
         item["tags"] = MergeTags(item["tags"], add.Tags);
         if (type == RequestType.Movie)
         {
@@ -1531,7 +1515,7 @@ public class ArrClient : IDisposable
             };
             MonitorSeasons(item, seasons);
 
-            // Whole shows monitor everything; for chosen seasons the per-season flags above decide.
+            // Whole shows monitor everything. For chosen seasons the per-season flags above decide.
             var addOptions = new JsonObject { ["searchForMissingEpisodes"] = add.Search };
             if (seasons is null)
             {
@@ -1614,7 +1598,7 @@ public class ArrClient : IDisposable
 
         // An unmonitored movie would be searched once and then ignored by RSS sync, so it's monitored first, and given
         // the profile's tags. A show always is: its requested seasons are switched on without turning off any the
-        // administrator already monitors. Tags are only ever added; ones it has stay.
+        // administrator already monitors. Tags are only ever added. Ones it has stay.
         // An album has no tags of its own: only whether it's monitored matters. An artist is wanted whole, taking every
         // album released later, as one added with an album alone takes none.
         var isArtist = request.Type == RequestType.Music;
@@ -1730,12 +1714,12 @@ public class ArrClient : IDisposable
 
     /// <summary>
     /// Finds Sonarr's episode for each special asked for: the one that aired the same day when there's just one, as
-    /// Sonarr numbers a show's specials by TVDB and a request by TMDb, which don't always agree; else the one of the
+    /// Sonarr numbers a show's specials by TVDB and a request by TMDb, which don't always agree. Else the one of the
     /// same number.
     /// </summary>
     /// <param name="episodes">Sonarr's episodes of the show's season 0.</param>
     /// <param name="specials">The specials asked for.</param>
-    /// <returns>Sonarr's episodes for them, each once; fewer when Sonarr doesn't list some.</returns>
+    /// <returns>Sonarr's episodes for them, each once. Fewer when Sonarr doesn't list some.</returns>
     internal static List<JsonObject> MatchSpecials(IReadOnlyList<JsonObject> episodes, IEnumerable<SpecialEpisode> specials)
     {
         ArgumentNullException.ThrowIfNull(episodes);
@@ -1865,7 +1849,7 @@ public class ArrClient : IDisposable
         return ((Parse(result.Body) as JsonArray)?.OfType<JsonObject>().FirstOrDefault(a => SameId(a, "foreignArtistId", ids, ProviderIds.MusicBrainzArtist)), null);
     }
 
-    // Lidarr finds an album it already has by its release group id, with its id; one it doesn't is looked up with the
+    // Lidarr finds an album it already has by its release group id, with its id. One it doesn't is looked up with the
     // lidarr: term, its artist with it.
     private async Task<(JsonObject? Item, string? Error)> LookUpAlbumAsync(Target target, Dictionary<string, string> ids, CancellationToken cancellationToken, bool forRequester = false)
     {
@@ -1896,7 +1880,7 @@ public class ArrClient : IDisposable
 
     private async Task<(JsonObject? Item, string? Error)> LookUpSeriesAsync(Target target, string title, int? year, Dictionary<string, string> ids, CancellationToken cancellationToken, bool forRequester = false)
     {
-        // Sonarr looks shows up by TVDb id; without one, search by title and pick the result whose ids match.
+        // Sonarr looks shows up by TVDb id. Without one, search by title and pick the result whose ids match.
         var term = ids.TryGetValue(ProviderIds.Tvdb, out var tvdb) ? "tvdb:" + tvdb : title;
         var result = await SendAsync(target, HttpMethod.Get, "/api/v3/series/lookup?term=" + Uri.EscapeDataString(term), cancellationToken, retries: 1, forRequester: forRequester).ConfigureAwait(false);
         if (!result.Ok)
@@ -1931,11 +1915,35 @@ public class ArrClient : IDisposable
         return string.Equals(text, wanted, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string EpisodeCount(List<JsonObject> records)
-        => " (" + ActivityText.Count(records.Count, "episode") + ")";
+    /// <summary>
+    /// The progress code for what the download queue says of a title, which the pages translate.
+    /// </summary>
+    /// <param name="state">The queue's tracked download state or status.</param>
+    /// <param name="progress">How much is downloaded, from 0 to 1, when known.</param>
+    /// <returns>The code, such as Importing or DownloadingPercent:40.</returns>
+    internal static string QueueText(string? state, double? progress) => state switch
+    {
+        "importPending" or "importing" => "Importing",
+        "failedPending" or "failed" => "Retrying",
+        "paused" => "Paused",
+        "queued" or "delay" => "Queued",
+        _ => progress is { } p ? "DownloadingPercent:" + (p * 100).ToString("0", CultureInfo.InvariantCulture) : "Downloading"
+    };
 
-    // Unreachable servers and 5xx/429 answers are thrown as HttpRequestException so RetryPolicy retries them;
-    // anything else comes back as the answer. The breaker is only consulted for the configured servers, and a lookup
+    /// <summary>
+    /// The progress code for a title counted in parts, which the pages translate.
+    /// </summary>
+    /// <param name="unit">The parts counted, Tracks, Specials or Episodes.</param>
+    /// <param name="have">How many parts have files.</param>
+    /// <param name="wanted">How many parts are wanted.</param>
+    /// <returns>AwaitingScan once every part has a file, the unit and both counts while some do, or Searching.</returns>
+    internal static string CountText(string unit, int have, int wanted)
+        => wanted > 0 && have >= wanted ? "AwaitingScan"
+            : have > 0 ? unit + ":" + have.ToString(CultureInfo.InvariantCulture) + ":" + wanted.ToString(CultureInfo.InvariantCulture)
+            : "Searching";
+
+    // Unreachable servers and 5xx/429 answers are thrown as HttpRequestException so RetryPolicy retries them.
+    // Anything else comes back as the answer. The breaker is only consulted for the configured servers, and a lookup
     // a requester drives uses that server's lookup breaker rather than the one sends and the status sync use.
     private async Task<HttpResult> SendAsync(Target target, HttpMethod method, string path, CancellationToken cancellationToken, string? body = null, int retries = 0, bool forRequester = false, bool forMarking = false)
     {
@@ -2038,7 +2046,7 @@ public class ArrClient : IDisposable
 
         // Each configuration's servers as last read into targets, so marking a list or checking a title doesn't decrypt
         // every server's key again each time. Read again once the configuration is replaced (any settings save) or its
-        // servers are; a server's own key is decrypted again only when it changes (see Key).
+        // servers are. A server's own key is decrypted again only when it changes (see Key).
         private static readonly ConditionalWeakTable<RequestSettings, ReadTargets> _read = new();
         private static readonly ConditionalWeakTable<ArrServer, DecryptedKey> _keys = new();
 
@@ -2058,7 +2066,7 @@ public class ArrClient : IDisposable
                 return null;
             }
 
-            // What the servers are, read under the configuration's lock; their keys decrypted after it.
+            // What the servers are, read under the configuration's lock. Their keys decrypted after it.
             var (config, kept, usable) = plugin.ReadConfiguration(c => _read.TryGetValue(c, out var r) && ReferenceEquals(r.Servers, c.ArrServers)
                 ? (c, r, (Usable?)null)
                 : (c, null, new Usable(c.ArrServers, Types.ToDictionary(t => t, t => Each(c, t)), Types.ToDictionary(t => t, t => ArrServers.Resolve(c, t, null)))));
@@ -2080,7 +2088,7 @@ public class ArrClient : IDisposable
 
         // The server and profile a request goes to: its own while its server is set up. A server that's still there
         // but can't be used for now (its key being re-entered, say) gives none, so the request waits for it rather
-        // than moving; only one that has been removed takes the default for its type. One sent before servers were
+        // than moving. Only one that has been removed takes the default for its type. One sent before servers were
         // recorded went to the first listed, so it's followed there, whichever is the default now.
         public static Target? For(MediaRequest request)
         {
@@ -2170,7 +2178,7 @@ public sealed record ArrHeld(HashSet<string> Ids, HashSet<string> WithFiles);
 /// </summary>
 /// <param name="ArrId">The id it knows the title by, or null when it no longer has it.</param>
 /// <param name="Progress">Download progress from 0 to 1, when known.</param>
-/// <param name="Text">What it is doing, in words.</param>
+/// <param name="Text">What it is doing, as a progress code the pages translate, per <see cref="MediaRequest.ProgressText"/>.</param>
 /// <param name="Missing">True when the server does not have the title (never added, or since removed).</param>
 /// <param name="ExpectedEpisodes">For a show, how many episodes each season has, when the server said.</param>
 public sealed record ArrStatus(int? ArrId, double? Progress, string Text, bool Missing = false, Dictionary<int, int>? ExpectedEpisodes = null)
@@ -2178,7 +2186,7 @@ public sealed record ArrStatus(int? ArrId, double? Progress, string Text, bool M
     /// <summary>Gets the server the status was read from.</summary>
     public string? ServerId { get; init; }
 
-    /// <summary>Gets when the download should be done, as the download client estimates it; null when it doesn't say.</summary>
+    /// <summary>Gets when the download should be done, as the download client estimates it. Null when it doesn't say.</summary>
     public DateTime? DoneUtc { get; init; }
 
     /// <summary>Gets the profile on that server the request follows.</summary>
@@ -2190,7 +2198,7 @@ public sealed record ArrStatus(int? ArrId, double? Progress, string Text, bool M
     /// <summary>Gets how many of the request's files the server has: the movie's one, or the wanted seasons' episodes.</summary>
     public int Files { get; init; }
 
-    /// <summary>Gets each requested season of a show as the server has it; null for a movie or when it couldn't say.</summary>
+    /// <summary>Gets each requested season of a show as the server has it. Null for a movie or when it couldn't say.</summary>
     public List<SeasonProgress>? Seasons { get; init; }
 }
 

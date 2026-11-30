@@ -11,18 +11,14 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
 /// <summary>
 /// Cast, crew and people for the details and person pages. Titles in the library use what Jellyfin already
-/// knows; anything else is looked up on TMDb (see <see cref="TmdbDiscovery"/>). Lookups are cached for a few hours.
+/// knows. Anything else is looked up on TMDb (see <see cref="TmdbDiscovery"/>). Lookups are cached for a few hours.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton)]
 public partial class DetailsService
@@ -40,7 +36,7 @@ public partial class DetailsService
     private readonly ConcurrentDictionary<string, (DateTime Expires, object Value)> _cache = new(StringComparer.Ordinal);
 
     // Library titles' cast and crew as last read, by item: each person looked up by name, so a details page opened
-    // again doesn't look them all up again. Forgotten when the item changes or goes; a person's own photo turning up
+    // again doesn't look them all up again. Forgotten when the item changes or goes. A person's own photo turning up
     // is caught up with within the hour.
     private readonly ConcurrentDictionary<Guid, (DateTime Expires, TitleDetails Details)> _fromLibrary = new();
     private static readonly TimeSpan _libraryFor = TimeSpan.FromHours(1);
@@ -66,8 +62,8 @@ public partial class DetailsService
     /// </summary>
     /// <param name="lookup">The title.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <param name="user">The viewer; a library item they may not see is not used.</param>
-    /// <returns>The details; empty when nothing is known.</returns>
+    /// <param name="user">The viewer. A library item they may not see is not used.</param>
+    /// <returns>The details. Empty when nothing is known.</returns>
     public async Task<TitleDetails> GetTitleAsync(DetailsLookup lookup, CancellationToken cancellationToken, User? user = null)
     {
         ArgumentNullException.ThrowIfNull(lookup);
@@ -97,7 +93,7 @@ public partial class DetailsService
     }
 
     // A cast or crew member the library has (their id, or a photo from the library) is said to be there only for
-    // someone in something the viewer may see; otherwise the person is listed without either, as people search does.
+    // someone in something the viewer may see. Otherwise the person is listed without either, as people search does.
     private PersonCredit SeenBy(PersonCredit credit, User user)
     {
         var match = LibraryPersonUrl().Match(credit.ImageUrl ?? string.Empty);
@@ -160,7 +156,7 @@ public partial class DetailsService
     /// </summary>
     /// <param name="lookup">The person.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <param name="user">The viewer; only library titles they may see are listed.</param>
+    /// <param name="user">The viewer. Only library titles they may see are listed.</param>
     /// <returns>The person.</returns>
     public async Task<PersonDetails> GetPersonAsync(PersonLookup lookup, CancellationToken cancellationToken, User? user = null)
     {
@@ -294,7 +290,7 @@ public partial class DetailsService
         };
     }
 
-    // A library person's photo comes from the server; otherwise the provider's address, if it gave one.
+    // A library person's photo comes from the server. Otherwise the provider's address, if it gave one.
     private PersonCredit Credit(PersonInfo p)
     {
         var person = _library.GetPerson(p.Name);
@@ -342,6 +338,6 @@ public partial class DetailsService
             : null;
 
     // Only from the artwork hosts posters may come from, as a person's photo address can come from the viewer's own
-    // request; TMDb profile photos are served small, since their originals are megabytes.
+    // request. TMDb profile photos are served small, since their originals are megabytes.
     internal static string? PersonImage(string? url) => RequestService.SafePersonUrl(url);
 }

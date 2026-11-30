@@ -17,11 +17,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
 using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Api.Requests;
 
@@ -29,7 +27,7 @@ namespace Jellyfin.Plugin.Necto.Api.Requests;
 /// Serves the request page at /requests/, the issue page at /issues/ (the same page and assets, which it opens as the
 /// issue page from its address), the JSON endpoints they call as the signed-in user, and the administrator endpoints
 /// the dashboard uses. The page itself is served anonymously and signs the viewer
-/// in client-side; every endpoint it calls is authenticated by Jellyfin.
+/// in client-side. Every endpoint it calls is authenticated by Jellyfin.
 /// </summary>
 [ApiController]
 [Route("requests")]
@@ -118,7 +116,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         // The page runs on Jellyfin's origin and holds the viewer's token, so only its own scripts run (each tag carrying
         // this response's nonce, the ones loading webclient.js and page.js too, and the Stolon module page.js imports
         // under that nonce, so no other script on the server can be loaded into it), it calls only this server, and no
-        // other site can frame it. Images come from the server and the artwork hosts; styles may come from wherever the
+        // other site can frame it. Images come from the server and the artwork hosts. Styles may come from wherever the
         // server's custom CSS imports them.
         var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
         Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'nonce-" + nonce + "'; style-src 'self' 'unsafe-inline' https:; "
@@ -217,7 +215,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     // The assets' fingerprint, worked out again only when something it's made from has changed.
     private string CurrentVersion() => _fingerprint.Of(FontsCss(), WebClientCss(), WebClientScript, PluginBuild);
 
-    // This server's id, which never changes while it runs; empty when it isn't known.
+    // This server's id, which never changes while it runs. Empty when it isn't known.
     private string ServerId => _host?.SystemId ?? string.Empty;
 
     // Where the page takes this server's id.
@@ -291,7 +289,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
 
     private string FontsCss() => _fontsCss.Get(() => FindFonts(_paths.WebPath)) ?? string.Empty;
 
-    // The web client's details page template, cleaned, when it has everything the page fills in; empty otherwise.
+    // The web client's details page template, cleaned, when it has everything the page fills in. Empty otherwise.
     private string WebDetailsTemplate() => _detailsTemplate.Get(() => WebClientDetailsTemplate.Find(_paths.WebPath) is { } t && WebClientDetailsTemplate.Missing(t).Count == 0 ? t : null) ?? string.Empty;
 
     // The page as served: its assets' fingerprint filled in, and the web client's details page template inlined in a
@@ -410,7 +408,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     /// <summary>
     /// Serves the web client's own stylesheets as one: an @import of each one its index.html links, so what's styled by
     /// it uses the very rules the web client does, whatever version is installed. The page links them itself
-    /// (BuildPage); this stays for the preview, and for a page built while none were found.
+    /// (BuildPage). This stays for the preview, and for a page built while none were found.
     /// </summary>
     /// <returns>The stylesheet, empty when the web client has none.</returns>
     [HttpGet("webclient.css")]
@@ -708,7 +706,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         }
         catch (IOException)
         {
-            // No fonts then; the page falls back to the system's sans-serif.
+            // No fonts then. The page falls back to the system's sans-serif.
         }
         catch (UnauthorizedAccessException)
         {
@@ -733,10 +731,10 @@ public partial class RequestsController : ControllerBase, IActionFilter
     /// <summary>Searches for movies and shows to request.</summary>
     /// <param name="searchTerm">The title to search for.</param>
     /// <param name="query">An alias of searchTerm.</param>
-    /// <param name="type">Movie or Series to search only one type; both when empty.</param>
+    /// <param name="type">Movie or Series to search only one type. Both when empty.</param>
     /// <param name="page">The page (skip and take).</param>
-    /// <param name="startIndex">Where the page starts, as Jellyfin names it; instead of skip.</param>
-    /// <param name="limit">How many to return, as Jellyfin names it; instead of take.</param>
+    /// <param name="startIndex">Where the page starts, as Jellyfin names it. Instead of skip.</param>
+    /// <param name="limit">How many to return, as Jellyfin names it. Instead of take.</param>
     /// <param name="filters">What the titles are narrowed to: inLibrary, states, types and genres.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A page of the results, marked with what the library and the requests already hold.</returns>
@@ -810,7 +808,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     /// <param name="limit">How many to return.</param>
     /// <param name="filters">What the titles are narrowed to: inLibrary, states, types and genres.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The page, with NextStartIndex to carry on from; not found for a row there isn't.</returns>
+    /// <returns>The page, with NextStartIndex to carry on from. Not found for a row there isn't.</returns>
     [HttpGet("/Requests/Discover/{key}")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -915,7 +913,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     /// <param name="lookup">The title: its type and ids.</param>
     /// <param name="filters">What the titles are narrowed to: inLibrary, states, types and genres.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The titles, as a page of search results; empty when there are none.</returns>
+    /// <returns>The titles, as a page of search results. Empty when there are none.</returns>
     [HttpPost("/Requests/Titles/Similar")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -946,7 +944,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     /// </summary>
     /// <param name="lookup">The artist: its MusicBrainz id.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The albums, as a page of search results; empty when there are none or Lidarr can't be asked.</returns>
+    /// <returns>The albums, as a page of search results. Empty when there are none or Lidarr can't be asked.</returns>
     [HttpPost("/Requests/Titles/Albums")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -1032,7 +1030,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
 
         if (access.UserId == Guid.Empty)
         {
-            return BadRequest(new { Error = "Name the user to request for with userId." });
+            return BadRequest(new { Error = StolonTranslations.Get(TranslationKeys.RequestsErrorNameUserRequest, Language) });
         }
 
         if (!access.CanRequest || !access.Movies)
@@ -1125,7 +1123,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     /// <summary>Lists the streaming services titles can be filtered by in the server's country, most prominent first.</summary>
     /// <param name="type">Movie or Series.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The services; empty without TMDb.</returns>
+    /// <returns>The services. Empty without TMDb.</returns>
     [HttpGet("/Requests/Providers")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -1156,9 +1154,9 @@ public partial class RequestsController : ControllerBase, IActionFilter
         => Ok(await _search.ChoicesAsync(kind ?? string.Empty, Enum.IsDefined(type) ? type : RequestType.Movie, query, cancellationToken).ConfigureAwait(false));
 
     /// <summary>Lists the genres titles can be filtered by, as TMDb names them, for movies, shows or both.</summary>
-    /// <param name="type">Movie or Series; both when empty.</param>
+    /// <param name="type">Movie or Series. Both when empty.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The genres, sorted; empty without TMDb.</returns>
+    /// <returns>The genres, sorted. Empty without TMDb.</returns>
     [HttpGet("/Requests/Genres")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -1178,7 +1176,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     // The most titles one read of a TMDb list returns.
     private const int MaxListPage = 100;
 
-    // A page of a TMDb list for the viewer. Only the types they may request; which server has what is for administrators.
+    // A page of a TMDb list for the viewer. Only the types they may request. Which server has what is for administrators.
     private async Task<ActionResult<RequestsQueryResult<SearchItemDto>>> ListPage(TmdbList? list, PagedQuery query, TitleFilter? filter, CancellationToken cancellationToken)
     {
         if (GetAccess() is not { CanRequest: true } access)
@@ -1210,7 +1208,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         });
     }
 
-    // Which server has what is for administrators only; everyone else sees Downloaded, and that it's on its way (InArr
+    // Which server has what is for administrators only. Everyone else sees Downloaded, and that it's on its way (InArr
     // says neither which server nor how far along).
     private static List<SearchResult> Outsiders(List<SearchResult> items, UserAccess access)
     {
@@ -1271,8 +1269,8 @@ public partial class RequestsController : ControllerBase, IActionFilter
     /// <param name="searchTerm">The name.</param>
     /// <param name="query">An alias of searchTerm.</param>
     /// <param name="page">The page (skip and take).</param>
-    /// <param name="startIndex">Where the page starts, as Jellyfin names it; instead of skip.</param>
-    /// <param name="limit">How many to return, as Jellyfin names it; instead of take.</param>
+    /// <param name="startIndex">Where the page starts, as Jellyfin names it. Instead of skip.</param>
+    /// <param name="limit">How many to return, as Jellyfin names it. Instead of take.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A page of the people.</returns>
     [HttpGet("/Requests/Persons")]
@@ -1317,7 +1315,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         lookup.ImageUrl = lookup.ImageUrl is { Length: <= 500 } image ? image : null;
         var person = await _details.GetPersonAsync(lookup, cancellationToken, access.User).ConfigureAwait(false);
 
-        // The rest of what they're in, of the types the viewer may request, marked for them; what the library has for
+        // The rest of what they're in, of the types the viewer may request, marked for them. What the library has for
         // them is in its own row already.
         var credits = person.Credits.Where(c => access.May(c.Type)).ToList();
         var marked = await _search.MarkTitlesAsync(credits, access, cancellationToken).ConfigureAwait(false);
@@ -1379,9 +1377,9 @@ public partial class RequestsController : ControllerBase, IActionFilter
     }
 
     /// <summary>Lists the signed-in user's own requests, and those they joined, a page at a time, newest first unless sorted by status.</summary>
-    /// <param name="query">The page (skip and take); the filter is a status name, several separated by commas, or Open.</param>
-    /// <param name="startIndex">Where the page starts, as Jellyfin names it; instead of skip.</param>
-    /// <param name="limit">How many to return, as Jellyfin names it; instead of take.</param>
+    /// <param name="query">The page (skip and take). The filter is a status name, several separated by commas, or Open.</param>
+    /// <param name="startIndex">Where the page starts, as Jellyfin names it. Instead of skip.</param>
+    /// <param name="limit">How many to return, as Jellyfin names it. Instead of take.</param>
     /// <param name="status">The same as the filter, as named elsewhere in the API.</param>
     /// <param name="sort"><c>status</c> to order them by where they stand, then by title.</param>
     /// <param name="type">Only movies (Movie) or shows (Series), when set.</param>
@@ -1422,9 +1420,9 @@ public partial class RequestsController : ControllerBase, IActionFilter
     /// leaving out any Radarr or Sonarr dropped. Who made each is shown only to those allowed to see requesters, other
     /// people's notes never are, and a title in a library the viewer can't see is left out.
     /// </summary>
-    /// <param name="query">The page (skip and take); its filter and search are ignored.</param>
-    /// <param name="startIndex">Where the page starts, as Jellyfin names it; instead of skip.</param>
-    /// <param name="limit">How many to return, as Jellyfin names it; instead of take.</param>
+    /// <param name="query">The page (skip and take). Its filter and search are ignored.</param>
+    /// <param name="startIndex">Where the page starts, as Jellyfin names it. Instead of skip.</param>
+    /// <param name="limit">How many to return, as Jellyfin names it. Instead of take.</param>
     /// <param name="others">Only other people's, leaving out the viewer's own.</param>
     /// <param name="type">Only movies (Movie) or shows (Series), when set.</param>
     /// <param name="genres">Only those with one of these genres, separated by |, when set.</param>
@@ -1464,7 +1462,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         return Ok(Visible(page, r => access.May(r.Type) && (access.IsAdministrator || r.LibraryItemId is not { } item || sight.CanSee(item)), query, access, sight));
     }
 
-    // The one type a viewer may request when it's only one, so a list asks the database for that type alone; null
+    // The one type a viewer may request when it's only one, so a list asks the database for that type alone. Null
     // when it's more than one.
     private static RequestType? OnlyType(UserAccess access)
     {
@@ -1497,7 +1495,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         // An API key is no one in particular: it requests for the user it names.
         if (access.UserId == Guid.Empty)
         {
-            return BadRequest(new { Error = "Name the user to request for with userId." });
+            return BadRequest(new { Error = StolonTranslations.Get(TranslationKeys.RequestsErrorNameUserRequest, Language) });
         }
 
         var (request, error) = await _requests.SubmitAsync(access, submit, cancellationToken).ConfigureAwait(false);
@@ -1510,7 +1508,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     /// </summary>
     /// <param name="id">The request id.</param>
     /// <param name="edit">What they picked.</param>
-    /// <returns>The changed request; a refusal; or not found when they may not change it or it no longer waits.</returns>
+    /// <returns>The changed request, a refusal, or not found when they may not change it or it no longer waits.</returns>
     [HttpPost("/Requests/{requestId:guid}")]
     [Authorize]
     [MakesRequest]
@@ -1541,7 +1539,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     /// and it shows among their requests. It costs them nothing.
     /// </summary>
     /// <param name="id">The request id.</param>
-    /// <returns>The request; a refusal; or not found when there's no such open request.</returns>
+    /// <returns>The request, a refusal, or not found when there's no such open request.</returns>
     [HttpPost("/Requests/{requestId:guid}/Join")]
     [Authorize]
     [MakesRequest]
@@ -1570,7 +1568,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
 
         if (access.UserId == Guid.Empty)
         {
-            return BadRequest(new { Error = "Name the user to " + (join ? "join" : "leave") + " as with userId." });
+            return BadRequest(new { Error = StolonTranslations.Get(join ? TranslationKeys.RequestsErrorNameUserJoin : TranslationKeys.RequestsErrorNameUserLeave, Language) });
         }
 
         var (request, error) = _requests.Join(access, id, join);
@@ -1635,12 +1633,12 @@ public partial class RequestsController : ControllerBase, IActionFilter
     /// administrators and users allowed to see everyone's requests. Those users see who made each only when
     /// allowed to, and never other people's notes, so they can't search by either.
     /// </summary>
-    /// <param name="query">The page; the filter is a status name or Open, the search matches title, requester and note.</param>
+    /// <param name="query">The page. The filter is a status name or Open, the search matches title, requester and note.</param>
     /// <param name="user">Only this requester's, when set.</param>
-    /// <param name="startIndex">Where the page starts, as Jellyfin names it; instead of skip.</param>
-    /// <param name="limit">How many to return, as Jellyfin names it; instead of take.</param>
-    /// <param name="searchTerm">What to search for, as Jellyfin names it; instead of search.</param>
-    /// <param name="status">A status name, a list of them separated by commas, or Open; instead of filter.</param>
+    /// <param name="startIndex">Where the page starts, as Jellyfin names it. Instead of skip.</param>
+    /// <param name="limit">How many to return, as Jellyfin names it. Instead of take.</param>
+    /// <param name="searchTerm">What to search for, as Jellyfin names it. Instead of search.</param>
+    /// <param name="status">A status name, a list of them separated by commas, or Open. Instead of filter.</param>
     /// <param name="others">Only other people's, leaving out the viewer's own.</param>
     /// <param name="sort"><c>status</c> to order them by where they stand, then by title, as the request page lists them.</param>
     /// <param name="type">Only movies (Movie) or shows (Series), when set.</param>
@@ -1677,8 +1675,8 @@ public partial class RequestsController : ControllerBase, IActionFilter
 
     /// <summary>Lists everyone who has made requests, for filtering the list by requester.</summary>
     /// <param name="query">The page (skip and take).</param>
-    /// <param name="startIndex">Where the page starts, as Jellyfin names it; instead of skip.</param>
-    /// <param name="limit">How many to return, as Jellyfin names it; instead of take.</param>
+    /// <param name="startIndex">Where the page starts, as Jellyfin names it. Instead of skip.</param>
+    /// <param name="limit">How many to return, as Jellyfin names it. Instead of take.</param>
     /// <returns>A page of the requesters, by name.</returns>
     [HttpGet("/Requests/Requesters")]
     [Authorize]
@@ -1706,7 +1704,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         }
 
         var named = Guid.TryParse(Request.Query["userId"].ToString(), out var asked) && asked != Guid.Empty;
-        // An administrator's own needs their userId; without one they get everyone's.
+        // An administrator's own needs their userId. Without one they get everyone's.
         return Ok(_requests.Stats(access.IsAdministrator && !named ? null : access));
     }
 
@@ -1739,7 +1737,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
             }
         }
 
-        var request = await _requests.ApproveAsync(id, GetAccess(asCaller: true)?.UserName ?? "An administrator", cancellationToken, profileId: profile).ConfigureAwait(false);
+        var request = await _requests.ApproveAsync(id, GetAccess(asCaller: true)!.UserName, cancellationToken, profileId: profile).ConfigureAwait(false);
         return request is null ? NotFound() : Ok(_items.For(request, null));
     }
 
@@ -1763,7 +1761,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     /// </summary>
     /// <param name="id">The request id.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The link, or no content when the title isn't there or its server isn't set up; not found for no such request.</returns>
+    /// <returns>The link, or no content when the title isn't there or its server isn't set up. Not found for no such request.</returns>
     [HttpGet("/Requests/{requestId:guid}/ArrLink")]
     [Authorize]
     [ManagesRequests]
@@ -1791,7 +1789,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult<RequestItemDto> Decline([FromRoute(Name = "requestId")] Guid id, [FromBody] DeclineRequest? body)
     {
-        var request = _requests.Decline(id, GetAccess(asCaller: true)?.UserName ?? "An administrator", body?.Reason);
+        var request = _requests.Decline(id, GetAccess(asCaller: true)!.UserName, body?.Reason);
         return request is null ? NotFound() : Ok(_items.For(request, null));
     }
 
@@ -1827,7 +1825,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
             return BadRequest();
         }
 
-        var admin = GetAccess(asCaller: true) ?? new UserAccess { UserName = "An administrator", IsAdministrator = true };
+        var admin = GetAccess(asCaller: true)!;
         return Ok(await _requests.BulkAsync(verb, body, admin, cancellationToken).ConfigureAwait(false));
     }
 
@@ -1845,50 +1843,6 @@ public partial class RequestsController : ControllerBase, IActionFilter
         // While the scheduled sync is running this waits for it to finish rather than starting a second one.
         await _requests.SyncProgressAsync(null, cancellationToken).ConfigureAwait(false);
         return Ok(_requests.Stats());
-    }
-
-    // What's wrong with the Radarr and Sonarr servers, or null, in the language given or US English for null. A server
-    // without an address, key or complete profile would look set up while approvals send nothing.
-    internal static string? ArrServersError(RequestSettings incoming, RequestSettings stored, string? language = null)
-    {
-        foreach (var server in (incoming.ArrServers ?? new()).Where(s => s is not null))
-        {
-            var name = string.IsNullOrWhiteSpace(server.Name) ? ArrClient.NameFor(server.Type) : server.Name.Trim();
-            if (!ArrClient.TryNormalizeUrl(server.Url, out _))
-            {
-                return StolonTranslations.Format(TranslationKeys.RequestsErrorArrAddressScheme, language, name);
-            }
-
-            // The browser address is only ever linked to, never sent the key, but a link has to be one a browser opens.
-            if (!string.IsNullOrWhiteSpace(server.ExternalUrl) && !ArrClient.TryNormalizeUrl(server.ExternalUrl, out _))
-            {
-                return StolonTranslations.Format(TranslationKeys.RequestsErrorArrExternalScheme, language, name);
-            }
-
-            if (string.IsNullOrWhiteSpace(server.ApiKey))
-            {
-                return StolonTranslations.Format(TranslationKeys.RequestsErrorArrEnterKey, language, name);
-            }
-
-            // A saved key stays with the address it was saved for, so a moved server needs its key again.
-            if (server.ApiKey == SecretProtector.KeptSentinel
-                && !(stored.ArrServers ?? new()).Any(s => s?.Id == server.Id && ArrClient.SameAddress(s.Url, server.Url)))
-            {
-                return StolonTranslations.Format(TranslationKeys.RequestsErrorArrEnterKeyAgain, language, name);
-            }
-
-            if (server.Profiles is not { Count: > 0 })
-            {
-                return StolonTranslations.Format(TranslationKeys.RequestsErrorArrAddProfile, language, name);
-            }
-
-            if (server.Profiles.FirstOrDefault(p => p is null || !ArrServers.Complete(server.Type, p)) is { } incomplete)
-            {
-                return StolonTranslations.Format(TranslationKeys.RequestsErrorArrChooseProfileFolder, language, string.IsNullOrWhiteSpace(incomplete?.Name) ? StolonTranslations.Get(TranslationKeys.RequestsValueEachProfile, language) : incomplete.Name, name);
-            }
-        }
-
-        return null;
     }
 
     /// <summary>Blocks a title, or allows it again, from the request page.</summary>
@@ -1914,7 +1868,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
 
     /// <summary>Tries a Radarr or Sonarr connection and lists its quality profiles and root folders.</summary>
     /// <param name="type">Movie for Radarr, Series for Sonarr.</param>
-    /// <param name="body">The address and key to try; the kept sentinel uses the stored key.</param>
+    /// <param name="body">The address and key to try. The kept sentinel uses the stored key.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>What the server reported.</returns>
     [HttpPost("/Requests/Arr/{type}/Test")]
@@ -1983,7 +1937,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     {
         if (viewer.IsAdministrator)
         {
-            // Older versions named the server in the progress text.
+            // Progress text stored in words can name the server.
             if (Neutral(request.ProgressText) == request.ProgressText)
             {
                 return request;
@@ -2000,7 +1954,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         copy.RetryAfterUtc = null;
         copy.ExpectedEpisodes = null;
         copy.DecidedBy = copy.DecidedBy is not null && copy.DecidedBy.StartsWith("Auto-approved", StringComparison.Ordinal) ? ServerWording.Get(TranslationKeys.RequestsValueApprovedAutomatically) : copy.DecidedBy;
-        // The only note written to the requester is why it was rejected; any other is what a server answered.
+        // The only note written to the requester is why it was rejected. Any other is what a server answered.
         if (copy.Status != RequestStatus.Declined)
         {
             copy.Note = null;
@@ -2015,7 +1969,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
             if (!viewer.SeeRequesters)
             {
                 // Decided by the hidden requester themselves: approved as it was made, or rejected by an administrator
-                // who made it; either way their name stays out.
+                // who made it. Either way their name stays out.
                 if (string.Equals(copy.DecidedBy, copy.UserName, StringComparison.Ordinal))
                 {
                     copy.DecidedBy = copy.Status == RequestStatus.Declined ? null : ServerWording.Get(TranslationKeys.RequestsValueApprovedAutomatically);
@@ -2026,7 +1980,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
             }
         }
 
-        // Which server and profile it went to is the administrators' business; the requester keeps their own
+        // Which server and profile it went to is the administrators' business. The requester keeps their own
         // request's profile, which they picked.
         copy.ServerId = null;
 
@@ -2038,7 +1992,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
             copy.ProfileId = null;
         }
 
-        // Who else joined it, as who made it: named only to those who see requesters; the rest are counted.
+        // Who else joined it, as who made it: named only to those who see requesters. The rest are counted.
         if (!viewer.SeeRequesters && copy.Joined is { } joined)
         {
             copy.Joined = joined.Select(j => j.UserId == viewer.UserId ? j : new RequestJoiner { JoinedUtc = j.JoinedUtc }).ToList();
@@ -2059,7 +2013,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     // above their parental rating) doesn't point at it: neither its library item nor that item's artwork, whose
     // address would name the item and show what's there. Whose request it is doesn't matter: a requester who can't
     // see the copy that fulfilled theirs is no more allowed to see it than anyone else. The requester's own request
-    // keeps its title and outside artwork, which say nothing about the library; lists of other people's leave such a
+    // keeps its title and outside artwork, which say nothing about the library. Lists of other people's leave such a
     // request out altogether. The copy given is changed, so it must not be a shared one.
     internal static MediaRequest HideUnseen(MediaRequest shown, Func<Guid, bool> canSee)
     {
@@ -2084,10 +2038,9 @@ public partial class RequestsController : ControllerBase, IActionFilter
     [GeneratedRegex(@"^\.\./Items/([0-9a-f]{32})/Images/")]
     private static partial Regex LibraryImageItem();
 
-    // Download progress in words, without the server names. Every status text Radarr or Sonarr's side writes into
-    // ProgressText must be matched here (or carry no server name), so a new one never shows a server to requesters.
-    // The sentences that name a server are matched whole, so a server renamed or removed since the text was written is
-    // left out too; Radarr and Sonarr elsewhere are swapped for "the downloader".
+    // Download progress without the server names. Progress stored as a code names no server. Progress stored in words
+    // names one in the sentences matched here, which become the code for the same state, so a server renamed or removed
+    // since is left out too. Radarr and Sonarr anywhere else are swapped for "the downloader".
     internal static string? Neutral(string? text)
     {
         if (string.IsNullOrEmpty(text))
@@ -2095,11 +2048,10 @@ public partial class RequestsController : ControllerBase, IActionFilter
             return text;
         }
 
-        text = SentTo().Replace(text, "Sent for download");
-        text = NotInYet().Replace(text, "Not sent yet");
-        text = NoLongerIn().Replace(text, "No longer downloading");
-        // Written by older versions, which named the server.
-        text = WillTryAnother().Replace(text, "Retrying download$1");
+        text = SentTo().Replace(text, "Sent");
+        text = NotInYet().Replace(text, "NotSent");
+        text = NoLongerIn().Replace(text, "Gone");
+        text = WillTryAnother().Replace(text, m => m.Groups[1].Success ? "Retrying|EpisodeCount:" + m.Groups[1].Value : "Retrying");
         return text.Replace("Radarr", "the downloader", StringComparison.Ordinal).Replace("Sonarr", "the downloader", StringComparison.Ordinal);
     }
 
@@ -2112,7 +2064,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     [GeneratedRegex(@"^No longer in .+$", RegexOptions.Singleline)]
     private static partial Regex NoLongerIn();
 
-    [GeneratedRegex(@"^Download failed, .+ will try another release( \(\d+ episodes?\))?$", RegexOptions.Singleline)]
+    [GeneratedRegex(@"^Download failed, .+ will try another release(?: \((\d+) episodes?\))?$", RegexOptions.Singleline)]
     private static partial Regex WillTryAnother();
 
     private static string Cap(string? text, int max)
@@ -2183,7 +2135,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
 
     // Who the call is for, signed in as Jellyfin signs calls in (its token in the Authorization or X-Emby-Token header,
     // or api_key). An administrator, or an API key, may act for another user named by userId, as Jellyfin's own endpoints
-    // take it; an API key without one is an administrator who is no user in particular. An administrator's own action
+    // take it. An API key without one is an administrator who is no user in particular. An administrator's own action
     // (asCaller) is always the caller's, so it's recorded under who did it.
     private UserAccess? GetAccess(bool asCaller = false)
     {
@@ -2240,8 +2192,8 @@ public partial class RequestsController : ControllerBase, IActionFilter
     private static List<string> GenreList(string? genres) => TitleFilter.GenreNames(genres).ToList();
 
     // How long an asset may be kept: asked for with the current version (?v=, as the page links it), it never changes
-    // at that address, so it's kept for good. An older version gets what's current now, so that isn't kept at all;
-    // without one, for the time given.
+    // at that address, so it's kept for good. An older version gets what's current now, so that isn't kept at all.
+    // Without one, for the time given.
     private void CacheAsset(TimeSpan otherwise)
         => Response.Headers["Cache-Control"] = !Request.Query.TryGetValue("v", out var asked)
             ? "public, max-age=" + ((int)otherwise.TotalSeconds).ToString(CultureInfo.InvariantCulture)

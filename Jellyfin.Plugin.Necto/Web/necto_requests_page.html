@@ -15,8 +15,8 @@
 <meta name="apple-mobile-web-app-title" content="Requests" />
 <link rel="apple-touch-icon" href="icons/requests-180.png" />
 <!-- The web client's own stylesheets: cards, the details page, buttons, dialogs. The page adds only what it needs beyond them.
-     The plugin replaces this link with links to each of the web client's stylesheets, in order (BuildPage); this one stays
-     only when none are found. Each is cached; the v in their address, filled in by the plugin from what they hold, gives
+     The plugin replaces this link with links to each of the web client's stylesheets, in order (BuildPage). This one stays
+     only when none are found. Each is cached. The v in their address, filled in by the plugin from what they hold, gives
      them a new one whenever the plugin or the web client changes, so no browser keeps an old copy. -->
 <link rel="stylesheet" href="webclient.css?v=ASSET_VERSION" />
 <!-- Then its own Noto Sans and font stacks, served from its files by the plugin. They come after its main stylesheet,
@@ -57,9 +57,9 @@
      * the web client's class names (backgroundContainer, detailRibbon, dialog, formDialogHeader, cardPadder,
      * playedIndicator, itemProgressBarForeground, button-submit, button-delete, raised, emby-input, mediaInfoText,
      * toast...) and the palette Stolon writes for each theme, so the page follows every theme and the server's custom
-     * CSS. Stolon's styles draw the bar, menus, drawer and its web client markup; these are what the page adds.
-     * The root font size, line height, headings and font stacks come from the web client's site stylesheet and fonts;
-     * like the web client, boxes are content-box except where a rule below says otherwise.
+     * CSS. Stolon's styles draw the bar, menus, drawer and its web client markup. These are what the page adds.
+     * The root font size, line height, headings and font stacks come from the web client's site stylesheet and fonts.
+     * Like the web client, boxes are content-box except where a rule below says otherwise.
      */
     /* A column, so the TMDb notice sits at the bottom of the window under a page shorter than it. */
     body { min-height: 100vh; display: flex; flex-direction: column; }
@@ -68,11 +68,11 @@
     a { color: inherit; }
     /* The web client's index.html carries this rather than its stylesheet. */
     .hide { display: none !important; }
-    /* Keyboard focus on the page's own controls; Stolon shows it on the web client's buttons and links. */
+    /* Keyboard focus on the page's own controls. Stolon shows it on the web client's buttons and links. */
     :where(:focus-visible) { outline: 2px solid currentColor; outline-offset: 2px; }
 
     /* ---------- the page backdrop: the fixed image behind a 86% layer of the theme's background ---------- */
-    /* The web client lays these out and fades the image in (backdropImageFadeIn); the page keeps the layer behind it. */
+    /* The web client lays these out and fades the image in (backdropImageFadeIn). The page keeps the layer behind it. */
     .backgroundContainer { right: 0; z-index: -1; }
 
     /* A list page's title, in a second row of the bar as the web client's library pages carry theirs: the title in a
@@ -82,11 +82,11 @@
     /* In the list, its title and Filter line up with the posters under it: the button ends where the last poster in a
        row does, the cards' own 1.2em right margin (cardBox) in from the edge, less the button's 5px padding. */
     .rq-listTitleBar .appPageTitleBox { padding-left: 0; }
-    /* A long title gives way, cut short with an ellipsis; its count and the buttons after it keep their size. */
+    /* A long title gives way, cut short with an ellipsis. Its count and the buttons after it keep their size. */
     .rq-listTitleBar .appPageTitleBox { flex: 0 1 auto; min-width: 0; overflow: hidden; }
-    .rq-listTitleBar .appPageCount, .rq-listTitleBar .stolon-web-reset-filters, .rq-listTitleBar .rq-listActions, .rq-listTitleBar .rq-filterButton { flex-shrink: 0; }
+    .rq-listTitleBar .appPageCount, #listResetButton, .rq-listTitleBar .rq-listActions, .rq-listTitleBar .rq-filterButton { flex-shrink: 0; }
     /* Room between the title's side (its count, Reset Filters) and the buttons on the right, however long the title. */
-    .rq-listTitleBar .appPageCount, .rq-listTitleBar .stolon-web-reset-filters { margin-right: 16px; }
+    .rq-listTitleBar .appPageCount, #listResetButton { margin-right: 16px; }
     .rq-listTitleBar .rq-filterButton { margin-right: calc(1.2em - 5px); }
     .appPageTitle { margin: 0; font-size: 1.5rem; font-weight: 300; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .appPageCount { display: flex; margin-left: 8px; }
@@ -113,11 +113,11 @@
     /* As the web client's details page: below the bar, which is clear until the page scrolls. On phones the web
        client's app layout pulls the banner back up under the bar, with its fade (imported with its stylesheets). */
     #view-details { padding-top: var(--headerHeight, 0px); position: relative; }
-    /* The web client's page, which its logo is placed in (top: 90px), starts under the bar; this one starts behind it. */
+    /* The web client's page, which its logo is placed in (top: 90px), starts under the bar. This one starts behind it. */
     #view-details > .detailLogo { margin-top: var(--headerHeight, 0px); }
 
     /* ---------- rows and grids of cards ---------- */
-    /* The web client has no badge for these; they are its played indicator (size, shadow and all, from its own
+    /* The web client has no badge for these. They are its played indicator (size, shadow and all, from its own
        stylesheet) in a colour for each state: purple waiting for approval, amber approved, green downloaded, grey
        rejected or blocked, red a problem. What the library has keeps the played indicator's own theme colour. */
     .requestedIndicator { background: #b878cc; } .approvedIndicator { background: #cc9333; } .downloadedIndicator { background: #4fa36e; }
@@ -131,8 +131,8 @@
     .detailImageContainer .card { cursor: default; }
 
     /* ---------- buttons and form fields ---------- */
-    /* The web client's textarea (elements/emby-textarea/emby-textarea.scss), whose stylesheet loads only with its editors;
-       the theme colours it with its inputs. */
+    /* The web client's textarea (elements/emby-textarea/emby-textarea.scss), whose stylesheet loads only with its editors.
+       The theme colours it with its inputs. */
     .emby-textarea { display: block; margin: 0; margin-bottom: 0 !important; font-size: 110%; font-family: inherit; font-weight: inherit; color: inherit;
         padding: 0.35em 0.25em; box-sizing: border-box; outline: none !important; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); width: 100%; min-height: 2.5em; resize: vertical; }
     .textareaLabel { display: inline-block; transition: all 0.2s ease-out; margin-bottom: 0.25em; }
@@ -160,7 +160,7 @@
     /* The spinner under a list while its next page loads. */
     .rq-listMore { padding: 2em; text-align: center; }
     /* Filter, the library toolbar's (FilterButton.tsx): MUI's small text button with the FilterAlt icon, and its dot
-       badge while any filter is on; at the end of a list page's title bar, and beside the search field. */
+       badge while any filter is on. At the end of a list page's title bar, and beside the search field. */
     .rq-filterButton { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 40px; padding: 4px 5px; margin: 0 0 0 auto;
         border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
         transition: background-color 250ms cubic-bezier(0.4, 0, 0.2, 1); }
@@ -176,7 +176,7 @@
     .rq-paging svg { display: block; width: 1.5rem; height: 1.5rem; fill: currentColor; }
     .rq-listTitleBar .rq-filterButton:has(+ .rq-paging:not(.hide)) { margin-right: 0; }
     /* A list's own action (a collection's Request All), where the library toolbar has Play All: MUI's contained primary
-       button in a button group, at the start of the toolbar's right-hand buttons; its label on wider screens, only its
+       button in a button group, at the start of the toolbar's right-hand buttons. Its label on wider screens, only its
        icon on a phone's, as Play All's. */
     .rq-listActions { display: inline-flex; margin: 0 8px 0 auto; border-radius: 4px; box-shadow: 0 3px 1px -2px rgba(0, 0, 0, 0.2), 0 2px 2px 0 rgba(0, 0, 0, 0.14), 0 1px 5px 0 rgba(0, 0, 0, 0.12); }
     .rq-listActions:not(.hide) + .rq-filterButton { margin-left: 0; }
@@ -243,8 +243,8 @@
 
 <!-- The libraries that don't fit in the bar, under More (UserViewsMenu). -->
 <div class="MuiPaper-root MuiMenu-paper stolon-shell-menu stolon-shell-nav-menu hide" id="stolon-shell-nav-menu"><ul class="MuiList-root MuiMenu-list" role="menu" aria-label="More" id="navMoreList"></ul></div>
-<!-- The web client's user menu (AppUserMenu), opened from the avatar: Profile and Settings; Dashboard and Metadata
-     Manager for administrators; Quick Connect when the server has it on; Sign Out. Filled in by the script. -->
+<!-- The web client's user menu (AppUserMenu), opened from the avatar: Profile and Settings. Dashboard and Metadata
+     Manager for administrators. Quick Connect when the server has it on. Sign Out. Filled in by the script. -->
 <div class="MuiPaper-root MuiMenu-paper stolon-shell-menu hide" id="app-user-menu"><ul class="MuiList-root MuiMenu-list" role="menu" aria-label="User Menu" id="userMenuList"></ul></div>
 
 <!-- The web client's drawer, for narrow screens (MainDrawerContent): the server and its version, Home and Favorites,
@@ -288,7 +288,7 @@
 
 <!-- Item details and person pages, in the web client's details page markup. The plugin puts the web client's own
      template (src/controllers/itemDetails/index.html, read from the installed web client) here, and the script builds
-     the page from it; the copy below, of the same template (12.4), is kept for a web client the plugin can't read it from. -->
+     the page from it. The copy below, of the same template (12.4), is kept for a web client the plugin can't read it from. -->
 <!-- WEB_DETAILS_TEMPLATE -->
 <div class="hide" id="view-details">
     <div id="itemBackdrop" class="itemBackdrop"></div>
@@ -374,8 +374,8 @@
         // The web client's look before the viewer is known: the theme the head picked, its palette, and the server's custom CSS.
         // The page is at /requests/ with no base element, so the server root is the folder above it.
         S.applyWebClientLook({ root: '../' });
-        // The details page is the web client's own when the plugin found its template (inlined as #webDetailsTemplate);
-        // otherwise, or when it lacks a part the page fills in, the page's own copy below stays.
+        // The details page is the web client's own when the plugin found its template (inlined as #webDetailsTemplate).
+        // Otherwise, or when it lacks a part the page fills in, the page's own copy below stays.
         (function () {
             var template = document.getElementById('webDetailsTemplate'), missing = [];
             if (template && !S.adoptDetailsTemplate(document.getElementById('view-details'), template, missing)) {
@@ -600,7 +600,7 @@
         function authHeader(t) { return 'MediaBrowser Token="' + t + '"'; }
 
         // Calls the request API, or Jellyfin's own API for a path starting with / (from the server's root). signal, given,
-        // is an AbortController's, for a call a newer one makes pointless (a search overtaken by the next); aborted, it
+        // is an AbortController's, for a call a newer one makes pointless (a search overtaken by the next). Aborted, it
         // fails with the browser's AbortError, which its caller ignores.
         function call(path, method, body, signal) {
             var opts = { method: method || 'GET', headers: { 'Authorization': authHeader(token), 'Accept': 'application/json' } };
@@ -609,7 +609,7 @@
             // The plugin's messages come back in the page's language.
             if (pageLanguage && (path.charAt(0) !== '/' || path.indexOf('/Issues') === 0)) opts.headers['X-Jellyfin-Plugin-Language'] = pageLanguage;
             // A request that never reached the server (offline, or the server down) fails with the browser's own
-            // TypeError, whose words vary by browser; it is said plainly instead.
+            // TypeError, whose words vary by browser. It is said plainly instead.
             return fetch((path.charAt(0) === '/' ? prefix : api) + path, opts).catch(function (err) {
                 if (aborted(err)) throw err;
                 throw new Error(str('RequestsErrorServerUnreachable'));
@@ -718,7 +718,7 @@
         }
 
         // The viewer's language and date format, as their web client display settings have them (the browser's when
-        // unset), and the web client's own strings in that language; English where it has none.
+        // unset), and the web client's own strings in that language. English where it has none.
         var LOCALE;
         function validLocale(code) { try { return code && new Intl.DateTimeFormat(code) ? code : undefined; } catch (e) { return undefined; } }
         var stringsLoaded = false, stringsAsked = null, pageLanguage = null;
@@ -754,7 +754,7 @@
         }
 
         // Once the viewer is known: their language and the web client's themes first, so the page is drawn in them.
-        // The home rows are asked for at once too, as they take longest; they're drawn once the strings are in.
+        // The home rows are asked for at once too, as they take longest. They're drawn once the strings are in.
         function start(access) {
             me = access;
             // Only when the page opens on the search's own rows, not on a search, a list or a title.
@@ -819,7 +819,7 @@
         // Every page has an address of its own, in the web client's form: #/search?query=…, #/requests for the
         // Requests page, and #/details?type=Movie&name=Inception&tmdb=27205 for a title or
         // #/details?type=Person&name=…&tmdb=… for a person. So Back from the web client, a reload or a copied link
-        // comes back to the same place; a page known only by its address is looked up again.
+        // comes back to the same place. A page known only by its address is looked up again.
 
         function parseHash(hash) {
             var m = /^#\/?([a-z]+)(?:\?(.*))?$/.exec(hash || ''), params = {};
@@ -889,11 +889,11 @@
         }
 
         // On arrival. A link from the web client's search (no history state yet) gets the search under it, so Back
-        // goes to the results; a reload keeps its place in the history, and the pages under it are looked up as
+        // goes to the results. A reload keeps its place in the history, and the pages under it are looked up as
         // Back reaches them.
         function openFromAddress() {
             var hash = location.hash, page = pageFromHash(hash), state = history.state || {};
-            // A reload on a dialog's entry is on the page under the dialog, at the same depth; the entry is taken
+            // A reload on a dialog's entry is on the page under the dialog, at the same depth. The entry is taken
             // over for the page (without the dialog's mark) rather than another pushed after it.
             var known = typeof state.depth === 'number' && state.depth > 0;
             showRootFromHash(page && page.type === 'person' ? '' : hash);
@@ -921,7 +921,7 @@
         // A title known only by its address. One carrying a TMDb id is looked up by it, which finds it however common
         // or long its name and whatever the search would rank first. Without one, or when TMDb has nothing by that id,
         // it's opened when a search result carries the same ids: arriving on its address runs the search for its name
-        // under it (showRootFromHash), so it is picked out of those results; only one reached otherwise, such as by
+        // under it (showRootFromHash), so it is picked out of those results. Only one reached otherwise, such as by
         // Forward after a reload, searches for itself. Not found, it says so and steps back.
         function resolveTitle(page) {
             var seq = ++renderSeq, p = page.link;
@@ -985,9 +985,9 @@
         function gridSkeleton(count) { return S.webPlaceholderCards(count, GRID); }
 
         // ---------- navigation ----------
-        // The search is the root; every other page stacks on top of it, and the back arrow and the
+        // The search is the root. Every other page stacks on top of it, and the back arrow and the
         // browser's back and forward buttons walk the stack. Each history entry carries its depth in the stack,
-        // so popstate can tell back from forward; pages above the current depth are kept for forward.
+        // so popstate can tell back from forward. Pages above the current depth are kept for forward.
 
         // The header is fixed, as in the web client, so pages start below however tall it is.
         var header = el('header');
@@ -1074,7 +1074,7 @@
         }
 
         // Back on a page: the focus returns to whatever opened the page just left. A page that has been redrawn since
-        // has a new card or row heading in its place, found by what it opens; the search's rows and the Requests page,
+        // has a new card or row heading in its place, found by what it opens. The search's rows and the Requests page,
         // redrawn once their requests are in, are tried again then (focusOnLoad).
         var focusOnLoad = null;
         function restoreFocus(left) {
@@ -1114,7 +1114,7 @@
         // ---------- libraries ----------
         // The web client's (UserViewNav in the bar, MainDrawerContent in the drawer): Favorites, the config.json menu
         // links, then the viewer's libraries, each going to the web client's own page. This page is the menu link that
-        // points here, in the primary colour as the web client marks the page it is on; with no such link it comes
+        // points here, in the primary colour as the web client marks the page it is on. With no such link it comes
         // first, under the name the plugin gives its own.
         var navItems = [];
         function buildNav(access) {
@@ -1384,7 +1384,7 @@
             if (wide.addEventListener) wide.addEventListener('change', onWide); else if (wide.addListener) wide.addListener(onWide);
         }
         window.addEventListener('popstate', function (e) {
-            // Before the viewer is known there is no page to show; start() opens the one the address names.
+            // Before the viewer is known there is no page to show, and start() opens the one the address names.
             if (!ready) return;
             // The filter popover belongs to the page being left.
             closeFilterPopover();
@@ -1402,7 +1402,7 @@
             // Forward onto a dialog that has since closed: step back off it.
             else if (state.dialog && !dialogOpen) { history.back(); return; }
             if (state.dialog) return;
-            // A page still known is shown as it was left; one known only by its address (from before a reload,
+            // A page still known is shown as it was left. One known only by its address (from before a reload,
             // say) is looked up again from it.
             var known = to ? pageStack[to - 1] : null;
             if (to && (!known || known.hash !== location.hash)) known = pageFromHash(location.hash);
@@ -1510,7 +1510,7 @@
             dialogBack = null;
             if (dialog) dialog.close('history');
         }
-        // Closing from the page takes the dialog's history entry back off; then steps further back, if asked.
+        // Closing from the page takes the dialog's history entry back off. Then steps further back, if asked.
         function closeDialog(stepsBack) {
             var steps = (dialogPushed && history.state && history.state.dialog ? 1 : 0) + (stepsBack || 0);
             dialogPushed = false;
@@ -1556,7 +1556,7 @@
             var req = r.Request;
             if ((req && req.Status === 'Declined') || r.RequestStatus === 'Declined') return { cls: 'rejected', icon: 'thumb_down', tag: str('RequestsRequestStatusRejected') };
             if ((req && req.Status === 'Failed') || r.RequestStatus === 'Failed') {
-                // Approved but not sent on yet: administrators see it's being retried; requesters that it's approved.
+                // Approved but not sent on yet: administrators see it's being retried. Requesters that it's approved.
                 return me.IsAdministrator ? { cls: 'failed', icon: 'error', tag: str('RequestsRequestStatusRetrying') } : { cls: 'approved', icon: 'event', tag: str('StateApproved') };
             }
             if (droppedByArr(req)) return { cls: 'failed', icon: 'error', tag: str('RequestsRequestStatusNotDownloading') };
@@ -1576,7 +1576,7 @@
             if (r.Blocked) return { cls: 'rejected', icon: 'block', tag: str(me.IsAdministrator ? 'RequestsRequestStatusBlocked' : 'RequestsRequestStatusNotRequestable') };
             // Only administrators see this: some of a show is in Sonarr already.
             if (r.ArrHasFiles) return { cls: 'downloaded', icon: 'file_download', tag: str('RequestsRequestStatusPartlyDownloaded') };
-            // In Radarr or Sonarr already, so it can't be requested; requesters aren't told which.
+            // In Radarr or Sonarr already, so it can't be requested. Requesters aren't told which.
             if (r.InArr) return { cls: 'approved', icon: 'event', tag: str(me.IsAdministrator ? 'RequestsRequestStatusMonitored' : 'RequestsRequestStatusWaiting') };
             return null;
         }
@@ -1590,13 +1590,13 @@
         // Whether someone (the viewer, or whoever an administrator requests for) may request a type: their permission,
         // and a server set up for it.
         function mayType(type, who) { return !!(who || me)[TYPE_ACCESS[type] || 'Movies']; }
-        // The profiles someone picks from for a type; none only when its server isn't set up.
+        // The profiles someone picks from for a type. None only when its server isn't set up.
         function profilesOf(type, who) { who = who || me; return (type === 'Series' ? who.ShowProfiles : isMusic(type) ? who.MusicProfiles : who.MovieProfiles) || []; }
         // Whether someone's requests of a type are approved as they're made.
         function autoApproves(type, who) { return type === 'Series' ? !!who.AutoApproveShows : isMusic(type) ? !!who.AutoApproveMusic : !!who.AutoApproveMovies; }
 
         // A movie Radarr has already downloaded is on its way to the library, so it isn't requested or blocked again.
-        // Requesters get Downloaded, which doesn't name Radarr; administrators also see ArrHasFiles.
+        // Requesters get Downloaded, which doesn't name Radarr. Administrators also see ArrHasFiles.
         // Downloaded and waiting for the library to scan it in: as search marks it, or its request has all its files.
         function downloaded(r) { return !!r.Downloaded || (!!r.ArrHasFiles && r.Type === 'Movie') || (!!r.Request && r.Request.Status === 'Approved' && r.Request.Progress >= 1); }
 
@@ -1615,7 +1615,7 @@
         // A request still open that Radarr or Sonarr no longer has (removed there after it was sent): it no longer
         // holds a place, and its requester may remove it and ask again.
         function droppedByArr(req) { return !!req && !!req.RemovedFromArr && !!openStatus(req.Status); }
-        // The server a request waits for, made while it didn't answer, while it's pending or approved; null for any other.
+        // The server a request waits for, made while it didn't answer, while it's pending or approved. Null for any other.
         function waitingFor(req) { return req && req.WaitingFor && (req.Status === 'Pending' || req.Status === 'Approved') ? req.WaitingFor : null; }
 
         // A request's card, shaped like a search result so it opens the same details page.
@@ -1624,7 +1624,7 @@
                 Type: req.Type, Title: req.Title, ArtistName: req.ArtistName, Year: req.Year, Overview: req.Overview, PosterUrl: req.PosterUrl, BackdropUrl: req.BackdropUrl,
                 ProviderIds: req.ProviderIds || {}, LibraryItemId: req.LibraryItemId, Genres: [],
                 RequestStatus: openStatus(req.Status), RequestId: req.Id,
-                // As the server's MayRemove: the requester's own while pending or dropped by Radarr or Sonarr; any waiting
+                // As the server's MayRemove: the requester's own while pending or dropped by Radarr or Sonarr. Any waiting
                 // or dropped one for administrators.
                 CanCancel: (req.UserId === me.UserId && (req.Status === 'Pending' || droppedByArr(req)))
                     || (me.IsAdministrator && (req.Status === 'Pending' || req.Status === 'Failed' || droppedByArr(req))),
@@ -1648,13 +1648,13 @@
         }
         function setHtml(node, html) { prune(node); node.innerHTML = html; }
 
-        // Cards are jellyfin-web's own (cardBuilder.js and indicators.js), built by Stolon's webCard; the card functions
+        // Cards are jellyfin-web's own (cardBuilder.js and indicators.js), built by Stolon's webCard. The card functions
         // below feed it this page's titles and people instead of library items.
         var cardSeq = 0;
-        // Rows of cards scroll (overflowPortrait); list pages lay them out in a grid (portrait), as the web client's do.
+        // Rows of cards scroll (overflowPortrait). List pages lay them out in a grid (portrait), as the web client's do.
         // A card function takes its item and a shape, and a card keeps its shape when it is redrawn.
         var ROW = S.WEB_CARD_ROW, GRID = S.WEB_CARD_GRID;
-        // A title's standing as the played indicator's round badge, in the standing's own colour; what the library has
+        // A title's standing as the played indicator's round badge, in the standing's own colour. What the library has
         // keeps the theme's.
         function indicatorOf(s) { return s ? { icon: s.icon, title: s.tag, className: s.cls === 'library' ? '' : s.cls + 'Indicator' } : null; }
         // What shows behind a poster while it loads: a colour for a movie or a show.
@@ -1709,7 +1709,7 @@
         function requestCard(req, shape) { return titleCard(fromRequest(req), shape); }
 
         // A person's card. As the web client's: in Cast & Crew (given a subtitle, such as their role) a personCard with
-        // two lines; in search results a plain card with just the name.
+        // two lines. In search results a plain card with just the name.
         function personCard(p, shape, subtitle) {
             var key = 'p' + (++cardSeq), cast = subtitle !== undefined;
             cards[key] = { type: 'person', person: p };
@@ -1744,7 +1744,7 @@
             });
         }
 
-        // A plain left click, which the page answers itself; one with a modifier opens the link in a new tab or
+        // A plain left click, which the page answers itself. One with a modifier opens the link in a new tab or
         // window, as any link.
         function plainClick(e) { return e.button === 0 && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey); }
 
@@ -1760,7 +1760,7 @@
             if (target.type === 'issue') { openIssue(target.item.Id); return; }
             // A season opens its episodes' list.
             if (target.type === 'list') { pushPage(Object.assign({ type: 'list' }, target.list)); return; }
-            // A title the library already has in full opens on Jellyfin's own page; the request page is for the rest, and
+            // A title the library already has in full opens on Jellyfin's own page. The request page is for the rest, and
             // for people.
             var item = target.type === 'title' && target.item;
             if (item && item.LibraryItemId && !item.Partial) { location.href = libraryHref(item.LibraryItemId); return; }
@@ -1769,9 +1769,9 @@
 
         // Posters, as the web client's lazyLoader loads them: each card's set as its background once it comes near to
         // being seen (sideways in a row too), and faded in, quickly when it was already loaded.
-        // Near is within 200px above or below the window, rather than a whole screen of rows nobody may scroll to; and
-        // sideways, half a row's width past its scrolled edge (scrollMargin, which reaches past each row's own clipping;
-        // a browser without it loads a card as it scrolls in), so the next posters are in before the row gets to them.
+        // Near is within 200px above or below the window, rather than a whole screen of rows nobody may scroll to. And
+        // sideways, half a row's width past its scrolled edge (scrollMargin, which reaches past each row's own clipping.
+        // A browser without it loads a card as it scrolls in), so the next posters are in before the row gets to them.
         var LAZY_MARGINS = { rootMargin: '200px 50%', scrollMargin: '0px 50%' };
         var lazyImages = new IntersectionObserver(function (entries) {
             entries.forEach(function (entry) {
@@ -1805,7 +1805,7 @@
         // A row of cards on a page of rows (the empty search and search results), in the web client's markup (Stolon's webCardSection):
         // full width as the web client's home rows, the heading and the cards padded in from both edges, so a scrolled
         // row runs on under the gutters to the screen's edges. A row with a list page to open has the home row heading,
-        // a link with its chevron; others the search page's plain heading. The details page's rows are the template's
+        // a link with its chevron. Others the search page's plain heading. The details page's rows are the template's
         // own sections (setDetailRow).
         var lists = {};
         function section(title, inner, scroll, list) {
@@ -1826,7 +1826,7 @@
 
         // Scroll arrows only for rows wider than the screen, each greyed at its end, as the web client's.
         // As the web client's (emby-scrollbuttons): the arrows themselves are hidden, and disabled, while the row
-        // fits; the box stays.
+        // fits. The box stays.
         function syncScrollButtons() {
             // Every row measured first, then every button set, so the page is laid out once rather than once a row.
             var rows = Array.prototype.map.call(document.querySelectorAll('[data-stolon-buttons]'), function (buttons) {
@@ -1888,7 +1888,7 @@
             el('pageCountLabel').textContent = known ? String(page.total) : '';
             el('pageCount').classList.toggle('hide', !known);
         }
-        // The viewer's library page size, as the web client keeps it (Display, Library page size): 100 unless set; 0
+        // The viewer's library page size, as the web client keeps it (Display, Library page size): 100 unless set. 0
         // shows a list whole, read on as it scrolls.
         function libraryPageSize() {
             var n = parseInt(userSetting(me && me.UserId, 'libraryPageSize'), 10);
@@ -1915,7 +1915,7 @@
             function more() {
                 if (busy || page.items.length >= page.total || seq !== listSeq) return;
                 busy = true;
-                // The first page with placeholder cards in its place; later ones with the spinner under the cards.
+                // The first page with placeholder cards in its place. Later ones with the spinner under the cards.
                 var first = !page.items.length;
                 if (first) { hide('listMore'); setHtml(el('listItems'), gridSkeleton(18)); } else show('listMore');
                 hide('listError');
@@ -2007,7 +2007,7 @@
                 page.items = result.items;
                 page.paged = !!result.paged;
                 page.exact = !!result.exact;
-                // Where the next page starts: where the server says, for a list it reads on from; else a page on.
+                // Where the next page starts: where the server says, for a list it reads on from. Else a page on.
                 page.next = result.paged ? result.next : (page.start + result.items.length < result.total ? page.start + size : null);
                 page.total = result.paged ? (result.next == null ? page.start + result.items.length : Math.max(result.total, page.start + result.items.length + 1)) : result.total;
                 // An empty list says so, as the web client's libraries do, under the list's own title in the bar.
@@ -2236,7 +2236,7 @@
                 if (refocus) restoreFocus(refocus);
             }
             draw();
-            // The Requests row asked for as the page started, the first time; afresh after that.
+            // The Requests row asked for as the page started, the first time. Afresh after that.
             var asking = earlyRequestRow || requestRow();
             earlyRequestRow = null;
             var requests = asking.then(function (got) { state.mine = got.mine; state.others = got.others; draw(); });
@@ -2313,7 +2313,7 @@
                 }
             };
             // The request form for every movie that can be requested, with one profile and note for all of them, as
-            // for one; for an administrator, for whoever they pick.
+            // for one. For an administrator, for whoever they pick.
             function requestCollection(page) {
                 var c = page.collection;
                 openRequestDialog({ Type: 'Movie', Title: c.Name, PosterUrl: c.PosterUrl, Overview: c.Overview, Genres: [] }, null, {
@@ -2461,7 +2461,7 @@
             return (f.inLibrary !== undefined && f.inLibrary !== null) || (f.rating !== undefined && f.rating !== null)
                 || ['states', 'types', 'genres', 'statuses', 'decades', 'runtimes', 'languages', 'providers'].some(function (k) { return f[k] && f[k].length; });
         }
-        // The titles' filters as query parameters, each after an &; types only where a list holds both.
+        // The titles' filters as query parameters, each after an &. Types only where a list holds both.
         function titleQuery(withTypes) {
             var f = titleFilter(), q = {};
             if (f.inLibrary !== null) q.inLibrary = String(f.inLibrary);
@@ -2528,7 +2528,7 @@
         }
 
         // The library toolbar's filter popover (FilterButton.tsx), under the button that opened it: sections of
-        // checkboxes that apply as they're ticked. context.types offers Movies and Shows; context.genreType limits the
+        // checkboxes that apply as they're ticked. context.types offers Movies and Shows, and context.genreType limits the
         // genres offered.
         var FILTER_POPOVER = ['filter-popover', 'filterBackdrop'], filterSeq = 0, filterOpener = null;
         function openFilterPopover(kind, context, button) {
@@ -2548,7 +2548,7 @@
                     return check({ 'data-type': k }, TYPE_NAMES[k](), f.types.indexOf(k) >= 0);
                 }).join(''));
             }
-            // What TMDb narrows a list it discovers by, after the genres; streaming services as they're read.
+            // What TMDb narrows a list it discovers by, after the genres. Streaming services as they're read.
             var narrowing = !discover ? '' : S.webFilterAccordion('filtersDecade', str('RequestsFilterDecade'), DECADES.map(function (y) { return check({ 'data-decade': y }, y === 1900 ? str('RequestsDecadeBefore1970') : str('RequestsDecadeLabel', y), f.decades.indexOf(y) >= 0); }).join(''))
                 + S.webFilterAccordion('filtersRating', str('RequestsFilterRating'), [8, 7, 6, 5].map(function (n) { return check({ 'data-rating': n }, str('RequestsRatingAtLeast', n), f.rating === n); }).join(''))
                 + S.webFilterAccordion('filtersRuntime', str('Runtime'), [['Short', str('RequestsRuntimeShort')], ['Medium', str('RequestsRuntimeMedium')], ['Long', str('RequestsRuntimeLong')]].map(function (k) { return check({ 'data-runtime': k[0] }, k[1], f.runtimes.indexOf(k[0]) >= 0); }).join(''))
@@ -2586,7 +2586,7 @@
             var mine = ++filterSeq;
 
             // Only the genres TMDb has, of the type the list holds. A genre chosen before that TMDb no longer lists at
-            // all is let go; one chosen for the other type (the filter is shared) is listed too, so it can be unticked.
+            // all is let go. One chosen for the other type (the filter is shared) is listed too, so it can be unticked.
             genresFor(context.genreType).then(function (names) {
                 if (mine !== filterSeq) return;
                 names = (names || []).slice();
@@ -2624,7 +2624,7 @@
                 if (library && library.checked) {
                     Array.prototype.forEach.call(pop.querySelectorAll('[data-library]'), function (c) { if (c !== library) c.checked = false; });
                 }
-                // One order, and one least rating, at a time; an order unticked goes back to most popular.
+                // One order, and one least rating, at a time. An order unticked goes back to most popular.
                 var one = e.target.closest('[data-sort], [data-rating]'), attr = one && (one.hasAttribute('data-sort') ? 'data-sort' : 'data-rating');
                 if (one && one.checked) {
                     Array.prototype.forEach.call(pop.querySelectorAll('[' + attr + ']'), function (c) { if (c !== one) c.checked = false; });
@@ -2702,7 +2702,7 @@
 
         // A search row as a list page (Movies, Shows or People for query q), with its own address
         // (#/search?query=…&list=Movies), so a reload or a copied link opens it again. It shows the search's own results
-        // when they are for q, so its cards are the rows' and follow them; otherwise it searches again. Null for a key
+        // when they are for q, so its cards are the rows' and follow them. Otherwise it searches again. Null for a key
         // there's no such row for.
         var resultsFor = null;
         function searchList(key, q) {
@@ -2764,7 +2764,7 @@
             var row = S.webPlaceholderRow(8);
             showNoResults(null);
             setHtml(el('results'), typeFilter ? row : row + row);
-            // Titles and people side by side; a failed people search just leaves that row out.
+            // Titles and people side by side. A failed people search just leaves that row out.
             searching = Promise.all([
                 searchTitles(q, typeFilter, false, signal),
                 searchPeople(q, signal).catch(function (err) { if (aborted(err)) throw err; return []; })
@@ -2784,7 +2784,7 @@
             return searching;
         }
 
-        // The web client's own no-results message (SearchResults.tsx) for query q, in place of the results; null takes
+        // The web client's own no-results message (SearchResults.tsx) for query q, in place of the results. Null takes
         // it away.
         function showNoResults(q) {
             el('noResults').textContent = q == null ? '' : S.webNoResultsText(q);
@@ -3105,7 +3105,7 @@
             setDetailRow('castCollapsible', '', '');
             setDetailRow('similarCollapsible', '', '');
 
-            // Cast, crew and tagline come from the library, or through Jellyfin's metadata providers; More Like This is
+            // Cast, crew and tagline come from the library, or through Jellyfin's metadata providers. More Like This is
             // asked for at the same time.
             var similar = fetchSimilar(r);
             if (r.Type === 'Series') loadSeasons(r, seq);
@@ -3113,9 +3113,9 @@
             setDetailRow('castCollapsible', WC.tr('HeaderCastAndCrew', 'Cast & Crew'), S.webPlaceholderCards(8));
             cachedTitleCall('Titles/Details', r.Type, r, { Type: r.Type, Title: r.Title, Year: r.Year, ProviderIds: r.ProviderIds, LibraryItemId: r.LibraryItemId }).then(function (d) {
                 if (seq !== renderSeq || !d) return;
-                // A title opened from a request doesn't know whether it's blocked; the details say, and administrators
+                // A title opened from a request doesn't know whether it's blocked. The details say, and administrators
                 // learn too whether the title itself is (TitleBlocked), which their button undoes.
-                // Blocked covers every rule (the title, its genre, rating or a word); TitleBlocked, for administrators
+                // Blocked covers every rule (the title, its genre, rating or a word). TitleBlocked, for administrators
                 // only, is just the title being on the list, which is all their Block button changes.
                 var changed = false;
                 if (typeof d.TitleBlocked === 'boolean' && d.TitleBlocked !== r.TitleBlocked) { r.TitleBlocked = d.TitleBlocked; changed = true; }
@@ -3143,7 +3143,7 @@
         }
         // What goes beside a person's photo (their titles), a show's seasons, or a title's spinner or error, in the web
         // client's #childrenContent, whose section shows only with something in it. heading, given, is the section's own
-        // (Seasons), as the web client titles a show's seasons; the person's titles carry their own.
+        // (Seasons), as the web client titles a show's seasons. The person's titles carry their own.
         function setChildren(html, heading) {
             setHtml(el('childrenContent'), html);
             var title = el('listChildrenCollapsible').querySelector('.sectionTitle');
@@ -3181,7 +3181,7 @@
             el('overviewExpand').textContent = WC.tr('ShowMore', 'Show more');
             measureOverview();
         }
-        // Show more only while the clamp cuts something off; measured clamped, even when it is expanded.
+        // Show more only while the clamp cuts something off. Measured clamped, even when it is expanded.
         function measureOverview() {
             var o = el('detailOverview');
             if (el('view-details').classList.contains('hide')) return;
@@ -3214,7 +3214,7 @@
             var stars = score(r);
             if (stars) misc.push(S.webStarRating(stars));
             if (r.RottenTomatoes) misc.push(S.webCriticRating(r.RottenTomatoes));
-            // The run of years says Continuing and Ended already, as in the web client; any other status is said.
+            // The run of years says Continuing and Ended already, as in the web client. Any other status is said.
             if (r.Type === 'Series' && r.Status && r.Status !== 'Continuing' && r.Status !== 'Ended') misc.push(text(r.Status));
             var s = standing(r);
             if (s) misc.push(S.webStatusTag(s.tag));
@@ -3231,7 +3231,7 @@
             var ids = r.ProviderIds || {}, btn = el('blockButton');
             if (btn) btn.disabled = true;
             call('Blocklist/' + (blocked ? 'Block' : 'Unblock'), 'POST', { Type: r.Type, Title: r.Title, Year: r.Year, Tmdb: ids.Tmdb, Tvdb: ids.Tvdb, Imdb: ids.Imdb }).then(function () {
-                // Unblocking the title leaves it blocked when its genre, rating or a word blocks it too; the details,
+                // Unblocking the title leaves it blocked when its genre, rating or a word blocks it too. The details,
                 // asked again, say which.
                 var otherwise = !!r.BlockedReason && r.BlockedReason !== 'Blocked by an administrator';
                 r.TitleBlocked = blocked;
@@ -3262,11 +3262,11 @@
             }
             var state = requestState(r);
             if (canRequest(r)) b += iconButton('requestButton', 'playlist_add', str('RequestsButtonRequest'));
-            // The state opens the request's details for those who may read it; for anyone else it's only said.
+            // The state opens the request's details for those who may read it. For anyone else it's only said.
             if (state) b += mayOpen(r) ? iconButton('requestInfoButton', state.icon, state.title) : statusIcon(state.icon, state.title);
             if (canEdit(r)) b += iconButton('editRequestButton', 'edit', WC.tr('Edit', 'Edit'));
             if (canJoin(r)) b += iconButton('joinButton', joinedByMe(r) ? 'group_remove' : 'group_add', str(joinedByMe(r) ? 'RequestsButtonLeaveRequest' : 'RequestsButtonJoinRequest'));
-            // A show's specials can be asked for whatever stands with its seasons; one that can be requested has them
+            // A show's specials can be asked for whatever stands with its seasons. One that can be requested has them
             // in its own form.
             if (canRequestSpecials(r) && !canRequest(r)) b += iconButton('specialsButton', 'star', str('RequestsButtonRequestSpecials'));
             b += actions;
@@ -3288,7 +3288,7 @@
             // Administrators block a title from here, or allow it again, until it's downloaded: a title already
             // downloaded, in the library, or in Radarr or Sonarr can't be requested anyway, so there's nothing to stop,
             // though one blocked before can still be allowed again. The settings page lists them all. Blocked, the button shows the struck-through block icon.
-            // Only TitleBlocked, from the details, says whether the title itself is listed; until it's known there's no
+            // Only TitleBlocked, from the details, says whether the title itself is listed. Until it's known there's no
             // button, since a block by genre, rating or word isn't the title's and isn't undone here.
             var titleKnown = typeof r.TitleBlocked === 'boolean', titleBlocked = r.TitleBlocked === true;
             var done = (r.LibraryItemId && !r.Partial) || downloaded(r) || !!r.InArr;
@@ -3306,7 +3306,7 @@
             bind('approveButton', function () { approve(r.RequestId, r, el('approveButton')); });
             bind('declineButton', function () { openDeclineDialog(r.RequestId, r.Title, r); });
             bind('removeButton', function () { openRemoveDialog(r); });
-            // Blocking asks first, as removing does; unblocking needs no asking.
+            // Blocking asks first, as removing does. Unblocking needs no asking.
             bind('blockButton', function () {
                 if (titleBlocked) { setBlocked(r, false); return; }
                 openConfirm(str('ButtonBlock'), str('RequestsBlockTitleConfirm', r.Title), {
@@ -3378,7 +3378,7 @@
 
         // The request's details, from its state button, laid out as the web client's Media Info dialog: the title, then a
         // Status section (where it stands, its progress and the decision) and a Requester one (who asked, when, for
-        // what, and their note). A title opened from search doesn't carry its request; it's read first.
+        // what, and their note). A title opened from search doesn't carry its request. It's read first.
         function openRequestInfo(r) {
             if (!r.Request) { withRequest(r, function () { openRequestInfo(r); }); return; }
             var heading = r.Title + (r.Year ? ' (' + r.Year + ')' : '');
@@ -3386,8 +3386,30 @@
                 S.webMediaInfoStream(WC.tr('HeaderStatus', 'Status'), statusLines(r)) + S.webMediaInfoStream(str('RequestsLabelRequester'), requesterLines(r.Request)))), null);
         }
 
-        // How long a download has left, as the download client last estimated it, after a separator; empty when it
-        // didn't say or the time has passed.
+        // Each download progress code the server keeps by its string key, and each count of what the queue holds by its
+        // keys for one and for many, as the Requests tool words them.
+        var PROGRESS = {
+            Sent: 'RequestsProgressSent', NotSent: 'RequestsProgressNotSent', Gone: 'RequestsProgressGone', Importing: 'RequestsProgressImporting',
+            Retrying: 'RequestsProgressRetrying', Paused: 'RequestsProgressPaused', Queued: 'RequestsProgressQueued', Downloading: 'RequestsProgressDownloading',
+            DownloadingPercent: 'RequestsProgressDownloadingPercent', Searching: 'RequestsProgressSearching', AwaitingScan: 'RequestsRequestStatusAwaitingScan',
+            Tracks: 'RequestsProgressTracks', Specials: 'RequestsProgressSpecials', Episodes: 'RequestsProgressEpisodes'
+        };
+        var PROGRESS_COUNTS = { AlbumCount: ['ValueOneAlbum', 'ValueAlbumCount'], EpisodeCount: ['ValueOneEpisode', 'ValueEpisodeCount'] };
+        // A download progress code, such as DownloadingPercent:40|EpisodeCount:3, in the viewer's language, or text the
+        // server kept in words as it is.
+        function progressText(text) {
+            text = String(text || '');
+            var parts = text.split('|'), state = parts[0].split(':'), count = parts.length === 2 ? parts[1].split(':') : null;
+            var numbers = function (list) { return list.every(function (n) { return /^\d+$/.test(n); }); };
+            if (parts.length > 2 || !PROGRESS[state[0]] || !numbers(state.slice(1))) return text;
+            if (count && (count.length !== 2 || !PROGRESS_COUNTS[count[0]] || !numbers(count.slice(1)))) return text;
+            var words = str.apply(null, [PROGRESS[state[0]]].concat(state.slice(1)));
+            if (!count) return words;
+            return str('RequestsProgressWithCount', words, count[1] === '1' ? str(PROGRESS_COUNTS[count[0]][0]) : str(PROGRESS_COUNTS[count[0]][1], count[1]));
+        }
+
+        // How long a download has left, as the download client last estimated it, after a separator. Empty when it
+        // did not say or the time has passed.
         function timeLeft(done) {
             var ms = done ? new Date(done).getTime() - Date.now() : 0;
             if (!(ms > 0)) return '';
@@ -3402,7 +3424,7 @@
             if (said) lines += attribute(WC.tr('HeaderStatus', 'Status'), esc(said));
             if (waitingFor(req)) lines += attribute(WC.tr('HeaderStatus', 'Status'), esc(str('RequestsHelpWaitingFor', req.WaitingFor)));
             if (!droppedByArr(req) && req.ProgressText && (req.Status === 'Approved' || req.Status === 'PartiallyAvailable')) {
-                lines += attribute(str('RequestsLabelRequestProgress'), esc(req.ProgressText + timeLeft(req.DownloadDoneUtc)));
+                lines += attribute(str('RequestsLabelRequestProgress'), esc(progressText(req.ProgressText) + timeLeft(req.DownloadDoneUtc)));
                 // A show's seasons one by one, as Sonarr last had them.
                 (req.SeasonProgress || []).forEach(function (s) { lines += attribute(s.Season === 0 ? str('OptionSpecialEpisode') : str('NameSeasonNumber', s.Season), esc(seasonState(s, req))); });
             }
@@ -3424,7 +3446,7 @@
         }
 
         // Who asked (someone else's name only to those allowed to see it), when, the seasons, the profile they picked
-        // (by its name, from the profiles the viewer has; the server keeps someone else's from requesters), and their
+        // (by its name, from the profiles the viewer has. The server keeps someone else's from requesters), and their
         // note last.
         function requesterLines(req) {
             var who = req.UserId === me.UserId ? str('RequestsRequesterYou') : req.UserName, lines = '';
@@ -3445,7 +3467,7 @@
             return lines;
         }
 
-        // A line of the request dialog; a row of the details page's details group.
+        // A line of the request dialog. A row of the details page's details group.
         var attribute = S.webMediaInfoAttribute, row = S.webDetailsGroupItem;
 
         // Re-draws what a request changes on an open details page, and every card showing the title, in place.
@@ -3457,7 +3479,7 @@
             // The same title in the search results, which a request's own copy doesn't share, follows too.
             lastResults.concat(discoverItems()).forEach(function (x) {
                 if (x === r || !sameTitle(x, r)) return;
-                // Only what a request decides; Partial and blocking come from the search itself, and a request's own copy
+                // Only what a request decides. Partial and blocking come from the search itself, and a request's own copy
                 // of the title doesn't know them.
                 ['RequestStatus', 'RequestId', 'CanCancel', 'Joined'].forEach(function (k) { x[k] = r[k]; });
                 if ('TitleBlocked' in r) { x.TitleBlocked = r.TitleBlocked; x.Blocked = r.Blocked; x.BlockedReason = r.BlockedReason; }
@@ -3508,7 +3530,7 @@
             var wholeOk = false, seasonsSent = false;
             // A season this request itself asked for: every one not in the library, for a whole show.
             var ours = function (s) { return !!editing && !s.InLibrary && (!editing.Seasons || editing.Seasons.indexOf(s.Number) >= 0); };
-            // The profiles they pick from, always asked; none only when Radarr or Sonarr isn't set up.
+            // The profiles they pick from, always asked. None only when Radarr or Sonarr isn't set up.
             var profiles = profilesOf(r.Type);
             // Who it's for: the viewer, or for an administrator anyone they pick, whose rules, profiles and quota apply.
             var target = me;
@@ -3537,7 +3559,7 @@
                 : openDialog(str(group ? 'RequestsButtonRequestAll' : specialsOnly ? 'RequestsButtonRequestSpecials' : 'RequestsButtonRequest'), body, { text: str(group ? 'RequestsButtonRequestAll' : specialsOnly ? 'RequestsButtonRequestSpecials' : 'RequestsButtonRequest'), action: function (btn) { submit(btn); } });
             // The specials' list shows once the show is known to have some to ask for.
             if (!specialsOnly && el('dialogSpecialsWrap')) el('dialogSpecialsWrap').classList.add('hide');
-            // The quota spent, the button stays off; the limits above the notes say when more come back.
+            // The quota spent, the button stays off. The limits above the notes say when more come back.
             function syncTarget() {
                 var approval = autoApproves(r.Type, target) ? '' : str('RequestsRequestNeedsApproval');
                 if (el('dialogApproval')) { el('dialogApproval').textContent = approval; el('dialogApproval').classList.toggle('hide', !approval); }
@@ -3558,7 +3580,7 @@
             if (!editing) {
                 syncTarget();
                 if (el('dialogFor')) {
-                    // Everyone who can sign in, the administrator first; picking one reads their rules and profiles.
+                    // Everyone who can sign in, the administrator first. Picking one reads their rules and profiles.
                     (usersRead = usersRead || call('/Users').catch(function (err) { usersRead = null; throw err; })).then(function (users) {
                         if (!dialogLive(mine)) return;
                         el('dialogFor').innerHTML = S.webSelectOptions([{ value: me.UserId, text: me.UserName }].concat((users || []).filter(function (u) {
@@ -3615,7 +3637,7 @@
                         return;
                     }
                     if (!open.length) { box.textContent = str('RequestsRequestNoSeasonsLeft'); seasons = Object.assign({}, details, { CanPickSeasons: false }); syncWhole(); return; }
-                    // A checkbox list, as the web client's; seasons already here or asked for are ticked and fixed. Editing,
+                    // A checkbox list, as the web client's. Seasons already here or asked for are ticked and fixed. Editing,
                     // the request's own seasons are ticked and free, and the rest start unticked.
                     box.className = S.WEB_CHECKBOX_LIST;
                     box.innerHTML = details.Seasons.map(function (s) {
@@ -3661,7 +3683,7 @@
             }
 
             function chips() { return Array.prototype.slice.call(dialogBody().querySelectorAll('[data-season]:not(:disabled)')); }
-            // The server's cap on seasons of a show, said up front and held to before sending; the server also counts
+            // The server's cap on seasons of a show, said up front and held to before sending. The server also counts
             // the requester's other requests for the show. It's the cap of whoever the request is for, so the line under
             // the seasons follows an administrator's pick of who.
             function syncSeasons() {
@@ -3716,7 +3738,7 @@
             }
         }
 
-        // Sends a request for a title and shows it as requested; a details page and the cards follow.
+        // Sends a request for a title and shows it as requested. A details page and the cards follow.
         // forUser, when given, is the access of someone else an administrator requests it for.
         function sendRequest(r, seasons, note, profileId, forUser, specials) {
             var other = forUser && forUser.UserId !== me.UserId ? forUser : null;
@@ -3758,7 +3780,7 @@
             return Object.assign(held, updated);
         }
 
-        // Saves the requester's change to their waiting request; the details page and the cards follow.
+        // Saves the requester's change to their waiting request. The details page and the cards follow.
         function saveRequest(r, req, seasons, note, profileId) {
             return call(req.Id, 'POST', { Seasons: seasons, Note: note || '', ProfileId: profileId || null }).then(requestOf).then(function (changed) {
                 if (r.Type === 'Series') r.Partial = !!(changed.Seasons && changed.Seasons.length) || !!r.LibraryItemId;
@@ -3772,7 +3794,7 @@
 
         // A title with its request gone, cancelled or removed: requestable again, as far as the request went.
         function clearRequest(r) {
-            // Partly requested came from this request; a show partly in the library stays partly there.
+            // Partly requested came from this request. A show partly in the library stays partly there.
             if (!r.LibraryItemId) r.Partial = false;
             r.RequestStatus = null;
             r.RequestId = null;
@@ -3786,7 +3808,7 @@
         function cancelRequest(r, after, button) {
             var btn = button || el('cancelButton'), held = !!r.Request, known = r.Request || r.LastRequest;
             if (btn) btn.disabled = true;
-            // Search results don't carry the request itself; read on its own, it has its seasons and note.
+            // Search results don't carry the request itself. Read on its own, it has its seasons and note.
             var find = known && known.Id === r.RequestId ? Promise.resolve(known)
                 : call(r.RequestId).then(requestOf).catch(function () { return null; });
             var prior = null;
@@ -3816,7 +3838,7 @@
 
         // ---------- administrators ----------
 
-        // Approves (or retries) a request; the button that asked is disabled until it's answered, and ignored meanwhile.
+        // Approves (or retries) a request. The button that asked is disabled until it's answered, and ignored meanwhile.
         function approve(id, r, btn) {
             if (btn) { if (btn.disabled) return Promise.resolve(null); btn.disabled = true; }
             return call(id + '/Approve', 'POST').then(requestOf).then(function (updated) {
@@ -3891,10 +3913,10 @@
         }
 
         function openRemoveDialog(r) {
-            // A title opened from search doesn't carry its request; it's read first, for whose it is.
+            // A title opened from search doesn't carry its request. It's read first, for whose it is.
             if (!r.Request) { withRequest(r, function () { openRemoveDialog(r); }); return; }
             var req = r.Request;
-            // Someone else's request disappears for them too, which is said; the viewer's own needs no such warning.
+            // Someone else's request disappears for them too, which is said. The viewer's own needs no such warning.
             var others = req.UserId !== me.UserId && req.UserName ? ' ' + str('RequestsRemoveRequestOthers', req.UserName) : '';
             var mine = openConfirm(str('RequestsHeaderRemoveRequest'), str('RequestsRemoveRequestConfirm', r.Title) + others, {
                     text: WC.tr('ButtonRemove', 'Remove'), type: 'delete', action: function (btn) {
@@ -3917,15 +3939,15 @@
                 });
         }
 
-        // Request from a title's card; approve and reject straight from a card in everyone's requests. A card the
-        // Requests page's filters no longer keep leaves the list; otherwise it's updated in place.
+        // Request from a title's card. Approve and reject straight from a card in everyone's requests. A card the
+        // Requests page's filters no longer keep leaves the list. Otherwise it's updated in place.
         function quickAction(action, key, btn) {
             var entry = cards[key];
             if (!entry) return;
             if (action === 'request') { openRequestDialog(entry.item); return; }
             var req = entry.item.Request, page = topPage();
             if (!req) return;
-            // Gone from what's showing: a list page just drops the card; the search's rows reload.
+            // Gone from what's showing: a list page just drops the card. The search's rows reload.
             var moved = function () {
                 if (page && page.type === 'list') dropFromLists(req);
                 else if (!page && !searchedQuery) showDiscover(true);
@@ -3962,7 +3984,7 @@
             el('detailLinks').classList.toggle('hide', !links.length);
         }
 
-        // Director, Writers, Studios, Genres, as the web client lists them; people open their page.
+        // Director, Writers, Studios, Genres, as the web client lists them. People open their page.
         function renderTitleRows(r, d) {
             function people(list) {
                 return S.webPersonLinks(list.map(function (p) {
@@ -3978,9 +4000,9 @@
             if (artist) rows += row(tr('AlbumArtist', 'Album artist'), artist);
             if (d && d.Directors && d.Directors.length) rows += row(d.Directors.length > 1 ? tr('Directors', 'Directors') : tr('Director', 'Director'), people(d.Directors), true);
             if (d && d.Writers && d.Writers.length) rows += row(d.Writers.length > 1 ? tr('Writers', 'Writers') : tr('Writer', 'Writer'), people(d.Writers), true);
-            // Names as given, blanks left out; the label singular or plural by count, as the web client's.
+            // Names as given, blanks left out. The label singular or plural by count, as the web client's.
             var named = function (list) { return (list || []).map(function (n) { return String(n || '').trim(); }).filter(Boolean); };
-            // With TMDb, each genre, studio and network opens a list of its titles; without, they're only named.
+            // With TMDb, each genre, studio and network opens a list of its titles. Without, they're only named.
             function browse(kind) {
                 return ((d && d.Browse) || []).filter(function (b) { return b.Kind === kind; }).map(function (b) {
                     var key = 'b' + (++cardSeq), spec = { browse: b.Kind, id: String(b.Id), type: r.Type, name: b.Name };
@@ -4082,7 +4104,7 @@
                 }
                 // Beside the photo, as the web client lists a person's titles (itemDetails renderChildren): a heading and
                 // a wrapping grid each for Movies and Shows, with what the library has first, then the best known of the
-                // rest from TMDb; one left out when it has nothing.
+                // rest from TMDb. One left out when it has nothing.
                 var grid = function (type, title) {
                     var mine = (d.LibraryTitles || []).filter(function (t) { return t.Type === type; });
                     var more = (d.Credits || []).filter(function (t) { return t.Type === type; }).slice(0, 24);
@@ -4094,7 +4116,7 @@
         }
 
         // The web client's favourite button (emby-ratingbutton): the heart, red once a favourite, titled as the web
-        // client titles it; a click sets it on the server and the button follows the answer.
+        // client titles it. A click sets it on the server and the button follows the answer.
         function renderFavorite(itemId, isFavorite) {
             el('detailButtons').innerHTML = S.webFavoriteButton('favoriteButton', isFavorite);
             el('favoriteButton').addEventListener('click', function () {

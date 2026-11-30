@@ -1,10 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests.Models;
 
@@ -25,7 +20,7 @@ public class UserAccess
     [System.Text.Json.Serialization.JsonIgnore]
     public string? Language { get; set; }
 
-    /// <summary>Gets or sets the most seasons of one show they may request; 0 means no limit.</summary>
+    /// <summary>Gets or sets the most seasons of one show they may request. 0 means no limit.</summary>
     public int MaxSeasonsPerShow { get; set; }
 
     /// <summary>Gets or sets a value indicating whether a show's specials can be requested, each on its own (the Allow specials setting).</summary>
@@ -68,13 +63,13 @@ public class UserAccess
     /// <summary>Gets or sets a value indicating whether the user sees who made other people's requests.</summary>
     public bool SeeRequesters { get; set; }
 
-    /// <summary>Gets or sets the movie profiles the user picks from when requesting; empty when Radarr isn't set up.</summary>
+    /// <summary>Gets or sets the movie profiles the user picks from when requesting. Empty when Radarr isn't set up.</summary>
     public List<ProfileOption> MovieProfiles { get; set; } = new();
 
-    /// <summary>Gets or sets the show profiles the user picks from when requesting; empty when Sonarr isn't set up.</summary>
+    /// <summary>Gets or sets the show profiles the user picks from when requesting. Empty when Sonarr isn't set up.</summary>
     public List<ProfileOption> ShowProfiles { get; set; } = new();
 
-    /// <summary>Gets or sets the music profiles the user picks from when requesting; empty when Lidarr isn't set up.</summary>
+    /// <summary>Gets or sets the music profiles the user picks from when requesting. Empty when Lidarr isn't set up.</summary>
     public List<ProfileOption> MusicProfiles { get; set; } = new();
 
     /// <summary>Gets or sets a value indicating whether movies can be requested: the user may, and a Radarr is set up.</summary>

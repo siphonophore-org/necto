@@ -1,10 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests.Models;
 
@@ -13,7 +8,7 @@ namespace Jellyfin.Plugin.Necto.Services.Requests.Models;
 /// </summary>
 public class RequestStats
 {
-    /// <summary>Gets or sets the user these are for; null for everyone's.</summary>
+    /// <summary>Gets or sets the user these are for. Null for everyone's.</summary>
     public Guid? UserId { get; set; }
 
     /// <summary>Gets or sets the counts by status name.</summary>
@@ -37,13 +32,13 @@ public class RequestStats
     /// <summary>Gets or sets one user's requests open now, which count toward <see cref="MaxOpenRequests"/>.</summary>
     public int? OpenRequests { get; set; }
 
-    /// <summary>Gets or sets the most requests one user may have open; 0 for no limit.</summary>
+    /// <summary>Gets or sets the most requests one user may have open. 0 for no limit.</summary>
     public int? MaxOpenRequests { get; set; }
 
-    /// <summary>Gets or sets the requests made on each of the last 14 days, in everyone's; null for one user's.</summary>
+    /// <summary>Gets or sets the requests made on each of the last 14 days, in everyone's. Null for one user's.</summary>
     public RequestDays? Days { get; set; }
 
-    /// <summary>Gets or sets each requester's counts, in everyone's; null for one user's.</summary>
+    /// <summary>Gets or sets each requester's counts, in everyone's. Null for one user's.</summary>
     public List<RequestStats>? Users { get; set; }
 
     /// <summary>Gets or sets the requester's name, in each requester's counts.</summary>

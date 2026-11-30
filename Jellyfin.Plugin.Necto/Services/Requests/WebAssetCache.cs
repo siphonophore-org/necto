@@ -26,7 +26,7 @@ internal sealed class WebAssetCache<T>
     /// Initializes a new instance of the <see cref="WebAssetCache{T}"/> class.
     /// </summary>
     /// <param name="isFound">Whether a looked-up value counts as found, and so is kept for good.</param>
-    /// <param name="clock">The time now, for tests; the system clock when null.</param>
+    /// <param name="clock">The time now, for tests. The system clock when null.</param>
     internal WebAssetCache(Func<T?, bool> isFound, Func<DateTime>? clock = null)
     {
         _isFound = isFound;

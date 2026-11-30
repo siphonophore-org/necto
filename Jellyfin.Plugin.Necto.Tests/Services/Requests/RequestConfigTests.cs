@@ -13,7 +13,7 @@ namespace Jellyfin.Plugin.Necto.Tests.Services.Requests;
 public class RequestConfigTests
 {
     /// <summary>
-    /// Reads and changes reach the loaded plugin's Requests, Issues, and whole configuration.
+    /// Reads reach the loaded plugin's Requests, Issues, and whole configuration, and a change reaches its Requests.
     /// True: every Requests service sees the settings the plugin holds, and a change lands there.
     /// False: a service would read stale or separate settings.
     /// </summary>
@@ -24,7 +24,7 @@ public class RequestConfigTests
         var config = RequestConfig.Instance!;
 
         config.MutateConfiguration(r => { r.RetentionDays = 12; return false; });
-        config.MutateAll(c => { c.Issues.LimitDays = 4; return false; });
+        plugin.Configuration.Issues.LimitDays = 4;
 
         Assert.Equal(12, plugin.Configuration.Requests.RetentionDays);
         Assert.Equal(12, config.ReadConfiguration(r => r.RetentionDays));
@@ -66,6 +66,5 @@ public class RequestConfigTests
         Assert.Throws<ArgumentNullException>(() => config.ReadIssues<int>(null!));
         Assert.Throws<ArgumentNullException>(() => config.ReadAll<int>(null!));
         Assert.Throws<ArgumentNullException>(() => config.MutateConfiguration(null!));
-        Assert.Throws<ArgumentNullException>(() => config.MutateAll(null!));
     }
 }

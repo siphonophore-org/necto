@@ -10,10 +10,7 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
 using Microsoft.Extensions.Logging;
 using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
@@ -26,7 +23,7 @@ namespace Jellyfin.Plugin.Necto.Services.Requests;
 public class SearchService
 {
     // Per type, so a broad search on movies and shows together can't crowd either one out. Radarr and Sonarr
-    // return one page of about 20 on their own; the rest of the room is for library matches.
+    // return one page of about 20 on their own. The rest of the room is for library matches.
     private const int MaxResultsPerKind = 30;
     private const int LibraryResults = 10;
 
@@ -102,7 +99,7 @@ public class SearchService
         return Ordered(DiscoverKinds.Concat(custom.Select(r => (CustomRowPrefix + r.Id, r.Title))), order, hidden);
     }
 
-    /// <summary>Puts rows in an order: those it names first, as it names them, then the rest as they were; hidden ones left out.</summary>
+    /// <summary>Puts rows in an order: those it names first, as it names them, then the rest as they were. Hidden ones left out.</summary>
     /// <param name="rows">The rows, in their usual order.</param>
     /// <param name="order">Keys in the order wanted.</param>
     /// <param name="hidden">Keys not shown.</param>
@@ -145,7 +142,7 @@ public class SearchService
     // Set while PrimeAsync reads the rows, and in all it starts, so that read isn't taken for the page being used.
     private static readonly AsyncLocal<bool> _priming = new();
 
-    // Notes that the request page is being used; the first use after a quiet spell wakes whoever waits on Woken.
+    // Notes that the request page is being used. The first use after a quiet spell wakes whoever waits on Woken.
     internal void Used()
     {
         if (_priming.Value)
@@ -160,7 +157,7 @@ public class SearchService
         }
     }
 
-    /// <summary>Reads a search for an id, such as tmdb:603, imdb:tt0133093 or tvdb:81189, as provider ids; null for any other search.</summary>
+    /// <summary>Reads a search for an id, such as tmdb:603, imdb:tt0133093 or tvdb:81189, as provider ids. Null for any other search.</summary>
     /// <param name="query">The search.</param>
     /// <returns>The ids, or null.</returns>
     internal static Dictionary<string, string>? IdSearch(string query)
@@ -270,7 +267,7 @@ public class SearchService
         var candidateIds = candidates.ToDictionary(i => i, i => ProviderIds.Clean(i.ProviderIds), ReferenceEqualityComparer.Instance as IEqualityComparer<BaseItem>);
         foreach (var result in remote)
         {
-            // Matched against the library items the search already found, by id or by title and year; only
+            // Matched against the library items the search already found, by id or by title and year. Only
             // a title none of them is costs a lookup, and that one by id alone.
             var owned = candidates.FirstOrDefault(i => LibraryMatcher.KindOf(i) == result.Type && ProviderIds.Overlap(candidateIds[i], result.ProviderIds))
                 ?? (result.Year is { } year
@@ -294,7 +291,7 @@ public class SearchService
             var same = result.LibraryItemId is { } id ? results.FirstOrDefault(r => r.LibraryItemId == id) : null;
             if (same is not null)
             {
-                // Already listed from the library; keep its own artwork and details, and fill in what it lacks.
+                // Already listed from the library. Keep its own artwork and details, and fill in what it lacks.
                 same.FillFrom(result);
                 continue;
             }
@@ -318,7 +315,7 @@ public class SearchService
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <param name="filter">What the rows' titles are narrowed to, if anything.</param>
     /// <param name="libraryFilter">What Recently Added is narrowed to, when not the filter: Hide available titles leaves it whole.</param>
-    /// <returns>The rows that have titles, in order; none when the viewer can't request. Only Recently Added when TMDb can't be asked.</returns>
+    /// <returns>The rows that have titles, in order. None when the viewer can't request. Only Recently Added when TMDb can't be asked.</returns>
     public async Task<List<DiscoverRow>> DiscoverAsync(UserAccess viewer, CancellationToken cancellationToken, TitleFilter? filter = null, TitleFilter? libraryFilter = null)
     {
         ArgumentNullException.ThrowIfNull(viewer);
@@ -418,14 +415,14 @@ public class SearchService
 
     /// <summary>
     /// Reads Radarr's and Sonarr's whole libraries and the home rows' first pages from TMDb afresh (the built-in rows
-    /// and the server's own; see TmdbDiscovery.RefreshStoreAsync), both kept in the cache folder, so the page's first
-    /// visit after a quiet spell or a restart asks nothing of TMDb, Radarr or Sonarr; TMDb's answers kept before, from
+    /// and the server's own. See TmdbDiscovery.RefreshStoreAsync), both kept in the cache folder, so the page's first
+    /// visit after a quiet spell or a restart asks nothing of TMDb, Radarr or Sonarr. TMDb's answers kept before, from
     /// the page's use since the last refresh, are let go of. Then, while the page is in use,
     /// asks Radarr and Sonarr about the rows' titles, as the rows may hold new ones, keeps the posters the rows open
     /// on (see KeepPostersAsync) and lets go of every other image kept.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>How many titles were stored; 0 when TMDb couldn't be asked in full.</returns>
+    /// <returns>How many titles were stored. 0 when TMDb couldn't be asked in full.</returns>
     public async Task<int> RefreshStoredAsync(CancellationToken cancellationToken)
     {
         // Radarr and Sonarr whether or not TMDb then answers: neither waits on the other. What they said of single
@@ -455,7 +452,7 @@ public class SearchService
     /// <summary>
     /// Keeps the posters of the titles the home rows open on (their first pages, as stored) in the cache folder, so the
     /// first visit loads them from the server rather than having it read each from TMDb. One already kept is only
-    /// marked as used; one that can't be kept now (the folder full, every place busy) is read as it's shown.
+    /// marked as used. One that can't be kept now (the folder full, every place busy) is read as it's shown.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <param name="clearOthers">Every other image kept is let go of: those shown since the last refresh.</param>
@@ -526,7 +523,7 @@ public class SearchService
             ? list with { Query = new Dictionary<string, string>(list.Query, StringComparer.Ordinal) { ["watch_region"] = _tmdb.Locale().Region ?? "US" } }
             : TmdbList(key);
 
-    /// <summary>The TMDb list behind a row, by its key; null for a key there's no row for.</summary>
+    /// <summary>The TMDb list behind a row, by its key. Null for a key there's no row for.</summary>
     /// <param name="key">The row's key.</param>
     /// <returns>The list.</returns>
     internal static TmdbList? TmdbList(string key)
@@ -607,7 +604,7 @@ public class SearchService
     }
 
     /// <summary>
-    /// Reads a TMDb list from a place in it, marked for the viewer as search results are; titles the blocklist holds
+    /// Reads a TMDb list from a place in it, marked for the viewer as search results are. Titles the blocklist holds
     /// back from them, and those the filter leaves out, are skipped. Starts and Next count in the list's own order, so a
     /// page that skips titles still carries on where it stopped. A read looks through at most a few of TMDb's pages, so a
     /// filter few titles pass returns what it found so far, and Next to carry on from.
@@ -620,12 +617,12 @@ public class SearchService
     /// <param name="filter">What the titles are narrowed to, if anything.</param>
     /// <param name="maxPages">The most of TMDb's pages to look through.</param>
     /// <param name="requests">The open requests, when the caller already has them.</param>
-    /// <returns>The titles, how many the list holds, and where to carry on (null at its end); null when TMDb didn't answer.</returns>
+    /// <returns>The titles, how many the list holds, and where to carry on (null at its end). Null when TMDb didn't answer.</returns>
     public async Task<ListPage?> ListAsync(TmdbList list, UserAccess viewer, int startIndex, int limit, CancellationToken cancellationToken, TitleFilter? filter = null, int maxPages = MaxPagesPerRead, IReadOnlyList<MediaRequest>? requests = null)
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(viewer);
-        // A list TMDb discovers is sorted and narrowed by TMDb itself, by what of the filter it can; read so, it isn't
+        // A list TMDb discovers is sorted and narrowed by TMDb itself, by what of the filter it can. Read so, it isn't
         // the stored copy of a home row.
         if (filter is { AsksTmdb: true } && list.Path.StartsWith("discover/", StringComparison.Ordinal))
         {
@@ -663,7 +660,7 @@ public class SearchService
             {
                 aheadNumber = number + 1;
                 ahead = _tmdb.PageAsync(list.Type, list.Path, list.Query, aheadNumber, cancellationToken, list.Row);
-                // Left unread when this page is enough; a failure then is nobody's to see.
+                // Left unread when this page is enough. A failure then is nobody's to see.
                 _ = ahead.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
             }
 
@@ -680,7 +677,7 @@ public class SearchService
             total = Math.Min(page.TotalResults, page.TotalPages * TmdbDiscovery.PageSize);
             var offset = at % TmdbDiscovery.PageSize;
 
-            // Titles held back, or of a type or genre the filter leaves out, are dropped first; the rest are marked (library,
+            // Titles held back, or of a type or genre the filter leaves out, are dropped first. The rest are marked (library,
             // Radarr or Sonarr, requests), as the rest of the filter reads what they say. The library is looked through
             // while Radarr or Sonarr are asked.
             var candidates = page.Items.Skip(offset).ToList();
@@ -716,8 +713,8 @@ public class SearchService
                 }
             }
 
-            // Stopped part way through the page, the next read starts after the last title looked at; through it, at the
-            // next page, unless that was the list's last.
+            // Stopped part way through the page, the next read starts after the last title looked at. Having read it all,
+            // it starts at the next page, unless that was the list's last.
             var pageStart = at / TmdbDiscovery.PageSize * TmdbDiscovery.PageSize;
             var resume = taken < page.Items.Count ? pageStart + taken : pageStart + TmdbDiscovery.PageSize;
             next = resume >= total ? null : resume;
@@ -730,7 +727,7 @@ public class SearchService
 
     /// <summary>
     /// Reads one of the rows made for the viewer from a place in it, marked as search results are: Recently Added, the
-    /// library's newest movies and shows the viewer may see; or Recommended for You, TMDb's recommendations for what the
+    /// library's newest movies and shows the viewer may see. Or Recommended for You, TMDb's recommendations for what the
     /// viewer watched last (their favourites when they've watched little), leaving out what the library has all of.
     /// </summary>
     /// <param name="key">RecentlyAdded or RecommendedForYou.</param>
@@ -740,7 +737,7 @@ public class SearchService
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <param name="filter">What the titles are narrowed to, if anything.</param>
     /// <param name="requests">The open requests, when the caller already has them.</param>
-    /// <returns>The titles, how many the row holds, and where to carry on (null at its end); null for another key, or Recommended for You while TMDb can't be asked.</returns>
+    /// <returns>The titles, how many the row holds, and where to carry on (null at its end). Null for another key, or Recommended for You while TMDb can't be asked.</returns>
     public async Task<ListPage?> ViewerListAsync(string key, UserAccess viewer, int startIndex, int limit, CancellationToken cancellationToken, TitleFilter? filter = null, IReadOnlyList<MediaRequest>? requests = null)
     {
         ArgumentNullException.ThrowIfNull(viewer);
@@ -786,7 +783,7 @@ public class SearchService
     }
 
     // TMDb's recommendations for the viewer's latest watched titles, those more of them recommend first, then in the
-    // order TMDb gives them; what the library has all of, and the watched titles themselves, left out.
+    // order TMDb gives them. What the library has all of, and the watched titles themselves, left out.
     private async Task<List<SearchResult>> RecommendedAsync(IReadOnlyCollection<RequestType> types, User user, UserAccess viewer, CancellationToken cancellationToken)
     {
         var seeds = _library.RecentlyWatched(types, RecommendationSeeds, user);
@@ -802,7 +799,7 @@ public class SearchService
         return marked.Where(r => r.LibraryItemId is null || r.Partial).Take(ViewerRowSize).ToList();
     }
 
-    // One watched title's recommendations from TMDb; none when TMDb doesn't know it or can't be asked.
+    // One watched title's recommendations from TMDb. None when TMDb doesn't know it or can't be asked.
     private async Task<IReadOnlyList<SearchResult>> RecommendationsFor(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
         try
@@ -821,7 +818,7 @@ public class SearchService
 
     /// <summary>
     /// Puts several titles' recommendations in one order: those more of the lists hold first, then by the best place any
-    /// list gives them, then by which list came first. Each title once, by its type and TMDb id; titles without one,
+    /// list gives them, then by which list came first. Each title once, by its type and TMDb id. Titles without one,
     /// of types not wanted, and the excluded ones (the watched titles themselves) left out.
     /// </summary>
     /// <param name="lists">Each title's recommendations, in the order its title was watched.</param>
@@ -865,7 +862,7 @@ public class SearchService
     /// <param name="viewer">Who is looking.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <param name="filter">What the titles are narrowed to, if anything.</param>
-    /// <returns>The titles; empty when there are none or TMDb can't be asked.</returns>
+    /// <returns>The titles. Empty when there are none or TMDb can't be asked.</returns>
     public async Task<List<SearchResult>> SimilarAsync(RequestType type, IReadOnlyDictionary<string, string> ids, UserAccess viewer, CancellationToken cancellationToken, TitleFilter? filter = null)
     {
         ArgumentNullException.ThrowIfNull(ids);
@@ -885,7 +882,7 @@ public class SearchService
     /// <param name="id">The collection's TMDb id.</param>
     /// <param name="viewer">Who is looking.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The collection and its movies; null when TMDb can't be asked or doesn't know it.</returns>
+    /// <returns>The collection and its movies. Null when TMDb can't be asked or doesn't know it.</returns>
     public async Task<(TmdbMovieSet Set, List<SearchResult> Items)?> CollectionAsync(int id, UserAccess viewer, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(viewer);
@@ -906,7 +903,7 @@ public class SearchService
     /// <param name="ids">Its ids: TMDb, IMDb or, for a show, TVDB.</param>
     /// <param name="viewer">Who is looking.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The title; null when TMDb doesn't know it, can't be asked, or the blocklist holds it back from the viewer.</returns>
+    /// <returns>The title. Null when TMDb doesn't know it, can't be asked, or the blocklist holds it back from the viewer.</returns>
     public async Task<SearchResult?> TitleAsync(RequestType type, IReadOnlyDictionary<string, string> ids, UserAccess viewer, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(viewer);
@@ -934,7 +931,7 @@ public class SearchService
 
     /// <summary>
     /// Marks titles from TMDb of either type as search results are: the library's copy the viewer may see, whether
-    /// Radarr or Sonarr has them, and their requests; those the blocklist holds back from the viewer are left out.
+    /// Radarr or Sonarr has them, and their requests. Those the blocklist holds back from the viewer are left out.
     /// </summary>
     /// <param name="titles">The titles, in their order.</param>
     /// <param name="viewer">Who is looking.</param>
@@ -951,7 +948,7 @@ public class SearchService
     }
 
     // Titles from TMDb marked as search marks them: the library's copy the viewer may see, whether Radarr or Sonarr has
-    // them, and their requests; those the blocklist holds back from the viewer left out.
+    // them, and their requests. Those the blocklist holds back from the viewer left out.
     private async Task<List<SearchResult>> MarkAsync(RequestType type, IEnumerable<SearchResult> titles, UserAccess viewer, CancellationToken cancellationToken)
     {
         var config = RequestConfig.Instance?.ReadConfiguration(c => c);
@@ -981,7 +978,7 @@ public class SearchService
     /// <param name="lookup">The show and the season's number.</param>
     /// <param name="viewer">Who is looking.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The season; null when TMDb can't be asked or doesn't know it.</returns>
+    /// <returns>The season. Null when TMDb can't be asked or doesn't know it.</returns>
     public async Task<SeasonEpisodes?> EpisodesAsync(EpisodesLookup lookup, UserAccess viewer, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(lookup);
@@ -1021,7 +1018,7 @@ public class SearchService
     /// <summary>Gets every genre TMDb has for some types, by name, for filtering by.</summary>
     /// <param name="types">The types.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The names, sorted; empty without TMDb.</returns>
+    /// <returns>The names, sorted. Empty without TMDb.</returns>
     public Task<List<string>> GenreNamesAsync(IEnumerable<RequestType> types, CancellationToken cancellationToken)
         => _tmdb.GenreNamesAsync(types, cancellationToken);
 
@@ -1029,7 +1026,7 @@ public class SearchService
     /// <param name="type">Movie or show.</param>
     /// <param name="ids">The title's ids.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The links; empty when TMDb can't be asked.</returns>
+    /// <returns>The links. Empty when TMDb can't be asked.</returns>
     public async Task<List<BrowseLink>> BrowseLinksAsync(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ids);
@@ -1085,7 +1082,7 @@ public class SearchService
 
     // A list's own TMDb parameter and the filter's, together: a filter only ever narrows a list (Upcoming's window, a
     // row's own streaming services), never widens or replaces it. The later of two from-dates, the earlier of two
-    // to-dates, the larger of two least counts or ratings, and the services both name; the filter's order wins.
+    // to-dates, the larger of two least counts or ratings, and the services both name. The filter's order wins.
     internal static string Narrower(string name, string own, string filter)
     {
         if (name.EndsWith(".gte", StringComparison.Ordinal))
@@ -1107,7 +1104,7 @@ public class SearchService
         return filter;
     }
 
-    // Dates (yyyy-MM-dd) compare as text; numbers as numbers.
+    // Dates (yyyy-MM-dd) compare as text. Numbers as numbers.
     private static int Compare(string a, string b)
         => double.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) && double.TryParse(b, NumberStyles.Float, CultureInfo.InvariantCulture, out var y)
             ? x.CompareTo(y)
@@ -1237,7 +1234,7 @@ public class SearchService
 
     // Marks titles with what the requests, the blocklist and Radarr already hold for the viewer: a request's standing
     // and who made it, whether a show is only partly there, whether the title is blocked (why, for administrators),
-    // and whether a movie is downloaded. items are the library items the titles were matched to, by id; reasons are
+    // and whether a movie is downloaded. items are the library items the titles were matched to, by id. Reasons are
     // the titles' blocklist reasons, when the caller already checked them (see Hidden), and config the configuration
     // they were checked against.
     private void Annotate(List<SearchResult> results, IReadOnlyList<MediaRequest> requests, UserAccess? viewer, Dictionary<Guid, BaseItem> items, RequestSettings? config = null, Dictionary<SearchResult, string?>? reasons = null)
@@ -1299,7 +1296,7 @@ public class SearchService
     internal static RequestIndex IndexOf(IReadOnlyList<MediaRequest> requests) => _indexes.GetValue(requests, r => new RequestIndex(r));
 
     /// <summary>
-    /// The open requests by each of their ids, rather than every request looked through for every title; each id's in
+    /// The open requests by each of their ids, rather than every request looked through for every title. Each id's in
     /// the order they're listed, newest first.
     /// </summary>
     internal sealed class RequestIndex
@@ -1323,8 +1320,8 @@ public class SearchService
         public bool ShowsByTvdbOnly { get; }
     }
 
-    // Whether a search result offers to cancel its request: administrators one waiting for a decision or a retry;
-    // requesters their own while it waits for a decision, or once Radarr or Sonarr has dropped it, which removing
+    // Whether a search result offers to cancel its request: administrators one waiting for a decision or a retry.
+    // Requesters their own while it waits for a decision, or once Radarr or Sonarr has dropped it, which removing
     // then allows (see RequestService.MayRemove).
     internal static bool CanCancel(MediaRequest request, UserAccess viewer)
         => viewer.IsAdministrator
@@ -1395,7 +1392,7 @@ public class SearchService
     /// <param name="ids">The artist's ids.</param>
     /// <param name="viewer">Who is looking.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The albums; none when Lidarr can't be asked.</returns>
+    /// <returns>The albums. None when Lidarr can't be asked.</returns>
     public async Task<List<SearchResult>> ArtistAlbumsAsync(IReadOnlyDictionary<string, string> ids, UserAccess viewer, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ids);
@@ -1414,7 +1411,7 @@ public class SearchService
         return await MarkTitlesAsync(albums, viewer, cancellationToken).ConfigureAwait(false);
     }
 
-    // Lidarr's album search; nothing when it can't be asked.
+    // Lidarr's album search. Nothing when it can't be asked.
     private async Task<List<SearchResult>> SearchAlbumsAsync(string query, CancellationToken cancellationToken)
     {
         try
@@ -1428,7 +1425,7 @@ public class SearchService
         }
     }
 
-    // Lidarr's artist search; nothing when it can't be asked.
+    // Lidarr's artist search. Nothing when it can't be asked.
     private async Task<List<SearchResult>> SearchArtistsAsync(string query, CancellationToken cancellationToken)
     {
         try
@@ -1442,7 +1439,7 @@ public class SearchService
         }
     }
 
-    // TMDb's search for one type, in one request; nothing when TMDb can't be asked.
+    // TMDb's search for one type, in one request. Nothing when TMDb can't be asked.
     private async Task<List<SearchResult>> SearchKindAsync(RequestType type, string query, CancellationToken cancellationToken)
     {
         try

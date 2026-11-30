@@ -5,10 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using Siphonophore.Stolon;
 using Microsoft.Data.Sqlite;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
 using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 #pragma warning disable CA2100 // SQL commands use only internal constants and parameterized values
@@ -111,7 +108,7 @@ public sealed partial class RequestDatabase
         var search = (query.Search ?? string.Empty).Trim();
         if (search.Length > 0)
         {
-            where.Add("(Title LIKE @search ESCAPE '\\' OR SeriesName LIKE @search ESCAPE '\\' OR Reporters LIKE @search ESCAPE '\\')");
+            where.Add("(Title LIKE @search ESCAPE '\\' OR SeriesName LIKE @search ESCAPE '\\' OR EXISTS (SELECT 1 FROM json_each(Reporters) WHERE json_extract(value, '$.UserName') LIKE @search ESCAPE '\\'))");
         }
 
         var clause = where.Count > 0 ? "WHERE " + string.Join(" AND ", where) : string.Empty;

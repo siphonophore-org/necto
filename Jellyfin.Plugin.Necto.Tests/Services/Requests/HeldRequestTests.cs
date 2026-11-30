@@ -29,7 +29,7 @@ public sealed class HeldRequestTests : IDisposable
         => new() { Type = RequestType.Movie, Title = "Movie " + tmdb, Year = 2020, ProviderIds = new() { ["Tmdb"] = tmdb.ToString(System.Globalization.CultureInfo.InvariantCulture) } };
 
     /// <summary>
-    /// With Radarr down, a movie request is made and waits for it, said to wait for Radarr; once Radarr answers and
+    /// With Radarr down, a movie request is made and waits for it, said to wait for Radarr. Once Radarr answers and
     /// doesn't have the movie, it waits for approval as any other.
     /// True: a server that's down for a while doesn't turn requesters away.
     /// False: requests would be refused whenever Radarr is restarting, or held for ever.

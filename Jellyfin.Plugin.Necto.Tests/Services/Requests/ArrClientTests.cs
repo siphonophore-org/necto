@@ -206,6 +206,40 @@ public sealed class ArrClientTests : IDisposable
     }
 
     /// <summary>
+    /// What the download queue says is kept as a code with its percent, never as English words.
+    /// True: each page shows a request's progress in its viewer's language.
+    /// False: progress would show in English to every viewer.
+    /// </summary>
+    /// <param name="state">The queue's state.</param>
+    /// <param name="progress">How much is downloaded.</param>
+    /// <param name="expected">The code kept.</param>
+    [Theory]
+    [InlineData("importing", 0.5, "Importing")]
+    [InlineData("failedPending", null, "Retrying")]
+    [InlineData("paused", 0.5, "Paused")]
+    [InlineData("delay", null, "Queued")]
+    [InlineData("downloading", 0.404, "DownloadingPercent:40")]
+    [InlineData(null, null, "Downloading")]
+    public void QueueText_State_IsACode(string? state, double? progress, string expected)
+        => Assert.Equal(expected, ArrClient.QueueText(state, progress));
+
+    /// <summary>
+    /// A title counted in parts is kept as a code with both counts, or the state once none or all have files.
+    /// True: each page shows "3/10 episodes" in its viewer's language.
+    /// False: progress would show in English to every viewer.
+    /// </summary>
+    /// <param name="have">The parts with files.</param>
+    /// <param name="wanted">The parts wanted.</param>
+    /// <param name="expected">The code kept.</param>
+    [Theory]
+    [InlineData(0, 10, "Searching")]
+    [InlineData(3, 10, "Episodes:3:10")]
+    [InlineData(10, 10, "AwaitingScan")]
+    [InlineData(0, 0, "Searching")]
+    public void CountText_Parts_IsACode(int have, int wanted, string expected)
+        => Assert.Equal(expected, ArrClient.CountText("Episodes", have, wanted));
+
+    /// <summary>
     /// Sonarr's special is found by the day it aired, then by its number.
     /// True: TMDb's third special finds Sonarr's episode of the same day, under another number.
     /// False: the wrong special would be fetched, or none.

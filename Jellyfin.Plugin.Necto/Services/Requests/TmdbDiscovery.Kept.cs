@@ -6,23 +6,18 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
 /// <content>
 /// TMDb's answers in the server's cache folder (cache/requests/tmdb), one file each, so what was kept is still there
 /// after a restart, and what memory let go of can be read again without asking TMDb. A file is named by a hash of what
-/// was asked and holds the answer as TMDb gave it; when it was written is when the answer was kept. No key and nothing
+/// was asked and holds the answer as TMDb gave it. When it was written is when the answer was kept. No key and nothing
 /// about users is in any of it.
 /// </content>
 public sealed partial class TmdbDiscovery
 {
-    /// <summary>The most bytes of TMDb's answers kept in the cache folder; past it, answers are kept in memory only until the next refresh.</summary>
+    /// <summary>The most bytes of TMDb's answers kept in the cache folder. Past it, answers are kept in memory only until the next refresh.</summary>
     internal const long MaxKeptOnDisk = 512L * 1024 * 1024;
 
     // What the folder holds, in bytes: counted on start and after each refresh, then added to as answers are kept.
@@ -143,7 +138,7 @@ public sealed partial class TmdbDiscovery
             {
                 try
                 {
-                    // A part still being written is seconds old; an older one was left by a write that never finished.
+                    // A part still being written is seconds old. An older one was left by a write that never finished.
                     var isPart = file.Extension == ".part";
                     if (isPart ? DateTime.UtcNow - file.LastWriteTimeUtc > TimeSpan.FromMinutes(5) : file.LastWriteTimeUtc < beforeUtc)
                     {

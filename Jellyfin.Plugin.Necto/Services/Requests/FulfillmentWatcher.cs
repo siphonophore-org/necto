@@ -10,11 +10,6 @@ using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
@@ -93,7 +88,7 @@ public sealed class FulfillmentWatcher : IHostedService, IDisposable
             return;
         }
 
-        // The first change starts the wait; later ones for the same title within it ride along.
+        // The first change starts the wait. Later ones for the same title within it ride along.
         // The latest of a burst is checked: a new item's later updates carry the provider ids its first didn't.
         // One whose check has just taken it starts a wait of its own.
         var now = DateTime.UtcNow;

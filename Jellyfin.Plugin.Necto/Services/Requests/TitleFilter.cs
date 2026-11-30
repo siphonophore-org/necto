@@ -2,17 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
 /// <summary>
 /// What a list of titles is narrowed to, as the web client's library filters narrow a library: whether the library has
-/// them, where they stand with requests, movies or shows, and genres. Within each, any choice matches; across them, all
+/// them, where they stand with requests, movies or shows, and genres. Within each, any choice matches. Across them, all
 /// must. Nothing chosen leaves a list as it is.
 /// </summary>
 public sealed class TitleFilter
@@ -38,16 +34,16 @@ public sealed class TitleFilter
     /// <summary>Gets every state a title can be in, in the order the filters list them.</summary>
     public static IReadOnlyList<string> States { get; } = [NotRequested, Requested, Approved, Monitored, Downloaded];
 
-    /// <summary>Gets or sets whether titles must be in the library (true) or not (false); null for either.</summary>
+    /// <summary>Gets or sets whether titles must be in the library (true) or not (false). Null for either.</summary>
     public bool? InLibrary { get; set; }
 
-    /// <summary>Gets the states a title must be in, one of; empty for any.</summary>
+    /// <summary>Gets the states a title must be in, one of. Empty for any.</summary>
     public HashSet<string> StatesWanted { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Gets the types a title must be, one of; empty for either.</summary>
+    /// <summary>Gets the types a title must be, one of. Empty for either.</summary>
     public HashSet<RequestType> Types { get; } = new();
 
-    /// <summary>Gets the genres a title must have, one of; empty for any.</summary>
+    /// <summary>Gets the genres a title must have, one of. Empty for any.</summary>
     public HashSet<string> Genres { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Gets the sorts a list can be read in, besides TMDb's own order (most popular first).</summary>
@@ -56,22 +52,22 @@ public sealed class TitleFilter
     /// <summary>Gets the runtimes a title can be filtered by: under 90 minutes, 90 to 120, over two hours.</summary>
     public static IReadOnlyList<string> Runtimes { get; } = ["Short", "Medium", "Long"];
 
-    /// <summary>Gets or sets the order a list TMDb discovers is read in (one of <see cref="Sorts"/>); null for most popular first.</summary>
+    /// <summary>Gets or sets the order a list TMDb discovers is read in (one of <see cref="Sorts"/>). Null for most popular first.</summary>
     public string? Sort { get; set; }
 
-    /// <summary>Gets the decades a title must be from, one of, by their first year (1990 for the 1990s, 1900 for anything before 1970); empty for any.</summary>
+    /// <summary>Gets the decades a title must be from, one of, by their first year (1990 for the 1990s, 1900 for anything before 1970). Empty for any.</summary>
     public HashSet<int> Decades { get; } = new();
 
-    /// <summary>Gets or sets the least TMDb rating a title must have, out of ten; null for any.</summary>
+    /// <summary>Gets or sets the least TMDb rating a title must have, out of ten. Null for any.</summary>
     public int? MinRating { get; set; }
 
-    /// <summary>Gets the runtimes a title must be, one of (see <see cref="Runtimes"/>); empty for any. Only lists TMDb discovers can be narrowed by them.</summary>
+    /// <summary>Gets the runtimes a title must be, one of (see <see cref="Runtimes"/>). Empty for any. Only lists TMDb discovers can be narrowed by them.</summary>
     public HashSet<string> RuntimesWanted { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Gets the original languages a title must be in, one of, as ISO 639-1 codes; empty for any.</summary>
+    /// <summary>Gets the original languages a title must be in, one of, as ISO 639-1 codes. Empty for any.</summary>
     public HashSet<string> Languages { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Gets the streaming services, by TMDb's ids, a title must be on, one of, in the server's country; empty for any. Only lists TMDb discovers can be narrowed by them.</summary>
+    /// <summary>Gets the streaming services, by TMDb's ids, a title must be on, one of, in the server's country. Empty for any. Only lists TMDb discovers can be narrowed by them.</summary>
     public HashSet<int> Providers { get; } = new();
 
     /// <summary>Gets a value indicating whether it leaves every title in (in whatever order).</summary>

@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Jellyfin.Plugin.Necto.Services.Requests;
 using Xunit;
 

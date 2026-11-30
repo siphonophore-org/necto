@@ -666,6 +666,26 @@ public sealed class RequestServiceTests : IDisposable
     }
 
     /// <summary>
+    /// Someone who may see requesters is told who already asked, from the plugin's strings.
+    /// True: the refusal names the requester in the viewer's language.
+    /// False: the refusal would be English for every viewer.
+    /// </summary>
+    [Fact]
+    public async Task SubmitAsync_RepeatSeenByOneWhoSeesRequesters_NamesTheRequester()
+    {
+        var viewer = H.AddUser("viewer");
+        var watcher = H.Access(H.AddUser("watcher"));
+        watcher.SeeRequesters = true;
+        await Submit(viewer, 603);
+
+        var (request, error) = await H.Requests.SubmitAsync(watcher, Movie(603), CancellationToken.None, SendWait);
+
+        Assert.Null(request);
+        Assert.Equal(StolonTranslations.Format(TranslationKeys.RequestsErrorNamedRequested, null, "viewer"), error);
+        Assert.Equal("viewer already requested this.", error);
+    }
+
+    /// <summary>
     /// The open request limit and the movie quota from the user's group are held to.
     /// True: a requester at their group's limit is refused with a reason.
     /// False: a group's limits would not hold.

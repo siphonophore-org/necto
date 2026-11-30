@@ -1,10 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests.Models;
 
@@ -22,7 +17,7 @@ public class EpisodeInfo
     /// <summary>Gets or sets what happens in it.</summary>
     public string? Overview { get; set; }
 
-    /// <summary>Gets or sets when it aired, or will; null when not yet known.</summary>
+    /// <summary>Gets or sets when it aired, or will. Null when not yet known.</summary>
     public DateTime? AirDate { get; set; }
 
     /// <summary>Gets or sets a still from it, when TMDb has one.</summary>

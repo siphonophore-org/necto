@@ -12,11 +12,7 @@ using System.Threading.Tasks;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller.Configuration;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
@@ -101,7 +97,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <summary>The most questions asked of TMDb at once.</summary>
     internal const int MaxInFlight = 16;
 
-    /// <summary>How many questions a second TMDb is asked at most, over time; under its own limit of about 50.</summary>
+    /// <summary>How many questions a second TMDb is asked at most, over time. Under its own limit of about 50.</summary>
     internal const double RequestsPerSecond = 40;
 
     /// <summary>How long a question TMDb failed to answer (its own error, or no answer) isn't asked again.</summary>
@@ -129,7 +125,7 @@ public sealed partial class TmdbDiscovery : IDisposable
 
     /// <summary>
     /// Gets a page of a TMDb list of movies or shows, as search results. A show carries its TVDB id too when it's already
-    /// known; none is looked up here, as the library, Sonarr's library read and requests all match a show by its TMDb id,
+    /// known. None is looked up here, as the library, Sonarr's library read and requests all match a show by its TMDb id,
     /// and where only a TVDB id will do (a request, a show's page) it's added then.
     /// </summary>
     /// <param name="type">Movies or shows.</param>
@@ -150,7 +146,7 @@ public sealed partial class TmdbDiscovery : IDisposable
 
         var parameters = new Dictionary<string, string>(query, StringComparer.Ordinal) { ["page"] = Math.Max(page, 1).ToString(CultureInfo.InvariantCulture) };
         // A built-in home row's first pages are kept under the row itself by the daily refresh, as the list behind one
-        // changes with the date (Upcoming); further pages, and every other list, under what TMDb is asked.
+        // changes with the date (Upcoming). Further pages, and every other list, under what TMDb is asked.
         var body = RowPage(row, page) ?? await GetAsync(path, parameters, cancellationToken).ConfigureAwait(false);
         if (body is null)
         {
@@ -187,7 +183,7 @@ public sealed partial class TmdbDiscovery : IDisposable
 
     // A title's details with its credits and age ratings, in one answer: its page, what it can be browsed
     // by and its genres all read this one. A show's credits are every season's, not only the latest's.
-    // A show's every-season credits can be large, so only its page asks for them; its links and genres read it without.
+    // A show's every-season credits can be large, so only its page asks for them. Its links and genres read it without.
     // Its page also asks for its videos, for a trailer: in the server's language, else English, else any.
     private Task<JsonObject?> TitleAsync(RequestType type, string tmdbId, CancellationToken cancellationToken, bool credits = false, bool fresh = false)
         => GetAsync(TitlePath(type, tmdbId), TitleQuery(type, credits), cancellationToken, fresh);
@@ -233,7 +229,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <param name="type">Movie or show.</param>
     /// <param name="ids">The title's ids.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The details; null when TMDb can't be asked, doesn't know the title, or didn't answer.</returns>
+    /// <returns>The details. Null when TMDb can't be asked, doesn't know the title, or didn't answer.</returns>
     public async Task<TmdbTitle?> TitleDetailsAsync(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
         // TMDb has no music: artists and albums are Lidarr's.
@@ -248,7 +244,7 @@ public sealed partial class TmdbDiscovery : IDisposable
             return null;
         }
 
-        // A show's aggregate credits list each person once, with their roles and jobs across its episodes; the most
+        // A show's aggregate credits list each person once, with their roles and jobs across its episodes. The most
         // episodes first, for its crew.
         var isMovie = type == RequestType.Movie;
         var credits = body[isMovie ? "credits" : "aggregate_credits"] as JsonObject;
@@ -298,7 +294,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <param name="type">Movies or shows.</param>
     /// <param name="query">The title.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The titles; null when TMDb can't be asked or didn't answer.</returns>
+    /// <returns>The titles. Null when TMDb can't be asked or didn't answer.</returns>
     public async Task<List<SearchResult>?> SearchAsync(RequestType type, string query, CancellationToken cancellationToken)
     {
         // TMDb has no music: artists and albums are Lidarr's.
@@ -320,7 +316,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <summary>Gets how many seasons a show has on TMDb, specials left out.</summary>
     /// <param name="ids">The show's ids.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The count; null when TMDb can't be asked or doesn't know the show.</returns>
+    /// <returns>The count. Null when TMDb can't be asked or doesn't know the show.</returns>
     public async Task<int?> SeasonCountAsync(IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
         => Available && await TmdbIdAsync(RequestType.Series, ids, cancellationToken).ConfigureAwait(false) is { } tmdbId
             && await TitleAsync(RequestType.Series, tmdbId, cancellationToken).ConfigureAwait(false) is { Count: > 0 } body
@@ -349,7 +345,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <param name="type">Movie or show.</param>
     /// <param name="ids">The title's ids.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The title; null when TMDb can't be asked or doesn't know it.</returns>
+    /// <returns>The title. Null when TMDb can't be asked or doesn't know it.</returns>
     public async Task<TmdbDescription?> DescribeAsync(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
         // TMDb has no music: artists and albums are Lidarr's.
@@ -413,7 +409,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// </summary>
     /// <param name="ids">The show's ids.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The seasons; null when TMDb can't be asked or doesn't know the show.</returns>
+    /// <returns>The seasons. Null when TMDb can't be asked or doesn't know the show.</returns>
     public async Task<List<SeasonInfo>?> SeasonsAsync(IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
         if (!Available || await TmdbIdAsync(RequestType.Series, ids, cancellationToken).ConfigureAwait(false) is not { } tmdbId
@@ -442,7 +438,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <param name="ids">The show's ids.</param>
     /// <param name="season">The season's number.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The season; null when TMDb can't be asked or doesn't know it.</returns>
+    /// <returns>The season. Null when TMDb can't be asked or doesn't know it.</returns>
     public async Task<SeasonEpisodes?> EpisodesAsync(IReadOnlyDictionary<string, string> ids, int season, CancellationToken cancellationToken)
     {
         if (!Available || season < 0 || season > 1000 || await TmdbIdAsync(RequestType.Series, ids, cancellationToken).ConfigureAwait(false) is not { } tmdbId
@@ -495,7 +491,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// </summary>
     /// <param name="tmdbId">The person's TMDb id.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The person; null when TMDb can't be asked or doesn't know them.</returns>
+    /// <returns>The person. Null when TMDb can't be asked or doesn't know them.</returns>
     public async Task<TmdbPerson?> PersonAsync(string tmdbId, CancellationToken cancellationToken)
     {
         if (!Available || !tmdbId.All(char.IsAsciiDigit)
@@ -534,7 +530,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <summary>Gets a collection of movies from TMDb, its movies in release order, in one request.</summary>
     /// <param name="id">The collection's TMDb id.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The collection; null when TMDb can't be asked or doesn't know it.</returns>
+    /// <returns>The collection. Null when TMDb can't be asked or doesn't know it.</returns>
     public async Task<TmdbMovieSet?> CollectionAsync(int id, CancellationToken cancellationToken)
     {
         if (!Available || id <= 0
@@ -556,7 +552,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <summary>Gets the streaming services TMDb knows in the server's country for a type, most prominent first.</summary>
     /// <param name="type">Movies or shows.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The services by id and name, with their logos; empty when TMDb can't be asked.</returns>
+    /// <returns>The services by id and name, with their logos. Empty when TMDb can't be asked.</returns>
     public async Task<List<TmdbChoice>> ProvidersAsync(RequestType type, CancellationToken cancellationToken)
     {
         var region = Locale().Region ?? "US";
@@ -583,7 +579,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <param name="type">Movies or shows.</param>
     /// <param name="query">For keywords, studios and collections, the name.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The choices; empty when there are none or TMDb can't be asked.</returns>
+    /// <returns>The choices. Empty when there are none or TMDb can't be asked.</returns>
     public async Task<List<TmdbChoice>> ChoicesAsync(string kind, RequestType type, string? query, CancellationToken cancellationToken)
     {
         switch (kind)
@@ -608,7 +604,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <summary>Finds people by name on TMDb, the most popular first, in one request.</summary>
     /// <param name="query">The name.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The people; null when TMDb can't be asked or didn't answer.</returns>
+    /// <returns>The people. Null when TMDb can't be asked or didn't answer.</returns>
     public async Task<List<TmdbCredit>?> SearchPeopleAsync(string query, CancellationToken cancellationToken)
     {
         if (!Available || await GetAsync("search/person", new Dictionary<string, string> { ["query"] = query, ["include_adult"] = "false" }, cancellationToken).ConfigureAwait(false) is not { } body)
@@ -629,7 +625,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <param name="type">Movie or show.</param>
     /// <param name="tmdbId">The title's TMDb id.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The links; empty when TMDb couldn't be asked.</returns>
+    /// <returns>The links. Empty when TMDb couldn't be asked.</returns>
     public async Task<List<BrowseLink>> LinksAsync(RequestType type, string tmdbId, CancellationToken cancellationToken)
     {
         var body = await TitleAsync(type, tmdbId, cancellationToken).ConfigureAwait(false);
@@ -689,7 +685,7 @@ public sealed partial class TmdbDiscovery : IDisposable
             : null;
     }
 
-    // A movie or show's TMDb id by its IMDb id, from TMDb's find; null when TMDb knows none of that type.
+    // A movie or show's TMDb id by its IMDb id, from TMDb's find. Null when TMDb knows none of that type.
     private async Task<string?> ByImdbAsync(RequestType type, string imdbId, CancellationToken cancellationToken)
     {
         var body = await GetAsync("find/" + Uri.EscapeDataString(imdbId), new Dictionary<string, string> { ["external_source"] = "imdb_id" }, cancellationToken).ConfigureAwait(false);
@@ -717,7 +713,7 @@ public sealed partial class TmdbDiscovery : IDisposable
         var clean = ProviderIds.Clean(ids);
         if (!clean.TryGetValue(ProviderIds.Tmdb, out var tmdbId))
         {
-            // A show known by its TVDB id is looked up by it; anything else TMDb can't know.
+            // A show known by its TVDB id is looked up by it. Anything else TMDb can't know.
             if (type != RequestType.Series || !clean.TryGetValue(ProviderIds.Tvdb, out var tvdb))
             {
                 return new List<string>();
@@ -745,7 +741,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <summary>Gets every genre TMDb has for movies, shows or both, by name, for filtering by.</summary>
     /// <param name="types">The types.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The names, sorted; empty without TMDb.</returns>
+    /// <returns>The names, sorted. Empty without TMDb.</returns>
     public async Task<List<string>> GenreNamesAsync(IEnumerable<RequestType> types, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(types);
@@ -782,7 +778,7 @@ public sealed partial class TmdbDiscovery : IDisposable
             region.Length == 2 ? region : null);
     }
 
-    /// <summary>Maps one title of a TMDb list as a search result; null when it has no id or name.</summary>
+    /// <summary>Maps one title of a TMDb list as a search result. Null when it has no id or name.</summary>
     /// <param name="type">Movie or show.</param>
     /// <param name="item">The title as TMDb lists it.</param>
     /// <param name="genres">TMDb's genre names by id.</param>
@@ -917,9 +913,9 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// afresh from TMDb into the cache, then lets go of everything kept before: what the page was used for since the
     /// last refresh. Nothing is let go of if TMDb doesn't answer in full.
     /// </summary>
-    /// <param name="rows">The home rows, by key: a built-in one names itself as its list's row; one of the server's own doesn't.</param>
+    /// <param name="rows">The home rows, by key: a built-in one names itself as its list's row. One of the server's own doesn't.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>How many titles were kept; 0 when TMDb didn't answer in full.</returns>
+    /// <returns>How many titles were kept. 0 when TMDb didn't answer in full.</returns>
     public async Task<int> RefreshStoreAsync(IEnumerable<(string Row, TmdbList List)> rows, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(rows);
@@ -951,7 +947,7 @@ public sealed partial class TmdbDiscovery : IDisposable
 
     private async Task<int> StoreAsync(IEnumerable<(string Row, TmdbList List)> rows, CancellationToken cancellationToken)
     {
-        // Everything read from here on is kept after this; a moment's room for a clock or a file time that rounds.
+        // Everything read from here on is kept after this. A moment's room for a clock or a file time that rounds.
         var before = DateTime.UtcNow - TimeSpan.FromSeconds(5);
         foreach (var type in new[] { RequestType.Movie, RequestType.Series })
         {
@@ -973,7 +969,7 @@ public sealed partial class TmdbDiscovery : IDisposable
                 if (await GetAsync(list.Path, parameters, cancellationToken, fresh: true).ConfigureAwait(false) is not { } body)
                 {
                     // A row of the server's own TMDb won't list (what it picks by is gone, say) is left out, and read
-                    // as it's shown; a built-in one leaves everything as it was.
+                    // as it's shown. A built-in one leaves everything as it was.
                     if (list.Row is not null)
                     {
                         return 0;
@@ -1019,7 +1015,7 @@ public sealed partial class TmdbDiscovery : IDisposable
         }
 
         // Answered in full: the built-in rows' pages are kept under the rows themselves, all at once, so a refresh that
-        // stopped part way never leaves rows from two days; then everything kept before this refresh goes.
+        // stopped part way never leaves rows from two days. Then everything kept before this refresh goes.
         foreach (var (key, page) in kept)
         {
             await KeepAsync(key, JsonSerializer.SerializeToUtf8Bytes(page)).ConfigureAwait(false);
@@ -1056,7 +1052,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     /// <summary>Gets a show's TVDB id from TMDb, kept once found.</summary>
     /// <param name="tmdb">The show's TMDb id.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The TVDB id; null when TMDb has none yet or didn't answer.</returns>
+    /// <returns>The TVDB id. Null when TMDb has none yet or didn't answer.</returns>
     internal async Task<string?> TvdbIdAsync(string tmdb, CancellationToken cancellationToken)
     {
         if (KnownTvdbId(tmdb) is { } tvdb)
@@ -1078,7 +1074,7 @@ public sealed partial class TmdbDiscovery : IDisposable
             _tvdbIds.Clear();
         }
 
-        // Only an id found is kept for good; a show with none yet is asked about again.
+        // Only an id found is kept for good. A show with none yet is asked about again.
         if (found is not null)
         {
             _tvdbIds[tmdb] = found;
@@ -1138,7 +1134,7 @@ public sealed partial class TmdbDiscovery : IDisposable
         return (body?["results"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Select(r => Int(r["id"])?.ToString(CultureInfo.InvariantCulture)).OfType<string>();
     }
 
-    // One TMDb answer, from the cache when it's kept there; fresh asks TMDb even so, and keeps the new answer. Null
+    // One TMDb answer, from the cache when it's kept there. Fresh asks TMDb even so, and keeps the new answer. Null
     // when there's no key, or TMDb didn't answer.
     private async Task<JsonObject?> GetAsync(string path, Dictionary<string, string> query, CancellationToken cancellationToken, bool fresh = false)
     {
@@ -1161,7 +1157,7 @@ public sealed partial class TmdbDiscovery : IDisposable
             return null;
         }
 
-        // One fetch however many callers ask at once; each stops waiting when it's cancelled.
+        // One fetch however many callers ask at once. Each stops waiting when it's cancelled.
         var fetching = _fetching.GetOrAdd(key, _ => new Lazy<Task<JsonElement?>>(() => FetchOnceAsync(key, path, apiKey)));
         return await fetching.Value.WaitAsync(cancellationToken).ConfigureAwait(false) is { } body ? JsonObject.Create(body) : null;
     }
@@ -1231,7 +1227,7 @@ public sealed partial class TmdbDiscovery : IDisposable
         }
     }
 
-    // Fetches one TMDb answer and keeps it; at most 15 seconds once asked, whoever is waiting. Waits its
+    // Fetches one TMDb answer and keeps it. At most 15 seconds once asked, whoever is waiting. Waits its
     // turn first, among every question being asked of TMDb.
     private async Task<JsonElement?> FetchAsync(string key, string path, string apiKey)
     {
@@ -1342,7 +1338,7 @@ public sealed partial class TmdbDiscovery : IDisposable
         public long Bytes { get; } = bytes;
     }
 
-    // An answer as it's kept, from memory, else from the cache folder (and then in memory again); null when it isn't
+    // An answer as it's kept, from memory, else from the cache folder (and then in memory again). Null when it isn't
     // kept, or was kept too long ago to use.
     private KeptAnswer? Find(string key)
     {
@@ -1354,7 +1350,7 @@ public sealed partial class TmdbDiscovery : IDisposable
         return ReadKept(key) is { } read ? Remember(key, read.Body, read.Bytes, read.SavedUtc) : null;
     }
 
-    // Keeps an answer, in memory and in the cache folder; null when it isn't JSON's object.
+    // Keeps an answer, in memory and in the cache folder. Null when it isn't JSON's object.
     private async Task<JsonElement?> KeepAsync(string key, byte[] bytes)
     {
         JsonElement body;
@@ -1404,7 +1400,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     }
 
     // Lets answers go from memory until they take three quarters of what may be kept there, the longest kept first.
-    // One trim at a time; any other fetch finding too much kept leaves it to that one.
+    // One trim at a time. Any other fetch finding too much kept leaves it to that one.
     private void Trim()
     {
         if (Interlocked.Exchange(ref _trimming, 1) == 1)

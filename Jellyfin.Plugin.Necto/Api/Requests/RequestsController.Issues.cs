@@ -7,8 +7,6 @@ using Siphonophore.Stolon;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
 using Jellyfin.Plugin.Necto.Services.Issues;
@@ -238,12 +236,7 @@ public partial class RequestsController
             return NotFound();
         }
 
-        if (GetAccess(asCaller: true) is not { } admin)
-        {
-            return Forbid();
-        }
-
-        var (issue, error) = _issues!.Decide(admin, issueId, what, body?.Note);
+        var (issue, error) = _issues!.Decide(GetAccess(asCaller: true)!, issueId, what, body?.Note);
         return issue is null ? BadRequest(new { Error = error }) : Ok(issue);
     }
 
@@ -285,14 +278,14 @@ public partial class RequestsController
             return off;
         }
 
-        if (GetAccess() is not { } access || (!access.ReportIssues && !editing) || !access.IssuesEnabled)
+        if (GetAccess() is not { } access || (!access.ReportIssues && !editing))
         {
             return Forbid();
         }
 
         if (access.UserId == Guid.Empty)
         {
-            return BadRequest(new { Error = "Name the user to report for with userId." });
+            return BadRequest(new { Error = StolonTranslations.Get(TranslationKeys.IssuesErrorNameUser, Language) });
         }
 
         var (issue, error) = change(access);

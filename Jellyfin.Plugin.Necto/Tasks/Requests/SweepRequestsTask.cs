@@ -4,12 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Siphonophore.Stolon;
 using MediaBrowser.Model.Tasks;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests;
-using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Tasks.Requests;
 
