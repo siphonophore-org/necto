@@ -13,7 +13,7 @@ A type can be requested only while a server is set up for it: movies with a Rada
 
 ### Waiting for a Server
 
-A request is still made while its own server is set up but does not answer. Another server of the type, such as a second 4K Radarr that is offline, holds nothing up. It waits as **Waiting for Radarr**, or the name of its server, on the request page and in the **Requests** tool, and an administrator can approve or reject it meanwhile. Necto asks its server again every two minutes, at each **Refresh status**, and when an administrator approves it. Once the server answers:
+A request is still made while its own server is set up but does not answer. Another server of the type, such as a second 4K Radarr that is offline, holds nothing up. It waits as **Waiting for Radarr**, or the name of its server, on the request page and in the **Requests** tool, and an administrator can approve or reject it meanwhile. Necto asks its server again every two minutes, at each **Refresh request status**, and when an administrator approves it. Once the server answers:
 
 * A title the server already looks after is rejected, with the reason "This is already waiting to download."
 * An artist or album Lidarr cannot find is rejected, with Lidarr's reason.
@@ -195,16 +195,16 @@ A webhook gets the request's id, status, type, and its TMDb, TVDB, IMDb, and lib
 
 | Task | Default | What it does |
 | :--- | :--- | :--- |
-| **Verify requests** | At startup and daily | Marks requests available once their titles are in the library |
-| **Refresh status** | Hourly | Goes on with requests waiting for a server that answers again, reads download progress, retries refused requests, sends reminders, and rejects requests past **Reject after (days)** |
-| **Refresh discovery** | Daily | Reads the request page's rows from TMDb again, and which titles Radarr and Sonarr have |
+| **Verify requests in the library** | At startup and daily | Marks requests available once their titles are in the library |
+| **Refresh request status** | Hourly | Goes on with requests waiting for a server that answers again, reads download progress, retries refused requests, sends reminders, and rejects requests past **Reject after (days)** |
+| **Refresh request discovery** | Daily | Reads the request page's rows from TMDb again, and which titles Radarr and Sonarr have |
 | **Clean up requests** | Daily | Removes finished requests past **Keep finished requests (days)**, and TMDb images no request uses |
 
 Requests also turn available as soon as their titles are scanned in.
 
 ## Troubleshooting
 
-**Troubleshooting > Requests** runs each scheduled task now. **Verify requests** and then **Refresh status** check every open request against the library, Radarr, Sonarr, and Lidarr at once.
+**Troubleshooting > Requests** runs each scheduled task now. **Verify requests in the library** and then **Refresh request status** check every open request against the library, Radarr, Sonarr, and Lidarr at once.
 
 ![Requests troubleshooting](screenshots/troubleshooting/Requests.png)
 
@@ -213,8 +213,8 @@ Requests also turn available as soon as their titles are scanned in.
 | A request stays **Failed** | Open the server in **Settings > Requests**, then select **Test and load options** |
 | A request says **Waiting for Radarr** | Radarr did not answer when it was made. Check that Radarr is running, and the request goes on within minutes of Radarr answering |
 | An approved request never reaches Radarr | Check the server's **Address** and **API key**, and that one server of the type is the **Default server** |
-| A title is in the library but the request is not available | Run **Verify requests**, or select **Mark available** on the request |
-| The request page's rows are empty | Check that TMDb can be reached, then run **Refresh discovery** |
+| A title is in the library but the request is not available | Run **Verify requests in the library**, or select **Mark available** on the request |
+| The request page's rows are empty | Check that TMDb can be reached, then run **Refresh request discovery** |
 | A user cannot request | Check that one of their groups has **Allow requests** and the type they want |
 | The request page looks off after a Jellyfin update | The server log names the classes the web client does not style |
 

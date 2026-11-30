@@ -36,7 +36,7 @@ public class CleanupIssuesTask : PluginScheduledTask
     public override string Description => ServerWording.Get(TranslationKeys.IssuesHelpCleanupTask);
 
     /// <inheritdoc />
-    public override string Category => ServerWording.Get(TranslationKeys.TabIssues);
+    public override string Category => TaskGroups.Maintenance;
 
     /// <inheritdoc />
     public override Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)

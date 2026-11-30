@@ -42,7 +42,7 @@ public sealed class CheckStorageTaskTests : IDisposable
         var triggers = task.GetDefaultTriggers().ToList();
 
         Assert.Equal("NectoStorageCheck", task.Key);
-        Assert.Equal("Necto", task.Category);
+        Assert.Equal("Application", task.Category);
         Assert.Contains(triggers, t => t.Type == TaskTriggerInfoType.IntervalTrigger && t.IntervalTicks == TimeSpan.FromMinutes(30).Ticks);
         Assert.Contains(triggers, t => t.Type == TaskTriggerInfoType.StartupTrigger);
     }

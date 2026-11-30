@@ -38,7 +38,7 @@ public sealed class NectoTaskTests : IDisposable
         await task.ExecuteAsync(new Progress<double>(), default);
 
         Assert.Equal("NectoInviteExpiry", task.Key);
-        Assert.Equal("Disable expired invites", task.Name);
+        Assert.Equal("Expire invites", task.Name);
         Assert.Equal(TaskTriggerInfoType.DailyTrigger, Assert.Single(task.GetDefaultTriggers()).Type);
         Assert.False(_h.Config.Configuration.Invites.Single().Enabled);
     }
@@ -54,7 +54,7 @@ public sealed class NectoTaskTests : IDisposable
         var task = new PolicyTemplatesTask(_h.Templates, FakeServerConfig.Create());
 
         Assert.Equal("NectoPolicyTemplates", task.Key);
-        Assert.Equal("Apply group Jellyfin settings", task.Name);
+        Assert.Equal("Apply group settings", task.Name);
         Assert.Equal(new[] { TaskTriggerInfoType.StartupTrigger, TaskTriggerInfoType.DailyTrigger }, task.GetDefaultTriggers().Select(t => t.Type));
     }
 

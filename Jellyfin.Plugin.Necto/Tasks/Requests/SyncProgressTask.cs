@@ -36,7 +36,7 @@ public class SyncProgressTask : PluginScheduledTask
     public override string Description => ServerWording.Get(TranslationKeys.RequestsTaskSyncDescription);
 
     /// <inheritdoc />
-    public override string Category => ServerWording.Get(TranslationKeys.TabRequests);
+    public override string Category => TaskGroups.Library;
 
     // Runs every hour. Logging each run would bury the task log.
     /// <inheritdoc />

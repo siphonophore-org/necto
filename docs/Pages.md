@@ -171,7 +171,7 @@ An API key reads and writes a store as an administrator with no user, so it owns
 
 ![Pages troubleshooting](screenshots/troubleshooting/Pages.png)
 
-* **Scheduled tasks** has **Run now** beside **Apply page store retention**, which runs the retention task.
+* **Scheduled tasks** has **Run now** beside **Clean up page stores**, which runs the retention task.
 * **Repairs** has **Check now** beside **Check the settings**, which asks the server whether the saved pages, images, and stores would save again, and why not.
 * **Repairs** also has a row for each store with its records and limit. **Clear** asks first, then deletes every record in the store. A settings backup cannot bring them back. A store that does not accept calls cannot be counted or cleared.
 
@@ -207,7 +207,7 @@ A store with **Notify administrators** on sends these events. Who receives them 
 
 | Task | What it does | Runs |
 | :--- | :--- | :--- |
-| **Apply page store retention** | Removes records past the retention set on their store | Every 6 hours |
+| **Clean up page stores** | Removes records past the retention set on their store | Every 6 hours |
 
 A read or write drops a store's expired records too, so the task is for stores nobody touches.
 

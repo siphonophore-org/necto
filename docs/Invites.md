@@ -99,7 +99,7 @@ A member removes only their own invites, and **Remove** asks first. A viewer who
 
 ## Troubleshooting
 
-**Troubleshooting > Invites** holds **Disable expired invites** under **Scheduled tasks**, with **Run now**.
+**Troubleshooting > Invites** holds **Expire invites** under **Scheduled tasks**, with **Run now**.
 
 ![Invites troubleshooting](screenshots/troubleshooting/Invites.png)
 
@@ -115,7 +115,7 @@ A member removes only their own invites, and **Remove** asks first. A viewer who
 
 | Task | What it does | Runs |
 | :--- | :--- | :--- |
-| **Disable expired invites** | Disables every invite whose expiry date has come | Daily at midnight |
+| **Expire invites** | Disables every invite whose expiry date has come | Daily at midnight |
 
 An invite stops working on its expiry date before the task runs.
 

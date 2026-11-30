@@ -47,6 +47,9 @@ public sealed class StoreRetentionTask : PluginScheduledTask
         => StolonTranslations.Get(TranslationKeys.PagesTaskRetentionDescription, StolonTranslations.ServerLanguage(_config));
 
     /// <inheritdoc />
+    public override string Category => TaskGroups.Maintenance;
+
+    /// <inheritdoc />
     public override Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(progress);

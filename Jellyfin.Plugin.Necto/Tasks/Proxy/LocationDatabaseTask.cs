@@ -43,6 +43,9 @@ public sealed class LocationDatabaseTask : PluginScheduledTask
     public override string Description => ServerText.Get(TranslationKeys.ProxyTaskRefreshLocationsDescription);
 
     /// <inheritdoc />
+    public override string Category => TaskGroups.Application;
+
+    /// <inheritdoc />
     public override async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(progress);

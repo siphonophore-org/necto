@@ -611,7 +611,7 @@ function buildTroubleshooting(content, ctx) {
         status,
         h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderScheduledTasks') }),
         nectoModule.createResetGroup([
-            nectoModule.createResetRow({ icon: 'public', label: t.tr('ProxyTaskExternal'), help: t.tr('ProxyTaskExternalHelp'), button: t.tr('ButtonRunTask'), action: 'task-external' }),
+            nectoModule.createResetRow({ icon: 'public', label: t.tr('ProxyTestOutside'), help: t.tr('ProxyTaskExternalHelp'), button: t.tr('ButtonRunTask'), action: 'task-external' }),
             nectoModule.createResetRow({ icon: 'verified_user', label: t.tr('ProxyTaskCertificates'), help: t.tr('ProxyTaskCertificatesHelp'), button: t.tr('ButtonRunTask'), action: 'task-certificates' }),
             nectoModule.createResetRow({ icon: 'map', label: t.tr('ProxyTaskLocations'), help: t.tr('ProxyTaskLocationsHelp'), button: t.tr('ButtonRunTask'), action: 'task-locations' })
         ]).element,

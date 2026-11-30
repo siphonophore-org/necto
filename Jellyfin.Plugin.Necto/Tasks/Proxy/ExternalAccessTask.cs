@@ -53,13 +53,16 @@ public sealed class ExternalAccessTask : PluginScheduledTask
     }
 
     /// <inheritdoc />
-    public override string Name => ServerText.Get(TranslationKeys.ProxyTaskExternal);
+    public override string Name => ServerText.Get(TranslationKeys.ProxyTestOutside);
 
     /// <inheritdoc />
     public override string Key => "NectoProxyExternalAccess";
 
     /// <inheritdoc />
     public override string Description => ServerText.Get(TranslationKeys.ProxyTaskVerifyExternalAccessDescription);
+
+    /// <inheritdoc />
+    public override string Category => TaskGroups.Application;
 
     /// <inheritdoc />
     public override async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)

@@ -49,7 +49,7 @@ public sealed class PasswordRulesTask : PluginScheduledTask
     public override string Description => StolonTranslations.Get(TranslationKeys.TaskApplyPasswordRulesDescription, StolonTranslations.ServerLanguage(_serverConfig));
 
     /// <inheritdoc />
-    public override string Category => "Necto";
+    public override string Category => TaskGroups.Maintenance;
 
     /// <inheritdoc />
     public override async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)

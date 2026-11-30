@@ -132,7 +132,7 @@ test('running the expiry checks asks first, and Cancel starts nothing', async fu
     row.click();
     await settle(50);
     var dialog = dialogText(opened.dom);
-    assert.equal(dialog.title, 'Process expired and inactive users');
+    assert.equal(dialog.title, 'Apply account rules');
     assert.match(dialog.body, /A deleted user cannot come back\./);
     clickDialogButton(opened.dom, 'Cancel');
     await settle(50);

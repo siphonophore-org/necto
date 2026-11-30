@@ -42,7 +42,7 @@ public sealed class CheckStorageTask : PluginScheduledTask
     public override string Description => StolonTranslations.Get(TranslationKeys.StorageTaskCheckStorageDescription, StolonTranslations.ServerLanguage(_config));
 
     /// <inheritdoc />
-    public override string Category => "Necto";
+    public override string Category => TaskGroups.Application;
 
     /// <inheritdoc />
     public override async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)

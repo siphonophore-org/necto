@@ -13,7 +13,7 @@ This page sets up remote access with **DDNS** and **Proxy**, through the two rou
 1. Open **DDNS** and select **Add record**.
 2. Pick your **Provider**, enter the account details it asks for, and set **Zone** to `example.com`.
 3. Turn on **Follow the proxy's host names**, so every internet route you add later is kept pointed at this server.
-4. Select **Save**. To send it at once, select **Update now** beside **Update every record** in **Troubleshooting > DDNS**. The row shows **Up to date** once the provider took the address.
+4. Select **Save**. To send it at once, select **Update now** beside **Update DDNS** in **Troubleshooting > DDNS**. The row shows **Up to date** once the provider took the address.
 
 ## 2. Turn the Proxy On
 
@@ -50,7 +50,7 @@ Open **Proxy**, select the Jellyfin route, and in its **Trust** part select **Tr
 
 ## 5. Check From Outside
 
-Open **Troubleshooting**, then **Proxy**, and under **Repairs** select **Test connection** beside **Test from outside**. A few places on the internet try the first internet route's HTTPS port, and the Proxy page's **Checks** tab lists which connected. The **Check from the internet** task runs the same check every hour, and logs when access is lost.
+Open **Troubleshooting**, then **Proxy**, and under **Repairs** select **Test connection** beside **Test from outside**. A few places on the internet try the first internet route's HTTPS port, and the Proxy page's **Checks** tab lists which connected. The **Test from outside** task runs the same check every hour, and logs when access is lost.
 
 ## Next Steps
 

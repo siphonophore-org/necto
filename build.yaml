@@ -25,6 +25,7 @@ changelog:
   - "An invite's name keeps up to 100 characters and its welcome message up to 2,000"
   - "Request progress, script run history, and VPN, Storage, and Scripts errors show in your language"
   - "Menu links take only http and https addresses"
+  - "Scheduled tasks sit in Jellyfin's own Application, Library, and Maintenance groups, with shorter names such as Update DDNS"
   - "Page routes refuse link-local and cloud metadata addresses"
   - "The Proxy page stops refreshing while every route is off, and Troubleshooting loads only the tools that are on"
   fixed:

@@ -35,7 +35,7 @@ public class SweepRequestsTask : PluginScheduledTask
     public override string Description => ServerWording.Get(TranslationKeys.RequestsTaskSweepDescription);
 
     /// <inheritdoc />
-    public override string Category => ServerWording.Get(TranslationKeys.TabRequests);
+    public override string Category => TaskGroups.Library;
 
     /// <inheritdoc />
     public override async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)

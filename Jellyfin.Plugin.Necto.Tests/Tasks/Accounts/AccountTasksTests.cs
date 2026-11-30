@@ -25,7 +25,7 @@ public class AccountTasksTests
         var task = new AccountRulesTask(new AccountRuleService(new FakeConfigurationStore(), users.Manager, new FakeActivity().Logger, FakeServerConfig.Create(), NullLogger<AccountRuleService>.Instance), FakeServerConfig.Create());
 
         Assert.Equal("NectoAccountRules", task.Key);
-        Assert.Equal("Process expired and inactive users", task.Name);
+        Assert.Equal("Apply account rules", task.Name);
         Assert.Equal(TaskTriggerInfoType.DailyTrigger, Assert.Single(task.GetDefaultTriggers()).Type);
     }
 
@@ -41,7 +41,7 @@ public class AccountTasksTests
         var task = new SessionCleanupTask(new SessionCleanupService(new FakeConfigurationStore(), users.Manager, InterfaceStub.Create<MediaBrowser.Controller.Devices.IDeviceManager>().Proxy, InterfaceStub.Create<MediaBrowser.Controller.Session.ISessionManager>().Proxy, new FakeActivity().Logger, FakeServerConfig.Create(), NullLogger<SessionCleanupService>.Instance), FakeServerConfig.Create());
 
         Assert.Equal("NectoSessionCleanup", task.Key);
-        Assert.Equal("Clean expired sessions", task.Name);
+        Assert.Equal("Clean up sessions", task.Name);
         Assert.Equal(TaskTriggerInfoType.DailyTrigger, task.GetDefaultTriggers().Single().Type);
     }
 }

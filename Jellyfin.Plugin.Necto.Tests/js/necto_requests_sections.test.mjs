@@ -351,7 +351,7 @@ test('Troubleshooting runs each Requests task now, and the Issues clean up on it
     globalThis.ApiClient.getScheduledTask = function () { return Promise.resolve({ State: 'Idle' }); };
     var section = opened.section('requests');
 
-    assert.deepEqual(texts(section, '.stolon-reset-info > div:first-child'), ['Verify requests', 'Refresh status', 'Refresh discovery', 'Clean up requests']);
+    assert.deepEqual(texts(section, '.stolon-reset-info > div:first-child'), ['Verify requests in the library', 'Refresh request status', 'Refresh request discovery', 'Clean up requests']);
     section.querySelector('[data-action="run-RequestsSweep"]').click();
     await settle(50);
     assert.deepEqual(started, ['sweep']);

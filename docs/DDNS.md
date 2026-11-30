@@ -55,7 +55,7 @@ Cloudflare, DigitalOcean, Duck DNS, and Porkbun can also publish the TXT record 
 
 | Setting | Default | What it does |
 | :--- | :--- | :--- |
-| **Enable DDNS** | Off | Keeps each record pointed at the server's public IP. Off updates no record, on schedule or by **Update every record**, and keeps every record. |
+| **Enable DDNS** | Off | Keeps each record pointed at the server's public IP. Off updates no record, on schedule or by **Update DDNS**, and keeps every record. |
 | **IPv4 detection URLs** | ipify, icanhazip, Amazon, ident.me | Services that reply with the IPv4 address, one per line. Two must agree before an address is used, and plain http is refused. |
 | **IPv6 detection URLs** | ipify, icanhazip, ident.me | The same for IPv6. |
 | **Skip internal addresses** | On | Never publishes a private, loopback, or CGNAT address. |
@@ -66,16 +66,16 @@ Cloudflare, DigitalOcean, Duck DNS, and Porkbun can also publish the TXT record 
 
 ## Troubleshooting
 
-**Troubleshooting > DDNS** holds **Update every record** under **Scheduled tasks**, and a reset row for each record under **Repairs**. Why the last run could not find the public IP shows on the DDNS page.
+**Troubleshooting > DDNS** holds **Update DDNS** under **Scheduled tasks**, and a reset row for each record under **Repairs**. Why the last run could not find the public IP shows on the DDNS page.
 
 ![DDNS troubleshooting](screenshots/troubleshooting/DDNS.png)
 
-* **Update now**, on **Update every record**, updates each enabled record now, whatever its interval, and says how many were updated and how many failed.
+* **Update now**, on **Update DDNS**, updates each enabled record now, whatever its interval, and says how many were updated and how many failed.
 * **Reset** beside a record asks first, then clears its pause, failure count, and last pushed address, so the next run pushes it again. **Repairs** hides while there is no record.
 
 ## Scheduled Task
 
-**Update every record** runs every 5 minutes and at startup. It checks only the records whose interval has passed. Change its schedule under **Dashboard > Scheduled Tasks**.
+**Update DDNS** runs every 5 minutes and at startup. It checks only the records whose interval has passed. Change its schedule under **Dashboard > Scheduled Tasks**.
 
 ## Notifications
 

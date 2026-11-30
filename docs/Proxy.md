@@ -240,7 +240,7 @@ The description under **Country rule** says what the picked rule does and, for *
 
 ![Proxy troubleshooting](screenshots/troubleshooting/Proxy.png)
 
-* **Check from the internet**, **Renew certificates**, and **Update the location database** run their tasks at once.
+* **Test from outside**, **Renew certificates**, and **Update location database** run their tasks at once.
 * **Test from outside** sends the first internet route's name to [check-host.net](https://check-host.net), which tries to connect to its HTTPS port from a few countries. Only the name and port are sent.
 * **Restart the proxy** stops it and starts it again, such as after a port was freed.
 * **Reset the proxy settings** puts every listener and protection value back to its default. It lists the settings that change and asks first. The routes, **Trusted networks**, the block list, and the country rule with its countries stay.
@@ -252,8 +252,8 @@ The description under **Country rule** says what the picked rule does and, for *
 | Task | Default schedule | What it does |
 | :--- | :--- | :--- |
 | **Renew certificates** | Daily at 03:00 | Asks Let's Encrypt for certificates that are missing or within 30 days of expiry, reloads files, and warns two weeks before a certificate expires. |
-| **Check from the internet** | Every hour | Runs the outside check and logs when access is lost and when it returns. |
-| **Update the location database** | Weekly | Downloads the newest location database. |
+| **Test from outside** | Every hour | Runs the outside check and logs when access is lost and when it returns. |
+| **Update location database** | Weekly | Downloads the newest location database. |
 
 ## Notifications
 

@@ -62,7 +62,7 @@ A refused change shows the reason on the password form, and writes "Password cha
 ### Expiry
 
 * **Expire members on a date** disables or deletes members once the date comes.
-* **Expiry date** sets the day. The next **Process expired and inactive users** task run on or after it expires members.
+* **Expiry date** sets the day. The next **Apply account rules** task run on or after it expires members.
 * **Expiration method** sets what happens. **Disable the account** can be undone. **Delete the account** removes each member and their data for good.
 
 ### Inactivity
@@ -72,7 +72,7 @@ A refused change shows the reason on the password form, and writes "Password cha
 
 ### Session Management
 
-* **Clean up old sessions** logs out members' devices that go too long without checking in, each time **Clean expired sessions** runs.
+* **Clean up old sessions** logs out members' devices that go too long without checking in, each time **Clean up sessions** runs.
 * Each rule sets **Applies to** and **Days before logout**. **All clients** covers every client, **Only these clients** covers the picked ones, and **All except these clients** covers the rest.
 * **Clients** and **Other clients** show only while a rule picks clients, and a rule for **All clients** saves no client list.
 * **Clients** lists the clients seen on the server, from its devices and sessions, and the common Jellyfin clients, to pick from. **Other clients** takes any other name.
@@ -96,7 +96,7 @@ A refused change shows the reason on the password form, and writes "Password cha
 * **Subtitle mode** explains the picked mode under it.
 * While the group sets **Library access** to some libraries, the library order and the library lists of **Home** leave out the libraries members cannot see. A library left out keeps its place and its choices.
 * **Preferences** starts with when the preferences are written. **Maintain** writes them on every save and sync, so members always match the group. **On join only** writes them once, as a user joins the group, and leaves members free to change them after.
-* The settings are written when a group is saved, when a user is created or joins through an invite, when the server starts, and daily, with the **Apply group Jellyfin settings** task. A setting changed by hand on a member's Jellyfin page goes back to the group's on the next sync, while a row on **Member** is never touched.
+* The settings are written when a group is saved, when a user is created or joins through an invite, when the server starts, and daily, with the **Apply group settings** task. A setting changed by hand on a member's Jellyfin page goes back to the group's on the next sync, while a row on **Member** is never touched.
 * A group that sets **Disable this user** off never turns on an account its expiry or inactivity turned off.
 
 ## Tool Permissions
@@ -116,10 +116,10 @@ A new group starts with **Pages** on **Permissive**. Which users a script runs f
 
 | Task | What it does | Runs |
 | :--- | :--- | :--- |
-| **Process expired and inactive users** | Disables or deletes users whose groups have expired, and disables inactive users | Daily at midnight |
-| **Clean expired sessions** | Logs out devices past their group's session window | Daily at midnight |
+| **Apply account rules** | Disables or deletes users whose groups have expired, and disables inactive users | Daily at midnight |
+| **Clean up sessions** | Logs out devices past their group's session window | Daily at midnight |
 | **Apply password rules** | Drops administrators and deleted users from the groups, and moves users onto or off password rules | When the server starts |
-| **Apply group Jellyfin settings** | Writes each user's group Jellyfin settings onto their account | When the server starts, and daily at midnight |
+| **Apply group settings** | Writes each user's group Jellyfin settings onto their account | When the server starts, and daily at midnight |
 
 ## Settings
 
@@ -139,10 +139,10 @@ The Groups page shows its counts above two tabs, **Groups** with the list, and *
 
 ![Groups troubleshooting](screenshots/troubleshooting/Groups.png)
 
-* **Run now** beside **Process expired and inactive users** asks first, then runs the task. A deleted user cannot come back, so the row is red.
-* **Run now** beside **Clean expired sessions** runs the task.
+* **Run now** beside **Apply account rules** asks first, then runs the task. A deleted user cannot come back, so the row is red.
+* **Run now** beside **Clean up sessions** runs the task.
 * **Apply** beside **Apply password rules** moves users onto or off password rules by their group.
-* **Apply** beside **Apply group Jellyfin settings** writes each user's group Jellyfin settings onto them, and reports how many took them.
+* **Apply** beside **Apply group settings** writes each user's group Jellyfin settings onto them, and reports how many took them.
 
 | Reason | What to do |
 | :--- | :--- |

@@ -20,9 +20,6 @@ namespace Jellyfin.Plugin.Necto.Tasks.Scripts;
 /// </summary>
 public abstract class ScriptScheduledTask : IScheduledTask, IConfigurableScheduledTask
 {
-    /// <summary>The category every script's task is listed under.</summary>
-    public const string TaskCategory = "Scripts";
-
     private ScriptRunner? _runner;
     private EventContextBuilder? _builder;
 
@@ -39,7 +36,7 @@ public abstract class ScriptScheduledTask : IScheduledTask, IConfigurableSchedul
     public string Description => Script()?.Description ?? string.Empty;
 
     /// <inheritdoc />
-    public string Category => TaskCategory;
+    public string Category => ServerText.Get(TranslationKeys.TabScripts);
 
     /// <summary>
     /// Gets a value indicating whether the task is left out of the dashboard: its script was deleted or is no

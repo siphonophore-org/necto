@@ -42,7 +42,7 @@ public sealed class PolicyTemplatesTask : PluginScheduledTask
     public override string Description => StolonTranslations.Get(TranslationKeys.GroupsTaskApplyTemplatesDescription, StolonTranslations.ServerLanguage(_serverConfig));
 
     /// <inheritdoc />
-    public override string Category => "Necto";
+    public override string Category => TaskGroups.Maintenance;
 
     /// <inheritdoc />
     public override Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
