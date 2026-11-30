@@ -7,7 +7,7 @@ import {
     createScriptsPage, createRepeater, createChipSelect, createTagInput, createComboBox, adornField, createCheckboxList, createUserMultiSelector, createSortableCardList,
     createChoiceGroup, createCopyField, createSliderField, createDurationField, bindSidecar, createToolTable, runBulk,
     createCollapsibleSection, confirmDialog, promptSidecar, openSidecar, generateGuid, downloadJson, pickJsonFile, setFieldState, SECRET_KEPT,
-    fieldGroups, fieldLabel, NUMERIC_FIELDS, operatorLabels, operationTypes, renderRunSummary, renderRunSteps, triggerKind, oneKind, t
+    fieldGroups, fieldLabel, NUMERIC_FIELDS, operatorLabels, operationTypes, renderRunSummary, renderRunSteps, triggerKind, oneKind, checkCommandPath, t
 } from './configurationpage?name=necto_scripts_common.js';
 import { createRunHistory } from './configurationpage?name=necto_scripts_sections.js';
 import { createToolTabs } from './configurationpage?name=necto_shared.js';
@@ -229,8 +229,6 @@ export default function (view) {
         suppressWidgetEvents = false;
     }
 
-    // ---- Counts and selector ----
-
     // renderCounts
     // Counts the scripts in each state, in the words and colors of the rows' badges. A state with none is gray.
     function renderCounts() {
@@ -383,8 +381,6 @@ export default function (view) {
         return reloadScripts();
     }
 
-    // ---- Editor ----
-
     function renderEditor() {
         var script = current();
         if (!script) return;
@@ -410,8 +406,6 @@ export default function (view) {
         renderWarnings();
         renderSummaries();
     }
-
-    // ---- Sections ----
 
     // foldSections
     // Turns each marked section into a Stolon Collapsible Section led by its icon tile, its blocks a wide gap apart.
@@ -617,8 +611,6 @@ export default function (view) {
         Shared.setVisible('groupWarn', !all && !(script.GroupIds || []).length);
     }
 
-    // ---- Trigger options ----
-
     // renderTriggerOptions
     // Shows what the script's kind of trigger takes: the event list for Events, the address for Webhook, and the
     // task for Schedule.
@@ -677,8 +669,6 @@ export default function (view) {
             '  -H "Content-Type: application/json" \\\n' +
             '  -d \'{"title": "Example"}\'';
     }
-
-    // ---- Conditions ----
 
     function valueOptions(field) {
         if (field === 'User') return catalog.Users.map(function (u) { return { value: u.Id, label: u.Name }; });
@@ -886,8 +876,6 @@ export default function (view) {
         conditionsQuiet = false;
         renderConditionWarnings();
     }
-
-    // ---- Steps ----
 
     function operationSummary(op) {
         switch (op.Type) {
@@ -1240,16 +1228,11 @@ export default function (view) {
         var op = selectedOperation();
         var command = el('opFieldCommand');
         if (!op || !command) return;
-        setFieldState(command, 'info', t.tr('ScriptsStatusChecking'));
-        Shared.request('Scripts/CheckPath?path=' + encodeURIComponent(op.Command || ''), 'GET').then(function (check) {
-            var ok = check && check.Exists && !check.IsDirectory && check.IsExecutable;
-            setFieldState(command, ok ? 'success' : 'error', check ? check.Message : t.tr('ScriptsErrorNoAnswer'));
-        }).catch(function () {
-            setFieldState(command, 'error', t.tr('ScriptsErrorCheckPath'));
-        });
+        var asked = op.Command || '';
+        checkCommandPath(Shared, asked, function () {
+            return selectedOperation() === op && (op.Command || '') === asked && el('opFieldCommand') === command;
+        }, function (state, text) { setFieldState(command, state, text); });
     }
-
-    // ---- Secrets ----
 
     // secretItems
     // Turns a script's secrets into Repeater rows. A stored value stays on the server, and its row holds the kept
@@ -1315,8 +1298,6 @@ export default function (view) {
         edited();
     }
 
-    // ---- Variables and test ----
-
     // renderVariables
     // Gathers the variables the open script's steps can use: its triggers', its for-each, its steps' saved outputs,
     // the failure variables when another script runs it on failure, and its secrets. Each step text field lists them.
@@ -1360,6 +1341,8 @@ export default function (view) {
         renderSummaries();
     }
 
+    // runTest
+    // Runs the script as it stands in the editor once, without saving it, and shows each step's result in a sidecar.
     function runTest() {
         var script = current();
         var problem = validate(script);
@@ -1383,13 +1366,17 @@ export default function (view) {
             body.innerHTML = '';
             body.appendChild(renderRunSummary(Shared, run));
             body.appendChild(renderRunSteps(Shared, run));
-        }).catch(function () {
-            body.innerHTML = '<div class="stolon-error">' + esc(t.tr('ScriptsErrorTestFailed')) + '</div>';
+        }).catch(function (err) {
+            return Shared.errorText(err, t.tr('ScriptsErrorTestFailed')).then(function (text) {
+                body.innerHTML = '<div class="stolon-error">' + esc(text) + '</div>';
+            });
         }).finally(function () {
             button.disabled = false;
         });
     }
 
+    // runNow
+    // Starts the saved script right away and reports whether it started.
     function runNow() {
         var script = current();
         if (!script) return;
@@ -1402,14 +1389,14 @@ export default function (view) {
         button.disabled = true;
         Shared.request('Scripts/Run/' + script.Id, 'POST').then(function () {
             Shared.setStatus('scriptStatus', t.tr('ScriptsStatusRunStarted'), false, { timeout: 8000 });
-        }).catch(function () {
-            Shared.setStatus('scriptStatus', t.tr('ScriptsErrorRunFailed'), true);
+        }).catch(function (err) {
+            return Shared.errorText(err, t.tr('ScriptsErrorRunFailed')).then(function (text) {
+                Shared.setStatus('scriptStatus', text, true);
+            });
         }).finally(function () {
             button.disabled = false;
         });
     }
-
-    // ---- Save ----
 
     function validate(script) {
         if (!script.Name || !script.Name.trim()) return t.tr('ScriptsValidateNameMissing');
@@ -1497,8 +1484,6 @@ export default function (view) {
             throw new Error(t.tr('ScriptsErrorSaveRefused'));
         });
     }
-
-    // ---- New, rename, remove, import, export ----
 
     function blankScript(name) {
         return {
@@ -1737,8 +1722,6 @@ export default function (view) {
             Shared.setStatus('transferStatus', t.tr('ScriptsErrorImportJson'), true);
         });
     }
-
-    // ---- Wiring ----
 
     function bind() {
         foldSections();

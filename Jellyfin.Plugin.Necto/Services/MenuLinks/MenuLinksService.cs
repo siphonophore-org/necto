@@ -198,21 +198,24 @@ public sealed class MenuLinksService
         plugin.MutateConfiguration(c =>
         {
             var changed = false;
-            if (requests is not null && c.Requests is { } r && (r.MenuLinkName != requests.Name.Trim() || r.MenuLinkIcon != requests.Icon.Trim()))
+            if (requests is not null && c.Requests is { } r && (r.MenuLinkName != Trimmed(requests.Name) || r.MenuLinkIcon != Trimmed(requests.Icon)))
             {
-                r.MenuLinkName = requests.Name.Trim();
-                r.MenuLinkIcon = requests.Icon.Trim();
+                r.MenuLinkName = Trimmed(requests.Name);
+                r.MenuLinkIcon = Trimmed(requests.Icon);
                 changed = true;
             }
 
-            if (issues is not null && c.Issues is { } i && (i.MenuLinkName != issues.Name.Trim() || i.MenuLinkIcon != issues.Icon.Trim()))
+            if (issues is not null && c.Issues is { } i && (i.MenuLinkName != Trimmed(issues.Name) || i.MenuLinkIcon != Trimmed(issues.Icon)))
             {
-                i.MenuLinkName = issues.Name.Trim();
-                i.MenuLinkIcon = issues.Icon.Trim();
+                i.MenuLinkName = Trimmed(issues.Name);
+                i.MenuLinkIcon = Trimmed(issues.Icon);
                 changed = true;
             }
 
             return changed;
         });
     }
+
+    // A link's text without its spaces, or empty when the editor sent none.
+    private static string Trimmed(string? text) => (text ?? string.Empty).Trim();
 }

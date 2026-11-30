@@ -5,11 +5,11 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Mime;
-using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
+using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.Scripts;
 using Jellyfin.Plugin.Necto.Services.Scripts;
 using Siphonophore.Stolon;
@@ -32,9 +32,6 @@ namespace Jellyfin.Plugin.Necto.Api.Scripts;
 [Produces(MediaTypeNames.Application.Json)]
 public class ScriptsController : ControllerBase
 {
-    // The claim Jellyfin's authentication handler stores the signed-in user's ID under.
-    private const string UserIdClaim = "Jellyfin-UserId";
-
     private readonly ILibraryManager _libraryManager;
     private readonly IUserManager _userManager;
     private readonly ITaskManager _taskManager;
@@ -44,6 +41,7 @@ public class ScriptsController : ControllerBase
     private readonly SecretProtector _secrets;
     private readonly SecretVault _vault;
     private readonly ScriptDispatcher _dispatcher;
+    private readonly TimeProvider _time;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ScriptsController"/> class.
@@ -57,6 +55,7 @@ public class ScriptsController : ControllerBase
     /// <param name="secrets">Encrypts secrets sent with a test run.</param>
     /// <param name="vault">The stored secret values.</param>
     /// <param name="dispatcher">Queues a script a webhook asked for.</param>
+    /// <param name="time">The clock the history chart counts its days by.</param>
     public ScriptsController(
         ILibraryManager libraryManager,
         IUserManager userManager,
@@ -66,9 +65,11 @@ public class ScriptsController : ControllerBase
         HistoryStore history,
         SecretProtector secrets,
         SecretVault vault,
-        ScriptDispatcher dispatcher)
+        ScriptDispatcher dispatcher,
+        TimeProvider time)
     {
         _dispatcher = dispatcher;
+        _time = time ?? throw new ArgumentNullException(nameof(time));
         _secrets = secrets;
         _vault = vault;
         _libraryManager = libraryManager;
@@ -170,20 +171,21 @@ public class ScriptsController : ControllerBase
     public async Task<ActionResult<ScriptRun>> Test([FromBody] TestRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (ScriptConfig.IsOff())
+        var language = StolonTranslations.RequestLanguage(Request);
+        if (!ToolSwitches.IsOn(ToolSwitches.Scripts))
         {
-            return BadRequest(StolonTranslations.Get(TranslationKeys.ScriptsErrorOff, StolonTranslations.RequestLanguage(Request)));
+            return BadRequest(new ApiError(StolonTranslations.Get(TranslationKeys.ScriptsErrorOff, language)));
         }
 
         if (request.Script is null || !Enum.IsDefined(request.Trigger))
         {
-            return BadRequest(StolonTranslations.Get(TranslationKeys.ScriptsErrorScriptAndTriggerRequired, StolonTranslations.RequestLanguage(Request)));
+            return BadRequest(new ApiError(StolonTranslations.Get(TranslationKeys.ScriptsErrorScriptAndTriggerRequired, language)));
         }
 
         try
         {
             ConfigurationValidator.Normalize(request.Script);
-            ConfigurationValidator.Validate(request.Script);
+            ConfigurationValidator.Validate(request.Script, language);
 
             // Untouched secrets arrive as the kept sentinel, so they resolve against the saved script's vault.
             var stored = ScriptConfig.Current()?.Scripts.FirstOrDefault(s => s.Id == request.Script.Id);
@@ -191,11 +193,11 @@ public class ScriptsController : ControllerBase
         }
         catch (ArgumentException ex)
         {
-            return BadRequest(ex.Message);
+            return BadRequest(new ApiError(ex.Message));
         }
 
         var context = _builder.Sample(request.Trigger, request.Script.ForEach);
-        context.TesterId = Guid.TryParse(User.FindFirst(UserIdClaim)?.Value, out var tester) ? tester : Guid.Empty;
+        context.TesterId = Caller.UserId(User);
         return await _runner.RunAsync(request.Script, context, true, cancellationToken).ConfigureAwait(false);
     }
 
@@ -212,21 +214,22 @@ public class ScriptsController : ControllerBase
     public ActionResult RunNow([FromRoute] Guid id)
     {
         var language = StolonTranslations.RequestLanguage(Request);
-        if (ScriptConfig.IsOff())
+        if (!ToolSwitches.IsOn(ToolSwitches.Scripts))
         {
-            return BadRequest(StolonTranslations.Get(TranslationKeys.ScriptsErrorOff, language));
+            return BadRequest(new ApiError(StolonTranslations.Get(TranslationKeys.ScriptsErrorOff, language)));
         }
 
         var script = ScriptConfig.Current()?.Scripts.FirstOrDefault(s => s.Id == id);
         if (script is null)
         {
-            return NotFound(StolonTranslations.Get(TranslationKeys.ScriptsErrorScriptNotSaved, language));
+            return NotFound(new ApiError(StolonTranslations.Get(TranslationKeys.ScriptsErrorScriptNotSaved, language)));
         }
 
-        var user = Guid.TryParse(User.FindFirst(UserIdClaim)?.Value, out var userId) && userId != Guid.Empty ? _userManager.GetUserById(userId) : null;
+        var userId = Caller.UserId(User);
+        var user = userId != Guid.Empty ? _userManager.GetUserById(userId) : null;
         return _runner.TryEnqueue(new ScriptJob(script, _builder.FromManual(user)))
             ? Accepted()
-            : StatusCode(StatusCodes.Status503ServiceUnavailable, StolonTranslations.Get(TranslationKeys.ScriptsErrorTooManyRuns, language));
+            : StatusCode(StatusCodes.Status503ServiceUnavailable, new ApiError(StolonTranslations.Get(TranslationKeys.ScriptsErrorTooManyRuns, language)));
     }
 
     /// <summary>
@@ -245,7 +248,7 @@ public class ScriptsController : ControllerBase
     public async Task<ActionResult<object>> Webhook([FromRoute] string token, CancellationToken cancellationToken)
     {
         var script = FindByWebhookToken(token);
-        if (script is null || ScriptConfig.IsOff())
+        if (script is null || !ToolSwitches.IsOn(ToolSwitches.Scripts))
         {
             return NotFound();
         }
@@ -301,7 +304,7 @@ public class ScriptsController : ControllerBase
     [HttpGet("History/Days")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<HistoryDays> GetHistoryDays()
-        => _history.Days(DateTime.Now, 14);
+        => _history.Days(_time.GetLocalNow().DateTime, 14);
 
     /// <summary>
     /// Deletes the run history.
@@ -374,16 +377,18 @@ public class ScriptsController : ControllerBase
         return check;
     }
 
-    // Every enabled webhook script is compared in constant time, so a response's timing says nothing about how
-    // close a guessed token came.
-    private static ScriptDefinition? FindByWebhookToken(string? token)
+    /// <summary>
+    /// Finds the enabled webhook script a token belongs to. Every script is compared in constant time, so a response's
+    /// timing says nothing about how close a guessed token came.
+    /// </summary>
+    /// <param name="token">The token the caller sent, in any case.</param>
+    /// <returns>The script, or <c>null</c> when no script has the token.</returns>
+    internal static ScriptDefinition? FindByWebhookToken(string? token)
     {
-        var given = Encoding.UTF8.GetBytes((token ?? string.Empty).ToLowerInvariant());
         ScriptDefinition? found = null;
         foreach (var script in ScriptDispatcher.ScriptsFor(ScriptTrigger.Webhook))
         {
-            var expected = Encoding.UTF8.GetBytes(script.WebhookToken.ToLowerInvariant());
-            if (expected.Length > 0 && CryptographicOperations.FixedTimeEquals(given, expected))
+            if (SecretCompare.FixedTimeEquals(script.WebhookToken, token, StringComparison.OrdinalIgnoreCase))
             {
                 found = script;
             }

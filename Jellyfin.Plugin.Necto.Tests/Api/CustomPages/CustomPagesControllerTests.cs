@@ -7,15 +7,12 @@ using Jellyfin.Plugin.Necto.Api.CustomPages;
 using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.CustomPages;
 using Jellyfin.Plugin.Necto.Configuration.Groups;
-using Jellyfin.Plugin.Necto.Services.CustomPages;
 using Jellyfin.Plugin.Necto.Tests.Fakes;
 using Jellyfin.Plugin.Necto.Tests.Fakes.CustomPages;
-using MediaBrowser.Controller;
 using MediaBrowser.Controller.Net;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Siphonophore.Stolon;
 using Xunit;
 
 namespace Jellyfin.Plugin.Necto.Tests.Api.CustomPages;
@@ -238,7 +235,7 @@ public class CustomPagesControllerTests
     [Fact]
     public void LoaderMarkup_EncodesItsValues()
     {
-        var html = CustomPagesController.LoaderMarkup(new Dictionary<string, string> { ["SLUG"] = "p", ["TIER"] = "user", ["DENIED_MESSAGE"] = "No \"<b>\" here.", ["SIGN_IN_MESSAGE"] = "Sign in.", ["EXPIRED_MESSAGE"] = "Expired." });
+        var html = CustomPagesController.LoaderMarkup(new Dictionary<string, string> { ["SLUG"] = "p", ["TIER"] = "user", ["DENIED_MESSAGE"] = "No \"<b>\" here.", ["SIGN_IN_MESSAGE"] = "Sign in.", ["EXPIRED_MESSAGE"] = "Expired.", ["ERROR_TITLE"] = "Oops", ["ERROR_MESSAGE"] = "Reload." });
 
         Assert.Contains("data-slug=\"p\"", html, StringComparison.Ordinal);
         Assert.Contains("data-tier=\"user\"", html, StringComparison.Ordinal);

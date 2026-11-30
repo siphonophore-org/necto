@@ -7,6 +7,7 @@ using MediaBrowser.Controller.Events;
 using MediaBrowser.Controller.Events.Authentication;
 using MediaBrowser.Controller.Events.Updates;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Scripts;
@@ -32,6 +33,7 @@ public static class ScriptsServices
             provider.GetRequiredService<IServerConfigurationManager>(),
             provider.GetRequiredService<INotifier>()));
 
+        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<SecretVault>();
         services.AddSingleton<ScriptPaths>();
         services.AddSingleton<HistoryStore>();

@@ -12,7 +12,7 @@ A link opens in a sidecar with three fields.
 | :--- | :--- |
 | **Name** | The name the side menu shows |
 | **Icon** | A Material icon name. The grid under the field shows about 70 common icons, narrowed by what is typed, and selecting one puts its name in the field. Any other Material icon name can be typed. Blank shows the web client's default icon |
-| **Address** | What the link opens. It offers the Requests page, the Invites page, and each page of [Pages](Pages.md), and takes any other address |
+| **Address** | What the link opens. It offers the Requests page, the Invites page, and each page of [Pages](Pages.md), and takes any other `http` or `https` address or a path on this server. An address with another scheme, such as `javascript:`, is refused |
 
 **Done** keeps the change in the list, and **Remove** asks first, then takes the link out of the list. Neither writes the file until **Save**.
 

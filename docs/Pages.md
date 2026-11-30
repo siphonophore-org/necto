@@ -46,7 +46,7 @@ The page takes the web client's look before its own CSS: the web client's Noto S
 
 ![A page with no CSS of its own](screenshots/Custom%20Page.png)
 
-A page that needs a signed in viewer opens on the web client's loading screen. It finds this server's saved sign-in, matched by server id or by an address on this exact origin, asks for the page with it, and writes the page in. A viewer with no sign-in gets the same sign in as every Necto user page, and the page once they sign in. With **Remember me** on, the sign-in is kept for the web client too. One the page refuses sees **You cannot open this page**, and a page that went away, or an address with no page, shows **Page not found**.
+A page that needs a signed in viewer opens on the web client's loading screen. It finds this server's saved sign-in, matched by server id or by an address on this exact origin, asks for the page with it, and writes the page in. A viewer with no sign-in gets the same sign in as every Necto user page, and the page once they sign in. With **Remember me** on, the sign-in is kept for the web client too. One the page refuses sees **You cannot open this page**, and a page that went away, or an address with no page, shows **Page not found**. Any other answer from the server, such as an error, shows **Could not load the page**, and never the error's own body.
 
 ## Who May Open a Page
 
@@ -98,6 +98,7 @@ serverFetch('name', { method: 'POST', body: '...' })
 The call reaches `/pages/{slug}/api/{name}`, and the server forwards it to the target with the route's HTTP Basic credentials.
 
 * The target is fixed in the settings, so a page reaches only what you wired up. Only absolute `http` and `https` targets are taken.
+* A target on this server or its network, such as `localhost` or `192.168.1.20`, is reached. A link local or cloud metadata address, in `169.254.0.0/16` or `fe80::/10`, is refused with `502` and "Routes cannot reach link local or cloud metadata addresses.", checked after the target's name resolves.
 * A route reaches exactly its page's audience, checked before anything is forwarded.
 * The page's own request headers go to the target. The viewer's Jellyfin credentials and cookies never do.
 * The target's `ETag`, `Last-Modified`, `Content-Type`, `Content-Disposition`, `Content-Language`, `Content-Encoding`, `Content-Range`, `Accept-Ranges`, `Location`, `Retry-After`, `Link`, `Vary`, and custom `X-` headers come back. Anything that would act on the Jellyfin origin, such as `Set-Cookie`, is dropped. A document a browser could run script in comes back sandboxed.
@@ -180,6 +181,8 @@ An API key reads and writes a store as an administrator with no user, so it owns
 | The sign in form shows on every visit | Turn on **Remember me** when signing in, then open the page again |
 | "The saved password of the route *name* on the page *slug* could not be kept, since the route was renamed or points to another host. Enter the password again and save." | Enter the route's password again and save |
 | "The slug *slug* is kept for the pages' own routes. Pick another." | Pick another slug |
+| A route answers `502` with "Routes cannot reach link local or cloud metadata addresses." | Point the route at the service's own address on the server or the network |
+| **Could not load the page** on a **Signed in** page | Check the server log for the error, then reload the page |
 | A store answers as empty and refuses writes | Check the server log for the store file, repair or remove it, then restart Jellyfin |
 
 ## Notifications

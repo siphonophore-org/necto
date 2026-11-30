@@ -13,6 +13,21 @@ namespace Jellyfin.Plugin.Necto.Tests.Services.Scripts;
 
 public class ScriptScheduledTaskTests
 {
+    /// <summary>
+    /// A task whose script is gone reads under a translated name.
+    /// True: Scheduled Tasks shows the name in the server's language.
+    /// False: the dashboard shows English whatever the server's language.
+    /// </summary>
+    [Fact]
+    public void Name_ScriptGone_ReadsTheTranslatedName()
+    {
+        var task = new GoneTask();
+        task.Initialize(Guid.NewGuid(), null!, null!);
+
+        Assert.Equal(Jellyfin.Plugin.Necto.Services.Ddns.ServerText.Get(Siphonophore.Stolon.TranslationKeys.ScriptsTaskDeletedScript), task.Name);
+        Assert.Equal("Deleted script", task.Name);
+    }
+
     [Fact]
     public void AnIntervalScriptStartsWithAnIntervalTrigger()
     {
@@ -68,5 +83,9 @@ public class ScriptScheduledTaskTests
         Assert.Equal(
             new[] { Path.Combine("server", "config", "ScheduledTasks", name), Path.Combine("server", "data", "ScheduledTasks", name) },
             files);
+    }
+
+    private sealed class GoneTask : ScriptScheduledTask
+    {
     }
 }

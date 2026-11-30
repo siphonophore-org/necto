@@ -8,7 +8,9 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.Scripts;
+using Jellyfin.Plugin.Necto.Services.Ddns;
 using Siphonophore.Stolon;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -169,7 +171,7 @@ public class ScriptRunner : BackgroundService
                 {
                     Type = operation.Type,
                     Status = OperationStatus.Skipped,
-                    Message = "Skipped: its condition on {{" + ConditionEvaluator.StepVariable(operation.OnlyIfVariable) + "}} did not match."
+                    Message = ServerText.Format(TranslationKeys.ScriptsStepConditionSkipped, "{{" + ConditionEvaluator.StepVariable(operation.OnlyIfVariable) + "}}")
                 });
                 continue;
             }
@@ -200,11 +202,11 @@ public class ScriptRunner : BackgroundService
             var number = (index + 1).ToString(CultureInfo.InvariantCulture);
             if (result.Status == OperationStatus.Failed && !operation.ContinueOnError)
             {
-                skipRest = "Skipped because step " + number + " failed.";
+                skipRest = ServerText.Format(TranslationKeys.ScriptsStepSkippedAfterFailure, number);
             }
             else if (operation.Type == OperationType.StopScript)
             {
-                skipRest = "Skipped because the script stopped at step " + number + ".";
+                skipRest = ServerText.Format(TranslationKeys.ScriptsStepSkippedAfterStop, number);
             }
         }
 
@@ -273,7 +275,7 @@ public class ScriptRunner : BackgroundService
     }
 
     // Saves a command's output or an HTTP response under the step's name, for the steps after it. The history
-    // records the masked value; the steps and the environment get the real one.
+    // records the masked value, and the steps and the environment get the real one.
     private static void Capture(
         ScriptOperation operation,
         OperationResult result,
@@ -291,9 +293,9 @@ public class ScriptRunner : BackgroundService
         var found = OutputCapture.TryRead(result.Captured, operation.OutputJsonPath, out var value);
         Save(name, value);
         Save(name + "_STATUS", result.CapturedStatus ?? string.Empty);
-        result.Message += found
-            ? " Saved as {{" + name + "}}."
-            : " Nothing was saved as {{" + name + "}}: the output has no " + operation.OutputJsonPath.Trim() + ".";
+        result.Message += " " + (found
+            ? ServerText.Format(TranslationKeys.ScriptsStepSavedAs, "{{" + name + "}}")
+            : ServerText.Format(TranslationKeys.ScriptsStepNothingSaved, "{{" + name + "}}", operation.OutputJsonPath.Trim()));
 
         void Save(string key, string text)
         {
@@ -308,23 +310,23 @@ public class ScriptRunner : BackgroundService
     {
         if (!Guid.TryParse(op.ScriptId, out var id))
         {
-            return new OperationResult { Status = OperationStatus.Failed, Message = "No script is chosen." };
+            return new OperationResult { Status = OperationStatus.Failed, Message = ServerText.Get(TranslationKeys.ScriptsStepNoScriptChosen) };
         }
 
         var target = ScriptConfig.Current()?.Scripts.FirstOrDefault(s => s.Id == id);
         if (target is null)
         {
-            return new OperationResult { Status = OperationStatus.Failed, Message = "The chosen script no longer exists." };
+            return new OperationResult { Status = OperationStatus.Failed, Message = ServerText.Get(TranslationKeys.ScriptsStepScriptGone) };
         }
 
         if (!target.Enabled)
         {
-            return new OperationResult { Status = OperationStatus.Skipped, Message = "Not run: \"" + target.Name + "\" is disabled. A script only other scripts run can be enabled with no triggers." };
+            return new OperationResult { Status = OperationStatus.Skipped, Message = ServerText.Format(TranslationKeys.ScriptsStepScriptDisabled, target.Name) };
         }
 
         if (depth + 1 >= MaxScriptDepth)
         {
-            return new OperationResult { Status = OperationStatus.Failed, Message = "Not run: scripts may only run each other " + MaxScriptDepth.ToString(CultureInfo.InvariantCulture) + " levels deep." };
+            return new OperationResult { Status = OperationStatus.Failed, Message = ServerText.Format(TranslationKeys.ScriptsStepTooDeep, MaxScriptDepth.ToString(CultureInfo.InvariantCulture)) };
         }
 
         var nested = await RunAsync(target, context, isTest, depth + 1, null, cancellationToken).ConfigureAwait(false);
@@ -332,7 +334,7 @@ public class ScriptRunner : BackgroundService
         return new OperationResult
         {
             Status = nested.Succeeded ? OperationStatus.Succeeded : OperationStatus.Failed,
-            Message = "Ran \"" + target.Name + "\"" + (failed is null ? "." : ": " + failed.Message)
+            Message = failed is null ? ServerText.Format(TranslationKeys.ScriptsStepRanScript, target.Name) : ServerText.Format(TranslationKeys.ScriptsStepRanScriptFailed, target.Name, failed.Message)
         };
     }
 
@@ -351,7 +353,7 @@ public class ScriptRunner : BackgroundService
         ArgumentNullException.ThrowIfNull(job);
 
         // A run queued before Scripts was turned off is dropped.
-        if (ScriptConfig.IsOff())
+        if (!ToolSwitches.IsOn(ToolSwitches.Scripts))
         {
             return null;
         }
@@ -383,7 +385,9 @@ public class ScriptRunner : BackgroundService
 
         await RunFailureScriptAsync(job, failures, cancellationToken).ConfigureAwait(false);
         var failed = failures[0].Run.Operations.FirstOrDefault(o => o.Status == OperationStatus.Failed);
-        return "\"" + job.Script.Name + "\" failed" + (failed is null ? "." : ": " + failed.Message);
+        return failed is null
+            ? ServerText.Format(TranslationKeys.ScriptsRunFailed, job.Script.Name)
+            : ServerText.Format(TranslationKeys.ScriptsRunFailedBecause, job.Script.Name, failed.Message);
 
         void Note(ScriptRun run, EventContext context)
         {
@@ -418,7 +422,7 @@ public class ScriptRunner : BackgroundService
     // A run for each item or user that found none is still recorded, so the history shows the script came due.
     private void RecordNothingMatched(ScriptJob job)
     {
-        var what = job.Script.ForEach == ForEachMode.Items ? "item" : "user";
+        var items = job.Script.ForEach == ForEachMode.Items;
         var run = new ScriptRun
         {
             Id = Guid.NewGuid(),
@@ -427,12 +431,12 @@ public class ScriptRunner : BackgroundService
             Trigger = job.Context.Trigger,
             StartedUtc = DateTime.UtcNow,
             Succeeded = true,
-            Summary = job.Context.Summary + " · no " + what + " matched",
+            Summary = ServerText.Format(items ? TranslationKeys.ScriptsSummaryNoItemMatched : TranslationKeys.ScriptsSummaryNoUserMatched, job.Context.Summary),
             Variables = new Dictionary<string, string>(job.Context.Variables, StringComparer.Ordinal) { ["SCRIPT_NAME"] = job.Script.Name }
         };
         foreach (var operation in job.Script.Operations)
         {
-            run.Operations.Add(new OperationResult { Type = operation.Type, Status = OperationStatus.Skipped, Message = "Not run: no " + what + " matched." });
+            run.Operations.Add(new OperationResult { Type = operation.Type, Status = OperationStatus.Skipped, Message = ServerText.Get(items ? TranslationKeys.ScriptsStepNoItemMatched : TranslationKeys.ScriptsStepNoUserMatched) });
         }
 
         var historySize = ScriptConfig.Current()?.HistorySize ?? 200;
@@ -467,7 +471,7 @@ public class ScriptRunner : BackgroundService
 
         // The first failed run's own event, so a failure for one item hands that item to the handler.
         var context = failed.Copy();
-        context.Summary = "\"" + job.Script.Name + "\" failed · " + first.Summary;
+        context.Summary = ServerText.Format(TranslationKeys.ScriptsSummaryFailed, job.Script.Name, first.Summary);
         await RunAsync(handler, context, false, 1, extra, cancellationToken).ConfigureAwait(false);
     }
 }

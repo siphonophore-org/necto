@@ -118,4 +118,20 @@ public class ScriptSecretsTests
         var secrets = new Dictionary<string, string> { ["TOKEN"] = "abc123", ["SHORT"] = "x" };
         Assert.Equal("POST https://h/[SECRET_TOKEN] x", ScriptSecrets.Mask("POST https://h/abc123 x", secrets));
     }
+
+    /// <summary>
+    /// A secret is masked in the forms a step writes it, URL escaped in an address and JSON escaped in a body.
+    /// True: a run's history never shows the value, however the step encoded it.
+    /// False: a secret with a space, quote, or ampersand leaks in a request line or a JSON body.
+    /// </summary>
+    [Fact]
+    public void Mask_EscapedForms_AreMasked()
+    {
+        var secrets = new Dictionary<string, string> { ["TOKEN"] = "a b&\"c<d" };
+
+        Assert.Equal("GET https://h/?t=[SECRET_TOKEN]", ScriptSecrets.Mask("GET https://h/?t=a%20b%26%22c%3Cd", secrets));
+        Assert.Equal("{\"t\":\"[SECRET_TOKEN]\"}", ScriptSecrets.Mask("{\"t\":\"a b\\u0026\\u0022c\\u003Cd\"}", secrets));
+        Assert.Equal("{\"t\":\"[SECRET_TOKEN]\"}", ScriptSecrets.Mask("{\"t\":\"a b&\\\"c<d\"}", secrets));
+        Assert.Equal("[SECRET_TOKEN]", ScriptSecrets.Mask("a b&\"c<d", secrets));
+    }
 }

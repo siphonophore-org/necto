@@ -180,7 +180,7 @@ export function sendTest(shared, id, name, report, button) {
 // ctx [object]: shared is the Necto helper bag, and page the page handle.
 //
 // Output
-// [object]: A handle with load, apply, save, and destroy.
+// [object]: A handle with load, save, and destroy.
 function buildSettings(content, ctx) {
     var shared = ctx.shared;
     var t = shared.t;
@@ -392,7 +392,6 @@ function buildSettings(content, ctx) {
                 return shared.errorText(err, t.tr('NotificationsErrorLoadSettings')).then(function (text) { shared.setStatus(status, text, true); });
             });
         },
-        apply: function () { },
         save: function () {
             if (!settings) return Promise.reject(new Error(t.tr('NotificationsErrorLoadSettings')));
             return shared.request('Notifications/Settings', 'PUT', read()).then(function (saved) {

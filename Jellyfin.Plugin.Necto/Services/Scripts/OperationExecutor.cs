@@ -10,6 +10,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Necto.Configuration.Scripts;
+using Jellyfin.Plugin.Necto.Services.Ddns;
 using Siphonophore.Stolon;
 using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Library;
@@ -122,9 +123,9 @@ public partial class OperationExecutor
             OperationType.SignOutUser => SignOutUserAsync(state),
             OperationType.ScanLibraries => Task.FromResult(ScanLibraries()),
             OperationType.AppendToFile => AppendToFileAsync(operation, state, cancellationToken),
-            OperationType.RunScript => Task.FromResult(Result(OperationStatus.Failed, "Run script is handled by the runner.")),
-            OperationType.StopScript => Task.FromResult(Result(OperationStatus.Succeeded, "Stopped the script here.")),
-            _ => Task.FromResult(Result(OperationStatus.Failed, "Unknown step type."))
+            OperationType.RunScript => Task.FromResult(Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepRunScriptByRunner))),
+            OperationType.StopScript => Task.FromResult(Result(OperationStatus.Succeeded, Text(TranslationKeys.ScriptsStepStopped))),
+            _ => Task.FromResult(Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepUnknownType)))
         };
     }
 
@@ -140,7 +141,7 @@ public partial class OperationExecutor
             // could otherwise carry shell syntax. They reach the shell as environment variables instead.
             // On Windows the line is handed to cmd verbatim: ArgumentList would escape its quotes with
             // backslashes, which cmd does not understand. cmd expands %JF_...% before it parses the line, so
-            // there event values can carry cmd syntax; the docs say to read them inside a script instead.
+            // there event values can carry cmd syntax. The docs say to read them inside a script instead.
             if (OperatingSystem.IsWindows())
             {
                 startInfo.FileName = "cmd.exe";
@@ -160,7 +161,7 @@ public partial class OperationExecutor
             var steering = Placeholders.Names(op.Command).FirstOrDefault(name => SteersPath(state.Variables.GetValueOrDefault(name)));
             if (steering is not null)
             {
-                return Result(OperationStatus.Failed, "Not run: the value of {{" + steering + "}} holds a path, which would change which program runs. Pass it as an argument instead.");
+                return Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepPathInValue, "{{" + steering + "}}"));
             }
 
             var command = Placeholders.Fill(op.Command, state.Variables).Trim();
@@ -170,9 +171,7 @@ public partial class OperationExecutor
                 // see it rather than surfacing the platform's start error.
                 if (!File.Exists(command))
                 {
-                    return Result(
-                        OperationStatus.Failed,
-                        "The server cannot find " + command + ". Check the path, and that Jellyfin can reach it (in Docker, mount it into the container).");
+                    return Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepFileMissing, command));
                 }
 
                 scriptFile = Path.GetFullPath(command);
@@ -189,9 +188,7 @@ public partial class OperationExecutor
             // applies, so an argument holding cmd syntax could break out. Such a run is refused rather than risked.
             if (OperatingSystem.IsWindows() && IsBatchFile(command) && startInfo.ArgumentList.Any(a => a.IndexOfAny(CmdSpecialChars) >= 0))
             {
-                return Result(
-                    OperationStatus.Failed,
-                    "Not run: an argument for this batch file contains a character cmd treats as syntax (% \" & | < > ^). Read the value from the environment inside the script instead.");
+                return Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepBatchSyntax));
             }
         }
 
@@ -200,7 +197,7 @@ public partial class OperationExecutor
         {
             if (!Directory.Exists(workingDirectory))
             {
-                return Result(OperationStatus.Failed, "The server cannot find the working folder " + workingDirectory + ".");
+                return Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepWorkingFolderMissing, workingDirectory));
             }
 
             startInfo.WorkingDirectory = workingDirectory;
@@ -220,17 +217,17 @@ public partial class OperationExecutor
 
         if (result.StartError is not null)
         {
-            return Result(OperationStatus.Failed, "Could not start " + startInfo.FileName + ": " + result.StartError);
+            return Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepStartFailed, startInfo.FileName, result.StartError));
         }
 
         if (result.TimedOut)
         {
-            return Result(OperationStatus.Failed, "Timed out after " + Number(seconds) + " seconds and was stopped.", result.Output);
+            return Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepTimedOut, Number(seconds)), result.Output);
         }
 
         var finished = result.ExitCode == 0
-            ? Result(OperationStatus.Succeeded, "Exited with code 0.", result.Output)
-            : Result(OperationStatus.Failed, "Exited with code " + Number(result.ExitCode ?? -1) + ".", result.Output);
+            ? Result(OperationStatus.Succeeded, Text(TranslationKeys.ScriptsStepExited, Number(0)), result.Output)
+            : Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepExited, Number(result.ExitCode ?? -1)), result.Output);
         finished.Captured = result.Output;
         finished.CapturedStatus = Number(result.ExitCode ?? -1);
         return finished;
@@ -241,7 +238,7 @@ public partial class OperationExecutor
         var url = Placeholders.Fill(op.Url, state.Variables).Trim();
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
-            return Result(OperationStatus.Failed, "Not an http or https URL: " + url);
+            return Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepNotHttp, url));
         }
 
         var headers = new List<KeyValuePair<string, string>>();
@@ -290,21 +287,22 @@ public partial class OperationExecutor
         {
             if (last is null)
             {
-                return Result(OperationStatus.Failed, "Failed after " + Number(retries + 1) + " attempts: " + ex.Message);
+                return Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepFailedAfter, Number(retries + 1), ex.Message));
             }
 
             response = last;
         }
 
-        var text = response.Body.Length > MaxResponseChars ? response.Body[..MaxResponseChars] + "\n[response truncated]" : response.Body;
+        var text = response.Body.Length > MaxResponseChars ? response.Body[..MaxResponseChars] + "\n" + Text(TranslationKeys.ScriptsStepResponseTruncated) : response.Body;
 
         if (response.Status == 0)
         {
-            return Result(OperationStatus.Failed, (retries > 0 ? "No response after " + Number(retries + 1) + " attempts: " : "No response: ") + text);
+            return Result(OperationStatus.Failed, retries > 0 ? Text(TranslationKeys.ScriptsStepNoResponseAfter, Number(retries + 1), text) : Text(TranslationKeys.ScriptsStepNoResponse, text));
         }
 
-        var message = method + " " + uri.Host + " returned " + Number(response.Status)
-            + (!response.Ok && retries > 0 ? " after " + Number(retries + 1) + " attempts." : ".");
+        var message = !response.Ok && retries > 0
+            ? Text(TranslationKeys.ScriptsStepAnsweredAfter, method, uri.Host, Number(response.Status), Number(retries + 1))
+            : Text(TranslationKeys.ScriptsStepAnswered, method, uri.Host, Number(response.Status));
         var answered = Result(response.Ok ? OperationStatus.Succeeded : OperationStatus.Failed, message, text);
         answered.Captured = response.Body;
         answered.CapturedStatus = Number(response.Status);
@@ -317,16 +315,16 @@ public partial class OperationExecutor
         {
             if (string.IsNullOrEmpty(state.Context.SessionId))
             {
-                return Result(OperationStatus.Skipped, "This event has no session to send a message to.");
+                return Result(OperationStatus.Skipped, Text(TranslationKeys.ScriptsStepNoSessionForMessage));
             }
 
             await _sessionManager.SendMessageCommand(null, state.Context.SessionId, Message(op, state), cancellationToken).ConfigureAwait(false);
-            return Result(OperationStatus.Succeeded, "Sent the message to " + Describe(state) + ".");
+            return Result(OperationStatus.Succeeded, Text(TranslationKeys.ScriptsStepMessageSent, Describe(state)));
         }
 
         if (op.Target == MessageTarget.UserSessions && state.Context.UserIds.Count == 0)
         {
-            return Result(OperationStatus.Skipped, "This event has no user whose sessions could get the message.");
+            return Result(OperationStatus.Skipped, Text(TranslationKeys.ScriptsStepNoUserForMessage));
         }
 
         // A test never messages other people: its message for every session or every administrator goes only to
@@ -345,7 +343,7 @@ public partial class OperationExecutor
             .ToList();
         if (sessions.Count == 0)
         {
-            return Result(OperationStatus.Skipped, tester is null ? "No active session can receive messages." : "A test sends this message only to your own sessions, and none of them can receive messages.");
+            return Result(OperationStatus.Skipped, tester is null ? Text(TranslationKeys.ScriptsStepNoSessionReceives) : Text(TranslationKeys.ScriptsStepTestNoOwnSession));
         }
 
         var message = Message(op, state);
@@ -366,14 +364,16 @@ public partial class OperationExecutor
 
         return Result(
             sent > 0 ? OperationStatus.Succeeded : OperationStatus.Failed,
-            "Sent the message to " + Number(sent) + " of " + Number(sessions.Count) + (tester is null ? " sessions." : " of your sessions, since this is a test."));
+            tester is null
+                ? Text(TranslationKeys.ScriptsStepMessageSentCount, Number(sent), Number(sessions.Count))
+                : Text(TranslationKeys.ScriptsStepMessageSentTestCount, Number(sent), Number(sessions.Count)));
     }
 
     private async Task<OperationResult> StopPlaybackAsync(ScriptOperation op, RunState state, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(state.Context.SessionId))
         {
-            return Result(OperationStatus.Skipped, "This event has no session to stop.");
+            return Result(OperationStatus.Skipped, Text(TranslationKeys.ScriptsStepNoSessionToStop));
         }
 
         if (!string.IsNullOrWhiteSpace(op.Text))
@@ -383,14 +383,14 @@ public partial class OperationExecutor
 
         var request = new PlaystateRequest { Command = PlaystateCommand.Stop };
         await _sessionManager.SendPlaystateCommand(null, state.Context.SessionId, request, cancellationToken).ConfigureAwait(false);
-        return Result(OperationStatus.Succeeded, "Stopped playback on " + Describe(state) + ".");
+        return Result(OperationStatus.Succeeded, Text(TranslationKeys.ScriptsStepPlaybackStopped, Describe(state)));
     }
 
     private OperationResult RefreshMetadata(ScriptOperation op, RunState state)
     {
         if (state.Context.ItemId is not { } itemId)
         {
-            return Result(OperationStatus.Skipped, "This event has no item to refresh.");
+            return Result(OperationStatus.Skipped, Text(TranslationKeys.ScriptsStepNoItemToRefresh));
         }
 
         var mode = op.FullRefresh ? MetadataRefreshMode.FullRefresh : MetadataRefreshMode.Default;
@@ -403,7 +403,7 @@ public partial class OperationExecutor
         };
 
         _providerManager.QueueRefresh(itemId, options, RefreshPriority.Normal);
-        return Result(OperationStatus.Succeeded, "Queued a " + (op.FullRefresh ? "full" : "standard") + " metadata refresh of " + state.Context.Get("ITEM_NAME") + ".");
+        return Result(OperationStatus.Succeeded, op.FullRefresh ? Text(TranslationKeys.ScriptsStepRefreshFull, state.Context.Get("ITEM_NAME")) : Text(TranslationKeys.ScriptsStepRefreshStandard, state.Context.Get("ITEM_NAME")));
     }
 
     private OperationResult RunScheduledTask(ScriptOperation op, RunState state)
@@ -412,7 +412,7 @@ public partial class OperationExecutor
         var worker = _taskManager.ScheduledTasks.FirstOrDefault(t => string.Equals(t.ScheduledTask.Key, key, StringComparison.OrdinalIgnoreCase));
         if (worker is null)
         {
-            return Result(OperationStatus.Failed, "No scheduled task has the key " + key + ".");
+            return Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepNoTask, key));
         }
 
         // A task starting or finishing that queues itself would repeat forever, and so would tasks that queue
@@ -420,17 +420,17 @@ public partial class OperationExecutor
         var isTaskEvent = state.Context.Trigger is ScriptTrigger.TaskStarted or ScriptTrigger.TaskCompleted;
         if (isTaskEvent && string.Equals(state.Context.Get("TASK_KEY"), key, StringComparison.OrdinalIgnoreCase))
         {
-            return Result(OperationStatus.Skipped, "Not queued: this run was started by the same task, which would repeat forever.");
+            return Result(OperationStatus.Skipped, Text(TranslationKeys.ScriptsStepTaskLoop));
         }
 
         if (state.Context.QueuedByScript)
         {
-            return Result(OperationStatus.Skipped, "Not queued: this run was started by a task another script queued, and tasks queuing each other could repeat forever.");
+            return Result(OperationStatus.Skipped, Text(TranslationKeys.ScriptsStepTaskChain));
         }
 
         TaskChains.MarkQueued(worker.ScheduledTask.Key);
         _taskManager.QueueScheduledTask(worker.ScheduledTask, new TaskOptions());
-        return Result(OperationStatus.Succeeded, "Queued " + worker.Name + ".");
+        return Result(OperationStatus.Succeeded, Text(TranslationKeys.ScriptsStepTaskQueued, worker.Name));
     }
 
     private OperationResult WriteActivityLog(ScriptOperation op, RunState state)
@@ -438,14 +438,14 @@ public partial class OperationExecutor
         var name = Placeholders.Fill(op.Title, state.Variables).Trim();
         var overview = Placeholders.Fill(op.Text, state.Variables).Trim();
         _activityLogger.Log(name.Length > 0 ? name : state.Script.Name, "Scripts.Script", overview.Length > 0 ? overview : null);
-        return Result(OperationStatus.Succeeded, "Wrote to the activity log.");
+        return Result(OperationStatus.Succeeded, Text(TranslationKeys.ScriptsStepActivityWritten));
     }
 
     private static async Task<OperationResult> WaitAsync(ScriptOperation op, CancellationToken cancellationToken)
     {
         var seconds = Math.Clamp(op.WaitSeconds, 0, MaxWaitSeconds);
         await Task.Delay(TimeSpan.FromSeconds(seconds), cancellationToken).ConfigureAwait(false);
-        return Result(OperationStatus.Succeeded, "Waited " + Number(seconds) + " seconds.");
+        return Result(OperationStatus.Succeeded, Text(TranslationKeys.ScriptsStepWaited, Number(seconds)));
     }
 
     private static MessageCommand Message(ScriptOperation op, RunState state)
@@ -473,7 +473,7 @@ public partial class OperationExecutor
     private static string Describe(RunState state)
     {
         var device = state.Context.Get("DEVICE_NAME");
-        return device.Length > 0 ? device : "the session";
+        return device.Length > 0 ? device : Text(TranslationKeys.ScriptsStepTheSession);
     }
 
     private static IEnumerable<string> Lines(string? text)
@@ -483,4 +483,7 @@ public partial class OperationExecutor
 
     private static OperationResult Result(OperationStatus status, string message, string output = "")
         => new() { Status = status, Message = message, Output = output };
+
+    // A step's result is stored in the run history, so it reads in the server's language.
+    private static string Text(string key, params object?[] args) => ServerText.Format(key, args);
 }

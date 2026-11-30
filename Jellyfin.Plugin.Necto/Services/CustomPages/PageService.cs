@@ -193,7 +193,9 @@ public sealed partial class PageService : IPageService
             ["TIER"] = visibility.EndpointTier(),
             ["DENIED_MESSAGE"] = StolonTranslations.Get(TranslationKeys.PagesMessageNotAuthorized, language),
             ["SIGN_IN_MESSAGE"] = StolonTranslations.Get("Stolon.SignInToOpen", language),
-            ["EXPIRED_MESSAGE"] = StolonTranslations.Get("Stolon.SignInExpired", language)
+            ["EXPIRED_MESSAGE"] = StolonTranslations.Get("Stolon.SignInExpired", language),
+            ["ERROR_TITLE"] = StolonTranslations.Get(TranslationKeys.PagesTitleLoadFailed, language),
+            ["ERROR_MESSAGE"] = StolonTranslations.Get(TranslationKeys.PagesMessageLoadFailed, language)
         };
     }
 
@@ -330,16 +332,16 @@ public sealed partial class PageService : IPageService
     /// </summary>
     private static string InsertPrelude(string document, string prelude)
     {
-        var headIndex = document.IndexOf("<head>", StringComparison.OrdinalIgnoreCase);
-        if (headIndex >= 0)
+        var head = HeadTag().Match(document);
+        if (head.Success)
         {
-            return document.Insert(headIndex + "<head>".Length, prelude);
+            return document.Insert(head.Index + head.Length, prelude);
         }
 
-        var bodyIndex = document.IndexOf("<body>", StringComparison.OrdinalIgnoreCase);
-        if (bodyIndex >= 0)
+        var body = BodyTag().Match(document);
+        if (body.Success)
         {
-            return document.Insert(bodyIndex + "<body>".Length, prelude);
+            return document.Insert(body.Index + body.Length, prelude);
         }
 
         return prelude + document;
@@ -366,4 +368,10 @@ public sealed partial class PageService : IPageService
 
     [GeneratedRegex("^[a-z0-9._-]+$", RegexOptions.IgnoreCase)]
     private static partial Regex AssetNamePattern();
+
+    [GeneratedRegex(@"<head\b[^>]*>", RegexOptions.IgnoreCase)]
+    private static partial Regex HeadTag();
+
+    [GeneratedRegex(@"<body\b[^>]*>", RegexOptions.IgnoreCase)]
+    private static partial Regex BodyTag();
 }

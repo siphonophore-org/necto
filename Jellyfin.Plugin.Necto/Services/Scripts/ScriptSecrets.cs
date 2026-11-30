@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Jellyfin.Plugin.Necto.Configuration.Scripts;
 using Siphonophore.Stolon;
 
@@ -99,7 +101,7 @@ public static class ScriptSecrets
         foreach (var secret in script.Secrets.Where(s => s.Name.Length > 0))
         {
             // A saved script holds the sentinel and its value lives in the vault. A test run's script, and a
-            // configuration saved before the vault existed, hold the protected value itself.
+            // configuration that keeps the encrypted value in place, hold the protected value itself.
             var value = string.Equals(secret.Value, SecretProtector.KeptSentinel, StringComparison.Ordinal)
                 ? Vaulted(vault, script.Id, secret.Name)
                 : secret.Value;
@@ -111,7 +113,8 @@ public static class ScriptSecrets
 
     /// <summary>
     /// Replaces each secret value found in a text with its placeholder name, so step messages and command output
-    /// recorded in the history and the activity log never carry one.
+    /// recorded in the history and the activity log never carry one. A value is also masked as a URL escapes it
+    /// and as JSON escapes it, since a step can put it in an address or a body.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="secrets">The run's plain secret values, by name.</param>
@@ -124,20 +127,36 @@ public static class ScriptSecrets
             return text ?? string.Empty;
         }
 
+        var forms = secrets
+            .Where(s => s.Value.Length >= MinMaskedLength)
+            .SelectMany(s => Forms(s.Value).Select(form => (Form: form, Mask: "[" + TriggerCatalog.SecretPrefix + s.Key + "]")))
+            .DistinctBy(f => f.Form, StringComparer.Ordinal);
+
         // Longest first, so a secret that contains another is masked whole.
-        foreach (var (name, value) in secrets.Where(s => s.Value.Length >= MinMaskedLength).OrderByDescending(s => s.Value.Length))
+        foreach (var (form, mask) in forms.OrderByDescending(f => f.Form.Length))
         {
-            text = text.Replace(value, "[" + TriggerCatalog.SecretPrefix + name + "]", StringComparison.Ordinal);
+            text = text.Replace(form, mask, StringComparison.Ordinal);
         }
 
         return text;
     }
 
+    // The ways a value can appear in a run's text: as it is, URL escaped, and JSON escaped by the strict and the
+    // relaxed encoder.
+    private static IEnumerable<string> Forms(string value)
+        => new[]
+        {
+            value,
+            Uri.EscapeDataString(value),
+            JsonEncodedText.Encode(value).ToString(),
+            JsonEncodedText.Encode(value, JavaScriptEncoder.UnsafeRelaxedJsonEscaping).ToString()
+        }.Distinct(StringComparer.Ordinal);
+
     private static string LookupName(ScriptSecret secret)
         => string.IsNullOrEmpty(secret.PreviousName) ? secret.Name : secret.PreviousName;
 
-    // The protected value a secret holds now: from the vault, or from a configuration saved before the vault
-    // existed, which kept the encrypted value in place.
+    // The protected value a secret holds, from the vault, or from the configuration when it keeps the encrypted
+    // value in place.
     private static string? Current(Guid scriptId, string name, ScriptDefinition? stored, SecretVaultState vault)
     {
         var vaulted = Vaulted(vault, scriptId, name);

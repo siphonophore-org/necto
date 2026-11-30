@@ -12,6 +12,7 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Session;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Scripts;
 
@@ -26,12 +27,12 @@ public partial class OperationExecutor
     {
         if (string.IsNullOrEmpty(state.Context.SessionId))
         {
-            return Result(OperationStatus.Skipped, "This event has no session to pause.");
+            return Result(OperationStatus.Skipped, Text(TranslationKeys.ScriptsStepNoSessionToPause));
         }
 
         var request = new PlaystateRequest { Command = PlaystateCommand.Pause };
         await _sessionManager.SendPlaystateCommand(null, state.Context.SessionId, request, cancellationToken).ConfigureAwait(false);
-        return Result(OperationStatus.Succeeded, "Paused playback on " + Describe(state) + ".");
+        return Result(OperationStatus.Succeeded, Text(TranslationKeys.ScriptsStepPaused, Describe(state)));
     }
 
     private OperationResult SetPlayed(RunState state, bool played)
@@ -50,7 +51,7 @@ public partial class OperationExecutor
             item.MarkUnplayed(user);
         }
 
-        return Result(OperationStatus.Succeeded, "Marked " + item.Name + (played ? " played" : " unplayed") + " for " + user.Username + ".");
+        return Result(OperationStatus.Succeeded, played ? Text(TranslationKeys.ScriptsStepMarkedPlayed, item.Name, user.Username) : Text(TranslationKeys.ScriptsStepMarkedUnplayed, item.Name, user.Username));
     }
 
     private OperationResult SetFavorite(ScriptOperation op, RunState state, CancellationToken cancellationToken)
@@ -63,17 +64,17 @@ public partial class OperationExecutor
         var data = _userDataManager.GetUserData(user, item);
         if (data is null)
         {
-            return Result(OperationStatus.Failed, "Could not read " + user.Username + "'s data for " + item.Name + ".");
+            return Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepUserDataUnreadable, user.Username, item.Name));
         }
 
         if (data.IsFavorite == op.Favorite)
         {
-            return Result(OperationStatus.Succeeded, item.Name + " was already " + (op.Favorite ? "a favorite" : "not a favorite") + " for " + user.Username + ".");
+            return Result(OperationStatus.Succeeded, op.Favorite ? Text(TranslationKeys.ScriptsStepAlreadyFavorite, item.Name, user.Username) : Text(TranslationKeys.ScriptsStepAlreadyNotFavorite, item.Name, user.Username));
         }
 
         data.IsFavorite = op.Favorite;
         _userDataManager.SaveUserData(user, item, data, UserDataSaveReason.UpdateUserRating, cancellationToken);
-        return Result(OperationStatus.Succeeded, (op.Favorite ? "Added " : "Removed ") + item.Name + (op.Favorite ? " to " : " from ") + user.Username + "'s favorites.");
+        return Result(OperationStatus.Succeeded, op.Favorite ? Text(TranslationKeys.ScriptsStepFavoriteAdded, item.Name, user.Username) : Text(TranslationKeys.ScriptsStepFavoriteRemoved, item.Name, user.Username));
     }
 
     private async Task<OperationResult> ChangeTagAsync(ScriptOperation op, RunState state, bool add, CancellationToken cancellationToken)
@@ -86,7 +87,7 @@ public partial class OperationExecutor
         var tag = Placeholders.Fill(op.Tag, state.Variables).Trim();
         if (tag.Length == 0)
         {
-            return Result(OperationStatus.Failed, "The tag is empty once its placeholders are filled.");
+            return Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepTagEmpty));
         }
 
         var tags = item.Tags ?? Array.Empty<string>();
@@ -95,12 +96,12 @@ public partial class OperationExecutor
         // Saving an unchanged item would still raise Item updated, so a no-op is not saved.
         if (has == add)
         {
-            return Result(OperationStatus.Succeeded, item.Name + (add ? " already has" : " does not have") + " the tag " + tag + ".");
+            return Result(OperationStatus.Succeeded, add ? Text(TranslationKeys.ScriptsStepTagAlreadyThere, item.Name, tag) : Text(TranslationKeys.ScriptsStepTagAlreadyGone, item.Name, tag));
         }
 
         item.Tags = add ? tags.Append(tag).ToArray() : tags.Where(t => !string.Equals(t, tag, StringComparison.OrdinalIgnoreCase)).ToArray();
         await _libraryManager.UpdateItemAsync(item, item.GetParent(), ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
-        return Result(OperationStatus.Succeeded, (add ? "Added the tag " : "Removed the tag ") + tag + (add ? " to " : " from ") + item.Name + ".");
+        return Result(OperationStatus.Succeeded, add ? Text(TranslationKeys.ScriptsStepTagAdded, tag, item.Name) : Text(TranslationKeys.ScriptsStepTagRemoved, tag, item.Name));
     }
 
     private async Task<OperationResult> ChangeCollectionAsync(ScriptOperation op, RunState state, bool add)
@@ -112,7 +113,7 @@ public partial class OperationExecutor
 
         if (!Guid.TryParse(op.CollectionId, out var collectionId) || _libraryManager.GetItemById(collectionId) is not { } collection)
         {
-            return Result(OperationStatus.Failed, "The chosen collection no longer exists.");
+            return Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepCollectionMissing));
         }
 
         if (add)
@@ -124,7 +125,7 @@ public partial class OperationExecutor
             await _collectionManager.RemoveFromCollectionAsync(collectionId, new[] { item.Id }).ConfigureAwait(false);
         }
 
-        return Result(OperationStatus.Succeeded, (add ? "Added " : "Removed ") + item.Name + (add ? " to " : " from ") + collection.Name + ".");
+        return Result(OperationStatus.Succeeded, add ? Text(TranslationKeys.ScriptsStepCollectionAdded, item.Name, collection.Name) : Text(TranslationKeys.ScriptsStepCollectionRemoved, item.Name, collection.Name));
     }
 
     private async Task<OperationResult> SetUserDisabledAsync(ScriptOperation op, RunState state)
@@ -137,17 +138,17 @@ public partial class OperationExecutor
         // A script must never be able to lock every administrator out of the server.
         if (op.Disable && user.HasPermission(PermissionKind.IsAdministrator))
         {
-            return Result(OperationStatus.Skipped, user.Username + " is an administrator, and scripts never disable administrators.");
+            return Result(OperationStatus.Skipped, Text(TranslationKeys.ScriptsStepAdminNotDisabled, user.Username));
         }
 
         if (user.HasPermission(PermissionKind.IsDisabled) == op.Disable)
         {
-            return Result(OperationStatus.Succeeded, user.Username + " was already " + (op.Disable ? "disabled" : "enabled") + ".");
+            return Result(OperationStatus.Succeeded, op.Disable ? Text(TranslationKeys.ScriptsStepAlreadyDisabled, user.Username) : Text(TranslationKeys.ScriptsStepAlreadyEnabled, user.Username));
         }
 
         user.SetPermission(PermissionKind.IsDisabled, op.Disable);
         await _userManager.UpdateUserAsync(user).ConfigureAwait(false);
-        return Result(OperationStatus.Succeeded, (op.Disable ? "Disabled " : "Enabled ") + user.Username + ".");
+        return Result(OperationStatus.Succeeded, op.Disable ? Text(TranslationKeys.ScriptsStepUserDisabled, user.Username) : Text(TranslationKeys.ScriptsStepUserEnabled, user.Username));
     }
 
     private async Task<OperationResult> SignOutUserAsync(RunState state)
@@ -159,17 +160,17 @@ public partial class OperationExecutor
 
         if (user.HasPermission(PermissionKind.IsAdministrator))
         {
-            return Result(OperationStatus.Skipped, user.Username + " is an administrator, and scripts never sign administrators out.");
+            return Result(OperationStatus.Skipped, Text(TranslationKeys.ScriptsStepAdminNotSignedOut, user.Username));
         }
 
         await _sessionManager.RevokeUserTokens(user.Id, null).ConfigureAwait(false);
-        return Result(OperationStatus.Succeeded, "Signed " + user.Username + " out of every device.");
+        return Result(OperationStatus.Succeeded, Text(TranslationKeys.ScriptsStepSignedOut, user.Username));
     }
 
     private OperationResult ScanLibraries()
     {
         _libraryManager.QueueLibraryScan();
-        return Result(OperationStatus.Succeeded, "Queued a scan of every library.");
+        return Result(OperationStatus.Succeeded, Text(TranslationKeys.ScriptsStepScanQueued));
     }
 
     [SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "The path is one an administrator configured; event values never reach it.")]
@@ -179,7 +180,7 @@ public partial class OperationExecutor
         var folder = Path.GetDirectoryName(path);
         if (!Path.IsPathRooted(path) || string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
         {
-            return Result(OperationStatus.Failed, "The server cannot find the folder for " + path + ". In Docker, mount it into the container.");
+            return Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepFolderMissing, path));
         }
 
         // Runs at once may append to the same file, which Windows refuses while another write holds it open.
@@ -194,7 +195,7 @@ public partial class OperationExecutor
             AppendLock.Release();
         }
 
-        return Result(OperationStatus.Succeeded, "Appended a line to " + path + ".");
+        return Result(OperationStatus.Succeeded, Text(TranslationKeys.ScriptsStepAppended, path));
     }
 
     private bool IsAdministrator(Guid userId)
@@ -206,13 +207,13 @@ public partial class OperationExecutor
         skipped = null!;
         if (state.Context.ItemId is not { } itemId)
         {
-            skipped = Result(OperationStatus.Skipped, "This event has no item.");
+            skipped = Result(OperationStatus.Skipped, Text(TranslationKeys.ScriptsStepNoItem));
             return false;
         }
 
         if (_libraryManager.GetItemById(itemId) is not { } found)
         {
-            skipped = Result(OperationStatus.Skipped, "The event's item is no longer in the library.");
+            skipped = Result(OperationStatus.Skipped, Text(TranslationKeys.ScriptsStepItemGone));
             return false;
         }
 
@@ -227,7 +228,7 @@ public partial class OperationExecutor
         var found = state.Context.UserIds.Select(_userManager.GetUserById).FirstOrDefault(u => u is not null);
         if (found is null)
         {
-            skipped = Result(OperationStatus.Skipped, "This event has no user.");
+            skipped = Result(OperationStatus.Skipped, Text(TranslationKeys.ScriptsStepNoUser));
             return false;
         }
 

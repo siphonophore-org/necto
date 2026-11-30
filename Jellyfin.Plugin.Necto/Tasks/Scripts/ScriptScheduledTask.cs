@@ -4,9 +4,12 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.Scripts;
+using Jellyfin.Plugin.Necto.Services.Ddns;
 using Jellyfin.Plugin.Necto.Services.Scripts;
 using MediaBrowser.Model.Tasks;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Tasks.Scripts;
 
@@ -27,7 +30,7 @@ public abstract class ScriptScheduledTask : IScheduledTask, IConfigurableSchedul
     public Guid ScriptId { get; private set; }
 
     /// <inheritdoc />
-    public string Name => Script()?.Name ?? "Deleted script";
+    public string Name => Script()?.Name ?? ServerText.Get(TranslationKeys.ScriptsTaskDeletedScript);
 
     /// <inheritdoc />
     public string Key => KeyFor(ScriptId);
@@ -119,7 +122,7 @@ public abstract class ScriptScheduledTask : IScheduledTask, IConfigurableSchedul
     {
         ArgumentNullException.ThrowIfNull(progress);
         var script = Scheduled();
-        if (script is null || !script.Enabled || ScriptConfig.IsOff() || _runner is null || _builder is null)
+        if (script is null || !script.Enabled || !ToolSwitches.IsOn(ToolSwitches.Scripts) || _runner is null || _builder is null)
         {
             // Run by hand while disabled, or a task whose script is gone: there is nothing to do.
             progress.Report(100);

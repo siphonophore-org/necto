@@ -275,6 +275,30 @@ export function oneKind(triggers) {
 
 export var STATUS_BADGES = { Succeeded: 'green', Failed: 'red', Skipped: 'gray' };
 
+// checkCommandPath
+// Asks the server whether a command's path runs, and shows the answer unless the command changed while it ran.
+//
+// Inputs
+// shared [object]: The Necto helper bag.
+// path [string]: The command's path.
+// isCurrent [Function]: Says whether the editor still shows the command that was asked about.
+// show [Function]: Shows a state and its text, as setFieldState takes them.
+//
+// Output
+// [Promise]: Settles once the answer is shown or dropped.
+export function checkCommandPath(shared, path, isCurrent, show) {
+    show('info', t.tr('ScriptsStatusChecking'));
+    return shared.request('Scripts/CheckPath?path=' + encodeURIComponent(path || ''), 'GET').then(function (check) {
+        // An answer for another step, or for a command edited since, would mark the wrong path.
+        if (!isCurrent()) return;
+        var ok = check && check.Exists && !check.IsDirectory && check.IsExecutable;
+        show(ok ? 'success' : 'error', check ? check.Message : t.tr('ScriptsErrorNoAnswer'));
+    }, function () {
+        if (!isCurrent()) return;
+        show('error', t.tr('ScriptsErrorCheckPath'));
+    });
+}
+
 // renderRunSteps
 // Builds a run's steps as a Base Timeline, each with its status, step type, message, and any captured output.
 //

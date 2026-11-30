@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.Mime;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Necto.Configuration;
@@ -27,13 +26,6 @@ namespace Jellyfin.Plugin.Necto.Api.CustomPages;
 [Produces(MediaTypeNames.Application.Json)]
 public class PagesController : ControllerBase
 {
-    // Answers in camel case whatever the server's own API options are, as the store routes do.
-    private static readonly JsonSerializerOptions ResponseJson = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
-
     private readonly IStoreService _stores;
     private readonly IConfigurationStore _configuration;
 
@@ -76,8 +68,8 @@ public class PagesController : ControllerBase
             return NotFound();
         }
 
-        NoStore();
-        return Json(new StoreStatsResponse { Count = _stores.Count(store), Limit = StoreService.EffectiveMaxRecords(store) });
+        PageJson.NoStore(Response);
+        return PageJson.Content(new StoreStatsResponse { Count = _stores.Count(store), Limit = StoreService.EffectiveMaxRecords(store) });
     }
 
     /// <summary>
@@ -96,8 +88,8 @@ public class PagesController : ControllerBase
             return NotFound();
         }
 
-        NoStore();
-        return Json(new StoreClearResponse { Removed = _stores.Clear(store, User.Identity?.Name) });
+        PageJson.NoStore(Response);
+        return PageJson.Content(new StoreClearResponse { Removed = _stores.Clear(store, User.Identity?.Name) });
     }
 
     /// <summary>
@@ -110,7 +102,7 @@ public class PagesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> CheckConfiguration(CancellationToken cancellationToken)
     {
-        NoStore();
+        PageJson.NoStore(Response);
         var language = StolonTranslations.RequestLanguage(Request);
 
         CustomPagesSettings? incoming;
@@ -127,7 +119,7 @@ public class PagesController : ControllerBase
 
         if (incoming is null)
         {
-            return Json(new ConfigurationCheckResponse { Ok = false, Message = StolonTranslations.Get(TranslationKeys.PagesErrorConfigUnreadable, language) });
+            return PageJson.Content(new ConfigurationCheckResponse { Ok = false, Message = StolonTranslations.Get(TranslationKeys.PagesErrorConfigUnreadable, language) });
         }
 
         var stored = _configuration.Read(static config => config.CustomPages) ?? new CustomPagesSettings();
@@ -144,21 +136,6 @@ public class PagesController : ControllerBase
             message = ex.Message;
         }
 
-        return Json(new ConfigurationCheckResponse { Ok = message is null, Message = message });
-    }
-
-    /// <summary>
-    /// Serializes an answer in camel case.
-    /// </summary>
-    private ContentResult Json(object value)
-        => Content(JsonSerializer.Serialize(value, ResponseJson), "application/json; charset=utf-8");
-
-    /// <summary>
-    /// Keeps an answer out of every cache.
-    /// </summary>
-    private void NoStore()
-    {
-        Response.Headers["Cache-Control"] = "no-store";
-        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return PageJson.Content(new ConfigurationCheckResponse { Ok = message is null, Message = message });
     }
 }
