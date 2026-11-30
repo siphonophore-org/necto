@@ -7,11 +7,7 @@ using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
 using MediaBrowser.Controller.Entities;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
@@ -201,7 +197,7 @@ public partial class LibraryMatcher
         }
         catch (Exception ex)
         {
-            // Matched through the database meanwhile; read again the next time it's needed, after a while.
+            // Matched through the database meanwhile. Read again the next time it's needed, after a while.
             _logger?.LogWarning(ex, "Reading the library to match titles against failed; titles are matched through the database until it can be read");
             Interlocked.Exchange(ref _indexFailedTicks, DateTime.UtcNow.Ticks);
             lock (_indexLock)

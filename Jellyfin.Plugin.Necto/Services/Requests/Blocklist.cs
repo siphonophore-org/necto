@@ -4,10 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
@@ -189,7 +186,7 @@ public static class Blocklist
         return config.BlockedTags.Count > 0 || config.BlockedLanguages.Count > 0 || config.BlockedCollections.Count > 0;
     }
 
-    // A language's English name, such as Japanese for ja; the code itself when it isn't one.
+    // A language's English name, such as Japanese for ja. The code itself when it isn't one.
     private static string LanguageName(string code)
     {
         try

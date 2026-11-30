@@ -15,7 +15,6 @@ using Jellyfin.Plugin.Necto.Services.Requests;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
 using Jellyfin.Plugin.Necto.Tests.Fakes;
 using MediaBrowser.Controller;
-using MediaBrowser.Controller.Entities.Movies;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
@@ -202,7 +201,7 @@ public sealed class RequestsControllerTests : IDisposable
         Assert.NotNull(request.RetryAfterUtc);
         Assert.NotNull(request.ExpectedEpisodes);
         Assert.Equal("Radarr refused the API key.", request.Note);
-        Assert.Equal("Sent for download", seen.ProgressText);
+        Assert.Equal("Sent", seen.ProgressText);
         Assert.Equal(string.Empty, hidden.UserName);
         Assert.Equal(Guid.Empty, hidden.UserId);
         Assert.Null(hidden.RequesterNote);
@@ -220,24 +219,27 @@ public sealed class RequestsControllerTests : IDisposable
         Assert.Equal("Jane, you have this on disc", own.Note);
         Assert.Equal("uhd", own.ProfileId);
         Assert.Null(own.ServerId);
-        Assert.Equal("Sent for download", RequestsController.ForViewer(request, admin).ProgressText);
+        Assert.Equal("Sent", RequestsController.ForViewer(request, admin).ProgressText);
         Assert.Equal("Sent to Radarr", request.ProgressText);
-        request.ProgressText = "Downloading 40%";
+        request.ProgressText = "DownloadingPercent:40";
         Assert.Same(request, RequestsController.ForViewer(request, admin));
     }
 
     /// <summary>
-    /// Progress text loses servers' own names, even ones renamed or removed since, and ordinary text is untouched.
-    /// True: a requester reads Sent for download, never the name of a 4K Radarr.
+    /// Progress text stored in words loses servers' own names, even ones renamed or removed since, and becomes the code
+    /// for the same state, while a code and other text are untouched.
+    /// True: a requester reads Sent for download in their own language, never the name of a 4K Radarr.
     /// False: a server's name would reach requesters, or plain progress would be rewritten.
     /// </summary>
     [Theory]
-    [InlineData("Download failed, Sonarr will try another release", "Retrying download")]
-    [InlineData("Sent to 4K Radarr", "Sent for download")]
-    [InlineData("Not in Movies HD yet", "Not sent yet")]
-    [InlineData("No longer in Old Box", "No longer downloading")]
-    [InlineData("Download failed, Anime Sonarr will try another release (3 episodes)", "Retrying download (3 episodes)")]
+    [InlineData("Download failed, Sonarr will try another release", "Retrying")]
+    [InlineData("Sent to 4K Radarr", "Sent")]
+    [InlineData("Not in Movies HD yet", "NotSent")]
+    [InlineData("No longer in Old Box", "Gone")]
+    [InlineData("Download failed, Anime Sonarr will try another release (3 episodes)", "Retrying|EpisodeCount:3")]
+    [InlineData("Download failed, Sonarr will try another release (1 episode)", "Retrying|EpisodeCount:1")]
     [InlineData("Downloading 40%", "Downloading 40%")]
+    [InlineData("DownloadingPercent:40|EpisodeCount:3", "DownloadingPercent:40|EpisodeCount:3")]
     public void Neutral_ProgressText_LeavesOutServersNames(string text, string expected)
         => Assert.Equal(expected, RequestsController.Neutral(text));
 
@@ -354,7 +356,7 @@ public sealed class RequestsControllerTests : IDisposable
     }
 
     /// <summary>
-    /// A stored key is tested only at the address it was saved for, and a moved server needs its key again to save.
+    /// A stored key is tested only at the address it was saved for.
     /// True: a key never follows a server to a new address.
     /// False: someone could point a server at their own address and receive the stored key.
     /// </summary>
@@ -365,7 +367,6 @@ public sealed class RequestsControllerTests : IDisposable
         {
             ArrServers = { new ArrServer { Id = "r1", Type = RequestType.Movie, Name = "Radarr", Url = "http://radarr:7878/", ApiKey = "enc:v1:key", Profiles = { new ArrProfileOption { Id = "hd", QualityProfileId = 1, RootFolder = "/movies" } } } }
         };
-        var keep = new RequestSettings { ArrServers = { new ArrServer { Id = "r1", Type = RequestType.Movie, Url = "http://radarr:7878", ApiKey = SecretProtector.KeptSentinel, Profiles = { new ArrProfileOption { Id = "hd", QualityProfileId = 1, RootFolder = "/movies" } } } } };
 
         var same = RequestsController.KeyToTest(new ArrTestRequest { ServerId = "r1", Url = "http://RADARR:7878", ApiKey = SecretProtector.KeptSentinel }, RequestType.Movie, stored);
         var moved = RequestsController.KeyToTest(new ArrTestRequest { ServerId = "r1", Url = "http://evil.example.com", ApiKey = SecretProtector.KeptSentinel }, RequestType.Movie, stored);
@@ -375,28 +376,24 @@ public sealed class RequestsControllerTests : IDisposable
         Assert.NotNull(moved.Error);
         Assert.NotNull(RequestsController.KeyToTest(new ArrTestRequest { ServerId = "r1", Url = "http://radarr:7878", ApiKey = SecretProtector.KeptSentinel }, RequestType.Series, stored).Error);
         Assert.Equal(("typed", false, (string?)null), RequestsController.KeyToTest(new ArrTestRequest { ServerId = "r1", Url = "http://elsewhere", ApiKey = "typed" }, RequestType.Movie, stored));
-        Assert.Null(RequestsController.ArrServersError(keep, stored));
-        keep.ArrServers[0].Url = "http://evil.example.com";
-        Assert.Equal("Enter Radarr's API key again for its new address.", RequestsController.ArrServersError(keep, stored));
     }
 
     /// <summary>
-    /// A server's external address must be an http or https address.
-    /// True: the queue's link to a server opens a web page.
-    /// False: a link could be a bare host or another scheme.
+    /// An API key that names no user is told to name one with userId, from the plugin's strings.
+    /// True: the refusal reads in the caller's language.
+    /// False: the refusal would be English for every caller.
     /// </summary>
     [Fact]
-    public void ArrServersError_ExternalUrl_MustBeAWebAddress()
+    public async Task ApiKeyWithoutUser_IsToldToNameOne()
     {
-        var config = new RequestSettings { ArrServers = { new ArrServer { Id = "r1", Name = "Radarr", Type = RequestType.Movie, Url = "http://r1", ApiKey = "k", Profiles = { new ArrProfileOption { Id = "r1p", QualityProfileId = 1, RootFolder = "/media" } } } } };
+        var api = H.Api(null);
 
-        Assert.Null(RequestsController.ArrServersError(config, new RequestSettings()));
-        config.ArrServers[0].ExternalUrl = "https://radarr.example.com/";
-        Assert.Null(RequestsController.ArrServersError(config, new RequestSettings()));
-        config.ArrServers[0].ExternalUrl = "radarr.example.com";
-        Assert.Equal("Radarr's external URL must start with http:// or https://.", RequestsController.ArrServersError(config, new RequestSettings()));
-        config.ArrServers[0].ExternalUrl = "ftp://radarr.example.com";
-        Assert.NotNull(RequestsController.ArrServersError(config, new RequestSettings()));
+        var submit = await api.Submit(new NewMediaRequest { Type = RequestType.Movie, Title = "Dune" }, CancellationToken.None);
+
+        Assert.Equal(StolonTranslations.Get(TranslationKeys.RequestsErrorNameUserRequest), ErrorOf(submit.Result));
+        Assert.Equal(StolonTranslations.Get(TranslationKeys.RequestsErrorNameUserJoin), ErrorOf(api.Join(Guid.NewGuid()).Result));
+        Assert.Equal(StolonTranslations.Get(TranslationKeys.RequestsErrorNameUserLeave), ErrorOf(api.Leave(Guid.NewGuid()).Result));
+        Assert.Equal("Name the user to join as with userId.", ErrorOf(api.Join(Guid.NewGuid()).Result));
     }
 
     // ------------------------------------------------------------------ collections
@@ -1099,6 +1096,13 @@ public sealed class RequestsControllerTests : IDisposable
         var policy = controller.Response.Headers.ContentSecurityPolicy.ToString();
         Assert.Contains("worker-src 'self'", policy, StringComparison.Ordinal);
         Assert.Contains("manifest-src 'self'", policy, StringComparison.Ordinal);
+    }
+
+    // The Error a refusal carries, as the page reads it.
+    private static string? ErrorOf(ActionResult? result)
+    {
+        var value = Assert.IsType<BadRequestObjectResult>(result).Value!;
+        return value.GetType().GetProperty("Error")!.GetValue(value) as string;
     }
 
     private static string PageHtml() => EmbeddedResources.Read("necto_requests_page.html");

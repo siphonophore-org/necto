@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Necto.Configuration.Notifications;
 using Jellyfin.Plugin.Necto.Services.Issues.Models;

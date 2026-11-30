@@ -1,10 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests.Models;
 
@@ -40,7 +35,7 @@ public class SearchResult
     /// <summary>Gets or sets the status of an open or fulfilled request for it, or null.</summary>
     public RequestStatus? RequestStatus { get; set; }
 
-    /// <summary>Gets or sets who made that request: their name for the viewer's own, or when the viewer may see it; else null.</summary>
+    /// <summary>Gets or sets who made that request: their name for the viewer's own, or when the viewer may see it. Else null.</summary>
     public string? RequestedBy { get; set; }
 
     /// <summary>Gets or sets the id of that request, so the viewer can cancel it while it waits for approval.</summary>
@@ -101,7 +96,7 @@ public class SearchResult
     public DateTime? ReleaseDate { get; set; }
 
     /// <summary>
-    /// Gets or sets the year an ended show last aired, for showing its run as "2008 - 2013"; null for a movie, a show
+    /// Gets or sets the year an ended show last aired, for showing its run as "2008 - 2013". Null for a movie, a show
     /// still running, or when it isn't known.
     /// </summary>
     public int? EndYear { get; set; }

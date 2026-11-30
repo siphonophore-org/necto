@@ -114,16 +114,6 @@ test('the filters are kept for the next visit and fall back to Open and everyone
     assert.doesNotThrow(function () { mod.keepFilters({ setItem: function () { throw new Error('full'); } }, { status: 'All' }); });
 });
 
-test('the requester filter lists each requester with a count, and a requester with none left falls back to everyone', async function () {
-    var mod = await loadScript('necto_requests.js');
-    var list = [{ UserId: VIEWER, UserName: 'viewer', Count: 3 }];
-
-    assert.deepEqual(mod.requesterOptions(list), [{ value: VIEWER, label: 'viewer (3)' }]);
-    assert.equal(mod.keptRequester(VIEWER, list), VIEWER);
-    assert.equal(mod.keptRequester('gone', list), '');
-    assert.equal(mod.keptRequester('', list), '');
-});
-
 test('seasons and specials read as words', async function () {
     var t = await strings();
     var mod = await loadScript('necto_requests.js');
@@ -203,6 +193,7 @@ test('a download shows its progress and the time it has left', async function ()
     assert.equal(mod.progressLine({ Status: 'Approved', ProgressText: '40%', DownloadDoneUtc: '2026-01-01T10:05:00Z' }, t, now), '40% · 5 min left');
     assert.equal(mod.progressLine({ Status: 'Approved', ProgressText: '40%', DownloadDoneUtc: '2026-01-01T11:30:00Z' }, t, now), '40% · 1 hr 30 min left');
     assert.equal(mod.progressLine({ Status: 'Pending', ProgressText: '40%' }, t, now), '');
+    assert.equal(mod.progressLine({ Status: 'Approved', ProgressText: 'DownloadingPercent:40|EpisodeCount:3', DownloadDoneUtc: '2026-01-01T10:05:00Z' }, t, now), 'Downloading 40% (3 episodes) · 5 min left');
     assert.equal(mod.artwork('https://image.tmdb.org/t/p/w500/abc.jpg'), '../requests/img/w500/abc.jpg');
     assert.equal(mod.artwork('https://example.com/a.jpg'), 'https://example.com/a.jpg');
 });
@@ -446,16 +437,16 @@ test('the sidecar shows the status once, in its header, and a movie with one pro
     assert.deepEqual(texts(sidecar.querySelector('.stolon-sidecar-shelf'), 'button'), ['Remove', 'Mark available', 'Reject', 'Edit note', 'Approve']);
 });
 
-test('userImage asks for a picture only for a user who has one, and usersImageTags reads them from the users', async function () {
-    installPage({});
+test('a progress code reads in words with its numbers and its count, and text kept in words shows as it is', async function () {
+    var t = await strings();
     var mod = await loadScript('necto_requests.js');
-    globalThis.ApiClient.getUrl = function (path, query) { return path + '?tag=' + query.tag; };
-    globalThis.ApiClient.getUsers = function () { return Promise.resolve([{ Id: 'AAAA-1', PrimaryImageTag: 'p1' }, { Id: 'bbbb2' }]); };
 
-    var tags = await mod.usersImageTags();
-
-    assert.deepEqual(tags, { aaaa1: 'p1' });
-    assert.equal(mod.userImage('AAAA-1', tags), 'Users/AAAA-1/Images/Primary?tag=p1');
-    assert.equal(mod.userImage('bbbb2', tags), '');
-    assert.equal(mod.userImage('bbbb2', null), '');
+    assert.equal(mod.progressText('Sent', t), 'Sent for download');
+    assert.equal(mod.progressText('AwaitingScan', t), 'Awaiting library scan');
+    assert.equal(mod.progressText('Episodes:3:10', t), '3/10 episodes');
+    assert.equal(mod.progressText('Retrying|EpisodeCount:1', t), 'Retrying download (1 episode)');
+    assert.equal(mod.progressText('Queued|AlbumCount:2', t), 'Queued (2 albums)');
+    assert.equal(mod.progressText('Downloading 40%', t), 'Downloading 40%');
+    assert.equal(mod.progressText('Unknown:3', t), 'Unknown:3');
+    assert.equal(mod.progressText('Episodes:x:10', t), 'Episodes:x:10');
 });

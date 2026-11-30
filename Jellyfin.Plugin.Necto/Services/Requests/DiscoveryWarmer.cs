@@ -7,11 +7,6 @@ using Jellyfin.Database.Implementations.Enums;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
@@ -21,11 +16,11 @@ namespace Jellyfin.Plugin.Necto.Services.Requests;
 /// last read, from the cache folder. A few seconds later it reads the library into memory and, while the stored rows
 /// are current, the rows once as an administrator would see them, so the first visit doesn't pay for a first read.
 /// About 30 seconds after start it stores the rows and libraries afresh when they're missing, over a day old or (the
-/// rows) in another language; the daily task stores them afresh after that. Then, while the page is in
+/// rows) in another language. The daily task stores them afresh after that. Then, while the page is in
 /// use (within SearchService.InUseFor of its last use), every eight minutes it reads Radarr's and Sonarr's whole
 /// libraries and the rows (from the stored copy while it's current), before what was read last time goes stale. So
 /// opening the page never waits on TMDb or on Radarr and Sonarr. Nobody using the page, their libraries are read only
-/// by the daily task; the first use after that is marked from the copy kept, and has them read again straight away,
+/// by the daily task. The first use after that is marked from the copy kept, and has them read again straight away,
 /// without waiting for it.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton, ServiceType = typeof(IHostedService))]
@@ -116,7 +111,7 @@ public sealed class DiscoveryWarmer : IHostedService, IDisposable
             {
                 try
                 {
-                    // Storing the rows reads Radarr and Sonarr too; with the rows current, only they are read.
+                    // Storing the rows reads Radarr and Sonarr too. With the rows current, only they are read.
                     if (_tmdb.StoreIsCurrent)
                     {
                         await _arr.RefreshLibrariesAsync(stopping).ConfigureAwait(false);
@@ -141,7 +136,7 @@ public sealed class DiscoveryWarmer : IHostedService, IDisposable
                     try
                     {
                         // Radarr's and Sonarr's whole libraries first, so every list, search and More Like This can say
-                        // which titles they have at once; then the rows, which then ask nothing more of them.
+                        // which titles they have at once. Then the rows, which then ask nothing more of them.
                         await _arr.RefreshLibrariesAsync(stopping).ConfigureAwait(false);
                         await _search.WarmAsync(stopping).ConfigureAwait(false);
                     }

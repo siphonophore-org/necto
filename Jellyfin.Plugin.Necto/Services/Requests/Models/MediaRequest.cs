@@ -1,10 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests.Models;
 
@@ -76,16 +71,16 @@ public class MediaRequest
     /// <summary>Gets or sets the name of the administrator who approved or declined it.</summary>
     public string? DecidedBy { get; set; }
 
-    /// <summary>Gets or sets when it was approved or declined; null before, and for requests decided before this was kept.</summary>
+    /// <summary>Gets or sets when it was approved or declined. Null before, and for requests decided before this was kept.</summary>
     public DateTime? DecidedUtc { get; set; }
 
-    /// <summary>Gets or sets the people who joined the request, wanting the title too, in the order they joined; null for none.</summary>
+    /// <summary>Gets or sets the people who joined the request, wanting the title too, in the order they joined. Null for none.</summary>
     public List<RequestJoiner>? Joined { get; set; }
 
-    /// <summary>Gets or sets where each requested season of a show stands in Sonarr, as last read; null before then.</summary>
+    /// <summary>Gets or sets where each requested season of a show stands in Sonarr, as last read. Null before then.</summary>
     public List<SeasonProgress>? SeasonProgress { get; set; }
 
-    /// <summary>Gets or sets the title's genres as TMDb names them, for filtering by; null until they're known.</summary>
+    /// <summary>Gets or sets the title's genres as TMDb names them, for filtering by. Null until they're known.</summary>
     public List<string>? Genres { get; set; }
 
     /// <summary>Gets or sets the library item the request was fulfilled by.</summary>
@@ -96,7 +91,7 @@ public class MediaRequest
 
     /// <summary>
     /// Gets or sets how many episodes each season of a show has, by season number, as Sonarr last reported
-    /// them. A season counts as in the library only once it has that many; null when Sonarr was never asked.
+    /// them. A season counts as in the library only once it has that many. Null when Sonarr was never asked.
     /// </summary>
     public Dictionary<int, int>? ExpectedEpisodes { get; set; }
 
@@ -118,7 +113,11 @@ public class MediaRequest
     /// <summary>Gets or sets the download progress from 0 to 1, while Radarr or Sonarr is downloading it.</summary>
     public double? Progress { get; set; }
 
-    /// <summary>Gets or sets what Radarr or Sonarr is doing with it, in words.</summary>
+    /// <summary>
+    /// Gets or sets what Radarr or Sonarr is doing with it, as a code the pages translate. The code is a state, its
+    /// numbers after colons, and a count of what the queue holds after a bar, such as DownloadingPercent:40|EpisodeCount:3.
+    /// Text the pages do not know as a code shows as it is.
+    /// </summary>
     public string? ProgressText { get; set; }
 
     /// <summary>Gets or sets how many times in a row sending it to Radarr or Sonarr failed.</summary>
@@ -141,7 +140,7 @@ public class MediaRequest
     /// </summary>
     public bool MarkedAvailable { get; set; }
 
-    /// <summary>Gets or sets when its download should be done, as the download client last estimated it; null when it didn't say.</summary>
+    /// <summary>Gets or sets when its download should be done, as the download client last estimated it. Null when it didn't say.</summary>
     public DateTime? DownloadDoneUtc { get; set; }
 
     /// <summary>
@@ -169,7 +168,7 @@ public class MediaRequest
     [System.Text.Json.Serialization.JsonIgnore]
     public string? HeldApprover { get; set; }
 
-    /// <summary>Gets the name of the server a request waiting for its server waits for, such as Radarr; null for any other.</summary>
+    /// <summary>Gets the name of the server a request waiting for its server waits for, such as Radarr. Null for any other.</summary>
     public string? WaitingFor => WaitingForServer ? ArrClient.NameFor(this) : null;
 
     /// <summary>Gets a value indicating whether the request is still waiting on something.</summary>

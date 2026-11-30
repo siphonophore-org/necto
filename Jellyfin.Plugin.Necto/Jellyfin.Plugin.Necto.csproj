@@ -304,7 +304,9 @@
     <JellyfinString Include="Tags" />
     <JellyfinString Include="UnknownError" />
     <JellyfinString Include="UserMenu" />
+    <JellyfinString Include="ValueAlbumCount" />
     <JellyfinString Include="ValueEpisodeCount" />
+    <JellyfinString Include="ValueOneAlbum" />
     <JellyfinString Include="ValueOneEpisode" />
     <JellyfinString Include="Video" />
     <JellyfinString Include="Writer" />

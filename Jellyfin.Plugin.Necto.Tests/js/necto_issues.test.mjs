@@ -86,7 +86,7 @@ test('the state filter offers Open and every state, and the type filter every ty
     var mod = await loadScript('necto_issues.js');
 
     assert.deepEqual(mod.stateFilters(t).map(function (o) { return o.label; }), ['Open', 'Reported', 'Confirmed', 'Resolved', 'Declined', 'Rescinded']);
-    assert.deepEqual(mod.issueTypes(t).map(function (o) { return o.label; }), ['Video', 'Audio', 'Subtitles', 'Metadata', 'Does not play', 'Other']);
+    assert.deepEqual(mod.issueTypes(t).map(function (o) { return o.label; }), ['Video', 'Audio', 'Subtitles', 'Wrong item or metadata', 'Does not play', 'Other']);
     assert.equal(mod.typeName('WontPlay', t), 'Does not play');
     assert.equal(mod.typeName('Unknown', t), 'Unknown');
 });
@@ -111,10 +111,10 @@ test('an issue is named as the server names it, with what the reporters say is w
     assert.equal(mod.titleOf({ ItemType: 'Movie', Title: 'Dune', Year: 2021 }, t), 'Dune (2021)');
     assert.equal(mod.titleOf({ ItemType: 'Movie', Title: 'Dune (2021)', Year: 2021 }, t), 'Dune (2021)');
     assert.equal(mod.subline(issue(), t), 'The Long Night · Audio, Subtitles');
-    assert.deepEqual(mod.noteItems(issue().Notes).map(function (n) { return [n.title, n.body, n.icon]; }), [['viewer', 'Sound drops out.', 'person']]);
-    assert.deepEqual(mod.noteItems([{ User: 'admin', Text: '', Action: 0 }], null, t).map(function (n) { return [n.title, n.icon, n.status]; }), [['admin confirmed the issue', 'report', 'red']]);
+    assert.deepEqual(mod.noteItems(issue().Notes, null, t, String).map(function (n) { return [n.title, n.body, n.icon]; }), [['viewer', 'Sound drops out.', 'person']]);
+    assert.deepEqual(mod.noteItems([{ User: 'admin', Text: '', Action: 0 }], null, t, String).map(function (n) { return [n.title, n.icon, n.status]; }), [['admin confirmed the issue', 'report', 'red']]);
     globalThis.ApiClient.getUrl = function (path) { return path; };
-    var pictured = mod.noteItems([{ UserId: 'u1', User: 'viewer', Text: 'Hi', Time: '2026-11-26T12:00:00Z' }], { u1: 'tag' })[0];
+    var pictured = mod.noteItems([{ UserId: 'u1', User: 'viewer', Text: 'Hi', Time: '2026-11-26T12:00:00Z' }], { u1: 'tag' }, t, String)[0];
     assert.deepEqual([pictured.avatar, pictured.avatarLabel, pictured.icon], ['Users/u1/Images/Primary', 'viewer', undefined]);
 });
 

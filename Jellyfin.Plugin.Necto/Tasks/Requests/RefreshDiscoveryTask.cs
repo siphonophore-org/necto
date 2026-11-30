@@ -4,12 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Siphonophore.Stolon;
 using MediaBrowser.Model.Tasks;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests;
-using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Tasks.Requests;
 
@@ -53,7 +48,7 @@ public class RefreshDiscoveryTask : PluginScheduledTask
             return;
         }
 
-        // TMDb not answering in full leaves the copy before in place; the task says it failed, so it shows.
+        // TMDb not answering in full leaves the copy before in place. The task says it failed, so it shows.
         if (await _search.RefreshStoredAsync(cancellationToken).ConfigureAwait(false) == 0)
         {
             throw new InvalidOperationException("TMDb could not be read in full, or there is no TMDb key to read it with, so the stored rows were kept as they were.");

@@ -5,10 +5,6 @@
 import * as nectoModule from './configurationpage?name=necto_shared.js';
 
 var h = nectoModule.h;
-var userImage = nectoModule.userImage;
-var usersImageTags = nectoModule.usersImageTags;
-export { userImage, usersImageTags };
-var esc = nectoModule.escapeHtml;
 
 // The rows a page of the list holds, and the most requesters the filter lists.
 export var PAGE_SIZE = 50;
@@ -17,6 +13,11 @@ var REQUESTERS_LIMIT = 200;
 // FILTERS_KEY
 // Where the status and requester filters are kept for the next visit.
 export var FILTERS_KEY = 'necto-requests-filters';
+
+// The status and requester filters kept for the next visit, Open and everyone unless kept.
+var FILTERS = nectoModule.keptFilters(FILTERS_KEY, { status: 'Open', requester: '' });
+export var readFilters = FILTERS.read;
+export var keepFilters = FILTERS.keep;
 
 // REQUEST_STATES
 // Each request status by the name the server sends, with its string key and badge color.
@@ -137,56 +138,6 @@ export function statsKey(stats) {
     return stats ? JSON.stringify([stats.Total, stats.ByStatus || {}]) : null;
 }
 
-// readFilters
-// Reads the status and requester filters kept from the last visit.
-//
-// Inputs
-// storage [object]: The browser storage, or null.
-//
-// Output
-// [object]: status, Open unless kept, and requester, empty for everyone.
-export function readFilters(storage) {
-    var kept = null;
-    try { kept = JSON.parse((storage && storage.getItem(FILTERS_KEY)) || 'null'); } catch (e) { kept = null; }
-    kept = kept || {};
-    return { status: typeof kept.status === 'string' && kept.status ? kept.status : 'Open', requester: typeof kept.requester === 'string' ? kept.requester : '' };
-}
-
-// keepFilters
-// Keeps the status and requester filters for the next visit.
-//
-// Inputs
-// storage [object]: The browser storage, or null.
-// filters [object]: status and requester.
-export function keepFilters(storage, filters) {
-    try { if (storage) storage.setItem(FILTERS_KEY, JSON.stringify({ status: filters.status || 'Open', requester: filters.requester || '' })); } catch (e) { /* kept for this visit only */ }
-}
-
-// requesterOptions
-// Turns the requesters into the requester filter's choices, each with how many requests they made.
-//
-// Inputs
-// requesters [object[]]: The Requests/Requesters items.
-//
-// Output
-// [object[]]: Each choice's value and label.
-export function requesterOptions(requesters) {
-    return (requesters || []).map(function (r) { return { value: r.UserId, label: r.UserName + ' (' + r.Count + ')' }; });
-}
-
-// keptRequester
-// Keeps the requester picked while they still have requests, and falls back to everyone once they have none.
-//
-// Inputs
-// requester [string]: The requester picked, or empty.
-// requesters [object[]]: The requesters there are.
-//
-// Output
-// [string]: The requester to filter by, or empty for everyone.
-export function keptRequester(requester, requesters) {
-    return requester && (requesters || []).some(function (r) { return r.UserId === requester; }) ? requester : '';
-}
-
 // describeSeasons
 // Collapses season numbers into words, such as Seasons 1-3, 5. None is every season.
 //
@@ -283,19 +234,6 @@ export function artwork(url) {
     return m ? '../requests/img/' + m[1] + '/' + m[2] : url;
 }
 
-// when
-// Writes a moment as a date and a time of day.
-//
-// Inputs
-// iso [string]: The moment.
-//
-// Output
-// [string]: The date and time, or empty when it does not read.
-export function when(iso) {
-    var d = new Date(iso);
-    return !iso || isNaN(d) ? '' : d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-}
-
 // subline
 // Writes the line under a request's title, its type, an album's artist, its year, and for a show what it asks for
 // unless the seasons show elsewhere.
@@ -321,12 +259,62 @@ export function subline(r, t, noSeasons) {
 // Inputs
 // r [object]: The request.
 // t [object]: The strings.
+// formatDate [function]: Writes a moment as a date and time, such as shared.formatDate.
 //
 // Output
 // [string]: The line.
-export function requesterLine(r, t) {
+export function requesterLine(r, t, formatDate) {
     var joined = (r.Joined || []).length;
-    return [r.UserName, when(r.CreatedUtc), joined ? t.format('RequestsJoinedCount', joined) : ''].filter(Boolean).join(' · ');
+    return [r.UserName, formatDate(r.CreatedUtc), joined ? t.format('RequestsJoinedCount', joined) : ''].filter(Boolean).join(' · ');
+}
+
+// PROGRESS
+// Each download progress code the server keeps by its string key. The numbers the code carries fill the string.
+var PROGRESS = {
+    Sent: 'RequestsProgressSent',
+    NotSent: 'RequestsProgressNotSent',
+    Gone: 'RequestsProgressGone',
+    Importing: 'RequestsProgressImporting',
+    Retrying: 'RequestsProgressRetrying',
+    Paused: 'RequestsProgressPaused',
+    Queued: 'RequestsProgressQueued',
+    Downloading: 'RequestsProgressDownloading',
+    DownloadingPercent: 'RequestsProgressDownloadingPercent',
+    Searching: 'RequestsProgressSearching',
+    AwaitingScan: 'RequestsRequestStatusAwaitingScan',
+    Tracks: 'RequestsProgressTracks',
+    Specials: 'RequestsProgressSpecials',
+    Episodes: 'RequestsProgressEpisodes'
+};
+
+// PROGRESS_COUNTS
+// Each count of what the download queue holds, by its string keys for one and for many.
+var PROGRESS_COUNTS = {
+    AlbumCount: ['ValueOneAlbum', 'ValueAlbumCount'],
+    EpisodeCount: ['ValueOneEpisode', 'ValueEpisodeCount']
+};
+
+// progressText
+// Words a request's download progress code, such as DownloadingPercent:40|EpisodeCount:3, in the viewer's language.
+//
+// Inputs
+// text [string]: The progress code, or text the server kept in words.
+// t [object]: The strings.
+//
+// Output
+// [string]: The words, or the text as it is when it is no code.
+export function progressText(text, t) {
+    text = String(text || '');
+    var parts = text.split('|');
+    var state = parts[0].split(':');
+    var count = parts.length === 2 ? parts[1].split(':') : null;
+    var numbers = function (list) { return list.every(function (n) { return /^\d+$/.test(n); }); };
+    if (parts.length > 2 || !PROGRESS[state[0]] || !numbers(state.slice(1))) return text;
+    if (count && (count.length !== 2 || !PROGRESS_COUNTS[count[0]] || !numbers(count.slice(1)))) return text;
+    var words = t.format.apply(t, [PROGRESS[state[0]]].concat(state.slice(1)));
+    if (!count) return words;
+    var many = Number(count[1]) !== 1;
+    return t.format('RequestsProgressWithCount', words, many ? t.format(PROGRESS_COUNTS[count[0]][1], count[1]) : t.tr(PROGRESS_COUNTS[count[0]][0]));
 }
 
 // progressLine
@@ -343,8 +331,9 @@ export function progressLine(r, t, now) {
     if (!r.ProgressText || (r.Status !== 'Approved' && r.Status !== 'PartiallyAvailable')) return '';
     var left = r.DownloadDoneUtc ? new Date(r.DownloadDoneUtc).getTime() - (now === undefined ? Date.now() : now) : 0;
     var minutes = Math.max(1, Math.round(left / 60000));
-    if (left <= 0) return r.ProgressText;
-    return r.ProgressText + ' · ' + (minutes >= 60 ? t.format('RequestsTimeLeftHours', Math.floor(minutes / 60), minutes % 60) : t.format('RequestsTimeLeftMinutes', minutes));
+    var text = progressText(r.ProgressText, t);
+    if (left <= 0) return text;
+    return text + ' · ' + (minutes >= 60 ? t.format('RequestsTimeLeftHours', Math.floor(minutes / 60), minutes % 60) : t.format('RequestsTimeLeftMinutes', minutes));
 }
 
 // requestActions
@@ -384,35 +373,6 @@ export function bulkResultText(action, result, t) {
     return { text: text.join(' '), isError: !!result.Failed };
 }
 
-// statusCell
-// Draws a row's status, its badge and a line or two on what is happening, with a download's progress bar. One waiting
-// for its server says so.
-//
-// Inputs
-// r [object]: The request.
-// shared [object]: The Necto helper bag.
-//
-// Output
-// [string]: The cell's HTML.
-export function statusCell(r, shared) {
-    var t = shared.t;
-    var line = function (text) { return '<div class="stolon-table-item-sub">' + esc(text) + '</div>'; };
-    var badge = requestBadge(r, t);
-    var html = shared.badge(badge.color, badge.label);
-    if (waitingFor(r)) html += line(t.format('RequestsHelpWaitingFor', waitingFor(r)));
-    if (r.Status === 'PartiallyAvailable' && r.AvailableSeasons) html += line(t.format('RequestsHasSeasons', describeSeasons(r.AvailableSeasons, t)));
-    var progress = progressLine(r, t);
-    if (progress) {
-        html += line(progress);
-        if (typeof r.Progress === 'number') {
-            var percent = Math.max(0, Math.min(100, Math.round(r.Progress * 100)));
-            html += '<div class="stolon-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '"><div class="stolon-progress-bar" style="width:' + percent + '%"></div></div>';
-        }
-    }
-    if (r.Note && (r.Status === 'Failed' || r.Status === 'Declined')) html += line(r.Note);
-    return html;
-}
-
 // detailItems
 // Lists a request's details for its sidecar, such as where it goes, its seasons, and its TMDb page. Who asked for it
 // and their notes have sections of their own.
@@ -421,10 +381,11 @@ export function statusCell(r, shared) {
 // r [object]: The request.
 // t [object]: The strings.
 // goesTo [string|Node]: Where it goes, as text or as the profile picker, or null.
+// formatDate [function]: Writes a moment as a date and time, such as shared.formatDate.
 //
 // Output
 // [object[]]: The label and value pairs.
-export function detailItems(r, t, goesTo) {
+export function detailItems(r, t, goesTo, formatDate) {
     var specials = r.Specials && r.Specials.length;
     return [
         goesTo ? { label: t.tr('RequestsLabelGoesTo'), value: goesTo } : null,
@@ -432,7 +393,7 @@ export function detailItems(r, t, goesTo) {
             ? { label: t.tr('OptionSpecialEpisode'), value: specialNames(r, t) }
             : { label: t.tr('HeaderSeasons'), value: describeWanted(r, t) }) : null,
         r.AvailableSeasons && !specials ? { label: t.tr('RequestsRequestStatusInLibrary'), value: describeSeasons(r.AvailableSeasons, t) } : null,
-        r.RetryAfterUtc && r.Status === 'Failed' ? { label: t.tr('RequestsLabelNextRetry'), value: when(r.RetryAfterUtc) } : null,
+        r.RetryAfterUtc && r.Status === 'Failed' ? { label: t.tr('RequestsLabelNextRetry'), value: formatDate(r.RetryAfterUtc) } : null,
         r.ProviderIds && r.ProviderIds.Tmdb ? {
             label: 'TMDb',
             value: { text: String(r.ProviderIds.Tmdb), link: 'https://www.themoviedb.org/' + (r.Type === 'Series' ? 'tv' : 'movie') + '/' + encodeURIComponent(r.ProviderIds.Tmdb) }
@@ -454,17 +415,19 @@ export function detailItems(r, t, goesTo) {
 // Inputs
 // r [object]: The request.
 // t [object]: The strings.
+// tags [object]: Each user's picture tag by compact id, or null while they are not read.
+// formatDate [function]: Writes a moment as a date and time, such as shared.formatDate.
 //
 // Output
 // [object[]]: The timeline items, empty when the request has no note and no decision.
-export function noteItems(r, t, tags) {
+export function noteItems(r, t, tags, formatDate) {
     var items = [];
-    if (r.RequesterNote) items.push(nectoModule.withAvatar({ title: r.UserName, time: when(r.CreatedUtc), datetime: r.CreatedUtc || undefined, body: r.RequesterNote }, r.UserId, r.UserName, tags));
+    if (r.RequesterNote) items.push(nectoModule.withAvatar({ title: r.UserName, time: formatDate(r.CreatedUtc), datetime: r.CreatedUtc || undefined, body: r.RequesterNote }, r.UserId, r.UserName, tags));
     if (r.DecidedBy) {
         var declined = r.Status === 'Declined';
         items.push({
             title: t.format(declined ? 'RequestsNoteRejected' : 'RequestsNoteApproved', r.DecidedBy),
-            time: when(r.DecidedUtc),
+            time: formatDate(r.DecidedUtc),
             datetime: r.DecidedUtc || undefined,
             body: declined ? (r.Note || '') : '',
             icon: declined ? 'block' : 'check',
@@ -479,13 +442,14 @@ export function noteItems(r, t, tags) {
 //
 // Inputs
 // r [object]: The request.
+// formatDate [function]: Writes a moment as a date and time, such as shared.formatDate.
 //
 // Output
 // [object[]]: Each { userId, name, when }, without a joiner the viewer may not see.
-export function joinerItems(r) {
+export function joinerItems(r, formatDate) {
     return (r.Joined || []).filter(function (j) { return j && j.UserName; }).slice().sort(function (a, b) {
         return String(a.JoinedUtc || '').localeCompare(String(b.JoinedUtc || ''));
-    }).map(function (j) { return { userId: j.UserId, name: j.UserName, when: when(j.JoinedUtc) }; });
+    }).map(function (j) { return { userId: j.UserId, name: j.UserName, when: formatDate(j.JoinedUtc) }; });
 }
 
 export default function (view) {
@@ -504,12 +468,6 @@ export default function (view) {
     var profiles = [];
     var shownStats = null;
     var requestersTotal = null;
-
-    // storage
-    // Gives the browser storage, or null where the browser refuses it.
-    function storage() {
-        try { return globalThis.localStorage || null; } catch (e) { return null; }
-    }
 
     // report
     // Shows a result on the page's status line.
@@ -542,15 +500,15 @@ export default function (view) {
     function loadRequesters() {
         return shared.request('Requests/Requesters?limit=' + REQUESTERS_LIMIT).then(function (answer) {
             requesters = (answer && answer.Items) || [];
-            var kept = keptRequester(filters.requester, requesters);
-            if (kept !== filters.requester) { filters.requester = kept; keepFilters(storage(), filters); }
+            var kept = nectoModule.keptUser(filters.requester, requesters);
+            if (kept !== filters.requester) { filters.requester = kept; keepFilters(nectoModule.browserStorage(), filters); }
         }).catch(function () { /* the filter keeps its last list */ });
     }
 
     // requestersKey
     // Turns the requester choices into a string, to tell when the filter needs new ones.
     function requestersKey() {
-        return JSON.stringify(requesterOptions(requesters));
+        return JSON.stringify(nectoModule.userFilterOptions(requesters));
     }
 
     // setChanged
@@ -583,15 +541,15 @@ export default function (view) {
                     label: t.tr('HeaderStatus'),
                     options: statOrder(t).map(function (s) { return { value: s.key, label: s.label }; }),
                     initialValue: filters.status,
-                    onChange: function (value) { filters.status = value; keepFilters(storage(), filters); markShown(); }
+                    onChange: function (value) { filters.status = value; keepFilters(nectoModule.browserStorage(), filters); markShown(); }
                 },
                 {
                     name: 'user',
                     label: t.tr('RequestsLabelRequester'),
-                    options: requesterOptions(requesters),
+                    options: nectoModule.userFilterOptions(requesters),
                    
                     initialValue: filters.requester,
-                    onChange: function (value) { filters.requester = value; keepFilters(storage(), filters); markShown(); }
+                    onChange: function (value) { filters.requester = value; keepFilters(nectoModule.browserStorage(), filters); markShown(); }
                 }
             ],
             pageSize: PAGE_SIZE,
@@ -601,7 +559,7 @@ export default function (view) {
             title: function (item) { return (item.Request || {}).Title; },
             lines: function (item) {
                 var r = item.Request || {};
-                return [subline(r, t), requesterLine(r, t), progressLine(r, t)];
+                return [subline(r, t), requesterLine(r, t, shared.formatDate), progressLine(r, t)];
             },
             status: function (item) { return requestBadge(item.Request || {}, t); },
             bulk: [{ verb: 'approve', text: t.tr('RequestsButtonApprove'), variant: 'primary' }, { verb: 'decline', text: t.tr('RequestsButtonReject') }, { verb: 'remove', text: t.tr('ButtonRemove'), variant: 'destructive' }],
@@ -627,7 +585,7 @@ export default function (view) {
         }
         if (tableRequesters !== requestersKey()) {
             tableRequesters = requestersKey();
-            table.setFilterOptions(requesterOptions(requesters), 'user');
+            table.setFilterOptions(nectoModule.userFilterOptions(requesters), 'user');
         }
         return table.reload();
     }
@@ -635,7 +593,7 @@ export default function (view) {
     // reload
     // Reads the counts, the requesters, and the list again from the top.
     function reload() {
-        usersImageTags().then(function (tags) { imageTags = tags; });
+        nectoModule.usersImageTags().then(function (tags) { imageTags = tags; });
         return Promise.all([loadStats(), loadRequesters()]).then(function (results) {
             if (results[0]) requestersTotal = results[0].Total;
             return loadTable().then(function () { markShown(results[0]); });
@@ -785,7 +743,7 @@ export default function (view) {
             ].filter(Boolean).join(' · ') || null,
             error: r.Note && r.Status === 'Failed' ? r.Note : null
         });
-        var items = detailItems(r, t, goesTo);
+        var items = detailItems(r, t, goesTo, shared.formatDate);
         var sidecar = null;
         if (r.LibraryItemId) {
             var library = h('a', { is: 'emby-linkbutton', class: 'button-link', href: '#', text: t.tr('ButtonOpenInLibrary') });
@@ -809,8 +767,8 @@ export default function (view) {
         var parts = [card, details, detailSection];
 
         // The requester with their picture, then the notes on the request.
-        var requester = nectoModule.createUserChip({ name: r.UserName, image: userImage(r.UserId, imageTags), text: t.format('RequestsValueRequestedOn', when(r.CreatedUtc)) });
-        var notes = noteItems(r, t, imageTags);
+        var requester = nectoModule.createUserChip({ name: r.UserName, image: nectoModule.userImage(r.UserId, imageTags), text: t.format('RequestsValueRequestedOn', shared.formatDate(r.CreatedUtc)) });
+        var notes = noteItems(r, t, imageTags, shared.formatDate);
         var timeline = notes.length ? nectoModule.createTimeline({ items: notes }) : null;
         var requesterBody = h('div', { class: 'stolon-stack', 'data-role': 'requester' }, [requester.element, timeline ? timeline.element : null]);
         var requesterSection = nectoModule.createCollapsibleSection({ title: t.tr('RequestsLabelRequester'), icon: 'person', collapsible: false, content: requesterBody });
@@ -818,12 +776,12 @@ export default function (view) {
         if (timeline) parts.push(timeline);
 
         // Everyone who asked for the same title after it was made, hidden while nobody did.
-        var joiners = joinerItems(r);
+        var joiners = joinerItems(r, shared.formatDate);
         var joinedSection = null;
         if (joiners.length) {
             var joinedBody = h('div', { class: 'stolon-stack', 'data-role': 'joined' });
             joiners.forEach(function (j) {
-                var chip = nectoModule.createUserChip({ name: j.name, image: userImage(j.userId, imageTags), text: t.format('RequestsValueJoinedOn', j.when) });
+                var chip = nectoModule.createUserChip({ name: j.name, image: nectoModule.userImage(j.userId, imageTags), text: t.format('RequestsValueJoinedOn', j.when) });
                 parts.push(chip);
                 joinedBody.appendChild(chip.element);
             });
@@ -960,7 +918,7 @@ export default function (view) {
     // loadPage
     // Reads the profiles, the requesters, and the list on the kept filters, then keeps them fresh while the page shows.
     function loadPage() {
-        filters = readFilters(storage());
+        filters = readFilters(nectoModule.browserStorage());
         shared.request('Requests/Profiles').then(function (list) { profiles = Array.isArray(list) ? list : []; }, function () { profiles = []; });
         page.addCleanup(destroyTable);
         loadRequesters().then(loadTable).then(function () { markShown(); });

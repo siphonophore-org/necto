@@ -15,6 +15,11 @@ var REPORTERS_LIMIT = 200;
 // Where the state, type, and reporter filters are kept for the next visit.
 export var FILTERS_KEY = 'necto-issues-filters';
 
+// The state, type, and reporter filters kept for the next visit, Open, every type, and everyone unless kept.
+var FILTERS = nectoModule.keptFilters(FILTERS_KEY, { state: 'Open', type: '', reporter: '' });
+export var readFilters = FILTERS.read;
+export var keepFilters = FILTERS.keep;
+
 // ISSUE_STATES
 // Each issue state by the name the server sends, with its string key and badge color.
 export var ISSUE_STATES = {
@@ -44,7 +49,7 @@ var VERBS = {
 export function issueTypes(t) {
     return [
         { value: 'Video', label: t.tr('Video') }, { value: 'Audio', label: t.tr('Audio') }, { value: 'Subtitles', label: t.tr('Subtitles') },
-        { value: 'Metadata', label: t.tr('LabelMetadata') }, { value: 'WontPlay', label: t.tr('IssuesTypeWontPlay') }, { value: 'Other', label: t.tr('Other') }
+        { value: 'Metadata', label: t.tr('IssuesTypeMetadata') }, { value: 'WontPlay', label: t.tr('IssuesTypeWontPlay') }, { value: 'Other', label: t.tr('Other') }
     ];
 }
 
@@ -129,18 +134,6 @@ export function totalOf(by) {
     return Object.keys(by || {}).reduce(function (n, k) { return n + (Number(by[k]) || 0); }, 0);
 }
 
-// reporterOptions
-// Turns the reporters into the reporter filter's choices, each with how many issues they reported.
-//
-// Inputs
-// reporters [object[]]: The Issues/Reporters items.
-//
-// Output
-// [object[]]: Each choice's value and label.
-export function reporterOptions(reporters) {
-    return (reporters || []).map(function (r) { return { value: r.UserId, label: r.UserName + ' (' + r.Count + ')' }; });
-}
-
 // BULK_VERBS
 // The decisions the bulk bar offers, each with its button's string key and class.
 export var BULK_VERBS = [['Resolve', 'IssuesButtonResolve', 'stolon-primary'], ['Confirm', 'IssuesButtonConfirm', 'stolon-secondary'], ['Decline', 'ButtonDecline', 'stolon-destructive']];
@@ -169,35 +162,6 @@ export function canDecide(issue, verb) {
 export function issueActions(issue) {
     if (!isOpen(issue)) return ['Reopen'];
     return issue.State === 'Reported' ? ['Decline', 'Confirm', 'Resolve'] : ['Decline', 'Resolve'];
-}
-
-// readFilters
-// Reads the state, type, and reporter filters kept from the last visit.
-//
-// Inputs
-// storage [object]: The browser storage, or null.
-//
-// Output
-// [object]: state, Open unless kept, type, empty for every type, and reporter, empty for everyone.
-export function readFilters(storage) {
-    var kept = null;
-    try { kept = JSON.parse((storage && storage.getItem(FILTERS_KEY)) || 'null'); } catch (e) { kept = null; }
-    kept = kept || {};
-    return {
-        state: typeof kept.state === 'string' && kept.state ? kept.state : 'Open',
-        type: typeof kept.type === 'string' ? kept.type : '',
-        reporter: typeof kept.reporter === 'string' ? kept.reporter : ''
-    };
-}
-
-// keepFilters
-// Keeps the state, type, and reporter filters for the next visit.
-//
-// Inputs
-// storage [object]: The browser storage, or null.
-// filters [object]: state, type, and reporter.
-export function keepFilters(storage, filters) {
-    try { if (storage) storage.setItem(FILTERS_KEY, JSON.stringify({ state: filters.state || 'Open', type: filters.type || '', reporter: filters.reporter || '' })); } catch (e) { /* kept for this visit only */ }
 }
 
 // titleOf
@@ -238,12 +202,13 @@ export function typesOf(issue, t) {
 // Inputs
 // issue [object]: The issue.
 // t [object]: The strings.
+// formatDate [function]: Writes a moment as a date and time, such as shared.formatDate.
 //
 // Output
 // [string]: The line.
-export function reportersLine(issue, t) {
+export function reportersLine(issue, t, formatDate) {
     var names = (issue.Reporters || []).map(function (r) { return r.UserName; }).join(', ');
-    return [names, t.format('IssuesValueUpdatedOn', when(issue.UpdatedUtc))].filter(Boolean).join(' · ');
+    return [names, t.format('IssuesValueUpdatedOn', formatDate(issue.UpdatedUtc))].filter(Boolean).join(' · ');
 }
 
 // subline
@@ -257,19 +222,6 @@ export function reportersLine(issue, t) {
 // [string]: The line.
 export function subline(issue, t) {
     return [issue.ItemType === 'Episode' ? issue.Title : '', typesOf(issue, t)].filter(Boolean).join(' · ');
-}
-
-// when
-// Writes a moment as a date and a time of day.
-//
-// Inputs
-// iso [string]: The moment.
-//
-// Output
-// [string]: The date and time, or empty when it does not read.
-function when(iso) {
-    var d = new Date(iso);
-    return !iso || isNaN(d) ? '' : d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 // DECISIONS
@@ -289,19 +241,20 @@ var ACTION_NAMES = ['Confirm', 'Resolve', 'Decline', 'Reopen'];
 //
 // Inputs
 // notes [object[]]: The notes, as UserId, User, Text, Time, and Action.
-// tags [object]: Each user's picture tag by compact id, or null while they are not read. [optional]
-// t [object]: The strings, for the decisions. [optional]
+// tags [object]: Each user's picture tag by compact id, or null while they are not read.
+// t [object]: The strings, for the decisions.
+// formatDate [function]: Writes a moment as a date and time, such as shared.formatDate.
 //
 // Output
 // [object[]]: The entries.
-export function noteItems(notes, tags, t) {
+export function noteItems(notes, tags, t, formatDate) {
     return (notes || []).map(function (n) {
         var action = typeof n.Action === 'number' ? ACTION_NAMES[n.Action] : n.Action;
         var decision = t && action ? DECISIONS[action] : null;
         if (decision) {
-            return { title: t.format(decision.key, n.User || ''), time: when(n.Time), datetime: n.Time || undefined, body: n.Text || '', icon: decision.icon, status: decision.status };
+            return { title: t.format(decision.key, n.User || ''), time: formatDate(n.Time), datetime: n.Time || undefined, body: n.Text || '', icon: decision.icon, status: decision.status };
         }
-        return nectoModule.withAvatar({ title: n.User || '', time: when(n.Time), datetime: n.Time || undefined, body: n.Text || '' }, n.UserId, n.User, tags);
+        return nectoModule.withAvatar({ title: n.User || '', time: formatDate(n.Time), datetime: n.Time || undefined, body: n.Text || '' }, n.UserId, n.User, tags);
     });
 }
 
@@ -312,12 +265,13 @@ export function noteItems(notes, tags, t) {
 //
 // Inputs
 // issue [object]: The issue, with its Reporters and Notes.
-// tags [object]: Each user's picture tag by compact id, or null while they are not read. [optional]
+// tags [object]: Each user's picture tag by compact id, or null while they are not read.
 // t [object]: The strings.
+// formatDate [function]: Writes a moment as a date and time, such as shared.formatDate.
 //
 // Output
 // [object[]]: The entries.
-export function reportItems(issue, tags, t) {
+export function reportItems(issue, tags, t, formatDate) {
     var notes = issue.Notes || [];
     var own = function (n, r) {
         if (n.Admin || n.Action != null) return false;
@@ -329,11 +283,11 @@ export function reportItems(issue, tags, t) {
         var time = r.ReportedUtc || issue.CreatedUtc;
         var note = notes.filter(function (n) { return own(n, r); })[0];
         if (note) used.push(note);
-        var item = nectoModule.withAvatar({ title: r.UserName || '', time: t.format('IssuesValueReportedOn', when(time), typeName(r.Type, t)), datetime: time || undefined, body: note ? note.Text || '' : '' }, r.UserId, r.UserName, tags);
+        var item = nectoModule.withAvatar({ title: r.UserName || '', time: t.format('IssuesValueReportedOn', formatDate(time), typeName(r.Type, t)), datetime: time || undefined, body: note ? note.Text || '' : '' }, r.UserId, r.UserName, tags);
         return { at: time, item: item };
     });
     var rest = notes.filter(function (n) { return used.indexOf(n) < 0; });
-    noteItems(rest, tags, t).forEach(function (item, i) { entries.push({ at: rest[i].Time, item: item }); });
+    noteItems(rest, tags, t, formatDate).forEach(function (item, i) { entries.push({ at: rest[i].Time, item: item }); });
     var stamp = function (iso) { var d = new Date(iso); return isNaN(d) ? 0 : d.getTime(); };
     return entries.map(function (e, i) { return { e: e, i: i }; })
         .sort(function (a, b) { return (stamp(a.e.at) - stamp(b.e.at)) || (a.i - b.i); })
@@ -387,12 +341,6 @@ export default function (view) {
     var tableReporters = null;
     var imageTags = null;
 
-    // storage
-    // Gives the browser storage, or null where the browser refuses it.
-    function storage() {
-        try { return globalThis.localStorage || null; } catch (e) { return null; }
-    }
-
     // posterOf
     // Gives the address of an issue's poster: an episode's show's, else its own.
     function posterOf(issue) {
@@ -427,8 +375,8 @@ export default function (view) {
     function loadReporters() {
         return shared.request('Issues/Reporters?limit=' + REPORTERS_LIMIT).then(function (answer) {
             reporters = (answer && answer.Items) || [];
-            var kept = filters.reporter && reporters.some(function (r) { return r.UserId === filters.reporter; }) ? filters.reporter : '';
-            if (kept !== filters.reporter) { filters.reporter = kept; keepFilters(storage(), filters); }
+            var kept = nectoModule.keptUser(filters.reporter, reporters);
+            if (kept !== filters.reporter) { filters.reporter = kept; keepFilters(nectoModule.browserStorage(), filters); }
         }).catch(function () { /* the filter keeps its last list */ });
     }
 
@@ -436,22 +384,22 @@ export default function (view) {
     // Builds the list with its search, its state, type, and reporter filters, and its bulk actions.
     function createTable() {
         var t = shared.t;
-        tableReporters = JSON.stringify(reporterOptions(reporters));
+        tableReporters = JSON.stringify(nectoModule.userFilterOptions(reporters));
         table = nectoModule.createToolTable(view, shared, {
             containerId: 'issuesTable',
             endpoint: 'Issues/All',
             search: t.tr('IssuesSearchPlaceholder'),
             filters: [
-                { label: t.tr('HeaderStatus'), options: stateFilters(t), initialValue: filters.state, onChange: function (value) { filters.state = value; keepFilters(storage(), filters); } },
-                { name: 'type', label: t.tr('IssuesLabelType'), options: issueTypes(t), initialValue: filters.type, onChange: function (value) { filters.type = value; keepFilters(storage(), filters); } },
-                { name: 'user', label: t.tr('IssuesLabelReporter'), options: reporterOptions(reporters), initialValue: filters.reporter, onChange: function (value) { filters.reporter = value; keepFilters(storage(), filters); } }
+                { label: t.tr('HeaderStatus'), options: stateFilters(t), initialValue: filters.state, onChange: function (value) { filters.state = value; keepFilters(nectoModule.browserStorage(), filters); } },
+                { name: 'type', label: t.tr('IssuesLabelType'), options: issueTypes(t), initialValue: filters.type, onChange: function (value) { filters.type = value; keepFilters(nectoModule.browserStorage(), filters); } },
+                { name: 'user', label: t.tr('IssuesLabelReporter'), options: nectoModule.userFilterOptions(reporters), initialValue: filters.reporter, onChange: function (value) { filters.reporter = value; keepFilters(nectoModule.browserStorage(), filters); } }
             ],
             pageSize: PAGE_SIZE,
             empty: { message: t.tr('IssuesEmpty'), filteredMessage: t.tr('IssuesEmptyMatch') },
             image: posterOf,
             imageShape: 'portrait',
             title: function (issue) { return titleOf(issue, t); },
-            lines: function (issue) { return [subline(issue, t), reportersLine(issue, t), issue.FileChanged ? t.tr('IssuesLabelFileChanged') : '']; },
+            lines: function (issue) { return [subline(issue, t), reportersLine(issue, t, shared.formatDate), issue.FileChanged ? t.tr('IssuesLabelFileChanged') : '']; },
             status: stateBadges,
             bulk: BULK_VERBS.map(function (b) { return { verb: b[0], text: t.tr(b[1]), variant: b[2].replace('stolon-', '') }; }),
             onBulk: function (verb) { bulk(verb); },
@@ -472,8 +420,8 @@ export default function (view) {
         loadStats();
         return loadReporters().then(function () {
             if (!table) { createTable(); table.setNone(none); return table.load(); }
-            var key = JSON.stringify(reporterOptions(reporters));
-            if (key !== tableReporters) { tableReporters = key; table.setFilterOptions(reporterOptions(reporters), 'user'); }
+            var key = JSON.stringify(nectoModule.userFilterOptions(reporters));
+            if (key !== tableReporters) { tableReporters = key; table.setFilterOptions(nectoModule.userFilterOptions(reporters), 'user'); }
             return table.reload();
         });
     }
@@ -556,7 +504,7 @@ export default function (view) {
         });
         detailPart.element.classList.toggle('stolon-hidden', !items.length);
         // Each reporter once, with their own note, then the managers' notes and decisions, in the order they happened.
-        var notes = nectoModule.createTimeline({ items: reportItems(issue, imageTags, t) });
+        var notes = nectoModule.createTimeline({ items: reportItems(issue, imageTags, t, shared.formatDate) });
         var reporters = nectoModule.createCollapsibleSection({
             title: t.tr('IssuesLabelReportedBy'), icon: 'person', collapsible: false,
             content: h('div', { class: 'stolon-stack', 'data-role': 'reporters' }, [notes.element])
@@ -606,7 +554,7 @@ export default function (view) {
     // loadPage
     // Reads whether issues are on, then the counts and the list on the kept filters.
     function loadPage() {
-        filters = readFilters(storage());
+        filters = readFilters(nectoModule.browserStorage());
         page.addCleanup(destroyTable);
         view.querySelector('#issuesOff').innerHTML = shared.emptySection(shared.t.tr('IssuesMessageOff'));
 

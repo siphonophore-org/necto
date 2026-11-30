@@ -1,11 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests.Models;
 
@@ -14,7 +9,7 @@ namespace Jellyfin.Plugin.Necto.Services.Requests.Models;
 /// </summary>
 public class TitleDetails
 {
-    /// <summary>Gets or sets the title's name as the library or the metadata providers know it; null when neither could be read.</summary>
+    /// <summary>Gets or sets the title's name as the library or the metadata providers know it. Null when neither could be read.</summary>
     public string? Name { get; set; }
 
     /// <summary>Gets or sets the tagline.</summary>
@@ -35,16 +30,16 @@ public class TitleDetails
     /// <summary>Gets or sets the genres.</summary>
     public List<string> Genres { get; set; } = new();
 
-    /// <summary>Gets or sets what the title can be browsed by on TMDb (its genres, studios and networks); empty without TMDb.</summary>
+    /// <summary>Gets or sets what the title can be browsed by on TMDb (its genres, studios and networks). Empty without TMDb.</summary>
     public List<BrowseLink> Browse { get; set; } = new();
 
-    /// <summary>Gets or sets its trailer on YouTube, from TMDb, for a title not in the library; null for none.</summary>
+    /// <summary>Gets or sets its trailer on YouTube, from TMDb, for a title not in the library. Null for none.</summary>
     public string? TrailerUrl { get; set; }
 
-    /// <summary>Gets or sets the collection a movie belongs to on TMDb, such as Dune Collection; null for none.</summary>
+    /// <summary>Gets or sets the collection a movie belongs to on TMDb, such as Dune Collection. Null for none.</summary>
     public BrowseLink? Collection { get; set; }
 
-    /// <summary>Gets or sets its TMDb keywords, original language and collection, for the blocklist; not sent to the page.</summary>
+    /// <summary>Gets or sets its TMDb keywords, original language and collection, for the blocklist. Not sent to the page.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public TitleTraits? Traits { get; set; }
 
@@ -54,14 +49,14 @@ public class TitleDetails
     /// <summary>Gets or sets the community rating out of 10, when known.</summary>
     public double? CommunityRating { get; set; }
 
-    /// <summary>Gets or sets the year an ended show last aired, for its run ("2008 - 2013"); null otherwise.</summary>
+    /// <summary>Gets or sets the year an ended show last aired, for its run ("2008 - 2013"). Null otherwise.</summary>
     public int? EndYear { get; set; }
 
     /// <summary>Gets or sets when it was first released or aired, when known.</summary>
     public DateTime? ReleaseDate { get; set; }
 
     /// <summary>
-    /// Gets or sets whether the title itself is on the blocklist, for administrators only; null for anyone else.
+    /// Gets or sets whether the title itself is on the blocklist, for administrators only. Null for anyone else.
     /// A title can also be blocked by its genre, rating or a word, which blocking it here doesn't change.
     /// </summary>
     public bool? TitleBlocked { get; set; }
@@ -73,7 +68,7 @@ public class TitleDetails
     public bool? Blocked { get; set; }
 
     /// <summary>
-    /// Gets or sets why the title is blocked, for administrators only; null for anyone else and when it isn't.
+    /// Gets or sets why the title is blocked, for administrators only. Null for anyone else and when it isn't.
     /// </summary>
     public string? BlockedReason { get; set; }
 

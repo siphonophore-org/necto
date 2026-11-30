@@ -12,11 +12,7 @@ using Siphonophore.Stolon;
 using MediaBrowser.Common.Configuration;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 #pragma warning disable CA2100 // SQL commands use only internal constants and parameterized values
@@ -25,7 +21,7 @@ namespace Jellyfin.Plugin.Necto.Services.Requests;
 
 /// <summary>
 /// Stores requests in a SQLite database in the server's data folder. Writes share one connection under a lock,
-/// which also lets callers make a check and a write atomic with <see cref="Atomic{T}"/>; reads outside one take a
+/// which also lets callers make a check and a write atomic with <see cref="Atomic{T}"/>. Reads outside one take a
 /// pooled connection of their own, so a page or a list never waits behind a write.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton)]
@@ -97,8 +93,8 @@ public sealed partial class RequestDatabase : IDisposable
         );
         CREATE INDEX IF NOT EXISTS idx_requests_user ON Requests(UserId, CreatedUtc);" + Indexes + IssuesSchema;
 
-    // Lists by status come newest first, as do pages without a status; the library item finds what a removed title
-    // fulfilled; the per-requester counts read the index alone, the name included.
+    // Lists by status come newest first, as do pages without a status. The library item finds what a removed title
+    // fulfilled. The per-requester counts read the index alone, the name included.
     private const string Indexes = @"
         CREATE INDEX IF NOT EXISTS idx_requests_status_created ON Requests(Status, CreatedUtc);
         CREATE INDEX IF NOT EXISTS idx_requests_created ON Requests(CreatedUtc);
@@ -108,7 +104,7 @@ public sealed partial class RequestDatabase : IDisposable
     private readonly ILogger<RequestDatabase> _logger;
     private readonly string _path;
 
-    // Reads open their own connection from a pool kept for this file; the writer's is never pooled.
+    // Reads open their own connection from a pool kept for this file. The writer's is never pooled.
     private readonly string _readConnectionString;
 
     // Held for every write, and for the whole of an Atomic.
@@ -147,7 +143,7 @@ public sealed partial class RequestDatabase : IDisposable
     /// <summary>
     /// Runs <paramref name="work"/> holding the write lock in one transaction, so a read and the write it decides on
     /// cannot interleave with another caller's, and a failure part way leaves nothing half written. Reads inside it see
-    /// its own writes. Calls on this database from inside it are fine; the lock is reentrant, and a nested call joins
+    /// its own writes. Calls on this database from inside it are fine. The lock is reentrant, and a nested call joins
     /// the outer transaction.
     /// </summary>
     /// <typeparam name="T">What the work returns.</typeparam>
@@ -272,7 +268,7 @@ public sealed partial class RequestDatabase : IDisposable
 
     /// <summary>
     /// Returns one page of requests for the dashboard table, newest first. The filter is a status name, or
-    /// <c>Open</c> for every request still waiting on something; the search matches title, requester and note.
+    /// <c>Open</c> for every request still waiting on something. The search matches title, requester and note.
     /// </summary>
     /// <param name="query">The page, search and filter.</param>
     /// <param name="userId">Only this requester's, when set.</param>
@@ -472,21 +468,6 @@ public sealed partial class RequestDatabase : IDisposable
         return times;
     });
 
-    /// <summary>Counts requests by status.</summary>
-    /// <returns>The counts.</returns>
-    public Dictionary<RequestStatus, int> CountByStatus() => Query((connection, transaction) =>
-    {
-        using var cmd = Command(connection, transaction, "SELECT Status, COUNT(*) FROM Requests GROUP BY Status");
-        using var reader = cmd.ExecuteReader();
-        var counts = new Dictionary<RequestStatus, int>();
-        while (reader.Read())
-        {
-            counts[(RequestStatus)reader.GetInt32(0)] = reader.GetInt32(1);
-        }
-
-        return counts;
-    });
-
     /// <summary>
     /// Returns a user's requests of one type made since <paramref name="sinceUtc"/>, oldest first, leaving
     /// declined ones out since they did not cost anything.
@@ -607,7 +588,7 @@ public sealed partial class RequestDatabase : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         for (var attempt = 0; ; attempt++)
         {
-            // Built, not joined, so a data folder with a ; in its path still opens.
+            // Built, not joined, so a data folder with a . In its path still opens.
             var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _path, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString());
             SchemaAction action;
             try
@@ -638,7 +619,7 @@ public sealed partial class RequestDatabase : IDisposable
             }
             catch
             {
-                // Anything else leaves the database closed; the next use tries again with a fresh connection.
+                // Anything else leaves the database closed. The next use tries again with a fresh connection.
                 connection.Dispose();
                 throw;
             }
@@ -774,7 +755,7 @@ public sealed partial class RequestDatabase : IDisposable
     }
 
     // Runs a read. Inside an Atomic it uses the writer's connection and transaction, so it sees the Atomic's own writes
-    // and stays consistent with them; anywhere else it takes a pooled connection and no lock, alongside any write.
+    // and stays consistent with them. Anywhere else it takes a pooled connection and no lock, alongside any write.
     // Together reads everything in one transaction, for reads that must agree with each other.
     private T Query<T>(Func<SqliteConnection, SqliteTransaction?, T> read, bool together = false)
     {
@@ -855,7 +836,7 @@ public sealed partial class RequestDatabase : IDisposable
             var changed = cmd.ExecuteNonQuery();
             if (requests && changed > 0)
             {
-                // Inside an Atomic it's counted when the transaction commits; until then nothing else can see it.
+                // Inside an Atomic it's counted when the transaction commits. Until then nothing else can see it.
                 if (_transaction is null)
                 {
                     Interlocked.Increment(ref _writes);
@@ -899,7 +880,7 @@ public sealed partial class RequestDatabase : IDisposable
         lock (_openLock)
         {
             // The count is read before the rows, and a write is counted once committed, so rows read after it are at
-            // least that new; one counted since makes them out of date at the next call.
+            // least that new. One counted since makes them out of date at the next call.
             var writes = Interlocked.Read(ref _writes);
             if (Volatile.Read(ref _open) is { } again && again.Writes == writes)
             {

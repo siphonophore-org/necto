@@ -1,10 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests.Models;
 
@@ -25,7 +20,7 @@ public class SeriesDetails
     /// </summary>
     public bool WholeShowOnly { get; set; }
 
-    /// <summary>Gets or sets the show's specials, each to request on its own, where the server allows them; none otherwise.</summary>
+    /// <summary>Gets or sets the show's specials, each to request on its own, where the server allows them. None otherwise.</summary>
     public List<SpecialEpisode> Specials { get; set; } = new();
 
     /// <summary>Gets or sets the library series, when the library has the show.</summary>

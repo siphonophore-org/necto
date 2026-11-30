@@ -5,10 +5,6 @@ using System.Linq;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Logging;
 using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
@@ -17,7 +13,7 @@ namespace Jellyfin.Plugin.Necto.Services.Requests;
 /// Tells Jellyfin about files Radarr or Sonarr has just put in place, so a request turns available without waiting
 /// for the next library scan. As the web API's media-updated call, a title's folder is handed to the library monitor,
 /// which refreshes just that folder once it settles. A folder outside every library (Radarr or Sonarr seeing the media
-/// at another path) can't be found that way, so a full scan is asked for instead, as a missed change costs more; but
+/// at another path) can't be found that way, so a full scan is asked for instead, as a missed change costs more. But
 /// at most once an hour, since such a setup would otherwise scan every library on every sync with new files.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton)]
@@ -140,7 +136,7 @@ public class LibraryRefresher
             return false;
         }
 
-        // A path that steps out of where it says (/media/movies/../../etc) isn't taken at its word; a name that merely
+        // A path that steps out of where it says (/media/movies/../../etc) isn't taken at its word. A name that merely
         // has dots in it (Vol..2) is fine.
         var path = Path.TrimEndingDirectorySeparator(folder);
         if (!string.Equals(Path.GetFullPath(path), path, StringComparison.Ordinal))

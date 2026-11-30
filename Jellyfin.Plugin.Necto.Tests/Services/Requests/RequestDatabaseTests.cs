@@ -429,7 +429,7 @@ public sealed class RequestDatabaseTests : IDisposable
         dropped.RemovedFromArr = true;
         _db.Insert(dropped);
 
-        // Waiting first, then failed, approved, partly in, in the library and rejected; each status by title.
+        // Waiting first, then failed, approved, partly in, in the library and rejected. Each status by title.
         Assert.Equal(new[] { "Brazil", "Mine", "Andor", "Dropped", "Zodiac", "Alien" }, _db.Page(new PagedQuery { Take = 50 }, byStatus: true).Items.Select(r => r.Title));
         Assert.Equal(new[] { "Brazil", "Zodiac", "Alien" },
             _db.Page(new PagedQuery { Take = 50 }, exceptUserId: me, byStatus: true, type: RequestType.Movie, liveOnly: true).Items.Select(r => r.Title));
@@ -528,7 +528,7 @@ public sealed class RequestDatabaseTests : IDisposable
         _db.Dispose();
         using var again = new RequestDatabase(Path.Combine(_dir, "requests.db"), NullLogger<RequestDatabase>.Instance);
         Assert.Equal("Persisted", again.Get(r.Id)!.Title);
-        Assert.Equal(1, again.CountByStatus()[RequestStatus.Pending]);
+        Assert.Equal(1, Assert.Single(again.CountByUser(), c => c.Status == RequestStatus.Pending).Count);
     }
 
     /// <summary>
@@ -630,7 +630,7 @@ public sealed class RequestDatabaseTests : IDisposable
         {
             _db.Insert(added);
 
-            // Inside, its own write is seen; on another thread, only what was committed, without waiting for this to end.
+            // Inside, its own write is seen. On another thread, only what was committed, without waiting for this to end.
             Assert.NotNull(_db.Get(added.Id));
             var outside = Task.Run(() => (_db.Get(kept.Id), _db.Get(added.Id), _db.Page(new PagedQuery()).TotalCount));
             Assert.True(outside.Wait(TimeSpan.FromSeconds(10)));

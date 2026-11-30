@@ -1,9 +1,4 @@
 using System.Collections.Generic;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
@@ -13,7 +8,7 @@ namespace Jellyfin.Plugin.Necto.Services.Requests;
 /// <param name="Genres">The genres.</param>
 /// <param name="Rating">The age rating, when known.</param>
 /// <param name="Released">Whether it is out, or null when unknown.</param>
-/// <param name="Known">Whether the title's details could be read at all; when not, the rest is empty rather than true.</param>
+/// <param name="Known">Whether the title's details could be read at all. When not, the rest is empty rather than true.</param>
 internal sealed record TitleFacts(List<string> Genres, string? Rating, bool? Released, bool Known)
 {
     /// <summary>Gets the name the metadata providers know the title by, when they were asked.</summary>

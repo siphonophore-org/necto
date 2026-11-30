@@ -9,11 +9,6 @@ using System.Threading.Tasks;
 using Siphonophore.Stolon;
 using MediaBrowser.Controller;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Requests;
-using Jellyfin.Plugin.Necto.Configuration.Issues;
-using Jellyfin.Plugin.Necto.Services.Requests.Models;
-using Jellyfin.Plugin.Necto.Services.Issues;
-using Jellyfin.Plugin.Necto.Services.Issues.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
@@ -34,7 +29,7 @@ public sealed partial class ArtworkCache : IDisposable
     // The sizes the plugin asks TMDb for: never its originals, which are many megabytes and nothing here shows.
     private static readonly HashSet<string> _sizes = new(StringComparer.Ordinal) { "w92", "w154", "w185", "w300", "w342", "w500", "w780", "w1280", "h632" };
 
-    // How many images are read from TMDb at once; past that, one is sent on to TMDb's own address.
+    // How many images are read from TMDb at once. Past that, one is sent on to TMDb's own address.
     private const int MaxFetching = 8;
 
     // The most one image may be, and the most all of them may come to.
@@ -61,7 +56,7 @@ public sealed partial class ArtworkCache : IDisposable
     private readonly object _countLock = new();
 
     // 1 while a cleanup started for reaching the limit runs, so only one does, and when the last one started, so one
-    // that couldn't make room (a folder it may not delete from) isn't started again on every image; one cleanup at a
+    // that couldn't make room (a folder it may not delete from) isn't started again on every image. One cleanup at a
     // time of any kind.
     private int _trimming;
     private long _trimStartedTicks;
@@ -104,7 +99,7 @@ public sealed partial class ArtworkCache : IDisposable
     /// <param name="size">The size, such as w342.</param>
     /// <param name="file">The file, such as abc123.jpg.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The file's path; null when the image isn't one TMDb serves or couldn't be read.</returns>
+    /// <returns>The file's path. Null when the image isn't one TMDb serves or couldn't be read.</returns>
     public async Task<string?> GetAsync(string size, string file, CancellationToken cancellationToken)
     {
         if (Source(size, file) is not { } source)
@@ -379,7 +374,7 @@ public sealed partial class ArtworkCache : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Counted as empty; the cleanup counts it again.
+            // Counted as empty. The cleanup counts it again.
         }
 
         lock (_countLock)
@@ -420,7 +415,7 @@ public sealed partial class ArtworkCache : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Kept as it is; the cleanup may let it go a little early.
+            // Kept as it is. The cleanup may let it go a little early.
         }
     }
 
