@@ -15,6 +15,11 @@ import './configurationpage?name=necto_proxy_sections.js';
 import './configurationpage?name=necto_requests_sections.js';
 import './configurationpage?name=necto_menulinks_sections.js';
 
+// default
+// Wires the Settings tool: one collapsible section per tool, each with its own save.
+//
+// Inputs
+// view [HTMLElement]: The tool's page.
 export default function (view) {
     'use strict';
 
@@ -104,19 +109,20 @@ export default function (view) {
     }
 
     // loadPage
-    // Reads the config and fills every section from it, each time the page shows. A tile follows its switch once
-    // the section has loaded, since some sections read their own route.
+    // Reads the config and fills every section from it, each time the page shows, and settles once every section
+    // has loaded. A tile follows its switch once the section has loaded, since some sections read their own route.
     function loadPage(shared) {
         openAsked();
-        shared.getConfig().then(function (config) {
-            entries.forEach(function (entry) {
-                if (!entry.handle) return;
-                Promise.resolve(entry.handle.load(config)).then(function () {
+        return shared.getConfig().then(function (config) {
+            var loads = entries.map(function (entry) {
+                if (!entry.handle) return null;
+                return Promise.resolve(entry.handle.load(config)).then(function () {
                     if (tiles[entry.key]) tiles[entry.key].refresh();
                     if (reveals[entry.key]) reveals[entry.key]();
                 }, function () { /* the section reports its own failure */ });
             });
             if (bars) bars.clean();
+            return Promise.all(loads);
         }).catch(function () {
             shared.setStatus('settingsStatus', shared.t.tr('ErrorLoadSettings'), true);
         });

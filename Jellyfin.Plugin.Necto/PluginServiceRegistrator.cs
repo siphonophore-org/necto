@@ -27,8 +27,9 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
 
         serviceCollection.AddActivityLogger();
 
-        // Encrypts the WireGuard keys and the script secrets at rest. The name is fixed, since a new one makes every stored secret unreadable.
-        serviceCollection.AddPluginSecretProtector("Jellyfin.Plugin.Necto");
+        // One protector encrypts every secret Necto keeps at rest, such as DDNS logins, WireGuard keys, script secrets
+        // and page route passwords.
+        serviceCollection.AddPluginSecretProtector(Plugin.SecretsName);
         ScriptsServices.Register(serviceCollection);
         Services.Storage.StorageServices.Register(serviceCollection);
         Services.CustomPages.CustomPagesServices.Register(serviceCollection);

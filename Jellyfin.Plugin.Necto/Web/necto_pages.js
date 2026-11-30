@@ -730,6 +730,11 @@ export function mergeAsset(assets, name, dataUrl) {
     return true;
 }
 
+// default
+// Wires the Pages tool: the Pages, Images, and Stores tabs, and each editor sidecar.
+//
+// Inputs
+// view [HTMLElement]: The tool's page.
 export default function (view) {
     'use strict';
 

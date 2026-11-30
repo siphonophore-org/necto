@@ -12,6 +12,11 @@ import {
 import { createRunHistory } from './configurationpage?name=necto_scripts_sections.js';
 import { createToolTabs } from './configurationpage?name=necto_shared.js';
 
+// default
+// Wires the Scripts tool: the list of scripts, the History tab, and each script's editor sidecar.
+//
+// Inputs
+// view [HTMLElement]: The tool's page.
 export default function (view) {
     'use strict';
 
@@ -21,6 +26,8 @@ export default function (view) {
     var page = createScriptsPage(view, {
         bind: bind,
         load: load,
+        // The sidecar closes on each hide, so leaving the tool never keeps an editor open.
+        onHide: function () { if (sidecar) sidecar.close(); },
         isDirty: function () { return !!(tracker && tracker.isDirty()); }
     });
     var Shared = page.shared;
@@ -262,7 +269,7 @@ export default function (view) {
         var kind = triggerKind(script.Triggers);
         if (kind !== 'Events') triggers = [kindLabel(kind)];
         var who = script.AllGroups !== false ? t.tr('GroupsScopePermissive')
-            : t.tr('GroupsScopeRestrictive') + ' (' + counted((script.GroupIds || []).length, 'ScriptsSummaryNoGroups', 'ScriptsSummaryGroupsOne', 'ScriptsSummaryGroupsMany') + ')';
+            : t.tr('GroupsScopeRestrictive') + ' (' + counted((script.GroupIds || []).length, 'LabelNoGroup', 'ScriptsSummaryGroupsOne', 'ScriptsSummaryGroupsMany') + ')';
         var said = triggers.length > 2 ? t.format('ScriptsTriggersAndMore', triggers.slice(0, 2).join(', '), triggers.length - 2) : triggers.join(', ');
         return [said || t.tr('ScriptsSummaryNoTriggers'), who].join(' · ');
     }
@@ -488,7 +495,7 @@ export default function (view) {
         folds.steps.setSubtitle(counted((script.Operations || []).length, 'ScriptsSummaryNoSteps', 'ScriptsSummaryStepsOne', 'ScriptsSummaryStepsMany'));
 
         folds.users.setSubtitle(script.AllGroups !== false ? t.tr('GroupsScopePermissive')
-            : counted((script.GroupIds || []).length, 'ScriptsSummaryNoGroups', 'ScriptsSummaryGroupsOne', 'ScriptsSummaryGroupsMany'));
+            : counted((script.GroupIds || []).length, 'LabelNoGroup', 'ScriptsSummaryGroupsOne', 'ScriptsSummaryGroupsMany'));
         folds.users.setBadge(shown('userWarn') ? { label: ignoredLabel(script), color: 'orange' } : null);
         renderGroups(script);
 
@@ -1760,7 +1767,6 @@ export default function (view) {
             },
             onClose: function (value) { if (value !== 'saved' && value !== 'removed' && tracker && tracker.isDirty()) discard(); }
         });
-        page.addCleanup(function () { if (sidecar) sidecar.close(); });
         createTable();
 
         el('scriptDescription').addEventListener('input', function () { current().Description = this.value; edited(); });
@@ -1992,7 +1998,7 @@ export default function (view) {
     function load() {
         // History reads again each time the page shows, once its tab has opened.
         if (history && history.element.parentNode) history.load();
-        Promise.all([Shared.request('Scripts/Catalog', 'GET'), Shared.request('Groups').catch(function () { return []; })]).then(function (results) {
+        return Promise.all([Shared.request('Scripts/Catalog', 'GET'), Shared.request('Groups').catch(function () { return []; })]).then(function (results) {
             catalog = results[0];
             nectoGroups = results[1] || [];
             if (!triggerList) createWidgets();

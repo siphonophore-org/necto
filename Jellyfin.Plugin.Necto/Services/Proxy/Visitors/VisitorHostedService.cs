@@ -133,7 +133,7 @@ public sealed class VisitorHostedService : BackgroundService
                     _people.Prune();
 
                     // The key ring adds a new key every 90 days, written in the clear. It is wrapped here too.
-                    KeyRingProtection.Protect(StableSecretProtection.KeyDirectory(_paths, DdnsServices.SecretsName), _logger);
+                    KeyRingProtection.Protect(StableSecretProtection.KeyDirectory(_paths, Plugin.SecretsName), _logger);
 
                     lastPrune = DateTime.UtcNow;
                 }

@@ -307,8 +307,37 @@ test('Settings and Troubleshooting draw the Proxy and DDNS sections, filled from
     assert.equal(page.requests.filter(function (r) { return r.url === 'Proxy/Visitors/Settings'; }).length, 0);
 });
 
+test('Troubleshooting loads only the tools that are on, and draws its sections again after each hide', async function () {
+    var page = installPage({ config: { Proxy: { Enabled: true }, Ddns: { Enabled: false } } });
+    var dom = page.dom;
+    var view = pageView(dom, [dom.el('div', { id: 'troubleshootingSections' })]);
+    dom.document.documentElement.appendChild(view);
+    routeApi(page, {
+        'GET Proxy/Status': { Running: true, Addresses: [], DisableFlagPath: '/config/DISABLE', Reachability: {} },
+        'GET Ddns/Records': { Records: [] }
+    });
+    var count = function (url) { return page.requests.filter(function (r) { return r.url === url; }).length; };
+    var mod = await loadScript('necto_troubleshooting.js');
+    mod.default(view);
+    view.dispatchEvent(new globalThis.CustomEvent('viewshow'));
+    await settle();
+
+    assert.ok(count('Proxy/Status') > 0);
+    assert.equal(count('Ddns/Records'), 0);
+    var first = view.querySelector('[data-tool="proxy"]');
+
+    view.dispatchEvent(new globalThis.CustomEvent('viewhide'));
+    var status = count('Proxy/Status');
+    view.dispatchEvent(new globalThis.CustomEvent('viewshow'));
+    await settle();
+
+    assert.notEqual(view.querySelector('[data-tool="proxy"]'), first);
+    assert.equal(view.querySelectorAll('[data-tool="proxy"]').length, 1);
+    assert.ok(count('Proxy/Status') > status);
+});
+
 test('Troubleshooting holds only the Proxy and DDNS rows, one Reset per DDNS record', async function () {
-    var page = installPage({ config: {} });
+    var page = installPage({ config: { Proxy: { Enabled: true }, Ddns: { Enabled: true } } });
     var dom = page.dom;
     var view = pageView(dom, [dom.el('div', { id: 'troubleshootingSections' })]);
     dom.document.documentElement.appendChild(view);

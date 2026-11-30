@@ -51,20 +51,20 @@ import {
 export { openTool, confirmDialog, openEditorSidecar, createRecordList, createCollapsibleSection, createRepeater, createChipSelect, createCheckboxList, createSaveBar, createCopyField };
 // The Stolon builders the tools draw with.
 export {
-    createUsageMeter, createPieChart, createSpinner, createPillGroup, createDefinitionList, openSidecar,
+    createUsageMeter, createPieChart, createSpinner, createDefinitionList, openSidecar,
     createCheckbox, createChoiceGroup, createSliderField, escapeHtml, createSubTabs, createFilePicker, SECRET_KEPT,
     openDialog, promptSidecar, bindSidecar, createTagInput, createComboBox, adornField, createUserMultiSelector,
     createSortableCardList, createTimeline, createDataTable, createPaginatedTable, createDurationField,
     createBarChart, createQrCode, createNumberUnitField, createInheritField, generateGuid, downloadJson, pickJsonFile,
     setFieldState, createTranslations as createToolTranslations, createAccessSchedule, createOrderedList,
-    createNotifyPreview, bindSecretField, readSecretField, clearSecretField, placeholderHint, bindPlaceholders,
-    subscribeWebPush, unsubscribeWebPush, webPushState, webPushLabel, startUserPage, startWebClientShell,
-    showUserPageView, setUserPageMessage, loadTranslations, createTranslations, COUNTRY_CODES, createMediaCard,
+    createNotifyPreview, bindSecretField, readSecretField, placeholderHint, bindPlaceholders,
+    subscribeWebPush, unsubscribeWebPush, webPushState, startWebClientShell,
+    showUserPageView, loadTranslations, createTranslations, COUNTRY_CODES, createMediaCard,
     createBanner, createWorldMap, linkWorldMap, createStatusCardGrid, h, bindTileToSwitch, createResetRow,
     createResetGroup, createSaveBars, createInputField, createSelectField, createTextareaField, createCheckboxField,
-    createSecretField, readNumber, readLines, createWebPushToggle, WEB_SPINNER, webSelectOptions, webSettingsCheckbox,
+    createSecretField, readNumber, readLines, WEB_SPINNER, webSelectOptions, webSettingsCheckbox,
     copyToClipboard, createSignIn, createUnauthorized, createNotFound, showScreen, BADGE_STATES, stopWebClientShell, webConfirm,
-    openWebDialog, webEmptyState, badgeHtml, createMatrixGrid, createUserChip, createAvatar, createKeyValueEditor,
+    openWebDialog, webEmptyState, badgeHtml, createMatrixGrid, createUserChip, createKeyValueEditor,
     createFolderPicker
 } from './configurationpage?name=necto_stolon.js';
 
@@ -412,8 +412,9 @@ export function createNectoShared(view, bag) {
 
 
 // TABLE_PAST
-// The past tense of each bulk verb, as the result strings name it, such as InvitesBulkEnabledOne.
-var TABLE_PAST = { enable: 'Enabled', disable: 'Disabled', remove: 'Removed', update: 'Updated', export: 'Exported', unban: 'Unbanned' };
+// The past tense of each bulk verb, as the result strings name it, such as InvitesBulkEnabledOne. Any other verb
+// reads as Updated.
+var TABLE_PAST = { enable: 'Enabled', disable: 'Disabled', remove: 'Removed', unban: 'Unbanned' };
 
 // readTableQuery
 // Reads a table's request, such as Groups/All?skip=0&take=50&search=kids&filter=On, into a query.
@@ -718,7 +719,7 @@ export function createToolTable(view, shared, o) {
 //
 // Inputs
 // shared [object]: The Necto helper bag.
-// o [object]: verb, enable, disable, remove, update, export, or unban, rows, the rows picked, prefix, the strings' prefix,
+// o [object]: verb, enable, disable, remove, or unban, rows, the rows picked, prefix, the strings' prefix,
 //   call(row), which runs it on one row and returns a promise, fits(row), which tells whether a row takes it (by
 //   default Enable skips the enabled rows and Disable the disabled ones, by enabled(row)), confirm, { text, title }
 //   for the question before a removal, and report(text, isError).
@@ -873,7 +874,7 @@ export function createToolTabs(host, options) {
 // Output
 // [object[]]: The item for startWebClientShell's menuItems, or none off HTTPS.
 export function browserNotificationsItem(t, request) {
-    if (typeof isSecureContext === 'boolean' && !isSecureContext) return [];
+    if (!isSecurePage()) return [];
     return [{
         text: t.tr('TabNotifications'),
         icon: 'notifications',

@@ -346,7 +346,7 @@ public class ProxyController : ControllerBase
         var (ok, message) = await _proxy.RequestCertificateAsync(
             id,
             CancellationToken.None,
-            () => _activity.Log(ServerText.Get(TranslationKeys.ProxyActivityCertificateRequested), "Necto.Proxy.CertificateRequested", ServerText.Format(TranslationKeys.ProxyActivityCertificateRequestedOverview, ActivityUser.NameOf(user)), userId: ActivityUser.Of(user))).ConfigureAwait(false);
+            () => _activity.Log(ServerText.Get(TranslationKeys.ProxyActivityCertificateRequested), "Necto.Proxy.CertificateRequested", ServerText.Format(TranslationKeys.ProxyActivityCertificateRequestedOverview, ActivityUser.NameOf(user)), userId: Caller.UserId(user))).ConfigureAwait(false);
         return Ok(new { Ok = ok, Message = message, Status = _proxy.RouteStatuses(Read()) });
     }
 
@@ -415,7 +415,7 @@ public class ProxyController : ControllerBase
     [HttpPost("Trust")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult<TakeoverResult>> TrustProxy(CancellationToken cancellationToken)
-        => Ok(await _orchestrator.ApplyAsync(Read(), _proxy, cancellationToken, ActivityUser.Of(User)).ConfigureAwait(false));
+        => Ok(await _orchestrator.ApplyAsync(Read(), _proxy, cancellationToken, Caller.UserId(User)).ConfigureAwait(false));
 
     /// <summary>
     /// Puts Jellyfin's network settings back as they were before it trusted the proxy.
@@ -424,7 +424,7 @@ public class ProxyController : ControllerBase
     [HttpPost("Trust/Undo")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<TakeoverResult> UndoTrust()
-        => Ok(_orchestrator.Restore(ServerText.Format(TranslationKeys.ProxyActivityUndoneBy, ActivityUser.NameOf(User)), restart: true, ActivityUser.Of(User)));
+        => Ok(_orchestrator.Restore(ServerText.Format(TranslationKeys.ProxyActivityUndoneBy, ActivityUser.NameOf(User)), restart: true, Caller.UserId(User)));
 
     /// <summary>
     /// Gives the root a device installs to trust the self-signed certificates.
@@ -563,7 +563,7 @@ public class ProxyController : ControllerBase
         // applied the same way, with Jellyfin restarting once. Turning it off is applied first, since it needs
         // nothing of the proxy. Turning it on is applied last, once the proxy runs with the new settings.
         string? restart = null;
-        var user = ActivityUser.Of(User);
+        var user = Caller.UserId(User);
         var loopbackNow = options.JellyfinLoopbackOnly;
         var loopbackChanged = ProxyOptions.From(stored.Advanced).JellyfinLoopbackOnly != loopbackNow;
         if (loopbackChanged && !loopbackNow)

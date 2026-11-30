@@ -69,7 +69,7 @@ export function applyRichStrings(root) {
 //
 // Inputs
 // view [HTMLElement]: The tool's view.
-// options [object]: bind, load, and isDirty.
+// options [object]: bind, load, onHide, and isDirty.
 //
 // Output
 // [object]: The page handle, with shared as the Necto helper bag.
@@ -84,8 +84,9 @@ export function createScriptsPage(view, options) {
         },
         load: function (shared, page) {
             useStrings(shared);
-            if (options.load) options.load(shared, page);
-        }
+            return options.load ? options.load(shared, page) : undefined;
+        },
+        onHide: options.onHide
     });
     made.page.shared = made.shared;
     return made.page;

@@ -115,10 +115,10 @@ public sealed class CustomPagesSavingTests : IDisposable
 
         CustomPagesSaving.Apply(incoming, new PluginConfiguration(), paths);
         var stored = incoming.CustomPages.Pages[0].ApiRoutes[0].Password;
-        var reader = StableSecretProtection.CreateProtector(paths, CustomPagesSaving.SecretsName, NullLogger.Instance);
+        var reader = StableSecretProtection.CreateProtector(paths, Plugin.SecretsName, NullLogger.Instance);
 
         Assert.NotEqual("hunter2", stored);
         Assert.Equal("hunter2", reader.Unprotect(stored));
-        Assert.Equal(Path.Combine(_root, "Jellyfin.Plugin.Necto.Keys"), StableSecretProtection.KeyDirectory(paths, CustomPagesSaving.SecretsName));
+        Assert.Equal(Path.Combine(_root, "Jellyfin.Plugin.Necto.Keys"), StableSecretProtection.KeyDirectory(paths, Plugin.SecretsName));
     }
 }

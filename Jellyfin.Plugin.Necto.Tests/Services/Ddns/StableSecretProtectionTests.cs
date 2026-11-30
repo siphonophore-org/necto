@@ -28,10 +28,10 @@ public class StableSecretProtectionTests
         {
             var paths = Stubs.Paths(dir);
 
-            Assert.Equal("Jellyfin.Plugin.Necto", DdnsServices.SecretsName);
+            Assert.Equal("Jellyfin.Plugin.Necto", Plugin.SecretsName);
             Assert.Equal(
                 Path.Join(dir, "Jellyfin.Plugin.Necto.Keys"),
-                StableSecretProtection.KeyDirectory(paths, DdnsServices.SecretsName));
+                StableSecretProtection.KeyDirectory(paths, Plugin.SecretsName));
 
             // Encrypt the way Data Protection does by hand: keys in <configs>/Jellyfin.Plugin.Necto.Keys, the
             // application name Jellyfin.Plugin.Necto, and the purpose Jellyfin.Plugin.Necto.Secrets.v1.
@@ -52,7 +52,7 @@ public class StableSecretProtectionTests
             Assert.True(SecretProtector.IsProtected(stored));
 
             // A fresh protector built by the shared helper from the same configurations folder reads it.
-            var current = StableSecretProtection.CreateProtector(paths, DdnsServices.SecretsName, NullLogger.Instance);
+            var current = StableSecretProtection.CreateProtector(paths, Plugin.SecretsName, NullLogger.Instance);
             Assert.True(current.IsAvailable);
             Assert.Equal("super-secret-password", current.Unprotect(stored));
         }
@@ -71,7 +71,7 @@ public class StableSecretProtectionTests
         var dir = TempDir();
         try
         {
-            var provider = StableSecretProtection.Build(dir, DdnsServices.SecretsName, NullLogger.Instance);
+            var provider = StableSecretProtection.Build(dir, Plugin.SecretsName, NullLogger.Instance);
             Assert.NotNull(provider);
 
             var protector = provider!.CreateProtector("Jellyfin.Plugin.Necto.Secrets.v1");
@@ -99,7 +99,7 @@ public class StableSecretProtectionTests
         {
             var paths = Stubs.Paths(file);
 
-            var protector = StableSecretProtection.CreateProtector(paths, DdnsServices.SecretsName, NullLogger.Instance);
+            var protector = StableSecretProtection.CreateProtector(paths, Plugin.SecretsName, NullLogger.Instance);
 
             Assert.False(protector.IsAvailable);
             Assert.Equal("hunter2", protector.Protect("hunter2"));

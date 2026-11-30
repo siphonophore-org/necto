@@ -2699,7 +2699,7 @@
   "ScriptsSummaryNoCommand": "No command yet",
   "ScriptsSummaryNoConditions": "No conditions",
   "ScriptsSummaryNoFile": "No file yet",
-  "ScriptsSummaryNoGroups": "No group",
+  "LabelNoGroup": "No group",
   "ScriptsSummaryNoItemMatched": "{0} · no item matched",
   "ScriptsSummaryNoMessage": "No message yet",
   "ScriptsSummaryNoScript": "No script chosen",

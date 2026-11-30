@@ -758,6 +758,11 @@ export function uploadHeaders(token, language) {
     return { 'Authorization': 'MediaBrowser Token="' + token + '"', 'X-Jellyfin-Plugin-Language': language || 'en-us' };
 }
 
+// default
+// Wires the Proxy tool: the Routes, Visitors, and Checks tabs, and each route's editor sidecar.
+//
+// Inputs
+// view [HTMLElement]: The tool's page.
 export default function (view) {
     'use strict';
 

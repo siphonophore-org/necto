@@ -320,7 +320,7 @@ export function groupsCard(t, config, users) {
     card.valueLabel = t.tr('DashboardValueGroups');
     withBar(card, t, [
         { label: t.tr('HeaderMembers'), value: grouped, color: 'green' },
-        { label: t.tr('ScriptsSummaryNoGroups'), value: people.length - grouped, color: 'gray' },
+        { label: t.tr('LabelNoGroup'), value: people.length - grouped, color: 'gray' },
         { label: t.tr('LabelAdmins'), value: admins, color: 'blue' }
     ], 'DashboardEmptyUsers');
     return setState(card, t, grouped > 0 ? 'active' : 'idle');
@@ -903,6 +903,11 @@ export function activityItems(entries, shared) {
     });
 }
 
+// default
+// Wires the Dashboard tool: a summary card for each tool that is on, the visitor map, and the recent activity.
+//
+// Inputs
+// view [HTMLElement]: The tool's page.
 export default function (view) {
     'use strict';
 
@@ -930,8 +935,8 @@ export default function (view) {
         page: 'necto_dashboard',
         bind: function (shared) { bind(shared); },
         load: function (shared, page) {
-            load(shared);
             page.createPoller(function () { return refresh(shared); }, 60000).start(false);
+            return load(shared);
         },
         onHide: function () { clearCards(); }
     });
@@ -1109,7 +1114,7 @@ export default function (view) {
         var t = shared.t;
         var status = getEl('dashboardStatus');
         if (status) shared.setVisible(status, false);
-        shared.getConfig().then(function (config) {
+        return shared.getConfig().then(function (config) {
             if (load !== loads) return null;
             var keys = toolsOn(config);
             var mapOn = showsMap(config);

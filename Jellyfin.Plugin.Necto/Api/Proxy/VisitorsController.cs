@@ -190,7 +190,7 @@ public class VisitorsController : ControllerBase
             return Done();
         }
 
-        _activity.Log(ServerText.Get(TranslationKeys.ProxyActivityAddressBlocked), "Necto.Proxy.AddressBlocked", ServerText.Format(TranslationKeys.ProxyActivityAddressBlockedOverview, ActivityUser.NameOf(User), text), userId: ActivityUser.Of(User));
+        _activity.Log(ServerText.Get(TranslationKeys.ProxyActivityAddressBlocked), "Necto.Proxy.AddressBlocked", ServerText.Format(TranslationKeys.ProxyActivityAddressBlockedOverview, ActivityUser.NameOf(User), text), userId: Caller.UserId(User));
         await _proxy.ApplyAsync(CancellationToken.None).ConfigureAwait(false);
         return Done();
     }
@@ -232,7 +232,7 @@ public class VisitorsController : ControllerBase
             return Refuse(ServerText.Reply(Request, TranslationKeys.ProxyErrorNotListed));
         }
 
-        _activity.Log(ServerText.Get(TranslationKeys.ProxyActivityAddressUnblocked), "Necto.Proxy.AddressUnblocked", ServerText.Format(TranslationKeys.ProxyActivityAddressUnblockedOverview, ActivityUser.NameOf(User), address), userId: ActivityUser.Of(User));
+        _activity.Log(ServerText.Get(TranslationKeys.ProxyActivityAddressUnblocked), "Necto.Proxy.AddressUnblocked", ServerText.Format(TranslationKeys.ProxyActivityAddressUnblockedOverview, ActivityUser.NameOf(User), address), userId: Caller.UserId(User));
         await _proxy.ApplyAsync(CancellationToken.None).ConfigureAwait(false);
         return Done();
     }
@@ -335,7 +335,7 @@ public class VisitorsController : ControllerBase
             ServerText.Get(lifted.Count == 1 ? TranslationKeys.ProxyActivityBanLifted : TranslationKeys.ProxyActivityBansLifted),
             "Necto.Proxy.BanLifted",
             ServerText.Format(TranslationKeys.ProxyActivityBanLiftedOverview, ActivityUser.NameOf(User), ServerText.List(lifted)),
-            userId: ActivityUser.Of(User));
+            userId: Caller.UserId(User));
         return Done();
     }
 
@@ -393,7 +393,7 @@ public class VisitorsController : ControllerBase
             return Refuse(ServerText.Reply(Request, TranslationKeys.ProxyErrorCountryNotBlocked));
         }
 
-        _activity.Log(ServerText.Get(TranslationKeys.ProxyActivityCountryUnblocked), "Necto.Proxy.CountryUnblocked", ServerText.Format(TranslationKeys.ProxyActivityCountryUnblockedOverview, ActivityUser.NameOf(User), CountryName(country)), userId: ActivityUser.Of(User));
+        _activity.Log(ServerText.Get(TranslationKeys.ProxyActivityCountryUnblocked), "Necto.Proxy.CountryUnblocked", ServerText.Format(TranslationKeys.ProxyActivityCountryUnblockedOverview, ActivityUser.NameOf(User), CountryName(country)), userId: Caller.UserId(User));
         await _proxy.ApplyAsync(CancellationToken.None).ConfigureAwait(false);
         return Done();
     }
@@ -429,7 +429,7 @@ public class VisitorsController : ControllerBase
         _access.ClearBuffered();
         _blocks.Drain();
         _store.DeleteAll();
-        _activity.Log(ServerText.Get(TranslationKeys.ProxyActivityHistoryCleared), "Necto.Proxy.HistoryCleared", ServerText.Format(TranslationKeys.ProxyActivityHistoryClearedOverview, ActivityUser.NameOf(User)), userId: ActivityUser.Of(User));
+        _activity.Log(ServerText.Get(TranslationKeys.ProxyActivityHistoryCleared), "Necto.Proxy.HistoryCleared", ServerText.Format(TranslationKeys.ProxyActivityHistoryClearedOverview, ActivityUser.NameOf(User)), userId: Caller.UserId(User));
         return Done();
     }
 }

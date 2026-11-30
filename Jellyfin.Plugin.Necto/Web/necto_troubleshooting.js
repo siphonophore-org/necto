@@ -14,30 +14,45 @@ import './configurationpage?name=necto_ddns_sections.js';
 import './configurationpage?name=necto_proxy_sections.js';
 import './configurationpage?name=necto_requests_sections.js';
 
+// default
+// Wires the Troubleshooting tool: one collapsible section per tool that is on, with its checks and repairs.
+//
+// Inputs
+// view [HTMLElement]: The tool's page.
 export default function (view) {
     'use strict';
 
     var entries = [];
 
-    // bindPage
-    // Draws every section once, and stops their work when the page hides.
-    function bindPage(shared, page) {
-        entries = nectoModule.drawSections(view.querySelector('#troubleshootingSections'), 'troubleshooting', shared, page);
-        page.addCleanup(function () {
-            entries.forEach(function (entry) { if (entry.handle && entry.handle.destroy) entry.handle.destroy(); });
+    // loadPage
+    // Draws every section the first time the page shows after a hide, hides the section of each tool that is off, and
+    // loads what each section of a tool that is on shows. The page waits for the configuration only, so one slow
+    // section never holds the others.
+    //
+    // Inputs
+    // shared [object]: The Necto helper bag.
+    // page [object]: Stolon's page handle.
+    //
+    // Output
+    // [Promise]: Settles once the configuration is read.
+    function loadPage(shared, page) {
+        if (!entries.length) entries = nectoModule.drawSections(view.querySelector('#troubleshootingSections'), 'troubleshooting', shared, page);
+        return shared.getConfig().then(function (config) {
+            entries.forEach(function (entry) {
+                var on = nectoModule.toolIsOn(config, entry.key);
+                if (entry.collapsible) entry.collapsible.element.classList.toggle('stolon-hidden', !on);
+                if (on && entry.handle && entry.handle.load) entry.handle.load();
+            });
+        }, function () {
+            entries.forEach(function (entry) { if (entry.handle && entry.handle.load) entry.handle.load(); });
         });
     }
 
-    // loadPage
-    // Reloads what each section shows, each time the page shows, and hides the section of each tool that is off.
-    function loadPage(shared) {
-        entries.forEach(function (entry) { if (entry.handle && entry.handle.load) entry.handle.load(); });
-        shared.getConfig().then(function (config) {
-            entries.forEach(function (entry) {
-                if (entry.collapsible) entry.collapsible.element.classList.toggle('stolon-hidden', !nectoModule.toolIsOn(config, entry.key));
-            });
-        }, function () { /* every section stays */ });
+    // hidePage
+    // Stops every section's work each time the page hides. The sections are drawn again on the next show.
+    function hidePage() {
+        entries.splice(0).forEach(function (entry) { if (entry.handle && entry.handle.destroy) entry.handle.destroy(); });
     }
 
-    nectoModule.createNectoPage(view, { page: 'necto_troubleshooting', bind: bindPage, load: loadPage });
+    nectoModule.createNectoPage(view, { page: 'necto_troubleshooting', load: loadPage, onHide: hidePage });
 }

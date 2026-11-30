@@ -15,8 +15,6 @@ namespace Jellyfin.Plugin.Necto.Services.CustomPages;
 /// </summary>
 public static class CustomPagesSaving
 {
-    /// <summary>The name the route credential keys come from. Changing it makes every stored credential unreadable.</summary>
-    public const string SecretsName = "Jellyfin.Plugin.Necto";
 
     private static readonly object Gate = new();
     private static readonly Dictionary<string, SecretProtector> Protectors = new(StringComparer.Ordinal);
@@ -85,15 +83,15 @@ public static class CustomPagesSaving
         // With no paths there is no key folder, so the plain text protector is never kept for later saves.
         if (paths is null)
         {
-            return StableSecretProtection.CreateProtector(null, SecretsName, NullLogger.Instance);
+            return StableSecretProtection.CreateProtector(null, Plugin.SecretsName, NullLogger.Instance);
         }
 
         lock (Gate)
         {
-            var folder = StableSecretProtection.KeyDirectory(paths, SecretsName);
+            var folder = StableSecretProtection.KeyDirectory(paths, Plugin.SecretsName);
             if (!Protectors.TryGetValue(folder, out var protector))
             {
-                protector = StableSecretProtection.CreateProtector(paths, SecretsName, NullLogger.Instance);
+                protector = StableSecretProtection.CreateProtector(paths, Plugin.SecretsName, NullLogger.Instance);
                 Protectors[folder] = protector;
             }
 

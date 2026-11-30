@@ -452,6 +452,11 @@ export function joinerItems(r, formatDate) {
     }).map(function (j) { return { userId: j.UserId, name: j.UserName, when: formatDate(j.JoinedUtc) }; });
 }
 
+// default
+// Wires the Requests tool: the count cards, the list of requests, and each request's sidecar.
+//
+// Inputs
+// view [HTMLElement]: The tool's page.
 export default function (view) {
     'use strict';
 

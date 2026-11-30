@@ -196,7 +196,7 @@ export function groupCards(counts, t) {
     return [
         { count: counts.groups, label: t.tr('TabGroups'), color: 'blue' },
         { count: counts.members, label: t.tr('HeaderMembers'), color: 'green' },
-        { count: counts.loose, label: t.tr('ScriptsSummaryNoGroups'), color: 'gray' },
+        { count: counts.loose, label: t.tr('LabelNoGroup'), color: 'gray' },
         { count: counts.expiring, label: t.tr('GroupsCardExpiring'), color: 'orange' }
     ];
 }

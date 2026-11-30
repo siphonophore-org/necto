@@ -364,6 +364,11 @@ export function createRecordEditor(record, ctx) {
     };
 }
 
+// default
+// Wires the DDNS tool: the list of DNS records and each record's editor sidecar.
+//
+// Inputs
+// view [HTMLElement]: The tool's page.
 export default function (view) {
     'use strict';
 

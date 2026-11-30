@@ -34,7 +34,6 @@ namespace Jellyfin.Plugin.Necto.Api.Requests;
 [Route("issues")]
 public partial class RequestsController : ControllerBase, IActionFilter
 {
-    private const string UserIdClaim = "Jellyfin-UserId";
     private const string IsApiKeyClaim = "Jellyfin-IsApiKey";
     private const string AdminPolicy = "RequiresElevation";
 
@@ -2157,7 +2156,8 @@ public partial class RequestsController : ControllerBase, IActionFilter
             return named is { } forUser ? _requests.GetAccess(forUser) : ApiKeyAccess;
         }
 
-        if (!Guid.TryParse(User.FindFirst(UserIdClaim)?.Value, out var userId) || _requests.GetAccess(userId) is not { } caller)
+        var userId = Caller.UserId(User);
+        if (userId == Guid.Empty || _requests.GetAccess(userId) is not { } caller)
         {
             return null;
         }

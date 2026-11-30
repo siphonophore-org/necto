@@ -26,9 +26,6 @@ public static class CustomPagesServices
         services.AddSingleton<StoreService>();
         services.AddSingleton<IStoreService>(provider => provider.GetRequiredService<StoreService>());
 
-        // The route passwords share the key ring the settings save uses.
-        services.AddPluginSecretProtector(CustomPagesSaving.SecretsName);
-
         // A route never follows a redirect, so its credentials stay with the host it names and the page sees the
         // redirect itself.
         services

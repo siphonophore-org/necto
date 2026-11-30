@@ -456,7 +456,6 @@ function buildSettings(content, ctx) {
                 return shared.errorText(err, t.tr('ProxyErrorLoadSettings')).then(function (text) { shared.setStatus(status, text, true); });
             });
         },
-        apply: function () {},
         save: function () {
             var body = JSON.parse(JSON.stringify(stored || {}));
             body.Enabled = !!enabled.input.checked;

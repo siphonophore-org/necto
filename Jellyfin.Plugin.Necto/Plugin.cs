@@ -18,6 +18,12 @@ namespace Jellyfin.Plugin.Necto;
 public sealed class Plugin : PluginBase<Plugin, PluginConfiguration>
 {
     /// <summary>
+    /// The stable name Necto's key ring folder, Data Protection application name and purpose come from. Changing it
+    /// makes every stored secret unreadable.
+    /// </summary>
+    public const string SecretsName = "Jellyfin.Plugin.Necto";
+
+    /// <summary>
     /// Gets the key of every tool, in the order the sidebar lists them. Each tool is the page <c>necto_&lt;key&gt;</c> and its script.
     /// </summary>
     public static IReadOnlyList<string> ToolKeys { get; } = new[]

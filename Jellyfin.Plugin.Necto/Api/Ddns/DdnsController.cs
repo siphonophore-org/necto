@@ -191,7 +191,7 @@ public class DdnsController : ControllerBase
             return NotFound(Errors(Reply(TranslationKeys.DdnsErrorRecordNotFound)));
         }
 
-        ConfigurationAudit.LogRecordChanges(_activity, before, after, ActivityUser.Of(User), ActivityUser.NameOf(User));
+        ConfigurationAudit.LogRecordChanges(_activity, before, after, Caller.UserId(User), ActivityUser.NameOf(User));
         _statusStore.RemoveRecords(_statusStore.Load().Records.Keys.Where(k => string.Equals(RecordExpansion.SourceId(k), id, StringComparison.Ordinal)));
         return NoContent();
     }
@@ -253,7 +253,7 @@ public class DdnsController : ControllerBase
 
         if (changed)
         {
-            _activity.Log(ServerText.Get(TranslationKeys.DdnsActivityDynamicDnsSettingsChanged), "Necto.Ddns.SettingsChanged", ServerText.Format(TranslationKeys.DdnsActivityDynamicDnsSettingsChangedOverview, ActivityUser.NameOf(User)), userId: ActivityUser.Of(User));
+            _activity.Log(ServerText.Get(TranslationKeys.DdnsActivityDynamicDnsSettingsChanged), "Necto.Ddns.SettingsChanged", ServerText.Format(TranslationKeys.DdnsActivityDynamicDnsSettingsChangedOverview, ActivityUser.NameOf(User)), userId: Caller.UserId(User));
         }
 
         return Ok(plugin.ReadConfiguration(c => SettingsOnly(c.Ddns)));
@@ -434,7 +434,7 @@ public class DdnsController : ControllerBase
             return NotFound(Errors(Reply(TranslationKeys.DdnsErrorRecordNotFound)));
         }
 
-        ConfigurationAudit.LogRecordChanges(_activity, before, after, ActivityUser.Of(User), ActivityUser.NameOf(User));
+        ConfigurationAudit.LogRecordChanges(_activity, before, after, Caller.UserId(User), ActivityUser.NameOf(User));
 
         // A record pointed somewhere else would otherwise inherit the old target's backoff and last pushed addresses.
         if (existing is not null && (!RecordTarget.SameTarget(existing, record) || existing.FollowProxyHosts != record.FollowProxyHosts))

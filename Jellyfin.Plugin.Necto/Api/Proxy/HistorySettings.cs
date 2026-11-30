@@ -40,7 +40,7 @@ internal static class HistorySettings
             var overview = after.Enabled
                 ? ServerText.Format(TranslationKeys.ProxyActivityHistoryOn, ActivityUser.NameOf(user), after.HistoryDays, after.Location)
                 : ServerText.Format(TranslationKeys.ProxyActivityHistoryOff, ActivityUser.NameOf(user));
-            activity.Log(ServerText.Get(TranslationKeys.ProxyActivityHistorySettingsChanged), "Necto.Proxy.HistorySettingsChanged", overview, userId: ActivityUser.Of(user));
+            activity.Log(ServerText.Get(TranslationKeys.ProxyActivityHistorySettingsChanged), "Necto.Proxy.HistorySettingsChanged", overview, userId: Caller.UserId(user));
         }
 
         // Loading or downloading the database can take a while. The status shows progress.

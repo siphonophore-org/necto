@@ -367,6 +367,11 @@ export function withAddress(storage, mountPoint, address) {
     storage.ShareAddresses = rest;
 }
 
+// default
+// Wires the Storage tool: the list of disks and each disk's sidecar.
+//
+// Inputs
+// view [HTMLElement]: The tool's page.
 export default function (view) {
     'use strict';
 
@@ -1043,9 +1048,8 @@ export default function (view) {
                 this.title = checkedAt ? t.format('StorageLastChecked', shared.formatRelativeTime(checkedAt)) : t.tr('Refresh');
             });
         }
-        // The table lives as long as the page, which Jellyfin keeps, so leaving the tool closes only the sidecar.
-        page.addCleanup(closeDisk);
     }
 
-    nectoModule.createNectoPage(view, { page: 'necto_storage', bind: bindPage, load: function () { check(); } });
+    // The table lives as long as the page, which Jellyfin keeps, so each hide closes only the sidecar.
+    nectoModule.createNectoPage(view, { page: 'necto_storage', bind: bindPage, load: function () { check(); }, onHide: closeDisk });
 }

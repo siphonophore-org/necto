@@ -52,7 +52,7 @@ public sealed class FolderProtection : IHostedService
     /// </summary>
     public void Protect()
     {
-        var folders = new[] { StableSecretProtection.KeyDirectory(_paths, DdnsServices.SecretsName), _proxyPaths.DataDirectory };
+        var folders = new[] { StableSecretProtection.KeyDirectory(_paths, Plugin.SecretsName), _proxyPaths.DataDirectory };
 
         // Checked before narrowing: a folder this account cannot open is one it cannot narrow either, and the
         // check is what tells the administrator how to give it back.

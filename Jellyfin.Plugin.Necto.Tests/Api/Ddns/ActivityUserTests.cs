@@ -22,7 +22,7 @@ public sealed class ActivityUserTests
         }));
 
         Assert.Equal("viewer", ActivityUser.NameOf(user));
-        Assert.Equal(id, ActivityUser.Of(user));
+        Assert.Equal(id, Jellyfin.Plugin.Necto.Api.Caller.UserId(user));
     }
 
     [Theory]

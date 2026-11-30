@@ -114,7 +114,6 @@ function buildSettings(content, ctx) {
                 return shared.errorText(err, t.tr('DdnsErrorLoadSettings')).then(function (text) { shared.setStatus(status, text, true); });
             });
         },
-        apply: function () {},
         save: function () {
             return shared.request('Ddns/Settings', 'POST', readSettings(f)).catch(function (err) {
                 return shared.errorText(err, t.tr('DdnsErrorSaveSettings')).then(function (text) { throw new Error(text); });

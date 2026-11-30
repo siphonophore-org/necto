@@ -752,12 +752,12 @@ export default function (view) {
                     ]
                 });
             }
-            pg.addCleanup(function () { if (presetTable) presetTable.destroy(); });
         },
         load: function () {
             if (presetTab && presetTab.parentNode) loadPresets();
             return loadInvites();
         },
+        // The invites table is built again on each show. The presets table lives as long as the page, which Jellyfin keeps.
         onHide: destroyTable
     });
     shared = made.shared;

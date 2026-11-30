@@ -34,7 +34,7 @@ public class ServicesTests
         ProxyServices.Register(services);
 
         Assert.True(services.Count(d => d.ServiceType == typeof(IDNSProvider)) >= 45);
-        foreach (var type in new[] { typeof(DNSUpdateService), typeof(StatusStoreService), typeof(SecretProtector), typeof(ProxyManager), typeof(CertificateSet), typeof(BanList), typeof(VisitorStore), typeof(ActivitySummary) })
+        foreach (var type in new[] { typeof(DNSUpdateService), typeof(StatusStoreService), typeof(ProxyManager), typeof(CertificateSet), typeof(BanList), typeof(VisitorStore), typeof(ActivitySummary) })
         {
             Assert.Contains(services, d => d.ServiceType == type);
         }

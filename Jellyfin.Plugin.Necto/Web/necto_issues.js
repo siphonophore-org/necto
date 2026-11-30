@@ -328,6 +328,11 @@ export function bulkResultText(done, failed, skipped, t) {
     return { text: text.join(' '), isError: !!failed };
 }
 
+// default
+// Wires the Issues tool: the count cards, the list of issues, and each issue's sidecar.
+//
+// Inputs
+// view [HTMLElement]: The tool's page.
 export default function (view) {
     'use strict';
 

@@ -1,4 +1,5 @@
 using System;
+using Jellyfin.Plugin.Necto.Configuration;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
@@ -61,7 +62,7 @@ public sealed class CertificateRenewalTask : PluginScheduledTask
         ArgumentNullException.ThrowIfNull(progress);
         progress.Report(0);
 
-        var enabled = Plugin.Instance?.ReadConfiguration(c => c.Proxy?.Enabled == true) ?? false;
+        var enabled = ToolSwitches.IsOn(ToolSwitches.Proxy);
         if (!enabled)
         {
             progress.Report(100);

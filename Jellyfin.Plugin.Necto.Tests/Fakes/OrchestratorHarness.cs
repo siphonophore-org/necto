@@ -86,7 +86,7 @@ internal sealed class OrchestratorHarness : IDisposable
         var http = Stubs.Http(() => new HttpClient(new HarnessHandler(this)));
         Status = new StatusStoreService(paths, NullLogger<StatusStoreService>.Instance);
         // The plugin's own key ring, as on a real server, so credentials are encrypted the way they are in use.
-        Secrets = StableSecretProtection.CreateProtector(paths, DdnsServices.SecretsName, NullLogger.Instance);
+        Secrets = StableSecretProtection.CreateProtector(paths, Plugin.SecretsName, NullLogger.Instance);
         ActivityLog = Stubs.Activity(e => { lock (Activity) { Activity.Add(e); } });
 
         var providers = new List<IDNSProvider> { new DynDns2Provider(http, NullLogger<DynDns2Provider>.Instance) };

@@ -9,8 +9,8 @@ namespace Jellyfin.Plugin.Necto.Services.Dashboard;
 public static class NectoActivity
 {
     /// <summary>
-    /// The type names Necto's tools write under. Most write under Necto, and Requests, Issues, WireGuard, Storage, and
-    /// Scripts under their own names.
+    /// The type names Necto's tools write under. Most write under Necto, Requests and Issues under Requests, and
+    /// WireGuard, Storage, and Scripts under their own names.
     /// </summary>
     public static readonly string[] TypeRoots = { "Necto", "Requests", "WireGuard", "Storage", "Scripts" };
 

@@ -115,6 +115,11 @@ export function stateCards(rows, t) {
     });
 }
 
+// default
+// Wires the VPN tool: the list of peers and connections and each one's editor sidecar.
+//
+// Inputs
+// view [HTMLElement]: The tool's page.
 export default function (view) {
     'use strict';
 

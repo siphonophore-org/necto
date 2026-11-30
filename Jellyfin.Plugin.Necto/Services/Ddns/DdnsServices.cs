@@ -14,12 +14,6 @@ namespace Jellyfin.Plugin.Necto.Services.Ddns;
 public static class DdnsServices
 {
     /// <summary>
-    /// The stable name Necto's key ring folder, Data Protection application name and purpose come from. Changing it
-    /// makes every stored secret unreadable.
-    /// </summary>
-    public const string SecretsName = "Jellyfin.Plugin.Necto";
-
-    /// <summary>
     /// Adds the DDNS services to the container.
     /// </summary>
     /// <param name="services">The container.</param>
@@ -32,8 +26,6 @@ public static class DdnsServices
         {
             services.AddSingleton(typeof(IDNSProvider), provider);
         }
-
-        services.AddPluginSecretProtector(SecretsName);
 
         // Provider requests carry API keys in headers. Their client follows a redirect only on the same server.
         services.AddHttpClient(ProviderHttp.ClientName)

@@ -13,8 +13,6 @@ namespace Jellyfin.Plugin.Necto.Services.Scripts;
 /// </summary>
 public static class ScriptSettingsSaving
 {
-    /// <summary>The name the secret protector is derived from. Changing it makes every stored secret unreadable.</summary>
-    public const string SecretsName = "Jellyfin.Plugin.Necto";
 
     /// <summary>Gets or sets the log a vault or key ring problem during a save is written to. It is the server log once the server starts.</summary>
     public static ILogger Logger { get; set; } = NullLogger.Instance;
@@ -36,7 +34,7 @@ public static class ScriptSettingsSaving
         if (paths is not null)
         {
             var vault = new SecretVault(SecretVault.FileIn(paths), Logger);
-            var protector = StableSecretProtection.CreateProtector(paths, SecretsName, Logger);
+            var protector = StableSecretProtection.CreateProtector(paths, Plugin.SecretsName, Logger);
             // A vault that exists but cannot be read is left as it is, so its secrets are not saved over as empty.
             if (!vault.TryLoad(out var kept))
             {
