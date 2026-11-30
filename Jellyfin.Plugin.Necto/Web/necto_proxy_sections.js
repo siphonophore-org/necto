@@ -496,7 +496,8 @@ export function detailRows(s, d, visitors, shared) {
         { label: t.tr('ProxyLabelLan'), value: s.LanAddress || s.DetectedLanAddress || t.tr('Unknown') },
         { label: t.tr('ProxyLabelLocationDatabase'), value: visitors && visitors.Location ? locationText(visitors.Location, shared) : t.tr(s.CountryDatabaseLoaded ? 'ProxyLoaded' : 'ProxyNotLoaded') },
         { label: t.tr('ProxyLabelServerCountry'), value: s.ServerCountry || t.tr('Unknown') },
-        { label: t.tr('ProxyLabelMemory'), value: t.format(d.IsLowMemory ? 'ProxyMemoryLow' : 'ProxyMemoryStandard', d.MemoryMb) }
+        { label: t.tr('ProxyLabelMemory'), value: d.MemoryMb ? shared.formatSize(d.MemoryMb * 1024 * 1024) : t.tr('Unknown') },
+        { label: t.tr('HeaderLimits'), value: t.tr(d.IsLowMemory ? 'ProxyPresetLowMemory' : 'ProxyPresetRecommended') }
     ];
     if (s.CountryRefused && Object.keys(s.CountryRefused).length) items.push({ label: t.tr('ProxyLabelRefusedByCountry'), value: refusedText(s.CountryRefused, t) });
     items = items.concat(nameItems(s.Name, t));

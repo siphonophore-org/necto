@@ -207,7 +207,7 @@ The [Dashboard](Dashboard.md) map shows the same totals by country, through `GET
 
 ## Checks
 
-**Checks**, the page's third tab after **Routes** and **Visitors**, lists what the proxy runs with in a table without search. It shows the addresses it listens on, the Jellyfin it forwards to, the LAN address, the location database, the server's country, and under **Memory** which defaults the server's memory picks. While a country rule refused anyone, **Refused by country** counts them since Jellyfin started. With a public name, it also shows the name, the addresses it points to, and this server's public address, and after a **Test from outside** in Troubleshooting, when it ran and which places connected.
+**Checks**, the page's third tab after **Routes** and **Visitors**, lists what the proxy runs with in a table without search. It shows the addresses it listens on, the Jellyfin it forwards to, the LAN address, the location database, the server's country, the server's **Memory**, and under **Limits** whether the server's memory picks the **Recommended** or the **Low memory** limits. While a country rule refused anyone, **Refused by country** counts them since Jellyfin started. With a public name, it also shows the name, the addresses it points to, and this server's public address, and after a **Test from outside** in Troubleshooting, when it ran and which places connected.
 
 To turn the proxy off without the dashboard, create an empty file named `DISABLE` in the proxy's folder, `plugins/configurations/Jellyfin.Plugin.Necto.Proxy` in Jellyfin's data folder, and restart Jellyfin. **Troubleshooting > Proxy > Turn off without the dashboard** shows the full path. While the file is there the page says so in a notice.
 

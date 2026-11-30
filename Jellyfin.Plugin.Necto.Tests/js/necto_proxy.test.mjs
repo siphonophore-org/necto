@@ -389,6 +389,8 @@ test('the Checks tab of the Proxy page lists what the proxy runs with in a table
     assert.match(cells, /Listening on[\s\S]*http:\/\/\[::\]:80/);
     assert.match(cells, /The location database is downloading\./);
     assert.match(cells, /Reachable[\s\S]*Yes/);
+    assert.match(cells, /Memory[\s\S]*8 GB[\s\S]*Limits[\s\S]*Recommended/);
+    assert.doesNotMatch(cells, /MB, so/);
     assert.equal(details.element.querySelector('[data-role="recovery-path"]'), null);
     assert.equal(details.element.querySelector('.stolon-table-controls input'), null);
 });

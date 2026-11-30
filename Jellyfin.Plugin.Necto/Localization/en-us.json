@@ -1564,8 +1564,6 @@
   "ProxyMaxHeadersHelp": "Limits the size of a request's headers.",
   "ProxyMaxUploadLanHelp": "Limits a request body from the local network. 0 is no limit.",
   "ProxyMaxUploadWanHelp": "Limits a request body from the internet. 0 is no limit.",
-  "ProxyMemoryLow": "{0} MB, so the low memory defaults apply",
-  "ProxyMemoryStandard": "{0} MB, so the standard defaults apply",
   "ProxyMessageCertificateIssued": "Let's Encrypt issued a new certificate.",
   "ProxyMessageJellyfinRestarting": "Jellyfin is restarting so the change takes effect.",
   "ProxyMessageNetworkRestored": "Jellyfin's network settings were put back.",
