@@ -1,22 +1,12 @@
 using System;
-using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
 using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Services.Notifications;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 using Jellyfin.Plugin.Necto.Tests.Fakes;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.Ddns;
@@ -73,7 +63,7 @@ public class DNSUpdateServiceRunTests
         Assert.Equal(0, status.ConsecutiveFailures);
         Assert.Equal(1, status.TransientFailures);
 
-        // The IP moves each run so every pause is retried through; after three pauses at the cap the
+        // The IP moves each run so every pause is retried through. After three pauses at the cap the
         // ninth failure takes the long window.
         for (var i = 0; i < 8; i++)
         {
@@ -493,7 +483,7 @@ public class DNSUpdateServiceRunTests
     [Fact]
     public async Task OnlyAAAATimesOut_SwallowedLikeBase1016_KeepsTheIPv4Push()
     {
-        // The AAAA request hangs until the request timeout cancels it; StolonHttp 2026.10.16 turns that into
+        // The AAAA request hangs until the request timeout cancels it, and StolonHttp 2026.10.16 turns that into
         // status zero.
         using var h = new OrchestratorHarness(http => new IDNSProvider[]
         {

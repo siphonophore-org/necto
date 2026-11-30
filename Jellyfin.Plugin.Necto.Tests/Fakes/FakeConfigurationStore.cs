@@ -20,10 +20,18 @@ public sealed class FakeConfigurationStore : IConfigurationStore
 
     public int Saves { get; private set; }
 
+    /// <summary>Gets or sets an exception every read throws, to stand in for a settings file that cannot be read.</summary>
+    public Exception? ReadFails { get; set; }
+
     public T Read<T>(Func<PluginConfiguration, T> read)
     {
         lock (_lock)
         {
+            if (ReadFails is not null)
+            {
+                throw ReadFails;
+            }
+
             return read(Configuration);
         }
     }

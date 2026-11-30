@@ -1,16 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using Siphonophore.Stolon;
 using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Ddns;
 
@@ -57,43 +48,6 @@ public static class CredentialEncryption
 
         return changed;
     }
-
-    /// <summary>
-    /// Clears encrypted credentials a client sent that are not the stored value of that same record, still
-    /// sent to the same provider and server. Encrypted text copied from another field, or kept on a record
-    /// moved elsewhere, would otherwise be decrypted and sent wherever the record now points.
-    /// </summary>
-    /// <param name="incoming">The records about to be saved, changed in place.</param>
-    /// <param name="stored">The records currently saved.</param>
-    public static void DropForeignCiphertext(IEnumerable<DNSRecord> incoming, IEnumerable<DNSRecord>? stored)
-    {
-        ArgumentNullException.ThrowIfNull(incoming);
-        var previous = new Dictionary<string, DNSRecord>(StringComparer.Ordinal);
-        foreach (var record in (stored ?? Array.Empty<DNSRecord>()).Where(r => !string.IsNullOrEmpty(r.Id)))
-        {
-            previous.TryAdd(record.Id, record);
-        }
-
-        foreach (var record in incoming)
-        {
-            var prior = !string.IsNullOrEmpty(record.Id) && previous.TryGetValue(record.Id, out var match) && RecordMerge.SameDestination(match, record)
-                ? match
-                : null;
-            record.Login = OwnOrEmpty(record.Login, prior?.Login);
-            record.Password = OwnOrEmpty(record.Password, prior?.Password);
-        }
-    }
-
-    /// <summary>
-    /// Keeps an encrypted value only when it is exactly the stored one; plain values pass through.
-    /// </summary>
-    /// <param name="submitted">The value sent.</param>
-    /// <param name="stored">The value stored for the same field, or null when it may not be kept.</param>
-    /// <returns>The value to save.</returns>
-    public static string OwnOrEmpty(string? submitted, string? stored)
-        => SecretProtector.IsProtected(submitted) && !string.Equals(submitted, stored, StringComparison.Ordinal)
-            ? string.Empty
-            : submitted ?? string.Empty;
 
     /// <summary>
     /// Protects the login and password of every record. Values that are already encrypted, or empty,

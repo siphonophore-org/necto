@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Jellyfin.Plugin.Necto.Configuration.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.Necto.Services.Storage;
@@ -58,7 +57,7 @@ public sealed class WindowsDiskFormatter : IDiskFormatter
         var number = DiskNumber(disk.Device);
         if (!OperatingSystem.IsWindows() || number is null || Array.IndexOf((string[])FileSystems, fileSystem) < 0)
         {
-            return FormatResult.Failed("This disk cannot be formatted");
+            return FormatResult.Refused("ErrorFormatUnsupported");
         }
 
         try

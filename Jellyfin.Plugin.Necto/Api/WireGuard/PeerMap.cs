@@ -49,7 +49,16 @@ public static class PeerMap
             });
         }
 
-        var peerStates = (host?.Peers ?? new List<PeerStatus>()).ToDictionary(p => p.PublicKey, StringComparer.Ordinal);
+        // The sidecar's report may hold an empty or repeated key, so the first of each key is kept and none is refused.
+        var peerStates = new Dictionary<string, PeerStatus>(StringComparer.Ordinal);
+        foreach (var reported in host?.Peers ?? new List<PeerStatus>())
+        {
+            if (!string.IsNullOrEmpty(reported.PublicKey))
+            {
+                peerStates.TryAdd(reported.PublicKey, reported);
+            }
+        }
+
         foreach (var peer in settings.Peers)
         {
             peerStates.TryGetValue(peer.PublicKey, out var state);

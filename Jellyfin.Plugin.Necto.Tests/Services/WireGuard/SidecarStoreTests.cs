@@ -80,7 +80,7 @@ public sealed class SidecarStoreTests : IDisposable
     {
         using var store = new SidecarStore(_folder, null, NullLogger<SidecarStore>.Instance);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => store.DownloadAsync(CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.DownloadAsync(keep => { keep(); return Task.CompletedTask; }, null, CancellationToken.None));
     }
 
     public void Dispose()

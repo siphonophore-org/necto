@@ -6,7 +6,6 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Jellyfin.Plugin.Necto.Configuration.WireGuard;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.Necto.Services.WireGuard;
@@ -133,7 +132,7 @@ public sealed class SidecarProcess : IAsyncDisposable
     public void Start() => _loop = Task.Run(() => RunLoopAsync(_stop.Token));
 
     /// <summary>Reads the tunnel's current state.</summary>
-    /// <returns>The state, without the name.</returns>
+    /// <returns>The state.</returns>
     public TunnelStatus Status()
     {
         lock (_gate)
@@ -186,8 +185,14 @@ public sealed class SidecarProcess : IAsyncDisposable
             _logger.LogDebug("WireGuard tunnel {Key} exited with code {Code}, attempt {Attempt}", Key, exitCode, failures);
             if (failures == RestartDelays.Length)
             {
-                _logger.LogError("WireGuard tunnel {Key} keeps failing: {Error}", Key, _error);
-                _activity.TunnelFailed(Key, _error);
+                string? error;
+                lock (_gate)
+                {
+                    error = _error;
+                }
+
+                _logger.LogError("WireGuard tunnel {Key} keeps failing: {Error}", Key, error);
+                _activity.TunnelFailed(Key, error);
             }
 
             await Task.Delay(RestartDelays[Math.Min(failures, RestartDelays.Length) - 1], stop).ConfigureAwait(false);

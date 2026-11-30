@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 namespace Jellyfin.Plugin.Necto.Services.WireGuard;
 
 /// <summary>
-/// Makes WireGuard keys. Private keys come from the system's random source; the public key is derived
+/// Makes WireGuard keys. Private keys come from the system's random source, and the public key is derived
 /// by wgsidecar, since .NET has no X25519.
 /// </summary>
 public static class TunnelKeys
@@ -43,13 +43,13 @@ public static class TunnelKeys
     /// <param name="privateKey">The private key, as base64.</param>
     /// <returns>The public key, as base64.</returns>
     /// <exception cref="InvalidOperationException">When the sidecar fails.</exception>
+    /// <exception cref="System.ComponentModel.Win32Exception">When the sidecar cannot run.</exception>
     public static string PublicKey(string sidecarPath, string privateKey)
     {
         var start = new ProcessStartInfo(sidecarPath, "pubkey")
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
-            RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true
         };

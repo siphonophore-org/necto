@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Jellyfin.Plugin.Necto.Configuration.Storage;
 using Jellyfin.Plugin.Necto.Services.Storage;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Configuration;
@@ -152,6 +150,24 @@ public sealed class FormatTests : IDisposable
         var outcome = await formatting.FormatAsync(new FormatRequest { Device = "/dev/sdb", Name = "Media", FileSystem = "ext4" }, CancellationToken.None);
 
         Assert.False(outcome.Formatted);
+        var entry = Assert.Single(TestServices.Entries(log), e => e.Name == "Disk not formatted");
+        Assert.Equal("Samsung SSD 870 (/dev/sdb) could not be formatted: Jellyfin is not allowed to manage disks", entry.ShortOverview);
+    }
+
+    /// <summary>
+    /// A format the formatter refuses answers with its string key, and the activity log reads it in words.
+    /// True: the page shows the reason in its own language.
+    /// False: the page shows English the formatter wrote, whatever the language.
+    /// </summary>
+    [Fact]
+    public async Task ARefusedFormatAnswersWithItsKey()
+    {
+        _formatter.Result = FormatResult.Refused("ErrorFormatNotAllowed");
+        using var formatting = Build(out var log);
+
+        var outcome = await formatting.FormatAsync(new FormatRequest { Device = "/dev/sdb", Name = "Media", FileSystem = "ext4" }, CancellationToken.None);
+
+        Assert.Equal(("ErrorFormatNotAllowed", (string?)null), (outcome.ErrorKey, outcome.Error));
         var entry = Assert.Single(TestServices.Entries(log), e => e.Name == "Disk not formatted");
         Assert.Equal("Samsung SSD 870 (/dev/sdb) could not be formatted: Jellyfin is not allowed to manage disks", entry.ShortOverview);
     }

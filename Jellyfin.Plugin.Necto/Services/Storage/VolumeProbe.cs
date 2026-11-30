@@ -64,11 +64,4 @@ public sealed class VolumeProbe
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
     }
-
-    /// <summary>
-    /// Tells whether a call under this key is still stuck from an earlier check.
-    /// </summary>
-    /// <param name="key">The call's key.</param>
-    /// <returns><c>true</c> while the call has not returned.</returns>
-    public bool IsStuck(string key) => _stuck.TryGetValue(key, out var pending) && !pending.IsCompleted;
 }

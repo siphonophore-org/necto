@@ -1,6 +1,5 @@
 using System;
 using System.Runtime.InteropServices;
-using Jellyfin.Plugin.Necto.Configuration.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.Necto.Services.Storage;

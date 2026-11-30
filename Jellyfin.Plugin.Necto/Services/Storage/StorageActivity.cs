@@ -165,16 +165,18 @@ public sealed class StorageActivity
     }
 
     /// <summary>
-    /// Writes the entry for a disk the OS could not format.
+    /// Writes the entry for a disk that could not be formatted.
     /// </summary>
     /// <param name="disk">The disk.</param>
-    /// <param name="error">What the OS said.</param>
-    public void NotFormatted(RawDisk disk, string error)
+    /// <param name="result">Why, as the formatter's string key or what the OS said.</param>
+    public void NotFormatted(RawDisk disk, FormatResult result)
     {
         ArgumentNullException.ThrowIfNull(disk);
+        ArgumentNullException.ThrowIfNull(result);
         var language = _language();
+        var error = result.ErrorKey is { } key ? StolonTranslations.Get("Storage" + key, language) : result.Error ?? string.Empty;
         var name = StolonTranslations.Get(TranslationKeys.StorageActivityNameDiskNotFormatted, language);
-        var overview = ActivityText.Sentence(StolonTranslations.Format(TranslationKeys.StorageActivityDiskNotFormatted, language, DiskName(disk), (error ?? string.Empty).TrimEnd('.')));
+        var overview = ActivityText.Sentence(StolonTranslations.Format(TranslationKeys.StorageActivityDiskNotFormatted, language, DiskName(disk), error.TrimEnd('.')));
         _logger.Log(name, "Storage.DiskNotFormatted", overview, LogLevel.Error);
         Notify(StorageEvents.FormatFailed, name, overview, LogLevel.Error);
     }

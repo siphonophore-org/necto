@@ -141,20 +141,30 @@ export default function (view) {
         shared.setStatus('wireguardStatus', message, !!isError, { timeout: 10000 });
     }
 
+    // userName
+    // Names the user who owns a peer, or says the user is unknown.
     function userName(id) {
         var u = users.filter(function (x) { return compact(x.Id) === compact(id); })[0];
         return u ? u.Name : t.tr('WireGuardUnknownUser');
     }
 
+    // endOf
+    // Finds a peer's or connection's entry from GET WireGuard/Peers, or an empty object.
     function endOf(id) { return ends.filter(function (e) { return compact(e.Id) === compact(id); })[0] || {}; }
 
+    // bytesOf
+    // Reads a peer's or connection's traffic in the current window of a period, a month when none is given.
     function bytesOf(id, period) { return ((usage.Bytes || {})[compact(id)] || {})[period || 'Month'] || 0; }
 
+    // peerState
+    // Finds what the host tunnel reports for a peer, by its public key, or an empty object.
     function peerState(p) {
         return ((tunnels.filter(function (x) { return x.Key === 'host'; })[0] || { Peers: [] }).Peers || [])
             .filter(function (x) { return x.PublicKey === p.PublicKey; })[0] || {};
     }
 
+    // connectionState
+    // Joins a connection's tunnel state and error with what its one peer reports, or gives an empty object.
     function connectionState(c) {
         var tunnel = tunnels.filter(function (x) { return x.Key === compact(c.Id); })[0];
         return tunnel ? Object.assign({ State: tunnel.State, Error: tunnel.Error }, (tunnel.Peers || [])[0] || {}) : {};
@@ -342,6 +352,8 @@ export default function (view) {
         return ApiClient.fetch({ url: ApiClient.getUrl('WireGuard/Peers/' + id + '/Config'), type: 'GET', dataType: 'text' });
     }
 
+    // downloadText
+    // Saves text as a file in the browser, such as a peer's config file.
     function downloadText(fileName, text) {
         var url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
         var a = document.createElement('a');

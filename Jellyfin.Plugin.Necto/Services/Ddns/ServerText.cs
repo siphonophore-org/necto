@@ -3,15 +3,6 @@ using System.Linq;
 using Siphonophore.Stolon;
 using MediaBrowser.Controller.Configuration;
 using Microsoft.AspNetCore.Http;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Ddns;
 
@@ -54,6 +45,14 @@ internal static class ServerText
     /// <returns>The string in the page's language.</returns>
     internal static string Reply(HttpRequest? request, string key, params object?[] args)
         => StolonTranslations.Format(key, LanguageOf(request), args);
+
+    /// <summary>Reads one string in a given language and fills its placeholders, for a reason a service words for a page.</summary>
+    /// <param name="language">The page's language, from <see cref="LanguageOf"/>, or <c>null</c> for the server's.</param>
+    /// <param name="key">The key, from <see cref="TranslationKeys"/>.</param>
+    /// <param name="args">The values for <c>{0}</c>, <c>{1}</c> and on.</param>
+    /// <returns>The string in that language.</returns>
+    internal static string In(string? language, string key, params object?[] args)
+        => StolonTranslations.Format(key, language ?? Language, args);
 
     /// <summary>Joins names into a list in the server's language, such as "80 and 443".</summary>
     /// <param name="items">The names.</param>

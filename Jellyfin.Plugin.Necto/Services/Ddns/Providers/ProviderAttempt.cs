@@ -1,14 +1,4 @@
 using System.Threading;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Ddns.Providers;
 
@@ -73,7 +63,7 @@ internal sealed class ProviderAttempt
 
     /// <summary>
     /// Starts a new attempt for the current async flow. The caller's flow sees the attempt, and so does
-    /// everything it awaits; the value is restored when the calling async method returns.
+    /// everything it awaits. The value is restored when the calling async method returns.
     /// </summary>
     /// <param name="runToken">The run's own cancellation token, without the per request timeout.</param>
     /// <returns>The attempt that provider requests in this flow report to.</returns>

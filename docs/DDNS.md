@@ -104,7 +104,7 @@ Every route needs an administrator.
 | `GET /Ddns/Records` | Lists the records with their status and the detected addresses. Credentials come back as a marker. |
 | `GET /Ddns/Records/All` | Gives one page of record rows with each state, for the table. |
 | `POST /Ddns/Records` | Adds a record. |
-| `PUT /Ddns/Records/{id}` | Saves a record. |
+| `PUT /Ddns/Records/{id}` | Saves a record. A record removed meanwhile answers `404` and is not added back. |
 | `DELETE /Ddns/Records/{id}` | Removes a record. |
 | `POST /Ddns/Records/{id}/Reset` | Starts a record over. |
 | `GET /Ddns/Settings` and `POST /Ddns/Settings` | Read and save the shared settings. |

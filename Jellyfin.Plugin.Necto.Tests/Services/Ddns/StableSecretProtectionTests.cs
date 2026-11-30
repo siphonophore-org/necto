@@ -1,18 +1,11 @@
 using System;
 using System.IO;
 using Siphonophore.Stolon;
-using MediaBrowser.Common.Configuration;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
 using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 using Jellyfin.Plugin.Necto.Tests.Fakes;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.Ddns;

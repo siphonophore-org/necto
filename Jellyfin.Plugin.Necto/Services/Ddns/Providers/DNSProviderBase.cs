@@ -7,15 +7,6 @@ using System.Threading.Tasks;
 using Siphonophore.Stolon;
 using Microsoft.Extensions.Logging;
 using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Ddns.Providers;
 
@@ -251,7 +242,7 @@ public abstract class DNSProviderBase : IDNSProvider
     /// <summary>
     /// Logs when a request URL uses plain http, since credentials sent with it are not encrypted in
     /// transit. The push still proceeds because the override is an explicit administrator choice. The
-    /// record being updated identifies the offending endpoint; no part of the URL is logged, because
+    /// record being updated identifies the offending endpoint. No part of the URL is logged, because
     /// some providers embed the update secret in its userinfo, path, or query.
     /// </summary>
     /// <param name="record">The record whose update is about to be sent.</param>

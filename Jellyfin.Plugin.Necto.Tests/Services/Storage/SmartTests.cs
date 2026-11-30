@@ -2,12 +2,9 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Text;
-using Jellyfin.Plugin.Necto.Configuration.Storage;
 using Jellyfin.Plugin.Necto.Services.Storage;
 using Tmds.DBus.Protocol;
 using Xunit;
-
-using Jellyfin.Plugin.Necto.Tests.Fakes.Storage;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.Storage;
 

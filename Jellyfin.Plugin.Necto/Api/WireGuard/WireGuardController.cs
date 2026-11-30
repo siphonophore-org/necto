@@ -1,14 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Net.Mime;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data;
 using Jellyfin.Database.Implementations.Enums;
-using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.WireGuard;
 using Jellyfin.Plugin.Necto.Services.Configuration;
+using Jellyfin.Plugin.Necto.Services.Ddns;
 using Jellyfin.Plugin.Necto.Services.Groups;
 using Jellyfin.Plugin.Necto.Services.WireGuard;
 using MediaBrowser.Controller.Library;
@@ -112,7 +114,7 @@ public class WireGuardController : ControllerBase
     [HttpPost("Peers")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public ActionResult<TunnelPeer> AddPeer([FromBody] PeerInput input) => Edit(() => _editor.SavePeer(null, input));
+    public ActionResult<TunnelPeer> AddPeer([FromBody] PeerInput input) => Edit(language => _editor.SavePeer(null, input, language), TranslationKeys.WireGuardErrorPeerNotFound);
 
     /// <summary>
     /// Saves a peer.
@@ -124,7 +126,7 @@ public class WireGuardController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult<TunnelPeer> SavePeer([FromRoute] Guid id, [FromBody] PeerInput input) => Edit(() => _editor.SavePeer(id, input));
+    public ActionResult<TunnelPeer> SavePeer([FromRoute] Guid id, [FromBody] PeerInput input) => Edit(language => _editor.SavePeer(id, input, language), TranslationKeys.WireGuardErrorPeerNotFound);
 
     /// <summary>
     /// Removes a peer. Its configuration stops working.
@@ -134,7 +136,8 @@ public class WireGuardController : ControllerBase
     [HttpDelete("Peers/{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public IActionResult RemovePeer([FromRoute] Guid id) => _editor.RemovePeer(id) ? NoContent() : NotFound(new ApiError("No peer has that id."));
+    public IActionResult RemovePeer([FromRoute] Guid id)
+        => _editor.RemovePeer(id) ? NoContent() : NotFound(new ApiError(ServerText.Reply(Request, TranslationKeys.WireGuardErrorPeerNotFound)));
 
     /// <summary>
     /// Writes a peer's WireGuard configuration, with its private key when this server made the key pair.
@@ -151,12 +154,14 @@ public class WireGuardController : ControllerBase
         var settings = _store.Read(c => SecretJson.Copy(c.WireGuard));
         if (settings.Peers.FirstOrDefault(p => p.Id == id) is not { } peer)
         {
-            return NotFound(new ApiError("No peer has that id."));
+            return NotFound(new ApiError(ServerText.Reply(Request, TranslationKeys.WireGuardErrorPeerNotFound)));
         }
 
         var text = PeerConfigWriter.Write(settings, peer, _secrets.Unprotect);
         Response.Headers.CacheControl = "no-store";
-        return text is null ? Conflict(new ApiError("Turn on the host with a tunnel subnet first.")) : Content(text, "text/plain; charset=utf-8");
+        return text is null
+            ? Conflict(new ApiError(ServerText.Reply(Request, TranslationKeys.WireGuardErrorNoPeerConfig)))
+            : Content(text, "text/plain; charset=utf-8");
     }
 
     /// <summary>
@@ -167,7 +172,8 @@ public class WireGuardController : ControllerBase
     [HttpPost("Connections")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public ActionResult<TunnelConnection> AddConnection([FromBody] ConnectionInput input) => Edit(() => _editor.SaveConnection(null, input));
+    public ActionResult<TunnelConnection> AddConnection([FromBody] ConnectionInput input)
+        => Edit(language => _editor.SaveConnection(null, input, language), TranslationKeys.WireGuardErrorConnectionNotFound);
 
     /// <summary>
     /// Saves a connection.
@@ -179,7 +185,8 @@ public class WireGuardController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult<TunnelConnection> SaveConnection([FromRoute] Guid id, [FromBody] ConnectionInput input) => Edit(() => _editor.SaveConnection(id, input));
+    public ActionResult<TunnelConnection> SaveConnection([FromRoute] Guid id, [FromBody] ConnectionInput input)
+        => Edit(language => _editor.SaveConnection(id, input, language), TranslationKeys.WireGuardErrorConnectionNotFound);
 
     /// <summary>
     /// Removes a connection. This server stops connecting to it.
@@ -190,7 +197,7 @@ public class WireGuardController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult RemoveConnection([FromRoute] Guid id)
-        => _editor.RemoveConnection(id) ? NoContent() : NotFound(new ApiError("No connection has that id."));
+        => _editor.RemoveConnection(id) ? NoContent() : NotFound(new ApiError(ServerText.Reply(Request, TranslationKeys.WireGuardErrorConnectionNotFound)));
 
     /// <summary>
     /// Lists every user with their peers and what their groups give them.
@@ -227,8 +234,8 @@ public class WireGuardController : ControllerBase
     public ActionResult<SidecarInfo> Sidecar() => Ok(_sidecar.Info());
 
     /// <summary>
-    /// Downloads wireguard-go, as the wgsidecar built on it, for this server, replacing the one kept before, and starts
-    /// the tunnels with it.
+    /// Downloads wireguard-go, as the wgsidecar built on it, for this server, and replaces the one kept before while
+    /// every tunnel is stopped, since a running file cannot be replaced on Windows. The tunnels then start with it.
     /// </summary>
     /// <param name="cancellationToken">Stops the download.</param>
     /// <returns>The sidecar's description, or 502 with the reason.</returns>
@@ -239,13 +246,16 @@ public class WireGuardController : ControllerBase
     {
         try
         {
-            var info = await _sidecar.DownloadAsync(cancellationToken).ConfigureAwait(false);
-            await _supervisor.RestartAsync().ConfigureAwait(false);
+            var info = await _sidecar.DownloadAsync(_supervisor.WhileStoppedAsync, ServerText.LanguageOf(Request), cancellationToken).ConfigureAwait(false);
             return Ok(info);
         }
         catch (InvalidOperationException ex)
         {
             return StatusCode(StatusCodes.Status502BadGateway, new ApiError(ex.Message));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new ApiError(ServerText.Reply(Request, TranslationKeys.WireGuardErrorSidecarWrite)));
         }
     }
 
@@ -261,16 +271,21 @@ public class WireGuardController : ControllerBase
         return NoContent();
     }
 
-    // Runs an edit and answers with the stored record, or with why it was refused.
-    private ActionResult<T> Edit<T>(Func<T> edit)
+    // Runs an edit in the page's language and answers with the stored record, or with why it was refused.
+    private ActionResult<T> Edit<T>(Func<string, T> edit, string notFoundKey)
     {
         try
         {
-            return Ok(edit());
+            return Ok(edit(ServerText.LanguageOf(Request)));
         }
         catch (KeyNotFoundException)
         {
-            return NotFound(new ApiError("No record has that id."));
+            return NotFound(new ApiError(ServerText.Reply(Request, notFoundKey)));
+        }
+        catch (Win32Exception)
+        {
+            // The sidecar could not start, such as a file for another platform or one without the right to run.
+            return BadRequest(new ApiError(ServerText.Reply(Request, TranslationKeys.WireGuardErrorSidecarStart)));
         }
         catch (ArgumentException ex)
         {

@@ -1,10 +1,10 @@
 using System;
-using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.Necto.Services.Ddns;
 using MediaBrowser.Common.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -97,17 +97,23 @@ public sealed class SidecarStore : IDisposable
     }
 
     /// <summary>
-    /// Downloads the sidecar for this server and keeps it, replacing the one kept before.
+    /// Downloads the sidecar for this server and keeps it, replacing the one kept before. The file is replaced inside
+    /// <paramref name="replace"/>, which stops whatever runs the old one first.
     /// </summary>
+    /// <param name="replace">Runs the replacement, such as while every tunnel is stopped.</param>
+    /// <param name="language">The language of the reason a failure gives, or <c>null</c> for the server's.</param>
     /// <param name="cancellationToken">Stops the download.</param>
     /// <returns>The kept sidecar's description.</returns>
     /// <exception cref="InvalidOperationException">When no sidecar is built for this server, or the download fails or does not match its hash.</exception>
-    public async Task<SidecarInfo> DownloadAsync(CancellationToken cancellationToken)
+    /// <exception cref="IOException">When the kept file cannot be replaced.</exception>
+    /// <exception cref="UnauthorizedAccessException">When Jellyfin may not write the kept file.</exception>
+    public async Task<SidecarInfo> DownloadAsync(Func<Action, Task> replace, string? language, CancellationToken cancellationToken)
     {
-        var platform = SidecarRelease.CurrentPlatform() ?? throw new InvalidOperationException("WireGuard has no sidecar for this server's platform.");
+        ArgumentNullException.ThrowIfNull(replace);
+        var platform = SidecarRelease.CurrentPlatform() ?? throw new InvalidOperationException(ServerText.In(language, TranslationKeys.WireGuardSidecarNoPlatform));
         if (_http is null)
         {
-            throw new InvalidOperationException("WireGuard cannot download its sidecar here.");
+            throw new InvalidOperationException(ServerText.In(language, TranslationKeys.WireGuardErrorNoDownload));
         }
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -115,10 +121,10 @@ public sealed class SidecarStore : IDisposable
         {
             var file = SidecarRelease.FileName(platform);
             var baseUri = SidecarRelease.BaseUri(SidecarRelease.Version);
-            var sums = System.Text.Encoding.UTF8.GetString(await GetAsync(new Uri(baseUri, "SHA256SUMS"), 1024 * 1024, cancellationToken).ConfigureAwait(false));
-            var expected = SidecarRelease.HashOf(sums, file) ?? throw new InvalidOperationException("The sidecar release does not list a file for this server.");
-            var bytes = await GetAsync(new Uri(baseUri, file), MaxBytes, cancellationToken).ConfigureAwait(false);
-            Keep(bytes, expected, SidecarRelease.Version);
+            var sums = System.Text.Encoding.UTF8.GetString(await GetAsync(new Uri(baseUri, "SHA256SUMS"), 1024 * 1024, language, cancellationToken).ConfigureAwait(false));
+            var expected = SidecarRelease.HashOf(sums, file) ?? throw new InvalidOperationException(ServerText.In(language, TranslationKeys.WireGuardErrorReleaseNoFile));
+            var bytes = await GetAsync(new Uri(baseUri, file), MaxBytes, language, cancellationToken).ConfigureAwait(false);
+            await replace(() => Keep(bytes, expected, SidecarRelease.Version, language)).ConfigureAwait(false);
             _logger.LogInformation("Downloaded wgsidecar {Version} for {Platform}", SidecarRelease.Version, platform);
             return Info();
         }
@@ -134,15 +140,16 @@ public sealed class SidecarStore : IDisposable
     /// <param name="bytes">The downloaded file.</param>
     /// <param name="expectedHash">Its SHA-256 from the release, in hex.</param>
     /// <param name="version">The release it came from.</param>
+    /// <param name="language">The language of the reason a refusal gives, or <c>null</c> for the server's.</param>
     /// <exception cref="InvalidOperationException">When the hash does not match.</exception>
-    public void Keep(byte[] bytes, string expectedHash, string version)
+    public void Keep(byte[] bytes, string expectedHash, string version, string? language = null)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         ArgumentException.ThrowIfNullOrEmpty(expectedHash);
         var actual = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         if (!SecretCompare.FixedTimeEquals(actual, expectedHash, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException("The downloaded sidecar does not match its release hash, so it was not kept.");
+            throw new InvalidOperationException(ServerText.In(language, TranslationKeys.WireGuardErrorReleaseHash));
         }
 
         Directory.CreateDirectory(_folder);
@@ -155,7 +162,7 @@ public sealed class SidecarStore : IDisposable
     public void Dispose() => _gate.Dispose();
 
     // Reads one release file, refusing anything larger than the cap.
-    private async Task<byte[]> GetAsync(Uri uri, long max, CancellationToken cancellationToken)
+    private async Task<byte[]> GetAsync(Uri uri, long max, string? language, CancellationToken cancellationToken)
     {
         var client = _http!.CreateClient();
         HttpResponseMessage response;
@@ -166,7 +173,7 @@ public sealed class SidecarStore : IDisposable
         catch (HttpRequestException ex)
         {
             _logger.LogWarning(ex, "Could not reach the wgsidecar release at {Uri}", uri);
-            throw new InvalidOperationException("Could not reach the sidecar release. Check the server's internet connection.", ex);
+            throw new InvalidOperationException(ServerText.In(language, TranslationKeys.WireGuardErrorReleaseUnreachable), ex);
         }
 
         using (response)
@@ -174,26 +181,14 @@ public sealed class SidecarStore : IDisposable
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("The wgsidecar release answered {Status} for {Uri}", (int)response.StatusCode, uri);
-                throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture, "The sidecar release answered {0}.", (int)response.StatusCode));
+                throw new InvalidOperationException(ServerText.In(language, TranslationKeys.WireGuardErrorReleaseStatus, (int)response.StatusCode));
             }
 
             var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             await using (stream.ConfigureAwait(false))
             {
-                using var copy = new MemoryStream();
-                var buffer = new byte[81920];
-                int read;
-                while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
-                {
-                    if (copy.Length + read > max)
-                    {
-                        throw new InvalidOperationException("The sidecar release file is larger than expected, so it was not kept.");
-                    }
-
-                    await copy.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                }
-
-                return copy.ToArray();
+                return await StreamLimits.ReadCappedAsync(stream, max, cancellationToken).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException(ServerText.In(language, TranslationKeys.WireGuardErrorReleaseTooLarge));
             }
         }
     }

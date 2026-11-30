@@ -78,23 +78,6 @@ export function named(t, text) {
     return found || String(text).toUpperCase();
 }
 
-// alertText
-// Says how a pair of alerts reads in one line, such as 90% used · 95% used or 100 GB free · 20 GB free.
-//
-// Inputs
-// t [object]: The strings.
-// value [object]: { WarningStop, ErrorStop } as the configuration keeps them.
-//
-// Output
-// [string]: The alerts that are on, or Off.
-export function alertText(t, value) {
-    var parts = [value.WarningStop, value.ErrorStop].filter(function (stop) { return stop && stop.Enabled; }).map(function (stop) {
-        var number = Math.round(stop.Value * 10) / 10;
-        return stop.Unit === 'Gigabytes' ? t.format('StorageStopGigabytesFree', number) : t.format('StorageStopPercentUsed', number);
-    });
-    return parts.length ? parts.join(' · ') : t.tr('Off');
-}
-
 // orderedStops
 // Keeps the Storage full alert past the Storage low alert: more used for Usage, less free for Size. The value that
 // moved stops one step short of the other, which moves only when the scale has no room left.

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Jellyfin.Plugin.Necto.Configuration.WireGuard;
 using Jellyfin.Plugin.Necto.Services.WireGuard;
+using Jellyfin.Plugin.Necto.Tests.Fakes;
 using Xunit;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.WireGuard;
@@ -188,8 +189,8 @@ public class HostFeatureTests
     [Fact]
     public void Usage_CountsGrowthAndSidecarRestarts()
     {
-        var now = new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc);
-        using var usage = new UsageTracker(null, () => now);
+        var clock = new FixedTime(new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc));
+        using var usage = new UsageTracker(null, clock);
         var id = Guid.NewGuid();
         Guid? IdOf(string key) => key == "k" ? id : null;
 
@@ -219,12 +220,12 @@ public class HostFeatureTests
     [Fact]
     public void Usage_EachPeriodStartsOverWhenItsWindowEnds()
     {
-        var now = new DateTime(2026, 11, 30, 23, 30, 0, DateTimeKind.Utc);
-        using var usage = new UsageTracker(null, () => now);
+        var clock = new FixedTime(new DateTime(2026, 11, 30, 23, 30, 0, DateTimeKind.Utc));
+        using var usage = new UsageTracker(null, clock);
         var id = Guid.NewGuid();
         usage.Record("host", new[] { new PeerStatus { PublicKey = "k", RxBytes = 500 } }, _ => id);
 
-        now = new DateTime(2026, 12, 1, 0, 0, 1, DateTimeKind.Utc);
+        clock.Now = new DateTime(2026, 12, 1, 0, 0, 1, DateTimeKind.Utc);
 
         Assert.Equal(0, usage.BytesOf(id, LimitPeriod.Hour));
         Assert.Equal(0, usage.BytesOf(id, LimitPeriod.Day));
@@ -236,8 +237,8 @@ public class HostFeatureTests
     [Fact]
     public void Usage_FindsPeersOverTheirOwnTheDefaultOrTheirGroupsLimit()
     {
-        var now = new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc);
-        using var usage = new UsageTracker(null, () => now);
+        var clock = new FixedTime(new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc));
+        using var usage = new UsageTracker(null, clock);
         var alice = Guid.NewGuid();
         var bob = Guid.NewGuid();
         var config = Host();
@@ -266,15 +267,15 @@ public class HostFeatureTests
         Assert.Equal(new[] { own.Id, bob1.Id, bob2.Id }.OrderBy(x => x), usage.OverLimit(config, _ => (15_000_000_000, LimitPeriod.Week)).OrderBy(x => x));
 
         // An hour later a1's hourly window has ended, so it is back.
-        now = now.AddHours(1);
+        clock.Now = clock.Now.AddHours(1);
         Assert.Equal(new[] { bob1.Id, bob2.Id }.OrderBy(x => x), usage.OverLimit(config, _ => (15_000_000_000, LimitPeriod.Week)).OrderBy(x => x));
     }
 
     [Fact]
     public void Usage_ConnectionUsesItsOwnLimitOrTheDefault()
     {
-        var now = new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc);
-        using var usage = new UsageTracker(null, () => now);
+        var clock = new FixedTime(new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc));
+        using var usage = new UsageTracker(null, clock);
         var config = new WireGuardSettings { ConnectionDataLimit = 5_000_000_000, ConnectionDataPeriod = LimitPeriod.Day };
         var byDefault = new TunnelConnection();
         var unlimited = new TunnelConnection { DataLimit = 0 };

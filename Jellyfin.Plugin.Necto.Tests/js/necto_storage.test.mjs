@@ -69,26 +69,19 @@ test('a disk row tags its type and what is wrong, and an unmounted disk shows it
     var tags = storage.tagsOf(t, disk({ MissingFolders: ['a', 'b'], Hot: true }));
     assert.deepEqual(tags.map(function (tag) { return tag.label; }).slice(1), ['2 folders missing', 'Too hot']);
     assert.deepEqual(storage.tagsOf(t, disk({ IsSystem: true })), []);
-    var meter = storage.meterOptions(disk({ WarningPercent: 80, ErrorPercent: 95 }));
-    assert.deepEqual([meter.label, meter.used, meter.warning, meter.danger], ['60%', 600 * GB, 80, 95]);
     assert.equal(storage.secondaryOf(t, shared, disk({ State: 'Unformatted', Device: '/dev/sdb', MountPoint: null, TotalBytes: 2000 * GB })), '/dev/sdb · 2000 GB');
     assert.equal(storage.secondaryOf(t, shared, disk({ State: 'Missing', MissingSinceUtc: '2026-11-26T10:00:00Z' })), '/mnt/media · missing 2 hours ago');
 });
 
-test('the problems put what needs a look now first, and a healthy disk has none', async function () {
+test('each problem on a disk reads as one sentence marked serious or not, and a healthy disk has none', async function () {
     installPage({});
     var storage = await loadScript('necto_storage.js');
 
-    var issues = storage.allIssues(t, shared, [
-        disk({ Name: 'a', Level: 'Warning', FreeBytes: 100 * GB }),
-        disk({ Name: 'b', State: 'Missing', MissingSinceUtc: '2026-11-26T10:00:00Z' }),
-        disk({ Name: 'c' })
-    ]);
+    var low = storage.issuesOf(t, shared, disk({ Name: 'a', Level: 'Warning', FreeBytes: 100 * GB }));
+    var missing = storage.issuesOf(t, shared, disk({ Name: 'b', State: 'Missing', MissingSinceUtc: '2026-11-26T10:00:00Z' }));
 
-    assert.equal(issues.length, 2);
-    assert.equal(issues[0].text, 'b went missing 2 hours ago.');
-    assert.equal(issues[0].serious, true);
-    assert.equal(issues[1].text, 'a is low on space, 90% used with 100 GB free.');
+    assert.deepEqual(missing.map(function (i) { return [i.text, i.serious]; }), [['b went missing 2 hours ago.', true]]);
+    assert.deepEqual(low.map(function (i) { return [i.text, i.serious]; }), [['a is low on space, 90% used with 100 GB free.', false]]);
     assert.deepEqual(storage.issuesOf(t, shared, disk()), []);
 
     // A disk's sidecar shows what no row shows, such as a folder Jellyfin cannot write to, and the disk needs
@@ -150,8 +143,6 @@ test('an error key from the server reads as its Storage string', async function 
     var storage = await loadScript('necto_storage.js');
 
     assert.equal(storage.serverText(t, 'ErrorFormatGone'), 'This disk is not unformatted anymore, so it was not touched.');
-    assert.equal(storage.meterOptions(disk({ WarningPercent: 90, ErrorPercent: 95 })).danger, 95);
-    assert.equal(storage.meterOptions(disk()).warning, 101);
 });
 
 test('the Storage full alert is kept past the Storage low alert on both scales', async function () {
@@ -164,7 +155,6 @@ test('the Storage full alert is kept past the Storage low alert on both scales',
     assert.deepEqual(sections.orderedStops('Gigabytes', 100, 200, 'error'), { warning: 100, error: 90 });
     assert.equal(sections.alertOrderError(t, { WarningStop: { Enabled: true, Value: 95, Unit: 'Percent' }, ErrorStop: { Enabled: true, Value: 90, Unit: 'Percent' } }), 'Set Storage full higher than Storage low.');
     assert.equal(sections.alertOrderError(t, { WarningStop: { Enabled: false, Value: 95, Unit: 'Percent' }, ErrorStop: { Enabled: true, Value: 90, Unit: 'Percent' } }), '');
-    assert.equal(sections.alertText(t, { WarningStop: { Enabled: true, Value: 90, Unit: 'Percent' }, ErrorStop: { Enabled: true, Value: 20, Unit: 'Gigabytes' } }), '90% used · 20 GB free');
     assert.equal(sections.named(t, 'exfat'), 'exFAT');
     assert.equal(sections.named(t, 'ext4'), 'EXT4');
     assert.equal(sections.storageOf({}).ScanGuard, 'Affected');

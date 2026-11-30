@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Jellyfin.Plugin.Necto.Configuration.Storage;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Logging;
 
@@ -72,19 +71,6 @@ public sealed class MonitorMuter
             {
                 _logger.LogInformation("Resumed real-time monitoring for {Count} folders", resumed);
             }
-        }
-    }
-
-    /// <summary>
-    /// Tells whether a folder is muted now.
-    /// </summary>
-    /// <param name="folder">The folder.</param>
-    /// <returns><c>true</c> while it is muted.</returns>
-    public bool IsMuted(string folder)
-    {
-        lock (_lock)
-        {
-            return _muted.Contains(folder);
         }
     }
 }
