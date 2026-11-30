@@ -117,9 +117,9 @@ public class MenuLinksFileTests
     }
 
     /// <summary>
-    /// A link needs a name and an address, and an icon is a Material icon name.
-    /// True: the menu never holds a blank or broken link.
-    /// False: a nameless link, or markup in the icon, would reach the web client.
+    /// A link needs a name and an http, https, or relative address, and an icon is a Material icon name.
+    /// True: the menu never holds a blank, broken, or script link.
+    /// False: a nameless link, markup in the icon, or a javascript: address would reach the web client.
     /// </summary>
     [Theory]
     [InlineData("Wiki", "help", "https://wiki.example.com", null)]
@@ -128,6 +128,12 @@ public class MenuLinksFileTests
     [InlineData("Wiki", "help", "", "MenuLinksErrorUrlRequired")]
     [InlineData("Wiki", "Help Me", "/wiki", "MenuLinksErrorIcon")]
     [InlineData("Wiki", "<b>", "/wiki", "MenuLinksErrorIcon")]
+    [InlineData("Wiki", "help", "javascript:alert(1)", "MenuLinksErrorScheme")]
+    [InlineData("Wiki", "help", " java\tscript:alert(1)", "MenuLinksErrorScheme")]
+    [InlineData("Wiki", "help", "data:text/html,x", "MenuLinksErrorScheme")]
+    [InlineData("Wiki", "help", "HTTP://wiki.example.com", null)]
+    [InlineData("Wiki", "help", "../requests/", null)]
+    [InlineData("Wiki", "help", "//wiki.example.com/a:b", null)]
     public void ProblemOf_ChecksEachField(string name, string icon, string url, string? problem)
     {
         Assert.Equal(problem, MenuLinksFile.ProblemOf(new MenuLink { Name = name, Icon = icon, Url = url }));

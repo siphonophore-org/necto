@@ -19,15 +19,18 @@ public class ScriptDispatcher
     private readonly ConcurrentDictionary<string, DateTime> _cooldowns = new(StringComparer.Ordinal);
     private static TriggerIndex? _index;
     private readonly ScriptRunner _runner;
+    private readonly TimeProvider _time;
     private DateTime _lastSweep = DateTime.MinValue;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ScriptDispatcher"/> class.
     /// </summary>
     /// <param name="runner">The runner scripts are queued on.</param>
-    public ScriptDispatcher(ScriptRunner runner)
+    /// <param name="time">The clock cooldowns are measured by.</param>
+    public ScriptDispatcher(ScriptRunner runner, TimeProvider time)
     {
         _runner = runner;
+        _time = time ?? throw new ArgumentNullException(nameof(time));
     }
 
     /// <summary>
@@ -55,8 +58,9 @@ public class ScriptDispatcher
     public int Dispatch(EventContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        SweepCooldowns(DateTime.UtcNow);
-        return ScriptsFor(context.Trigger).Count(script => DispatchTo(context, script));
+        var now = _time.GetUtcNow().UtcDateTime;
+        SweepCooldowns(now);
+        return ScriptsFor(context.Trigger).Count(script => DispatchTo(context, script, now));
     }
 
     /// <summary>
@@ -98,6 +102,12 @@ public class ScriptDispatcher
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(script);
+        return DispatchTo(context, script, _time.GetUtcNow().UtcDateTime);
+    }
+
+    // Queues one script for an event at a time the caller read once, so every script of one event sees the same now.
+    private bool DispatchTo(EventContext context, ScriptDefinition script, DateTime now)
+    {
         // A script that runs for each item or user is matched against each of those, once the runner has picked
         // them, since this event has none to test yet.
         if (!TriggerCatalog.Expands(context.Trigger, script.ForEach) && !ConditionEvaluator.Matches(script, context))
@@ -105,7 +115,7 @@ public class ScriptDispatcher
             return false;
         }
 
-        var claim = ClaimCooldown(script, context, DateTime.UtcNow);
+        var claim = ClaimCooldown(script, context, now);
         if (claim is { Allowed: false })
         {
             return false;

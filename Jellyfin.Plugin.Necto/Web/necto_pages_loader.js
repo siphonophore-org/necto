@@ -1,6 +1,6 @@
 // necto_pages_loader.js
 // The script of a custom page's loading screen. It asks for the page with this server's sign-ins in turn and writes it
-// into the document, or shows Stolon's sign in, not authorized, or not found screen in the web client's look.
+// into the document, or shows Stolon's sign in, not authorized, not found, or error screen in the web client's look.
 
 import { startWebClientShell, stopWebClientShell, createSignIn, createUnauthorized, createNotFound, showScreen, WEB_SPINNER } from './configurationpage?name=necto_shared.js';
 
@@ -76,12 +76,13 @@ function readServers() {
 // status [number]: The answer's status code.
 //
 // Output
-// [string]: next to try the next sign-in, denied, missing, or page.
+// [string]: page for a success, next to try the next sign-in, denied, missing, or error for any other answer.
 export function screenFor(status) {
+    if (status >= 200 && status < 300) return 'page';
     if (status === 401) return 'next';
     if (status === 403) return 'denied';
     if (status === 404) return 'missing';
-    return 'page';
+    return 'error';
 }
 
 // spinnerScreen
@@ -118,6 +119,8 @@ export async function start(doc, loc) {
     var denied = data.getAttribute('data-denied');
     var signInMessage = data.getAttribute('data-sign-in');
     var expiredMessage = data.getAttribute('data-expired');
+    var errorTitle = data.getAttribute('data-error-title');
+    var errorMessage = data.getAttribute('data-error');
     var label = (doc.querySelector('[role="status"]') || data).getAttribute('aria-label') || '';
     await startWebClientShell({ translations: 'Necto/Translations', follow: false });
     var prefix = loc.pathname.split('/pages/')[0];
@@ -152,6 +155,8 @@ export async function start(doc, loc) {
             if (next === 'next') return attempt(index + 1);
             if (next === 'denied') return showScreen(createUnauthorized({ message: denied }));
             if (next === 'missing') return showScreen(createNotFound());
+            // A server error is never written in as the page, since it is not the author's content.
+            if (next === 'error') return showScreen(createUnauthorized({ title: errorTitle, message: errorMessage }));
             return r.text().then(function (html) {
                 stopWebClientShell();
                 doc.open();

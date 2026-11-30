@@ -55,7 +55,7 @@ public class RouteProxyTests
         var result = await RouteProxy.ForwardAsync(
             FactoryFor(handler), route, "POST",
             System.Text.Encoding.UTF8.GetBytes("{\"method\":\"session-get\"}"),
-            "application/json", null, "pw", CancellationToken.None);
+            "application/json", null, "pw", CancellationToken.None, TestGuard.Offline);
 
         Assert.NotNull(result);
         Assert.Equal(409, result!.StatusCode);
@@ -77,7 +77,7 @@ public class RouteProxyTests
         var handler = new CapturingHandler(response);
 
         var route = new PageApiRoute { Name = "r", Url = "http://x.test/y" };
-        var result = await RouteProxy.ForwardAsync(FactoryFor(handler), route, "GET", null, null, null, string.Empty, CancellationToken.None);
+        var result = await RouteProxy.ForwardAsync(FactoryFor(handler), route, "GET", null, null, null, string.Empty, CancellationToken.None, TestGuard.Offline);
 
         Assert.NotNull(result);
         Assert.False(result!.Headers.ContainsKey("Transfer-Encoding"));
@@ -97,7 +97,7 @@ public class RouteProxyTests
         };
 
         await RouteProxy.ForwardAsync(FactoryFor(handler), route, "POST",
-            System.Text.Encoding.UTF8.GetBytes("{}"), "application/json", headers, string.Empty, CancellationToken.None);
+            System.Text.Encoding.UTF8.GetBytes("{}"), "application/json", headers, string.Empty, CancellationToken.None, TestGuard.Offline);
 
         Assert.True(handler.Seen!.Headers.TryGetValues("X-Session-Token", out var sid));
         Assert.Contains("SID-7", sid!);
@@ -116,10 +116,58 @@ public class RouteProxyTests
         var handler = new CapturingHandler(new HttpResponseMessage(HttpStatusCode.OK));
         var route = new PageApiRoute { Name = "r", Url = url };
 
-        var result = await RouteProxy.ForwardAsync(FactoryFor(handler), route, "GET", null, null, null, string.Empty, CancellationToken.None);
+        var result = await RouteProxy.ForwardAsync(FactoryFor(handler), route, "GET", null, null, null, string.Empty, CancellationToken.None, TestGuard.Offline);
 
         Assert.Null(result);
         Assert.Null(handler.Seen);
+    }
+
+    /// <summary>
+    /// A route never reaches a link local or cloud metadata address, written in the route or resolved from its name.
+    /// True: a page route cannot read the cloud metadata service or a link local device, even from an Anyone page.
+    /// False: any visitor could read the server's cloud credentials through a route.
+    /// </summary>
+    /// <param name="url">The route's address.</param>
+    /// <param name="resolved">What every name resolves to.</param>
+    [Theory]
+    [InlineData("http://169.254.169.254/latest/meta-data/", "192.0.2.10")]
+    [InlineData("http://[fe80::1]/x", "192.0.2.10")]
+    [InlineData("http://metadata.test/x", "169.254.169.254")]
+    [InlineData("http://router.test/x", "fe80::1")]
+    public async Task ForwardAsync_LinkLocalTarget_IsRefused(string url, string resolved)
+    {
+        var handler = new CapturingHandler(new HttpResponseMessage(HttpStatusCode.OK));
+        var route = new PageApiRoute { Name = "r", Url = url };
+
+        var result = await RouteProxy.ForwardAsync(FactoryFor(handler), route, "GET", null, null, null, string.Empty, CancellationToken.None, TestGuard.Resolving(IPAddress.Parse(resolved)));
+
+        Assert.NotNull(result);
+        Assert.Equal(ForwardError.AddressRefused, result!.Error);
+        Assert.Equal(502, result.StatusCode);
+        Assert.Null(handler.Seen);
+    }
+
+    /// <summary>
+    /// A route to this server or its network is sent, since routes to local services are the normal use.
+    /// True: a page reaches a service on the server or the LAN.
+    /// False: every route to a local service is refused.
+    /// </summary>
+    /// <param name="url">The route's address.</param>
+    /// <param name="resolved">What every name resolves to.</param>
+    [Theory]
+    [InlineData("http://127.0.0.1:9091/rpc", "192.0.2.10")]
+    [InlineData("http://[::1]/rpc", "192.0.2.10")]
+    [InlineData("http://nas.test/rpc", "192.168.1.20")]
+    [InlineData("http://box.test/rpc", "10.0.0.5")]
+    public async Task ForwardAsync_LocalTarget_IsSent(string url, string resolved)
+    {
+        var handler = new CapturingHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok") });
+        var route = new PageApiRoute { Name = "r", Url = url };
+
+        var result = await RouteProxy.ForwardAsync(FactoryFor(handler), route, "GET", null, null, null, string.Empty, CancellationToken.None, TestGuard.Resolving(IPAddress.Parse(resolved)));
+
+        Assert.Equal(ForwardError.None, result!.Error);
+        Assert.NotNull(handler.Seen);
     }
 
     // MARK: Response header relay
@@ -224,7 +272,7 @@ public class RouteProxyTests
 
     private static Task<ForwardResult?> Get(IHttpClientFactory factory, CancellationToken cancellationToken = default)
         => RouteProxy.ForwardAsync(
-            factory, new PageApiRoute { Name = "r", Url = "http://x.test/y" }, "GET", null, null, null, string.Empty, cancellationToken);
+            factory, new PageApiRoute { Name = "r", Url = "http://x.test/y" }, "GET", null, null, null, string.Empty, cancellationToken, TestGuard.Offline);
 
     [Fact]
     public async Task ForwardAsync_RelaysOnlyAllowListedResponseHeaders()

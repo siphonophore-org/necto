@@ -1,6 +1,5 @@
 using Jellyfin.Plugin.Necto.Configuration.CustomPages;
 using Jellyfin.Plugin.Necto.Services.CustomPages;
-using Siphonophore.Stolon;
 using Xunit;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.CustomPages;
@@ -195,6 +194,24 @@ public class PageServiceTests
         Assert.True(head < helper && helper < title);
     }
 
+    /// <summary>
+    /// A head or body tag with attributes still takes the helper, after its own tag and never before the doctype.
+    /// True: a page written with &lt;head lang="en"&gt; or &lt;body class="x"&gt; keeps its doctype first and gets the helper.
+    /// False: the helper lands before the doctype and the browser draws the page in quirks mode.
+    /// </summary>
+    /// <param name="doc">The page's document.</param>
+    /// <param name="tag">The tag the helper follows.</param>
+    [Theory]
+    [InlineData("<!DOCTYPE html><html><HEAD lang=\"en\"><title>x</title></HEAD><body>hi</body></html>", "<HEAD lang=\"en\">")]
+    [InlineData("<!DOCTYPE html><html><header>h</header><body class=\"x\">hi</body></html>", "<body class=\"x\">")]
+    public void InjectPageStore_TagWithAttributes_LandsAfterTheTag(string doc, string tag)
+    {
+        var injected = PageService.InjectPageStore(doc);
+
+        Assert.StartsWith("<!DOCTYPE html>", injected, System.StringComparison.Ordinal);
+        Assert.Equal(injected.IndexOf(tag, System.StringComparison.Ordinal) + tag.Length, injected.IndexOf("<script>", System.StringComparison.Ordinal));
+    }
+
     // MARK: Composed vs single-file rendering
 
     [Fact]
@@ -266,6 +283,8 @@ public class PageServiceTests
         Assert.Equal("Your account does not have access to this page.", values["DENIED_MESSAGE"]);
         Assert.Equal("Sign in to Jellyfin to open this page.", values["SIGN_IN_MESSAGE"]);
         Assert.Equal("Your sign in expired. Sign in again.", values["EXPIRED_MESSAGE"]);
+        Assert.Equal("Could not load the page", values["ERROR_TITLE"]);
+        Assert.Equal("The server could not give this page. Reload to try again.", values["ERROR_MESSAGE"]);
     }
 
     // MARK: Content style

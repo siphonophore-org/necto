@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Common.Configuration;
@@ -17,7 +18,7 @@ namespace Jellyfin.Plugin.Necto.Services.MenuLinks;
 /// key of the file stays as it was, in its place. One change runs at a time, from the editor and from the links
 /// Necto adds itself.
 /// </summary>
-public static class MenuLinksFile
+public static partial class MenuLinksFile
 {
     /// <summary>The most links the editor keeps.</summary>
     public const int MaxLinks = 50;
@@ -113,6 +114,13 @@ public static class MenuLinksFile
             return TranslationKeys.MenuLinksErrorUrlRequired;
         }
 
+        if (SchemeOf(link.Url) is { } scheme
+            && !scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            && !scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return TranslationKeys.MenuLinksErrorScheme;
+        }
+
         var icon = (link.Icon ?? string.Empty).Trim();
         if (icon.Length > 0 && (icon.Length > 64 || !icon.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_')))
         {
@@ -180,6 +188,21 @@ public static class MenuLinksFile
             await File.WriteAllTextAsync(path, json, cancellationToken).ConfigureAwait(false);
         }
     }
+
+    // The scheme an address opens with, or null for a path on this server. Browsers drop tabs, line breaks, and
+    // leading spaces, so the scheme is read as they read it.
+    private static string? SchemeOf(string url)
+    {
+        var plain = url.Replace("\t", string.Empty, StringComparison.Ordinal)
+            .Replace("\n", string.Empty, StringComparison.Ordinal)
+            .Replace("\r", string.Empty, StringComparison.Ordinal)
+            .TrimStart(Enumerable.Range(0, 0x21).Select(c => (char)c).ToArray());
+        var match = SchemePattern().Match(plain);
+        return match.Success ? match.Groups[1].Value : null;
+    }
+
+    [GeneratedRegex("^([a-zA-Z][a-zA-Z0-9+.-]*):")]
+    private static partial Regex SchemePattern();
 
     private static string TextOf(JsonObject node, string key)
         => node[key] is JsonValue value && value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : string.Empty;

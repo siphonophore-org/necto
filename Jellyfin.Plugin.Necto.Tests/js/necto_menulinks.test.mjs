@@ -60,13 +60,19 @@ test('the address offers the Requests and Invites pages and each page of Pages, 
     assert.equal(links.addressChoices(t, null).length, 2);
 });
 
-test('a link needs a name and an address, and an icon of lowercase letters, digits, and underscores', async function () {
+test('a link needs a name, an http, https, or relative address, and an icon of lowercase letters, digits, and underscores', async function () {
     installPage({});
     var links = await loadScript('necto_menulinks_sections.js');
     assert.equal(links.linkProblem({ Name: 'Wiki', Icon: 'help', Url: '/wiki' }), null);
     assert.equal(links.linkProblem({ Name: ' ', Url: '/wiki' }), 'MenuLinksErrorNameRequired');
     assert.equal(links.linkProblem({ Name: 'Wiki', Url: '' }), 'MenuLinksErrorUrlRequired');
     assert.equal(links.linkProblem({ Name: 'Wiki', Icon: 'Help me', Url: '/wiki' }), 'MenuLinksErrorIcon');
+    assert.equal(links.linkProblem({ Name: 'Wiki', Url: 'javascript:alert(1)' }), 'MenuLinksErrorScheme');
+    assert.equal(links.linkProblem({ Name: 'Wiki', Url: ' java\tscript:alert(1)' }), 'MenuLinksErrorScheme');
+    assert.equal(links.linkProblem({ Name: 'Wiki', Url: 'data:text/html,x' }), 'MenuLinksErrorScheme');
+    assert.equal(links.linkProblem({ Name: 'Wiki', Url: 'HTTPS://wiki.example.com' }), null);
+    assert.equal(links.linkProblem({ Name: 'Wiki', Url: '../requests/' }), null);
+    assert.equal(links.linkProblem({ Name: 'Wiki', Url: '//wiki.example.com/a:b' }), null);
     assert.equal(links.managedText({ Managed: 'issues' }, t), 'MenuLinksManagedIssues');
     assert.equal(links.managedText({ Managed: null }, t), '');
 });

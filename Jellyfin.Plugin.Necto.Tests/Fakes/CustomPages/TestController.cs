@@ -82,7 +82,8 @@ public static class TestController
             new PermissionService(store, users.Manager),
             secrets ?? new SecretProtector("Necto.Tests", NullLogger.Instance))
         {
-            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            RouteGuard = TestGuard.Offline
         };
         controller.Response.Body = new MemoryStream();
         return controller;

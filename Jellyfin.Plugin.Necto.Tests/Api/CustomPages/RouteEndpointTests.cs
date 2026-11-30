@@ -6,14 +6,12 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Jellyfin.Data;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.Necto.Api.CustomPages;
 using Jellyfin.Plugin.Necto.Configuration.CustomPages;
 using Jellyfin.Plugin.Necto.Services.CustomPages;
 using MediaBrowser.Controller.Net;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Jellyfin.Plugin.Necto.Tests.Fakes;
 using Jellyfin.Plugin.Necto.Tests.Fakes.CustomPages;
@@ -132,6 +130,25 @@ public class RouteEndpointTests
 
         Assert.Equal(expected, status);
         Assert.Equal(expected == 200 ? 1 : 0, target.Calls);
+    }
+
+    /// <summary>
+    /// A route to the cloud metadata address answers 502 with a reason, and nothing is sent, even from an Anyone page.
+    /// True: no visitor reads the server's cloud credentials through a page route.
+    /// False: an unsigned caller could reach the metadata service through the route.
+    /// </summary>
+    [Fact]
+    public async Task ApiRoute_MetadataAddress_Answers502WithAReason()
+    {
+        var page = Page(PageVisibility.Anonymous);
+        page.ApiRoutes[0].Url = "http://169.254.169.254/latest/meta-data/";
+        var (controller, target) = Create(page, Caller.None);
+
+        var result = Assert.IsType<ObjectResult>(await Call(controller));
+
+        Assert.Equal(502, result.StatusCode);
+        Assert.Equal("Routes cannot reach link local or cloud metadata addresses.", Assert.IsType<Jellyfin.Plugin.Necto.Api.ApiError>(result.Value).Error);
+        Assert.Equal(0, target.Calls);
     }
 
     [Theory]

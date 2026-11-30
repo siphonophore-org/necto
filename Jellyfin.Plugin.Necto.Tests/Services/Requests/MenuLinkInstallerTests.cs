@@ -77,11 +77,11 @@ public class MenuLinkInstallerTests
     [InlineData("//seerr.example.com/requests")]
     [InlineData("../requests-old/")]
     [InlineData("")]
-    public void GoesToRequests_AnotherSitesPage_DoesNotCount(string url)
+    public void GoesTo_AnotherSitesPage_DoesNotCount(string url)
     {
         var web = JsonNode.Parse("{\"menuLinks\": [{\"name\": \"Seerr\", \"icon\": \"search\", \"url\": \"" + url + "\"}]}")!.AsObject();
 
-        Assert.False(MenuLinkInstaller.GoesToRequests(url));
+        Assert.False(MenuLinkInstaller.GoesTo(url, "requests"));
         Assert.True(MenuLinkInstaller.AddLink(web));
         Assert.Equal(2, web["menuLinks"]!.AsArray().Count);
     }

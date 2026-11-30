@@ -76,6 +76,23 @@ test('every importable example in the docs names its script and uses known trigg
     });
 });
 
+test('Check path shows the server\'s answer, and drops one for a command edited while the check ran', async function () {
+    installPage({});
+    var common = await loadScript('necto_scripts_common.js');
+    var answer = { Exists: true, IsDirectory: false, IsExecutable: true, Message: 'The path runs.' };
+    var shared = { request: function () { return Promise.resolve(answer); } };
+    var shown = [];
+    var show = function (state, text) { shown.push(state + ' ' + text); };
+
+    await common.checkCommandPath(shared, '/usr/bin/env', function () { return true; }, show);
+    assert.equal(shown[shown.length - 1], 'success The path runs.');
+
+    shown = [];
+    await common.checkCommandPath(shared, '/usr/bin/env', function () { return false; }, show);
+    assert.equal(shown.length, 1);
+    assert.match(shown[0], /^info /);
+});
+
 test('a script keeps one kind of trigger: a webhook, then a schedule alone, then events', async function () {
     installPage({});
     var common = await loadScript('necto_scripts_common.js');

@@ -557,7 +557,7 @@ public sealed class EventSubscriber : IHostedService, IDisposable
             // favorite) can be told apart from a favorite actually changing.
             var favoriteChanged = e.UserData is { } data && e.Item is { } saved && _favorites.Record(e.UserId, saved.Id, data.IsFavorite);
 
-            // Playback saves user data constantly; only the deliberate changes a user makes are triggers.
+            // Playback saves user data constantly, so only the deliberate changes a user makes are triggers.
             ScriptTrigger trigger;
             switch (e.SaveReason)
             {

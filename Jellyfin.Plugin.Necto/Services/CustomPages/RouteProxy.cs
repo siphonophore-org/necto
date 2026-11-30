@@ -7,13 +7,15 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Necto.Configuration.CustomPages;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.CustomPages;
 
 /// <summary>
 /// Forwards a page's server side route to its configured target. The target URL is fixed in the route
 /// definition and never comes from the caller, so a page can only reach the resources an administrator
-/// wired up for it.
+/// wired up for it. A target on this server or its network is allowed, and a link local or cloud metadata
+/// address is refused.
 /// </summary>
 public static class RouteProxy
 {
@@ -89,6 +91,7 @@ public static class RouteProxy
     /// <param name="requestHeaders">The incoming request headers, forwarded minus the deny list.</param>
     /// <param name="password">The route's decrypted password, resolved by the caller.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="guard">Checks the target's addresses after the name resolves, or <see cref="SsrfGuard.PrivateNetworkAllowed"/> when <c>null</c>.</param>
     /// <returns>The forwarded response, or <c>null</c> when the route URL is not a valid absolute URL.</returns>
     public static async Task<ForwardResult?> ForwardAsync(
         IHttpClientFactory httpClientFactory,
@@ -98,7 +101,8 @@ public static class RouteProxy
         string? contentType,
         IEnumerable<KeyValuePair<string, string>>? requestHeaders,
         string password,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SsrfGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(httpClientFactory);
         ArgumentNullException.ThrowIfNull(route);
@@ -107,6 +111,16 @@ public static class RouteProxy
             || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
             return null;
+        }
+
+        // Routes reach local services, so loopback and private addresses pass. A name that does not resolve here
+        // fails as unreachable when it is sent.
+        var refused = await (guard ?? SsrfGuard.PrivateNetworkAllowed)
+            .ValidateUrlAsync(uri.AbsoluteUri, allowUnresolved: true, cancellationToken)
+            .ConfigureAwait(false);
+        if (refused is not null)
+        {
+            return ForwardResult.Failed(ForwardError.AddressRefused);
         }
 
         var client = httpClientFactory.CreateClient(HttpClientName);
@@ -258,20 +272,7 @@ public static class RouteProxy
         var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         await using (stream.ConfigureAwait(false))
         {
-            using var buffer = new MemoryStream();
-            var chunk = new byte[81920];
-            int read;
-            while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
-            {
-                if (buffer.Length + read > MaxResponseBytes)
-                {
-                    return null;
-                }
-
-                await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-            }
-
-            return buffer.ToArray();
+            return await StreamLimits.ReadCappedAsync(stream, MaxResponseBytes, cancellationToken).ConfigureAwait(false);
         }
     }
 

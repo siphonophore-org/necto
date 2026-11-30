@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using System.Net.Mail;
-using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.Notifications;
 using Jellyfin.Plugin.Necto.Services.Configuration;
 using Microsoft.Extensions.DependencyInjection;

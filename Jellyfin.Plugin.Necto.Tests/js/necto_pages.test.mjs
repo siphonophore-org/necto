@@ -410,6 +410,38 @@ test('the loading screen sends only this server\'s sign-ins, each once, and read
     assert.equal(loader.screenFor(403), 'denied');
     assert.equal(loader.screenFor(404), 'missing');
     assert.equal(loader.screenFor(200), 'page');
+    assert.equal(loader.screenFor(500), 'error');
+    assert.equal(loader.screenFor(502), 'error');
+    assert.equal(loader.screenFor(302), 'error');
+});
+
+test('the loading screen shows an error screen for a server error, never writing its body in as the page', async function () {
+    var page = installPage({ storage: { jellyfin_credentials: JSON.stringify({ Servers: [{ Id: 'abc123', AccessToken: 'good' }] }) } });
+    var loader = await loadScript('necto_pages_loader.js');
+    var doc = page.dom.document;
+    var data = doc.createElement('div');
+    data.id = 'pageLoading';
+    data.setAttribute('data-slug', 'family');
+    data.setAttribute('data-tier', 'user');
+    data.setAttribute('data-error-title', 'Could not load the page');
+    data.setAttribute('data-error', 'Reload to try again.');
+    doc.body.appendChild(data);
+    var gate = doc.createElement('div');
+    gate.className = 'stolon-user-page-gate stolon-shell-gate';
+    doc.body.appendChild(gate);
+    var written = [];
+    doc.open = function () {};
+    doc.write = function (html) { written.push(html); };
+    doc.close = function () {};
+    globalThis.fetch = function (url) {
+        if (String(url).indexOf('System/Info/Public') >= 0) return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ Id: 'abc123', ServerName: 'Home' }); } });
+        return Promise.resolve({ ok: false, status: 502, json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve('<h1>Bad gateway</h1>'); } });
+    };
+
+    await loader.start(doc, { pathname: '/pages/family', origin: 'http://localhost' });
+
+    assert.deepEqual(written, []);
+    assert.ok(gate.textContent.indexOf('Reload to try again.') >= 0, gate.textContent);
 });
 
 test('the loading screen tries the stored sign-in, then asks to sign in again with the expired sentence', async function () {

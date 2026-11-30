@@ -181,13 +181,10 @@ public sealed class MenuLinkInstaller : IHostedService
     internal static bool AddLink(JsonObject web, string? name = null, string? icon = null)
         => Add(web, "requests", string.IsNullOrWhiteSpace(name) ? "Requests" : name, string.IsNullOrWhiteSpace(icon) ? "movie_filter" : icon, LinkUrl);
 
-    // A link to this server's request page, however it's written: requests, ../requests/, /requests, or under a base
-    // path such as /jellyfin/requests. An address with a host is left out, since it can't be told apart from another
-    // site's page of the same name (a Jellyseerr at https://seerr.example.com/requests, say), which isn't this one.
-    internal static bool GoesToRequests(string? url) => GoesTo(url, "requests");
-
-    // A link to one of this server's pages beside the web client, by its last part (requests or issues), however it's
-    // written, and never an address with a host.
+    // A link to one of this server's pages beside the web client, by its last part (requests or issues), however it is
+    // written, such as requests, ../requests/, /requests, or /jellyfin/requests under a base path. An address with a
+    // host is left out, since it cannot be told apart from another site's page of the same name, such as a Jellyseerr
+    // at https://seerr.example.com/requests.
     internal static bool GoesTo(string? url, string page)
     {
         var path = (url ?? string.Empty).Trim().Split('?', '#')[0];

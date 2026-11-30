@@ -8,6 +8,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Jellyfin.Plugin.Necto.Configuration.Scripts;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Scripts;
 
@@ -128,13 +129,14 @@ public static partial class ConfigurationValidator
     /// Validates a configuration, throwing when it must not be persisted.
     /// </summary>
     /// <param name="config">The incoming configuration.</param>
+    /// <param name="language">The language of the refusal, such as de, or <c>null</c> for US English.</param>
     /// <exception cref="ArgumentException">When a setting or a script is invalid.</exception>
-    public static void Validate(ScriptSettings config)
+    public static void Validate(ScriptSettings config, string? language = null)
     {
         ArgumentNullException.ThrowIfNull(config);
-        Range(config.MaxConcurrentRuns, 1, MaxConcurrentRuns, "Concurrent runs");
-        Range(config.DefaultTimeoutSeconds, 1, MaxTimeoutSeconds, "Default timeout");
-        Range(config.HistorySize, 0, MaxHistorySize, "History size");
+        SettingRange(config.MaxConcurrentRuns, 1, MaxConcurrentRuns, TranslationKeys.ScriptsLabelRunsAtOnce, language);
+        SettingRange(config.DefaultTimeoutSeconds, 1, MaxTimeoutSeconds, TranslationKeys.ScriptsLabelDefaultTimeout, language);
+        SettingRange(config.HistorySize, 0, MaxHistorySize, TranslationKeys.ScriptsLabelHistorySize, language);
 
         var ids = new HashSet<Guid>();
         var tokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -142,15 +144,15 @@ public static partial class ConfigurationValidator
         {
             if (!ids.Add(script.Id))
             {
-                throw new ArgumentException("Two scripts share the ID " + script.Id.ToString("N", CultureInfo.InvariantCulture) + ".");
+                throw Refuse(language, TranslationKeys.ScriptsInvalidDuplicateId, script.Id.ToString("N", CultureInfo.InvariantCulture));
             }
 
             if (script.WebhookToken.Length > 0 && !tokens.Add(script.WebhookToken))
             {
-                throw new ArgumentException("Script \"" + script.Name + "\": another script already uses its webhook address. Make a new one.");
+                throw Refuse(language, TranslationKeys.ScriptsInvalidWebhookTaken, script.Name);
             }
 
-            Validate(script);
+            Validate(script, language);
         }
     }
 
@@ -158,137 +160,138 @@ public static partial class ConfigurationValidator
     /// Validates one script, throwing when it must not be saved or run.
     /// </summary>
     /// <param name="script">The script.</param>
+    /// <param name="language">The language of the refusal, such as de, or <c>null</c> for US English.</param>
     /// <exception cref="ArgumentException">When the script is invalid.</exception>
-    public static void Validate(ScriptDefinition script)
+    public static void Validate(ScriptDefinition script, string? language = null)
     {
         ArgumentNullException.ThrowIfNull(script);
         if (script.Name.Length == 0)
         {
-            throw new ArgumentException("Every script needs a name.");
+            throw Refuse(language, TranslationKeys.ScriptsValidateNameMissing);
         }
 
-        var label = "Script \"" + script.Name + "\": ";
+        var name = script.Name;
         if (script.Name.Length > 200)
         {
-            throw new ArgumentException(label + "the name is longer than 200 characters.");
+            throw Refuse(language, TranslationKeys.ScriptsInvalidNameTooLong, name);
         }
 
         if (script.Description.Length > 500)
         {
-            throw new ArgumentException(label + "the description is longer than 500 characters.");
+            throw Refuse(language, TranslationKeys.ScriptsInvalidDescriptionTooLong, name);
         }
 
         if (script.Triggers.Any(t => !Enum.IsDefined(t)))
         {
-            throw new ArgumentException(label + "has an unknown trigger.");
+            throw Refuse(language, TranslationKeys.ScriptsInvalidUnknownTrigger, name);
         }
 
         if (!TriggerKinds.OneKind(script.Triggers).SequenceEqual(script.Triggers.Where(t => t != ScriptTrigger.Manual).Distinct()))
         {
-            throw new ArgumentException(label + "runs on a webhook, a schedule, or events, never a mix.");
+            throw Refuse(language, TranslationKeys.ScriptsInvalidTriggerMix, name);
         }
 
         if (script.ItemKinds.Any(k => !Enum.IsDefined(k)))
         {
-            throw new ArgumentException(label + "has an unknown item kind.");
+            throw Refuse(language, TranslationKeys.ScriptsInvalidUnknownItemKind, name);
         }
 
         if (!Enum.IsDefined(script.Match))
         {
-            throw new ArgumentException(label + "has an unknown condition match.");
+            throw Refuse(language, TranslationKeys.ScriptsInvalidUnknownMatch, name);
         }
 
-        Range(script.CooldownSeconds, 0, MaxCooldownSeconds, label + "cooldown");
+        ScriptRange(script.CooldownSeconds, 0, MaxCooldownSeconds, TranslationKeys.ScriptsRangeCooldown, name, language);
 
         if (script.Triggers.Contains(ScriptTrigger.PlaybackPausedFor))
         {
-            Range(script.PausedForMinutes, 1, MaxDurationMinutes, label + "paused for minutes");
+            ScriptRange(script.PausedForMinutes, 1, MaxDurationMinutes, TranslationKeys.ScriptsRangePausedFor, name, language);
         }
 
         if (script.Triggers.Contains(ScriptTrigger.PlaybackPlayingFor))
         {
-            Range(script.PlayingForMinutes, 1, MaxDurationMinutes, label + "playing for minutes");
+            ScriptRange(script.PlayingForMinutes, 1, MaxDurationMinutes, TranslationKeys.ScriptsRangePlayingFor, name, language);
         }
 
         if (script.Triggers.Contains(ScriptTrigger.Schedule))
         {
             if (!Enum.IsDefined(script.ScheduleMode))
             {
-                throw new ArgumentException(label + "has an unknown schedule mode.");
+                throw Refuse(language, TranslationKeys.ScriptsInvalidUnknownScheduleMode, name);
             }
 
             if (script.ScheduleMode == ScheduleMode.Interval)
             {
-                Range(script.ScheduleIntervalMinutes, 1, MaxIntervalMinutes, label + "schedule interval");
+                ScriptRange(script.ScheduleIntervalMinutes, 1, MaxIntervalMinutes, TranslationKeys.ScriptsRangeScheduleInterval, name, language);
             }
             else if (script.ScheduleMode != ScheduleMode.None && !ScheduleTimes.TryParse(script.ScheduleTime, out _))
             {
-                throw new ArgumentException(label + "the schedule time must be HH:mm, such as 03:00.");
+                throw Refuse(language, TranslationKeys.ScriptsInvalidScheduleTime, name);
             }
 
             if (script.ScheduleMode == ScheduleMode.Monthly)
             {
-                Range(script.ScheduleMonthDay, 1, 31, label + "schedule day of the month");
+                ScriptRange(script.ScheduleMonthDay, 1, 31, TranslationKeys.ScriptsRangeScheduleMonthDay, name, language);
             }
 
             if (script.ScheduleDays.Any(d => !Enum.IsDefined(d)))
             {
-                throw new ArgumentException(label + "has an unknown schedule day.");
+                throw Refuse(language, TranslationKeys.ScriptsInvalidUnknownScheduleDay, name);
             }
         }
 
         if (script.Triggers.Contains(ScriptTrigger.StreamCountReached))
         {
-            Range(script.StreamCountThreshold, 1, MaxStreamCount, label + "stream count");
+            ScriptRange(script.StreamCountThreshold, 1, MaxStreamCount, TranslationKeys.ScriptsRangeStreamCount, name, language);
         }
 
         if (script.Triggers.Contains(ScriptTrigger.TranscodeCountReached))
         {
-            Range(script.TranscodeCountThreshold, 1, MaxStreamCount, label + "transcode count");
+            ScriptRange(script.TranscodeCountThreshold, 1, MaxStreamCount, TranslationKeys.ScriptsRangeTranscodeCount, name, language);
         }
 
         if (script.Triggers.Contains(ScriptTrigger.PlaybackProgressReached))
         {
-            Range(script.ProgressPercentThreshold, 1, 99, label + "playback percentage");
+            ScriptRange(script.ProgressPercentThreshold, 1, 99, TranslationKeys.ScriptsRangeProgressPercent, name, language);
         }
 
         if (script.Triggers.Contains(ScriptTrigger.Webhook) && !WebhookToken().IsMatch(script.WebhookToken))
         {
-            throw new ArgumentException(label + "the webhook token must be 32 to 64 hexadecimal characters. Make a new address.");
+            throw Refuse(language, TranslationKeys.ScriptsInvalidWebhookToken, name);
         }
 
         if (!Enum.IsDefined(script.ForEach))
         {
-            throw new ArgumentException(label + "has an unknown run-for-each setting.");
+            throw Refuse(language, TranslationKeys.ScriptsInvalidUnknownForEach, name);
         }
 
         if (script.ForEach != ForEachMode.None)
         {
-            Range(script.ForEachLimit, 1, MaxForEachLimit, label + "run-for-each limit");
+            ScriptRange(script.ForEachLimit, 1, MaxForEachLimit, TranslationKeys.ScriptsRangeForEachLimit, name, language);
         }
 
         // Without a kind, "every item" would also mean every person, genre, studio, and folder.
         if (script.ForEach == ForEachMode.Items && script.ItemKinds.Count == 0)
         {
-            throw new ArgumentException(label + "running for each item needs at least one item kind.");
+            throw Refuse(language, TranslationKeys.ScriptsInvalidForEachItemKind, name);
         }
 
         if (script.OnFailureScriptId.Length > 0)
         {
             if (!Guid.TryParse(script.OnFailureScriptId, out var handler))
             {
-                throw new ArgumentException(label + "the script to run on failure is not valid.");
+                throw Refuse(language, TranslationKeys.ScriptsInvalidFailureScript, name);
             }
 
             if (handler == script.Id)
             {
-                throw new ArgumentException(label + "cannot be its own script to run on failure.");
+                throw Refuse(language, TranslationKeys.ScriptsInvalidFailureSelf, name);
             }
         }
 
         foreach (var condition in script.Conditions)
         {
-            ValidateCondition(condition, label);
+            ValidateCondition(condition, name, language);
         }
 
         var secretNames = new HashSet<string>(StringComparer.Ordinal);
@@ -296,32 +299,32 @@ public static partial class ConfigurationValidator
         {
             if (!SecretName().IsMatch(secret.Name))
             {
-                throw new ArgumentException(label + "the secret name \"" + secret.Name + "\" must be capital letters, digits, and underscores, up to 40.");
+                throw Refuse(language, TranslationKeys.ScriptsInvalidSecretName, name, secret.Name);
             }
 
             if (!secretNames.Add(secret.Name))
             {
-                throw new ArgumentException(label + "has two secrets named " + secret.Name + ".");
+                throw Refuse(language, TranslationKeys.ScriptsInvalidSecretDuplicate, name, secret.Name);
             }
         }
 
         for (var i = 0; i < script.Operations.Count; i++)
         {
-            ValidateOperation(script.Operations[i], script.Id, label + "step " + (i + 1).ToString(CultureInfo.InvariantCulture) + " ");
+            ValidateOperation(script.Operations[i], script.Id, new StepLabel(name, i + 1, language));
         }
     }
 
     [SuppressMessage("Security", "CA3012:Review code for regex injection vulnerabilities", Justification = "Administrators only, and every pattern runs with a timeout.")]
-    private static void ValidateCondition(ScriptCondition condition, string label)
+    private static void ValidateCondition(ScriptCondition condition, string name, string? language)
     {
         if (!Enum.IsDefined(condition.Field) || !Enum.IsDefined(condition.Operator))
         {
-            throw new ArgumentException(label + "has an unknown condition.");
+            throw Refuse(language, TranslationKeys.ScriptsInvalidUnknownCondition, name);
         }
 
         if (condition.Values.Count == 0)
         {
-            throw new ArgumentException(label + "the " + condition.Field + " condition has no value.");
+            throw Refuse(language, TranslationKeys.ScriptsInvalidConditionNoValue, name, condition.Field);
         }
 
         if (condition.Operator is ConditionOperator.AtLeast or ConditionOperator.AtMost)
@@ -330,7 +333,7 @@ public static partial class ConfigurationValidator
             {
                 if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
                 {
-                    throw new ArgumentException(label + "\"" + number + "\" is not a number, which " + condition.Operator + " needs.");
+                    throw Refuse(language, TranslationKeys.ScriptsInvalidConditionNumber, name, number);
                 }
             }
 
@@ -350,34 +353,34 @@ public static partial class ConfigurationValidator
             }
             catch (ArgumentException ex)
             {
-                throw new ArgumentException(label + "the pattern \"" + pattern + "\" is not a valid regular expression: " + ex.Message, ex);
+                throw new ArgumentException(StolonTranslations.Format(TranslationKeys.ScriptsInvalidConditionPattern, language, name, pattern), ex);
             }
         }
     }
 
     [SuppressMessage("Security", "CA3012:Review code for regex injection vulnerabilities", Justification = "Administrators only, and every pattern runs with a timeout.")]
-    private static void ValidateStepExtras(ScriptOperation op, string label)
+    private static void ValidateStepExtras(ScriptOperation op, StepLabel step)
     {
         if (op.OutputName.Length > 0)
         {
             if (op.Type is not (OperationType.RunCommand or OperationType.HttpRequest))
             {
-                throw new ArgumentException(label + "cannot save an output: only commands and HTTP requests have one.");
+                throw step.Refuse(TranslationKeys.ScriptsInvalidStepNoOutput);
             }
 
             if (!SecretName().IsMatch(op.OutputName))
             {
-                throw new ArgumentException(label + "the name its output is saved as must be capital letters, digits, and underscores, up to 40.");
+                throw step.Refuse(TranslationKeys.ScriptsInvalidStepOutputName);
             }
 
             if (TriggerCatalog.IsReserved(op.OutputName) || TriggerCatalog.IsReserved(op.OutputName + "_STATUS") || op.OutputName is "SCRIPT_NAME" or "EVENT_JSON")
             {
-                throw new ArgumentException(label + "cannot save its output as " + op.OutputName + ", which the event already uses.");
+                throw step.Refuse(TranslationKeys.ScriptsInvalidStepOutputTaken, op.OutputName);
             }
 
             if (!OutputCapture.IsValidPath(op.OutputJsonPath))
             {
-                throw new ArgumentException(label + "the JSON field \"" + op.OutputJsonPath + "\" is not a path such as data.items[0].name.");
+                throw step.Refuse(TranslationKeys.ScriptsInvalidStepJsonPath, op.OutputJsonPath);
             }
         }
 
@@ -388,12 +391,12 @@ public static partial class ConfigurationValidator
 
         if (!StepVariableName().IsMatch(op.OnlyIfVariable))
         {
-            throw new ArgumentException(label + "its condition needs a variable name, such as ITEM_KIND.");
+            throw step.Refuse(TranslationKeys.ScriptsInvalidStepConditionVariable);
         }
 
         if (!Enum.IsDefined(op.OnlyIfOperator))
         {
-            throw new ArgumentException(label + "has an unknown condition.");
+            throw step.Refuse(TranslationKeys.ScriptsInvalidStepUnknownCondition);
         }
 
         // A value holding a placeholder is only known at run time.
@@ -406,7 +409,7 @@ public static partial class ConfigurationValidator
         if (op.OnlyIfOperator is ConditionOperator.AtLeast or ConditionOperator.AtMost
             && !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
         {
-            throw new ArgumentException(label + "its condition needs a number.");
+            throw step.Refuse(TranslationKeys.ScriptsInvalidStepConditionNumber);
         }
 
         if (op.OnlyIfOperator == ConditionOperator.MatchesRegex)
@@ -417,75 +420,75 @@ public static partial class ConfigurationValidator
             }
             catch (ArgumentException ex)
             {
-                throw new ArgumentException(label + "its condition's pattern is not a valid regular expression: " + ex.Message, ex);
+                throw new ArgumentException(step.Text(TranslationKeys.ScriptsInvalidStepConditionPattern), ex);
             }
         }
     }
 
-    private static void ValidateOperation(ScriptOperation op, Guid scriptId, string label)
+    private static void ValidateOperation(ScriptOperation op, Guid scriptId, StepLabel step)
     {
-        ValidateStepExtras(op, label);
+        ValidateStepExtras(op, step);
         switch (op.Type)
         {
             case OperationType.RunCommand:
                 if (string.IsNullOrWhiteSpace(op.Command))
                 {
-                    throw new ArgumentException(label + "needs a command.");
+                    throw step.Refuse(TranslationKeys.ScriptsInvalidStepCommand);
                 }
 
-                Range(op.TimeoutSeconds, 0, MaxTimeoutSeconds, label + "timeout");
+                step.Range(op.TimeoutSeconds, 0, MaxTimeoutSeconds, TranslationKeys.ScriptsRangeTimeout);
                 break;
             case OperationType.HttpRequest:
                 var url = (op.Url ?? string.Empty).Trim();
                 if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new ArgumentException(label + "needs a URL that starts with http:// or https://.");
+                    throw step.Refuse(TranslationKeys.ScriptsInvalidStepUrl);
                 }
 
                 if (!string.IsNullOrWhiteSpace(op.ContentType) && !MediaTypeHeaderValue.TryParse(op.ContentType, out _))
                 {
-                    throw new ArgumentException(label + "has an invalid content type.");
+                    throw step.Refuse(TranslationKeys.ScriptsInvalidStepContentType);
                 }
 
-                Range(op.Retries, 0, OperationExecutor.MaxRetries, label + "retries");
+                step.Range(op.Retries, 0, OperationExecutor.MaxRetries, TranslationKeys.ScriptsRangeRetries);
 
                 if (!HttpMethods.Contains(op.Method ?? string.Empty))
                 {
-                    throw new ArgumentException(label + "has an unsupported HTTP method.");
+                    throw step.Refuse(TranslationKeys.ScriptsInvalidStepMethod);
                 }
 
                 break;
             case OperationType.SendMessage:
                 if (string.IsNullOrWhiteSpace(op.Text))
                 {
-                    throw new ArgumentException(label + "needs message text.");
+                    throw step.Refuse(TranslationKeys.ScriptsInvalidStepMessageText);
                 }
 
                 if (!Enum.IsDefined(op.Target))
                 {
-                    throw new ArgumentException(label + "has an unknown message target.");
+                    throw step.Refuse(TranslationKeys.ScriptsInvalidStepMessageTarget);
                 }
 
-                Range(op.DisplaySeconds, 0, 300, label + "display time");
+                step.Range(op.DisplaySeconds, 0, 300, TranslationKeys.ScriptsRangeDisplayTime);
                 break;
             case OperationType.StopPlayback:
-                Range(op.DisplaySeconds, 0, 300, label + "display time");
+                step.Range(op.DisplaySeconds, 0, 300, TranslationKeys.ScriptsRangeDisplayTime);
                 break;
             case OperationType.RunScheduledTask:
                 if (string.IsNullOrWhiteSpace(op.TaskKey))
                 {
-                    throw new ArgumentException(label + "needs a scheduled task.");
+                    throw step.Refuse(TranslationKeys.ScriptsInvalidStepTask);
                 }
 
                 break;
             case OperationType.Wait:
-                Range(op.WaitSeconds, 1, OperationExecutor.MaxWaitSeconds, label + "wait");
+                step.Range(op.WaitSeconds, 1, OperationExecutor.MaxWaitSeconds, TranslationKeys.ScriptsRangeWait);
                 break;
             case OperationType.AddTag:
             case OperationType.RemoveTag:
                 if (string.IsNullOrWhiteSpace(op.Tag))
                 {
-                    throw new ArgumentException(label + "needs a tag.");
+                    throw step.Refuse(TranslationKeys.ScriptsInvalidStepTag);
                 }
 
                 break;
@@ -493,26 +496,26 @@ public static partial class ConfigurationValidator
             case OperationType.RemoveFromCollection:
                 if (!Guid.TryParse(op.CollectionId, out _))
                 {
-                    throw new ArgumentException(label + "needs a collection.");
+                    throw step.Refuse(TranslationKeys.ScriptsInvalidStepCollection);
                 }
 
                 break;
             case OperationType.RunScript:
                 if (!Guid.TryParse(op.ScriptId, out var target))
                 {
-                    throw new ArgumentException(label + "needs a script to run.");
+                    throw step.Refuse(TranslationKeys.ScriptsInvalidStepScript);
                 }
 
                 if (target == scriptId)
                 {
-                    throw new ArgumentException(label + "cannot run its own script.");
+                    throw step.Refuse(TranslationKeys.ScriptsInvalidStepOwnScript);
                 }
 
                 break;
             case OperationType.AppendToFile:
                 if (string.IsNullOrWhiteSpace(op.FilePath) || !Path.IsPathRooted(op.FilePath.Trim()))
                 {
-                    throw new ArgumentException(label + "needs a full file path.");
+                    throw step.Refuse(TranslationKeys.ScriptsInvalidStepFilePath);
                 }
 
                 break;
@@ -528,7 +531,7 @@ public static partial class ConfigurationValidator
             case OperationType.StopScript:
                 break;
             default:
-                throw new ArgumentException(label + "has an unknown type.");
+                throw step.Refuse(TranslationKeys.ScriptsInvalidStepUnknownType);
         }
     }
 
@@ -541,12 +544,40 @@ public static partial class ConfigurationValidator
     [GeneratedRegex("^[A-Fa-f0-9]{32,64}$", RegexOptions.CultureInvariant)]
     private static partial Regex WebhookToken();
 
-    private static void Range(int value, int min, int max, string what)
+    // Builds a refusal in the caller's language, since the page shows it as the reason a save or test failed.
+    private static ArgumentException Refuse(string? language, string key, params object?[] args)
+        => new(StolonTranslations.Format(key, language, args));
+
+    private static void SettingRange(int value, int min, int max, string labelKey, string? language)
     {
         if (value < min || value > max)
         {
-            throw new ArgumentException(
-                what + " must be between " + min.ToString(CultureInfo.InvariantCulture) + " and " + max.ToString(CultureInfo.InvariantCulture) + ".");
+            throw Refuse(language, TranslationKeys.ScriptsInvalidSettingRange, StolonTranslations.Get(labelKey, language), min, max);
+        }
+    }
+
+    private static void ScriptRange(int value, int min, int max, string nounKey, string name, string? language)
+    {
+        if (value < min || value > max)
+        {
+            throw Refuse(language, TranslationKeys.ScriptsInvalidScriptRange, name, StolonTranslations.Get(nounKey, language), min, max);
+        }
+    }
+
+    // Names one step of a script in its refusals, as the script's name and the step's number from 1.
+    private sealed record StepLabel(string Name, int Number, string? Language)
+    {
+        public string Text(string key, params object?[] args)
+            => StolonTranslations.Format(key, Language, new object?[] { Name, Number }.Concat(args).ToArray());
+
+        public ArgumentException Refuse(string key, params object?[] args) => new(Text(key, args));
+
+        public void Range(int value, int min, int max, string nounKey)
+        {
+            if (value < min || value > max)
+            {
+                throw Refuse(TranslationKeys.ScriptsInvalidStepRange, StolonTranslations.Get(nounKey, Language), min, max);
+            }
         }
     }
 }

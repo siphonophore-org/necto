@@ -15,5 +15,8 @@ public enum ForwardError
     TimedOut,
 
     /// <summary>The target answered with more than <see cref="RouteProxy.MaxResponseBytes"/>.</summary>
-    ResponseTooLarge
+    ResponseTooLarge,
+
+    /// <summary>The target's address is one a route never reaches, such as a link local or cloud metadata address.</summary>
+    AddressRefused
 }

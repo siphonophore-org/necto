@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Security.Claims;
-using System.Threading.Tasks;
 using Jellyfin.Plugin.Necto.Api;
 using Jellyfin.Plugin.Necto.Api.Notifications;
 using Jellyfin.Plugin.Necto.Services.Notifications;

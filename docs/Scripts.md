@@ -293,7 +293,7 @@ Use **Check path** to confirm the server can see the file and that it is executa
 
 ## Secrets
 
-Keep tokens and passwords in the script's **Secrets** rather than in its steps. Use one as `{{SECRET_NAME}}` in a step, or `$JF_SECRET_NAME` in a command. Values are encrypted into their own file beside Necto's configuration, never sent back to the browser in any form, and left out of exports. Wherever a secret of three or more characters shows up in a step's message or a command's output, the history and the activity log show `[SECRET_NAME]` instead. Each secret is a row with a **Name** and a **Value**. **Add secret** adds a row, and the cross at the end of a row removes the secret when you save. A name is capital letters, digits, and underscores, and typing fixes it as you go. Renaming a secret keeps its value. A stored value shows as dots and stays until you type a new one. The **Clear** button beside a stored value empties it when you save. A secrets file or key that cannot be read while saving is written to the server log.
+Keep tokens and passwords in the script's **Secrets** rather than in its steps. Use one as `{{SECRET_NAME}}` in a step, or `$JF_SECRET_NAME` in a command. Values are encrypted into their own file beside Necto's configuration, never sent back to the browser in any form, and left out of exports. Wherever a secret of three or more characters shows up in a step's message or a command's output, as written, URL escaped, or JSON escaped, the history and the activity log show `[SECRET_NAME]` instead. Each secret is a row with a **Name** and a **Value**. **Add secret** adds a row, and the cross at the end of a row removes the secret when you save. A name is capital letters, digits, and underscores, and typing fixes it as you go. Renaming a secret keeps its value. A stored value shows as dots and stays until you type a new one. The **Clear** button beside a stored value empties it when you save. A secrets file or key that cannot be read while saving is written to the server log.
 
 
 ## Variables
@@ -344,7 +344,7 @@ A test of a script that runs for each item or user uses one sample item or user.
 
 The Scripts page shows its counts above two tabs, **Scripts** with the table of scripts, and **History**. The chart of how many runs succeeded and failed on each of the last 14 days is the [Dashboard](Dashboard.md)'s **Scripts** card.
 
-**History** lists every run, tests included, in a table, newest first, with its trigger, when it started, how long it took, and **Succeeded** or **Failed**. A test shows *(test)* after its script's name, and more runs load as you scroll. Search the runs, or filter them to **Failed**, **Tests**, or one script. Open a run to see, in a sidecar, its result, trigger, start, and length, each step's result with any captured output, and the variables it received.
+**History** lists every run, tests included, in a table, newest first, with its trigger, when it started, how long it took, and **Succeeded** or **Failed**. A test shows *(test)* after its script's name, and more runs load as you scroll. Search the runs, or filter them to **Failed**, **Tests**, or one script. Open a run to see, in a sidecar, its result, trigger, start, and length, each step's result with any captured output, and the variables it received. A step's result is written in the server's language when the run is recorded, and keeps that language.
 
 ## Troubleshooting
 
@@ -357,6 +357,7 @@ The Scripts page shows its counts above two tabs, **Scripts** with the table of 
 | A script never runs for a user | Check that one of the user's groups runs it, in **Groups** |
 | "The server can see this file, but it is not executable. Run chmod +x on it, or call it through an interpreter." | Make the file executable for the account Jellyfin runs under, then select **Check path** |
 | "No item kinds" on **Behavior** | Pick at least one item kind for a script that runs for each library item |
+| **Test** or **Run now** shows "Scripts is off. Turn it on in Settings to run scripts." | Turn on **Enable scripts** in **Settings > Scripts** |
 
 ## Notifications
 

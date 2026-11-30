@@ -59,7 +59,8 @@ export function addressChoices(t, pages) {
 }
 
 // linkProblem
-// Says what is missing from a link before it goes in the list, as a key.
+// Says what is wrong with a link before it goes in the list, as a key. An address with a scheme opens only with http
+// or https, and a path on this server has none.
 //
 // Inputs
 // link [object]: Name, Icon, and Url.
@@ -69,6 +70,9 @@ export function addressChoices(t, pages) {
 export function linkProblem(link) {
     if (!link || !String(link.Name || '').trim()) return 'MenuLinksErrorNameRequired';
     if (!String(link.Url || '').trim()) return 'MenuLinksErrorUrlRequired';
+    // Browsers drop tabs, line breaks, and leading spaces, so the scheme is read as they read it.
+    var scheme = /^([a-z][a-z0-9+.-]*):/i.exec(String(link.Url).replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, ''));
+    if (scheme && !/^https?$/i.test(scheme[1])) return 'MenuLinksErrorScheme';
     var icon = String(link.Icon || '').trim();
     if (icon && !/^[a-z0-9_]+$/.test(icon)) return 'MenuLinksErrorIcon';
     return null;
@@ -355,7 +359,6 @@ function buildSettings(content, ctx) {
                 });
             });
         },
-        apply: function () {},
         save: function () {
             var body = links.map(function (l) { return { Name: l.Name, Icon: l.Icon, Url: l.Url }; });
             return shared.request(MENU_LINKS_ROUTE, 'PUT', body).then(function (view) {

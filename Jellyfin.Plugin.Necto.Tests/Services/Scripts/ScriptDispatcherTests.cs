@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Necto.Configuration.Scripts;
 using Jellyfin.Plugin.Necto.Services.Scripts;
+using Jellyfin.Plugin.Necto.Tests.Fakes;
 using Xunit;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.Scripts;
@@ -13,7 +14,9 @@ public sealed class ScriptDispatcherTests : IDisposable
 {
     private readonly TestServices _services = new();
 
-    private ScriptDispatcher Dispatcher => new(_services.Runner);
+    private readonly FixedTime _time = new(new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero));
+
+    private ScriptDispatcher Dispatcher => new(_services.Runner, _time);
 
     private static ScriptDefinition Script(int cooldownSeconds = 0)
         => new() { Id = Guid.NewGuid(), Name = "Dispatch test", Triggers = new List<ScriptTrigger> { ScriptTrigger.PlaybackStart }, CooldownSeconds = cooldownSeconds };
@@ -40,6 +43,24 @@ public sealed class ScriptDispatcherTests : IDisposable
 
         // Per trigger, so a held off start never swallows the stop that follows.
         Assert.True(dispatcher.DispatchTo(Event(trigger: ScriptTrigger.PlaybackStop), script));
+    }
+
+    /// <summary>
+    /// A cooldown ends when the clock passes it, as the dispatcher's clock reads.
+    /// True: the same user and item run again once the cooldown is over.
+    /// False: a cooldown would hold off its event forever, or never hold it off at all.
+    /// </summary>
+    [Fact]
+    public void ACooldownEndsWhenTheClockPassesIt()
+    {
+        var dispatcher = Dispatcher;
+        var script = Script(cooldownSeconds: 600);
+
+        Assert.True(dispatcher.DispatchTo(Event(), script));
+        _time.Now += TimeSpan.FromSeconds(599);
+        Assert.False(dispatcher.DispatchTo(Event(), script));
+        _time.Now += TimeSpan.FromSeconds(1);
+        Assert.True(dispatcher.DispatchTo(Event(), script));
     }
 
     [Fact]

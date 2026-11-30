@@ -1,19 +1,16 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Security.Authentication;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.CustomPages;
-using Jellyfin.Plugin.Necto.Services.Configuration;
 using Jellyfin.Plugin.Necto.Services.CustomPages;
 using Jellyfin.Plugin.Necto.Services.Groups;
 using MediaBrowser.Controller;
@@ -53,8 +50,8 @@ public class CustomPagesController : ControllerBase, IActionFilter
     //                          keeps author `asset/{name}` references resolving to /pages/asset/{name}.
     //   frame-ancestors 'self' - embeddable by the Jellyfin origin (a dashboard or another page), not
     //                          by third-party sites.
-    // form-action is deliberately unset, so pages may post forms; it is omitted rather than set to a
-    // value so both paths agree by construction.
+    // form-action is unset, so pages may post forms. It is omitted rather than set to a value, so both
+    // paths agree by construction.
     private const string PageCsp =
         "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; "
         + "object-src 'none'; base-uri 'none'; frame-ancestors 'self'";
@@ -66,20 +63,9 @@ public class CustomPagesController : ControllerBase, IActionFilter
         "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; "
         + "object-src 'none'; frame-ancestors 'self'";
 
-    // The largest store request body. The record cap governs the payload; the rest of the allowance
+    // The largest store request body. The record cap governs the payload, and the rest of the allowance
     // covers the envelope around it.
     private const int StoreBodyLimit = StoreService.MaxRecordBytes + 4096;
-
-    // Store responses are serialized here rather than through the server's MVC options, so a page
-    // author gets the same camel cased shape no matter how the host has its own API configured.
-    private static readonly JsonSerializerOptions StoreResponseJson = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
-
-    // The loading screen's script and the page it asks for, read once.
-    private static string? _loaderTemplate;
 
     private readonly IPageService _pages;
     private readonly IStoreService _stores;
@@ -116,6 +102,11 @@ public class CustomPagesController : ControllerBase, IActionFilter
         _permissions = permissions ?? throw new ArgumentNullException(nameof(permissions));
         _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
     }
+
+    /// <summary>
+    /// Gets the guard that checks a route's target addresses after its name resolves.
+    /// </summary>
+    internal SsrfGuard RouteGuard { get; init; } = SsrfGuard.PrivateNetworkAllowed;
 
     /// <summary>Shows the not found screen for a page, and answers 404 at every other /pages route, while Pages is off.</summary>
     /// <param name="context">The action about to run.</param>
@@ -176,13 +167,7 @@ public class CustomPagesController : ControllerBase, IActionFilter
     internal static string LoaderMarkup(IReadOnlyDictionary<string, string> values)
     {
         ArgumentNullException.ThrowIfNull(values);
-        var html = _loaderTemplate ??= Services.Requests.EmbeddedResources.Read("necto_pages_loader.html");
-        foreach (var (key, value) in values)
-        {
-            html = html.Replace("{{" + key + "}}", System.Net.WebUtility.HtmlEncode(value), StringComparison.Ordinal);
-        }
-
-        return html;
+        return TemplateLoader.Fill("necto_pages_loader", values.ToDictionary(v => v.Key, v => System.Net.WebUtility.HtmlEncode(v.Value), StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -396,7 +381,8 @@ public class CustomPagesController : ControllerBase, IActionFilter
             Request.ContentType,
             requestHeaders,
             _secrets.Unprotect(route.Password),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            RouteGuard).ConfigureAwait(false);
 
         if (forwarded is null)
         {
@@ -407,7 +393,9 @@ public class CustomPagesController : ControllerBase, IActionFilter
         if (forwarded.Error != ForwardError.None)
         {
             Response.Headers["Cache-Control"] = "no-store";
-            return StatusCode(forwarded.StatusCode);
+            return forwarded.Error == ForwardError.AddressRefused
+                ? StatusCode(forwarded.StatusCode, new ApiError(StolonTranslations.Get(TranslationKeys.PagesErrorRouteAddressRefused, StolonTranslations.RequestLanguage(Request))))
+                : StatusCode(forwarded.StatusCode);
         }
 
         // The relay is an allow list, so the target cannot set cookies, CORS, or framing policy on the
@@ -470,16 +458,16 @@ public class CustomPagesController : ControllerBase, IActionFilter
         }
 
         var owner = StoreAccess.OwnerFilter(level, caller);
-        NoStore();
+        PageJson.NoStore(Response);
 
         if (!string.IsNullOrEmpty(id))
         {
             var single = _stores.ReadOne(store, id, owner);
-            return single is null ? NotFound() : Json(single);
+            return single is null ? NotFound() : PageJson.Content(single);
         }
 
         var records = _stores.Read(store, owner);
-        return Json(new StoreReadResponse
+        return PageJson.Content(new StoreReadResponse
         {
             Records = records,
             Count = records.Count,
@@ -547,7 +535,7 @@ public class CustomPagesController : ControllerBase, IActionFilter
         // never interpreted and the store caps and flattens it before it reaches an administrator.
         var label = ReadStringProperty(envelope, "label");
 
-        NoStore();
+        PageJson.NoStore(Response);
 
         if (string.IsNullOrEmpty(recordId))
         {
@@ -617,7 +605,7 @@ public class CustomPagesController : ControllerBase, IActionFilter
             return BadRequest();
         }
 
-        NoStore();
+        PageJson.NoStore(Response);
         return _stores.Delete(store, recordId, StoreAccess.OwnerFilter(modify, caller))
             ? NoContent()
             : NotFound();
@@ -682,20 +670,8 @@ public class CustomPagesController : ControllerBase, IActionFilter
             return (Array.Empty<byte>(), true);
         }
 
-        using var buffer = new MemoryStream();
-        var chunk = new byte[8192];
-        int read;
-        while ((read = await Request.Body.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
-        {
-            if (buffer.Length + read > limit)
-            {
-                return (Array.Empty<byte>(), true);
-            }
-
-            await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-        }
-
-        return (buffer.ToArray(), false);
+        var body = await StreamLimits.ReadCappedAsync(Request.Body, limit, cancellationToken).ConfigureAwait(false);
+        return body is null ? (Array.Empty<byte>(), true) : (body, false);
     }
 
     /// <summary>
@@ -705,7 +681,7 @@ public class CustomPagesController : ControllerBase, IActionFilter
     /// <returns>The response.</returns>
     private IActionResult StoreResult((StoreWriteResult Result, StoreRecord? Record) outcome) => outcome.Result switch
     {
-        StoreWriteResult.Ok when outcome.Record is not null => Json(outcome.Record),
+        StoreWriteResult.Ok when outcome.Record is not null => PageJson.Content(outcome.Record),
         StoreWriteResult.NotFound => NotFound(),
         StoreWriteResult.Full => StatusCode(StatusCodes.Status409Conflict),
         StoreWriteResult.TooLarge => StatusCode(StatusCodes.Status413PayloadTooLarge),
@@ -723,25 +699,6 @@ public class CustomPagesController : ControllerBase, IActionFilter
         caller.Tier == PageVisibility.Anonymous
             ? StatusCodes.Status401Unauthorized
             : StatusCodes.Status403Forbidden);
-
-    /// <summary>
-    /// Serializes a store response with the plugin's own options, so a page author sees the same camel
-    /// cased shape regardless of how the server has its own API serialization configured.
-    /// </summary>
-    /// <param name="value">The value to serialize.</param>
-    /// <returns>The JSON response.</returns>
-    private ContentResult Json(object value)
-        => Content(JsonSerializer.Serialize(value, StoreResponseJson), "application/json; charset=utf-8");
-
-    /// <summary>
-    /// Keeps store responses out of caches. Records change constantly and are frequently gated, so a
-    /// shared cache in front of the server must never hold one.
-    /// </summary>
-    private void NoStore()
-    {
-        Response.Headers["Cache-Control"] = "no-store";
-        Response.Headers["X-Content-Type-Options"] = "nosniff";
-    }
 
     private static JsonNode? ReadProperty(JsonNode? envelope, string name)
     {
@@ -822,7 +779,7 @@ public class CustomPagesController : ControllerBase, IActionFilter
         Response.Headers["Content-Security-Policy"] = PageCsp;
         Response.Headers["X-Content-Type-Options"] = "nosniff";
 
-        // Legacy counterpart to frame-ancestors 'self'; browsers that honour both prefer the CSP.
+        // Older browsers read this in place of frame-ancestors 'self', and browsers that honor both prefer the CSP.
         Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
     }
 }

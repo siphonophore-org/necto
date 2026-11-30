@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { installPage, loadScript, paths, settle, routeApi, clickButton, rowHtml, texts } from './support.mjs';
+import { installPage, loadScript, paths, settle, routeApi, clickButton, rowHtml, texts, statusText } from './support.mjs';
 
 globalThis.setTimeout = function () { return 1; };
 globalThis.clearTimeout = function () {};
@@ -215,6 +215,31 @@ test('a script runs on one kind of trigger, and only Events shows the event list
     pick('Events');
     assert.equal(hidden('triggerMount'), false);
     assert.equal(view.querySelector('#triggerMount .stolon-filtered-check[data-id="ItemAdded"]').checked, true);
+});
+
+test('Run now and Test show the reason the server gives when a run cannot start', async function () {
+    var refuse = function () { return Promise.reject({ json: function () { return Promise.resolve({ Error: 'Scripts is off. Turn it on in Settings to run scripts.' }); } }); };
+    var opened = await openMarkupPage('necto_scripts', {
+        Scripts: { Scripts: [{ Id: 'cccccccc000000000000000000000001', Name: 'Notify', Enabled: true, Triggers: ['ItemAdded'], ItemKinds: [], Conditions: [], Operations: [{ Type: 'RunCommand', Command: '/bin/true' }], Secrets: [] }] }
+    }, {
+        'GET Scripts/Catalog': { Triggers: [{ Key: 'ItemAdded', Label: 'Item added', Category: 'Library', HasItem: true, Variables: [] }], Fields: [], ItemKinds: [], Collections: [], Libraries: [], Users: [], Tasks: [], ForEachVariables: { Items: [], Users: [] }, FailureVariables: [] },
+        'GET Groups': [{ Id: 'e', Name: 'Everyone', IsEveryone: true }],
+        'GET Scripts/Status': [],
+        'POST Scripts/Run/cccccccc000000000000000000000001': refuse,
+        'POST Scripts/Test': refuse
+    });
+    var view = opened.view;
+    view.querySelectorAll('#scriptsTable .stolon-table-row')[0].click();
+    await settle(50);
+
+    view.querySelector('#btnRunScript').click();
+    await settle(50);
+    assert.equal(statusText(view.querySelector('#scriptStatus')), 'Scripts is off. Turn it on in Settings to run scripts.');
+
+    view.querySelector('#btnTestScript').click();
+    await settle(50);
+    var errors = Array.prototype.map.call(opened.dom.document.documentElement.querySelectorAll('.stolon-error'), function (e) { return e.textContent; });
+    assert.ok(errors.some(function (e) { return e.indexOf('Scripts is off. Turn it on in Settings to run scripts.') >= 0; }), JSON.stringify(errors));
 });
 
 test('the WireGuard tool draws from its own markup', async function () {

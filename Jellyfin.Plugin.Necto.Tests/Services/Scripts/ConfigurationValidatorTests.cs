@@ -26,6 +26,26 @@ public class ConfigurationValidatorTests
         ConfigurationValidator.Validate(config);
     }
 
+    /// <summary>
+    /// A refusal reads from the strings, naming the script and the step, with numbers from the rule.
+    /// True: the page shows a translated sentence that says which step to fix.
+    /// False: the page shows English whatever the administrator's language.
+    /// </summary>
+    [Fact]
+    public void Validate_Refusal_ReadsFromTheStrings()
+    {
+        var url = Valid();
+        url.Operations.Add(new ScriptOperation { Type = OperationType.HttpRequest, Url = "ftp://example.com", Method = "GET" });
+        var timeout = Valid();
+        timeout.Operations[0].TimeoutSeconds = -1;
+        var settings = With(Valid());
+        settings.MaxConcurrentRuns = 0;
+
+        Assert.Equal("Step 2 of the script Notify needs an address that starts with http:// or https://.", Assert.Throws<ArgumentException>(() => ConfigurationValidator.Validate(url, "en-us")).Message);
+        Assert.Equal("Step 1 of the script Notify needs a timeout in seconds from 0 to 3600.", Assert.Throws<ArgumentException>(() => ConfigurationValidator.Validate(timeout, "en-us")).Message);
+        Assert.Equal("Runs at once must be from 1 to 32.", Assert.Throws<ArgumentException>(() => ConfigurationValidator.Validate(settings, "en-us")).Message);
+    }
+
     [Fact]
     public void NormalizeAssignsIdsAndTidies()
     {
