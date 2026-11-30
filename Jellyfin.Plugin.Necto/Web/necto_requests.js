@@ -278,7 +278,7 @@ var PROGRESS = {
     Retrying: 'RequestsProgressRetrying',
     Paused: 'RequestsProgressPaused',
     Queued: 'RequestsProgressQueued',
-    Downloading: 'RequestsProgressDownloading',
+    Downloading: 'ValueDownloading',
     DownloadingPercent: 'RequestsProgressDownloadingPercent',
     Searching: 'RequestsProgressSearching',
     AwaitingScan: 'RequestsRequestStatusAwaitingScan',

@@ -308,14 +308,15 @@ export function nameItems(name, t) {
 // shared [object]: The Necto helper bag.
 //
 // Output
-// [string]: The sentence, or empty when there is no status.
+// [string]: A short state, or the day the database was built, or empty when there is no status.
 export function locationText(loc, shared) {
     var t = shared.t;
     if (!loc) return '';
-    if (fields.enumName(loc.Detail, LOCATIONS) === 'Off') return t.tr('ProxyLocationOff');
-    if (loc.Downloading) return t.tr('ProxyLocationDownloading');
+    if (fields.enumName(loc.Detail, LOCATIONS) === 'Off') return t.tr('Off');
+    if (loc.Downloading) return t.tr('ValueDownloading');
     if (loc.Error) return loc.Error;
-    if (loc.Loaded) return loc.BuiltUtc ? t.format('ProxyLocationLoadedOn', shared.formatDate(loc.BuiltUtc)) : t.tr('ProxyLoaded');
+    // A loaded database shows the day it was built, since that is how current its locations are.
+    if (loc.Loaded) return loc.BuiltUtc && !isNaN(new Date(loc.BuiltUtc)) ? new Date(loc.BuiltUtc).toLocaleDateString(t.language || undefined) : t.tr('ProxyLoaded');
     return t.tr('ProxyNotLoaded');
 }
 
@@ -473,6 +474,37 @@ function buildSettings(content, ctx) {
     };
 }
 
+// LIMIT_ROWS
+// Each limit the Checks tab lists, in the order Settings shows them, with its label.
+var LIMIT_ROWS = [
+    ['MaxConnectionsPerIp', 'ProxyLabelMaxConnectionsPerIp'],
+    ['MaxConnections', 'ProxyLabelMaxConnections'],
+    ['MaxRequestBodyMbWan', 'ProxyLabelMaxUploadWan'],
+    ['MaxRequestBodyMbLan', 'ProxyLabelMaxUploadLan'],
+    ['KeepAliveSeconds', 'ProxyLabelKeepAlive'],
+    ['RequestHeadersTimeoutSeconds', 'ProxyLabelHeadersTimeout'],
+    ['MaxRequestHeadersKb', 'ProxyLabelMaxHeaders'],
+    ['MinResponseBytesPerSecond', 'ProxyLabelMinResponseRate'],
+    ['BackendActivityTimeoutSeconds', 'ProxyLabelBackendTimeout']
+];
+
+// limitItems
+// Lists each limit the proxy runs with as a row, where 0 reads as no limit.
+//
+// Inputs
+// limits [object]: The Limits from Proxy/Status, or null.
+// t [object]: The strings.
+//
+// Output
+// [object[]]: Each row's label and value, none when the limits are unknown.
+export function limitItems(limits, t) {
+    if (!limits) return [];
+    return LIMIT_ROWS.map(function (row) {
+        var value = limits[row[0]];
+        return { label: t.tr(row[1]), value: value ? Number(value).toLocaleString(t.language || undefined) : t.tr('LabelNoLimit') };
+    });
+}
+
 // detailRows
 // Lists what the proxy runs with, as the rows of the Details table: where it listens, the Jellyfin it forwards to,
 // the LAN address, the location database, the server's country, the memory defaults, who the country rules refused,
@@ -496,9 +528,8 @@ export function detailRows(s, d, visitors, shared) {
         { label: t.tr('ProxyLabelLan'), value: s.LanAddress || s.DetectedLanAddress || t.tr('Unknown') },
         { label: t.tr('ProxyLabelLocationDatabase'), value: visitors && visitors.Location ? locationText(visitors.Location, shared) : t.tr(s.CountryDatabaseLoaded ? 'ProxyLoaded' : 'ProxyNotLoaded') },
         { label: t.tr('ProxyLabelServerCountry'), value: s.ServerCountry || t.tr('Unknown') },
-        { label: t.tr('ProxyLabelMemory'), value: d.MemoryMb ? shared.formatSize(d.MemoryMb * 1024 * 1024) : t.tr('Unknown') },
-        { label: t.tr('HeaderLimits'), value: t.tr(d.IsLowMemory ? 'ProxyPresetLowMemory' : 'ProxyPresetRecommended') }
-    ];
+        { label: t.tr('ProxyLabelMemory'), value: d.MemoryMb ? shared.formatSize(d.MemoryMb * 1024 * 1024) : t.tr('Unknown') }
+    ].concat(limitItems(s.Limits, t));
     if (s.CountryRefused && Object.keys(s.CountryRefused).length) items.push({ label: t.tr('ProxyLabelRefusedByCountry'), value: refusedText(s.CountryRefused, t) });
     items = items.concat(nameItems(s.Name, t));
     var r = s.Reachability;

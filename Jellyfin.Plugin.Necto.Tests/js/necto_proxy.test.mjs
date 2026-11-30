@@ -189,10 +189,11 @@ test('locationText says how the location database stands, and showsCity whether 
     var proxy = await loadScript('necto_proxy.js');
     var sections = await loadScript('necto_proxy_sections.js');
 
-    assert.equal(sections.locationText({ Detail: 'Off', Loaded: false }, bag), 'Location lookups are off.');
-    assert.equal(sections.locationText({ Detail: 2 }, bag), 'Location lookups are off.');
+    assert.equal(sections.locationText({ Detail: 'Off', Loaded: false }, bag), 'Off');
+    assert.equal(sections.locationText({ Detail: 2 }, bag), 'Off');
+    assert.equal(sections.locationText({ Detail: 'Country', Loaded: true, BuiltUtc: '2026-10-31T12:00:00Z' }, bag), new Date('2026-10-31T12:00:00Z').toLocaleDateString());
     assert.equal(sections.locationText({ Detail: 'Country', Loaded: false }, bag), 'Not loaded');
-    assert.equal(sections.locationText({ Detail: 'Country', Downloading: true }, bag), 'The location database is downloading.');
+    assert.equal(sections.locationText({ Detail: 'Country', Downloading: true }, bag), 'Downloading');
     assert.equal(proxy.showsCity({ Settings: { Location: 'City' } }), true);
     assert.equal(proxy.showsCity({ Settings: { Location: 'Country' } }), false);
 });
@@ -372,7 +373,8 @@ test('Troubleshooting holds only the Proxy and DDNS rows, one Reset per DDNS rec
 test('the Checks tab of the Proxy page lists what the proxy runs with in a table with no search', async function () {
     var page = installPage({});
     routeApi(page, {
-        'GET Proxy/Status': { Addresses: ['http://[::]:80'], Backend: 'http://127.0.0.1:8096/', DisableFlagPath: '/config/Jellyfin.Plugin.Necto.Proxy/DISABLE', Reachability: { CheckedUtc: '2026-11-26T12:00:00Z', Reachable: true, Nodes: [] } },
+        'GET Proxy/Status': { Addresses: ['http://[::]:80'], Backend: 'http://127.0.0.1:8096/', DisableFlagPath: '/config/Jellyfin.Plugin.Necto.Proxy/DISABLE', Reachability: { CheckedUtc: '2026-11-26T12:00:00Z', Reachable: true, Nodes: [] },
+            Limits: { MaxConnections: 2000, MaxConnectionsPerIp: 64, MaxRequestBodyMbWan: 100, MaxRequestBodyMbLan: 0, MaxRequestHeadersKb: 32, KeepAliveSeconds: 130, RequestHeadersTimeoutSeconds: 15, MinResponseBytesPerSecond: 240, BackendActivityTimeoutSeconds: 300 } },
         'GET Proxy/Defaults': { IsLowMemory: false, MemoryMb: 8192 },
         'GET Proxy/Visitors': { Location: { Detail: 'Country', Loaded: false, Downloading: true } }
     });
@@ -387,10 +389,13 @@ test('the Checks tab of the Proxy page lists what the proxy runs with in a table
     var cells = Array.prototype.map.call(details.element.querySelectorAll('.stolon-table-cell'), function (c) { return c.innerHTML; }).join(' ');
     assert.equal(details.element.getAttribute('data-role'), 'proxy-details');
     assert.match(cells, /Listening on[\s\S]*http:\/\/\[::\]:80/);
-    assert.match(cells, /The location database is downloading\./);
+    assert.match(cells, /Location database[\s\S]*Downloading/);
     assert.match(cells, /Reachable[\s\S]*Yes/);
-    assert.match(cells, /Memory[\s\S]*8 GB[\s\S]*Limits[\s\S]*Recommended/);
-    assert.doesNotMatch(cells, /MB, so/);
+    assert.match(cells, /Memory[\s\S]*8 GB/);
+    assert.match(cells, /Most connections per address[\s\S]*64[\s\S]*Most connections<[\s\S]*2,000/);
+    assert.match(cells, /Largest local upload \(MB\)[\s\S]*No limit/);
+    assert.match(cells, /Service timeout \(seconds\)[\s\S]*300/);
+    assert.doesNotMatch(cells, /MB, so|Recommended/);
     assert.equal(details.element.querySelector('[data-role="recovery-path"]'), null);
     assert.equal(details.element.querySelector('.stolon-table-controls input'), null);
 });

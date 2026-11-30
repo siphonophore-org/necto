@@ -685,6 +685,7 @@ public sealed class ProxyManager : IAsyncDisposable
             CountryRule = DescribeCountryRule(options, _blocks.ServerCountry.Country),
             Name = name ?? _names.Cached(PublicHostname(settings)),
             Reachability = _reachability.Last,
+            Limits = ProxyLimits.Of(options),
         };
     }
 

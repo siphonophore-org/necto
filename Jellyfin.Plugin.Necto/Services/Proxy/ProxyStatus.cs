@@ -102,4 +102,7 @@ public sealed class ProxyStatus
 
     /// <summary>Gets or sets the last check from outside the network, empty before any.</summary>
     public ReachabilityResult Reachability { get; set; } = new();
+
+    /// <summary>Gets or sets the connection, upload, and timeout limits the proxy runs with.</summary>
+    public ProxyLimits? Limits { get; set; }
 }
