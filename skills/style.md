@@ -32,6 +32,10 @@ These rules apply to every string a user can see. That includes HTML, JS, C# mes
 * **American spelling.** Color, behavior, favorite, center.
 * **Use the reader's words.** "Server" and "library", not "host process" and "collection folder".
 
+### One Key per String
+
+The build refuses two keys with the same English text. Never borrow another tool's key for its text, since a change there would change this page too. Give text that several tools share one neutral key, such as `LabelNoGroup` or `ValueDownloading`.
+
 ### Casing
 
 Every string is in sentence case, mirroring Jellyfin, such as "Allow media playback". Only the first word and proper nouns take a capital.
@@ -181,6 +185,21 @@ Use `ActivitySummary` and `ActivityText` from Stolon.
 * The name is generic and in sentence case, with keys for one and many and no count. "Invites used".
 * The overview is one sentence with no closing period, as Stolon writes it. "viewer joined with an invite to Family".
 * Use the same verb the UI uses for the action.
+
+### Scheduled Tasks
+
+* A task's name is a short command in sentence case, two to four words, such as **Update DDNS** or **Clean up requests**.
+* It says what the task does, not when. A task that a tool page or Troubleshooting also runs once has a different name from that row, such as **Check outside access** for the hourly task and **Test from outside** for the repair.
+* The name names its tool's thing when Jellyfin's group holds others like it, such as **Refresh request status** beside Jellyfin's **Refresh People**.
+
+### Readouts
+
+A table of what something runs with, such as the Proxy page's Checks tab, holds one value per row.
+
+* The value never repeats its label or makes a sentence of it. **Location database** reads `10/31/2026`, not "The location database from 10/31/2026 is loaded".
+* Split a value that holds several facts into rows, such as one row per limit.
+* Sizes go through `formatSize`, dates show the day alone when the time adds nothing, and 0 for a limit reads **No limit**.
+* A state is one or two words, such as **Downloading**, **Off** or **Not loaded**.
 
 ### Messages From C#
 
@@ -343,6 +362,8 @@ Every section on a Settings or Troubleshooting page leads with an icon tile, and
 * Give every top level group on one page the same header. A chart or a summary takes the `fixed` section, never a bare `stolon-subsection-title`.
 * Hide a whole section while its feature is off or it has nothing to show. Never show an empty section.
 * Put anything that depends on a picker under that picker, and redraw it when the pick changes.
+* A section inside another section's body is indented by Stolon. Never add an indent of your own, and put no `stolon-indent` around it.
+* A banner takes its kind's tint and icon color from Stolon. Never add callout classes or icon colors to one.
 
 ### Saving
 

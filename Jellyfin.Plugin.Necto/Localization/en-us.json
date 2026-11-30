@@ -1634,6 +1634,7 @@
   "ProxyTagRequesting": "Requesting",
   "ProxyTaskCertificates": "Renew certificates",
   "ProxyTaskCertificatesHelp": "Renews and reloads every route's certificate.",
+  "ProxyTaskExternal": "Check outside access",
   "ProxyTaskExternalHelp": "Logs when access from the internet is lost and when it returns.",
   "ProxyTaskLocations": "Update location database",
   "ProxyTaskLocationsHelp": "Downloads the newest location database.",

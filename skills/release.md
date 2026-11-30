@@ -27,7 +27,7 @@ A feature release is cut on `unstable`, then **Sync Branches** with `promote` mo
 
 ## Before the Release
 
-1. **Stolon.** When the release needs a Stolon change, release Stolon first with its **Release** workflow, then raise `Siphonophore.Stolon` in `Jellyfin.Plugin.Necto/Jellyfin.Plugin.Necto.csproj` and delete any local copy Stolon replaces. Wait until GitHub Packages serves the version, and never release against a local package. Raise Stolon on a branch, and merge it once every check below has passed on it.
+1. **Stolon.** When the release needs a Stolon change, release Stolon first with its **Release** workflow, then raise `Siphonophore.Stolon` in `Jellyfin.Plugin.Necto/Jellyfin.Plugin.Necto.csproj` and delete any local copy Stolon replaces. Wait until GitHub Packages serves the version, and never release against a local package. Raise it on `unstable`, like every change. When the local GitHub token cannot read packages, download the release's `.nupkg` with `gh release download` into a folder of its own and restore with a `nuget.config` that maps `Siphonophore.*` to that folder.
 2. **Build.**
 
     ```bash
@@ -47,7 +47,7 @@ A feature release is cut on `unstable`, then **Sync Branches** with `promote` mo
     Every check must run on the commit that is released. Run them again after any later change. When a check fails on `main` after the promote, fix it on `unstable` and promote again, since the draft is not published yet.
 
 4. **Artwork.** The build downloads the installed plugin's image from `brand/necto/catalog.png` in the Siphonophore repository, and the catalog, docs, and README load theirs from the same folder. Change the artwork there, never in this repository.
-5. **Docs.** Every page describes this release. Retake any screenshot whose subject changed, and all of them when the Stolon version changed.
+5. **Docs.** Every page describes this release. Retake any screenshot whose subject changed, and all of them when the Stolon version changed. The kit in `tools/screenshots` needs Docker running, and builds the plugin from this checkout when it starts, so run `server.py up` again after any change before shooting. Look at every changed image before committing it, since a shot can show a mistake no test catches, such as two rows with the same name.
 
     ```bash
     mkdocs build --strict

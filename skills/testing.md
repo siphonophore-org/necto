@@ -96,6 +96,8 @@ node --test 'Jellyfin.Plugin.Necto.Tests/js/*.test.mjs'
 * Test a page through `installPage` and `loadScript`. Dispatch `viewshow` on the view, since Stolon loads the page when it shows, then wait with `settle`.
 * Read the sidebar with `sidebar` and a status line with `statusText`.
 * Assert on what a Stolon component shows or saves. Never assert on Stolon's inner markup beyond a documented class.
+* A page opened with `openProxyPage` and similar helpers records its timers instead of running them. Run the ones a step needs by hand, including the zero-delay timers a Stolon helper such as `downloadText` uses.
+* A test that runs a page across a hide dispatches `viewhide` and then `viewshow`, and checks that the page builds again and loads again.
 
 ## Checklist
 

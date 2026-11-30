@@ -194,6 +194,10 @@ export function createRouteTable(view, shared) {
 * Read the clock once in a method and reuse the value. Two reads can straddle a second and disagree.
 * Take a `TimeProvider` wherever time decides an outcome, so a test can move it.
 * Register services in `PluginServiceRegistrator`.
+* Change a stored list or record inside `MutateConfiguration`, on the live configuration, and only the part the call changes. Never read the settings, await other work, then save the whole copy back, since a change made meanwhile is lost. Calls that edit one section share one lock.
+* A whole-configuration save keeps every list a route owns, such as invites, groups and routes, from the stored copy. Only the pages' own settings come from the save.
+* A route for members sets every field a member may not choose, such as uses, message and links, and caps the length of the rest.
+* A scheduled task sits in one of Jellyfin's own groups through `TaskGroups`, never a group of its own. Application holds what keeps the server reachable, Library what follows media into the library, and Maintenance what cleans up, expires or applies rules. Only a script's own task sits under Scripts.
 
 ## JavaScript Conventions
 
@@ -204,6 +208,9 @@ export function createRouteTable(view, shared) {
 * Escape every value placed in HTML with `escapeHtml`.
 * Report results with `shared.setStatus`, and errors with `shared.errorText`.
 * Register every poller and observer with the page handle so `viewhide` stops it.
+* Stolon empties the page's cleanups on every hide. Call `page.addCleanup` from `load`, which runs on each show, or pass `onHide` to `createNectoPage`. A cleanup added in `bind` runs on the first hide only, and anything built in `bind` lives as long as the page, so never destroy it on hide.
+* `load` returns its promise, so Stolon holds the page behind its spinner until the data is in.
+* A Troubleshooting or Settings section loads only while its tool is on.
 
 ## Security
 
