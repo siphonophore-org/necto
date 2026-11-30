@@ -2,8 +2,6 @@ using System;
 using Jellyfin.Plugin.Necto.Services.Storage;
 using Xunit;
 
-using Jellyfin.Plugin.Necto.Tests.Fakes.Storage;
-
 namespace Jellyfin.Plugin.Necto.Tests.Services.Storage;
 
 /// <summary>

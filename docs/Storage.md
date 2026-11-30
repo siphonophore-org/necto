@@ -259,7 +259,9 @@ Storage also writes to Jellyfin's server log. Information lines record a disk re
 | A disk that holds data does not show on macOS or Windows | Mount it with the OS. Only Linux lists these |
 | No SMART health | A share, an SD card, or a virtual disk reports none. On Linux install `udisks2`, and on Windows run Jellyfin as an administrator |
 | A disk is not remounted | Turn on **Remount missing disks**, add the disk to `/etc/fstab` on Linux, or enter its **Share address** |
-| "Jellyfin is not allowed to manage disks" | Add the polkit rule from [Setup](#linux) |
+| "Jellyfin is not allowed to manage disks." | Add the polkit rule from [Setup](#linux) |
+| "udisks is not running, so the disk cannot be formatted." | Install `udisks2` and start it |
+| "Something on this disk is mounted or in use." | Unmount it or turn off its swap with the OS, then select **Refresh** |
 | "This disk is not unformatted anymore, so it was not touched." | Something on it was mounted or written since the sidecar opened. Select **Refresh** |
 | "This server cannot format disks." | On Linux, install `udisks2`. In Docker, format on the host |
 | A folder is **Read only** | Give Jellyfin's user write access to the folder, then select **Refresh** |

@@ -1,6 +1,5 @@
 using System;
 using System.Threading.Tasks;
-using Jellyfin.Plugin.Necto.Configuration.Storage;
 using Microsoft.Extensions.Logging;
 using Tmds.DBus.Protocol;
 

@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Jellyfin.Plugin.Necto.Configuration.Storage;
 using Jellyfin.Plugin.Necto.Services.Storage;
 using Xunit;
-using Jellyfin.Plugin.Necto.Tests.Fakes.Storage;
 using static Jellyfin.Plugin.Necto.Tests.Fakes.Storage.TestServices;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.Storage;

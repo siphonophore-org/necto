@@ -1,14 +1,6 @@
 using System;
 using System.Net;
 using System.Net.Sockets;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Ddns;
 
@@ -75,7 +67,7 @@ public static class IPAddressClassifier
                 [0x00, 0x64, 0xFF, 0x9B, 0x00, 0x01, ..] => false,
                 [0x00, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0, ..] or [0x20, 0x02, ..] => IsPublic(EmbeddedIPv4(address)!),
 
-                // Only 2000::/3 is handed out as global unicast; anything else is not yet anyone's address.
+                // Only 2000::/3 is handed out as global unicast, so anything else is not yet anyone's address.
                 [>= 0x20 and <= 0x3F, ..] => true,
                 _ => false,
             };

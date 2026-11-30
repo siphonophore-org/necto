@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Jellyfin.Plugin.Necto.Configuration.Storage;
 using Microsoft.Extensions.Logging;
 using Siphonophore.Stolon;
 

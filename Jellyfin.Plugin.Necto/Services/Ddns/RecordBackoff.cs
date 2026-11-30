@@ -1,21 +1,12 @@
 using System;
 using Siphonophore.Stolon;
 using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Ddns;
 
 /// <summary>
 /// Binds a <see cref="DNSRecord"/>'s persisted failure state to the shared <see cref="BackoffPolicy"/>.
-/// The failure counting and pause math live in the base policy; this only maps the record's state fields
+/// The failure counting and pause math live in the base policy, and this only maps the record's state fields
 /// onto it and honours the ddns convention that a threshold of zero disables backoff (the base policy
 /// requires a threshold of at least one).
 /// <para>

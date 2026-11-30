@@ -2,8 +2,6 @@ using System.Net;
 using System.Net.Sockets;
 using Xunit;
 using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.Ddns;
 

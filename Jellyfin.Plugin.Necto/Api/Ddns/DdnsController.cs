@@ -321,6 +321,31 @@ public class DdnsController : ControllerBase
     internal string ResolveSecret(string? submitted, string? stored) => _secrets.ResolveIncoming(submitted, stored ?? string.Empty);
 
     /// <summary>
+    /// Puts a saved record into the stored records: in place of the one with its id, or at the end for a new one.
+    /// </summary>
+    /// <param name="records">The stored records.</param>
+    /// <param name="record">The record being saved.</param>
+    /// <param name="update"><c>true</c> when the record replaces a stored one.</param>
+    /// <returns>The records to store, or <c>null</c> when an update finds no record with its id.</returns>
+    internal static List<DNSRecord>? WithRecord(IReadOnlyList<DNSRecord> records, DNSRecord record, bool update)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        ArgumentNullException.ThrowIfNull(record);
+        if (update && !records.Any(r => string.Equals(r.Id, record.Id, StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        var after = records.Select(r => string.Equals(r.Id, record.Id, StringComparison.Ordinal) ? record : r).ToList();
+        if (!update)
+        {
+            after.Add(record);
+        }
+
+        return after;
+    }
+
+    /// <summary>
     /// Gives a following record as it is pushed for one host.
     /// </summary>
     /// <param name="record">The stored record.</param>
@@ -393,15 +418,21 @@ public class DdnsController : ControllerBase
         plugin.MutateConfiguration(c =>
         {
             before = c.Ddns.Records;
-            after = c.Ddns.Records.Select(r => string.Equals(r.Id, record.Id, StringComparison.Ordinal) ? record : r).ToList();
-            if (existing is null)
+            after = WithRecord(c.Ddns.Records, record, existing is not null);
+            if (after is null)
             {
-                after.Add(record);
+                return false;
             }
 
             c.Ddns.Records = after;
             return true;
         });
+
+        // The record was removed after this save read it, so it is not added back.
+        if (after is null)
+        {
+            return NotFound(Errors(Reply(TranslationKeys.DdnsErrorRecordNotFound)));
+        }
 
         ConfigurationAudit.LogRecordChanges(_activity, before, after, ActivityUser.Of(User), ActivityUser.NameOf(User));
 

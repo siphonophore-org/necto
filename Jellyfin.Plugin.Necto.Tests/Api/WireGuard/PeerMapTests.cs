@@ -66,4 +66,35 @@ public class PeerMapTests
 
         Assert.Equal("Disabled", Assert.Single(map).State);
     }
+
+    /// <summary>
+    /// A report with an empty key and a repeated key still builds, and a repeated key takes its first entry.
+    /// True: the WireGuard page and the Dashboard map load whatever the sidecar reports.
+    /// False: GET WireGuard/Peers fails and the map stays empty.
+    /// </summary>
+    [Fact]
+    public void Build_EmptyOrRepeatedReportedKeys_KeepsTheFirst()
+    {
+        var peer = new TunnelPeer { Name = "Phone", PublicKey = "k1", Enabled = true };
+        var settings = new WireGuardSettings { Enabled = true, HostEnabled = true, Peers = { peer } };
+        var tunnels = new List<TunnelStatus>
+        {
+            new()
+            {
+                Key = "host",
+                State = "Running",
+                Peers =
+                {
+                    new PeerStatus { PublicKey = string.Empty, RxBytes = 1 },
+                    new PeerStatus { PublicKey = string.Empty, RxBytes = 2 },
+                    new PeerStatus { PublicKey = "k1", Connected = true, RxBytes = 10 },
+                    new PeerStatus { PublicKey = "k1", RxBytes = 99 }
+                }
+            }
+        };
+
+        var map = PeerMap.Build(settings, tunnels, Array.Empty<Guid>(), new Dictionary<Guid, PeerRefusal>(), _ => null);
+
+        Assert.Equal(("Connected", 10L), (map[1].State, map[1].Bytes));
+    }
 }

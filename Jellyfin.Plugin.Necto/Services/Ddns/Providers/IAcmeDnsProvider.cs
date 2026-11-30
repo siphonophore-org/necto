@@ -1,15 +1,6 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Ddns.Providers;
 
@@ -36,6 +27,6 @@ public interface IAcmeDnsProvider
     /// <param name="name">The full TXT name.</param>
     /// <param name="value">The TXT value.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>True when it is gone, including when it was already; false to try again later.</returns>
+    /// <returns>True when it is gone, including when it was already, or false to try again later.</returns>
     Task<bool> RemoveTxtAsync(DNSRecord record, string name, string value, CancellationToken cancellationToken);
 }

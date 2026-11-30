@@ -1,8 +1,8 @@
 using System;
 using System.Linq;
-using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.WireGuard;
 using Jellyfin.Plugin.Necto.Services.Configuration;
+using Jellyfin.Plugin.Necto.Services.Ddns;
 using Microsoft.Extensions.DependencyInjection;
 using Siphonophore.Stolon;
 
@@ -42,16 +42,18 @@ public sealed class WireGuardEditor
     /// </summary>
     /// <param name="id">The peer to save, or null to add one.</param>
     /// <param name="input">The peer's fields.</param>
+    /// <param name="language">The language of the reason a refusal gives, or <c>null</c> for the server's.</param>
     /// <returns>The stored peer.</returns>
     /// <exception cref="ArgumentException">When the peer could not run.</exception>
-    /// <exception cref="InvalidOperationException">When the peer needs a new key pair and the sidecar is not downloaded.</exception>
+    /// <exception cref="InvalidOperationException">When the peer needs a new key pair and the sidecar is not downloaded or fails.</exception>
+    /// <exception cref="System.ComponentModel.Win32Exception">When the sidecar cannot run.</exception>
     /// <exception cref="System.Collections.Generic.KeyNotFoundException">When no peer has the id.</exception>
-    public TunnelPeer SavePeer(Guid? id, PeerInput input)
+    public TunnelPeer SavePeer(Guid? id, PeerInput input, string? language = null)
     {
         ArgumentNullException.ThrowIfNull(input);
         if (string.IsNullOrWhiteSpace(input.Name))
         {
-            throw new ArgumentException("Enter a name.");
+            throw new ArgumentException(ServerText.In(language, TranslationKeys.ErrorEnterName));
         }
 
         var ownKey = (input.PublicKey ?? string.Empty).Trim();
@@ -59,7 +61,7 @@ public sealed class WireGuardEditor
         string? newPublic = null;
         if (id is null && !TunnelKeys.IsValid(ownKey))
         {
-            (newPrivate, newPublic) = NewKeyPair();
+            (newPrivate, newPublic) = NewKeyPair(language);
         }
 
         TunnelPeer? saved = null;
@@ -101,11 +103,11 @@ public sealed class WireGuardEditor
             if (string.IsNullOrWhiteSpace(peer.Address))
             {
                 peer.Address = SidecarConfigBuilder.NextFreeAddress(settings.TunnelSubnet, settings.Peers.Where(p => p != peer).Select(p => p.Address))
-                    ?? throw new ArgumentException("The tunnel subnet has no free address for another peer.");
+                    ?? throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorSubnetFull));
             }
 
             saved = peer;
-        });
+        }, language);
         return saved!;
     }
 
@@ -117,7 +119,7 @@ public sealed class WireGuardEditor
     public bool RemovePeer(Guid id)
     {
         var removed = false;
-        Change(settings => removed = settings.Peers.RemoveAll(p => p.Id == id) > 0);
+        Change(settings => removed = settings.Peers.RemoveAll(p => p.Id == id) > 0, null);
         return removed;
     }
 
@@ -127,29 +129,31 @@ public sealed class WireGuardEditor
     /// </summary>
     /// <param name="id">The connection to save, or null to add one.</param>
     /// <param name="input">The connection's fields.</param>
+    /// <param name="language">The language of the reason a refusal gives, or <c>null</c> for the server's.</param>
     /// <returns>The stored connection.</returns>
     /// <exception cref="ArgumentException">When the connection could not run.</exception>
-    /// <exception cref="InvalidOperationException">When a key must be derived and the sidecar is not downloaded.</exception>
+    /// <exception cref="InvalidOperationException">When a key must be derived and the sidecar is not downloaded or fails.</exception>
+    /// <exception cref="System.ComponentModel.Win32Exception">When the sidecar cannot run.</exception>
     /// <exception cref="System.Collections.Generic.KeyNotFoundException">When no connection has the id.</exception>
-    public TunnelConnection SaveConnection(Guid? id, ConnectionInput input)
+    public TunnelConnection SaveConnection(Guid? id, ConnectionInput input, string? language = null)
     {
         ArgumentNullException.ThrowIfNull(input);
         if (string.IsNullOrWhiteSpace(input.Name) || string.IsNullOrWhiteSpace(input.Endpoint)
             || !TunnelKeys.IsValid(input.PeerPublicKey) || string.IsNullOrWhiteSpace(input.Address))
         {
-            throw new ArgumentException("Enter a name, the remote host, its public key, and this server's address.");
+            throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorConnectionFields));
         }
 
         var pasted = (input.NewPrivateKey ?? string.Empty).Trim();
         if (pasted.Length > 0 && !TunnelKeys.IsValid(pasted))
         {
-            throw new ArgumentException("The private key is not a WireGuard key.");
+            throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorPrivateKey));
         }
 
         var psk = (input.NewPresharedKey ?? string.Empty).Trim();
         if (psk.Length > 0 && !TunnelKeys.IsValid(psk))
         {
-            throw new ArgumentException("The preshared key is not a WireGuard key.");
+            throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorPresharedKey));
         }
 
         string? privateKey = null;
@@ -157,11 +161,11 @@ public sealed class WireGuardEditor
         if (pasted.Length > 0)
         {
             privateKey = pasted;
-            publicKey = TunnelKeys.PublicKey(RequireSidecar(), pasted);
+            publicKey = PublicKeyOf(pasted, language);
         }
         else if (id is null)
         {
-            (privateKey, publicKey) = NewKeyPair();
+            (privateKey, publicKey) = NewKeyPair(language);
         }
 
         TunnelConnection? saved = null;
@@ -199,7 +203,7 @@ public sealed class WireGuardEditor
             connection.DataLimit = input.DataLimit;
             connection.DataPeriod = input.DataPeriod;
             saved = connection;
-        });
+        }, language);
         return saved!;
     }
 
@@ -211,32 +215,42 @@ public sealed class WireGuardEditor
     public bool RemoveConnection(Guid id)
     {
         var removed = false;
-        Change(settings => removed = settings.Connections.RemoveAll(c => c.Id == id) > 0);
+        Change(settings => removed = settings.Connections.RemoveAll(c => c.Id == id) > 0, null);
         return removed;
     }
 
     // Changes a copy of the settings, checks it, and stores it only when it passes, then applies it to the tunnels.
-    private void Change(Action<WireGuardSettings> change)
+    private void Change(Action<WireGuardSettings> change, string? language)
     {
         _store.Mutate(config =>
         {
             var copy = SecretJson.Copy(config.WireGuard);
             change(copy);
-            WireGuardValidator.Validate(copy);
-            WireGuardValidator.ValidateAddresses(copy);
+            WireGuardValidator.Validate(copy, language);
+            WireGuardValidator.ValidateAddresses(copy, language);
             config.WireGuard = copy;
             return true;
         });
         _supervisor?.Apply();
     }
 
-    private (string PrivateKey, string PublicKey) NewKeyPair()
+    private (string PrivateKey, string PublicKey) NewKeyPair(string? language)
     {
-        var sidecar = RequireSidecar();
         var privateKey = TunnelKeys.NewPrivateKey();
-        return (privateKey, TunnelKeys.PublicKey(sidecar, privateKey));
+        return (privateKey, PublicKeyOf(privateKey, language));
     }
 
-    private string RequireSidecar()
-        => _sidecar.Find() ?? throw new InvalidOperationException("Download wireguard-go in Settings first, so Necto can make the keys.");
+    // Derives a public key with the sidecar, giving the reason a failure has in the page's language.
+    private string PublicKeyOf(string privateKey, string? language)
+    {
+        var sidecar = _sidecar.Find() ?? throw new InvalidOperationException(ServerText.In(language, TranslationKeys.WireGuardErrorNeedSidecar));
+        try
+        {
+            return TunnelKeys.PublicKey(sidecar, privateKey);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidOperationException(ServerText.In(language, TranslationKeys.WireGuardErrorPublicKey), ex);
+        }
+    }
 }

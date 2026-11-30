@@ -1,17 +1,8 @@
-using System.Linq;
 using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
 using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
 using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 using Jellyfin.Plugin.Necto.Tests.Fakes;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.Ddns.Providers;

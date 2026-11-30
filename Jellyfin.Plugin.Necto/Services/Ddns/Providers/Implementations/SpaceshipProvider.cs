@@ -9,15 +9,6 @@ using System.Threading.Tasks;
 using Siphonophore.Stolon;
 using Microsoft.Extensions.Logging;
 using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
 
@@ -109,7 +100,7 @@ public sealed class SpaceshipProvider : DNSProviderBase
             }
 
             // A two-label hostname is the apex domain itself, not a subdomain of the TLD. Deeper
-            // hostnames split on the first dot; set the zone explicitly for multi-label subdomains or
+            // hostnames split on the first dot. Set the zone explicitly for multi-label subdomains or
             // multi-label TLDs like .co.uk.
             if (record.Hostname.IndexOf('.', dot + 1) < 0)
             {

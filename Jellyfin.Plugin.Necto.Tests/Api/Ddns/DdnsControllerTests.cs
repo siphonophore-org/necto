@@ -505,4 +505,24 @@ public class DdnsControllerTests
         var face = char.ConvertFromUtf32(0x1F600);
         Assert.Equal("ab" + face + "...", FormatUtilities.SanitizeForLog("ab" + face + "cd", 4));
     }
+
+    /// <summary>
+    /// A saved record takes the place of the one with its id, a new one goes at the end, and an update whose record
+    /// was removed meanwhile is refused.
+    /// True: a save that raced a removal answers 404 and leaves the list as it is.
+    /// False: the save answers 200 and the record is gone, or comes back as a copy.
+    /// </summary>
+    [Fact]
+    public void WithRecord_UpdateOfARemovedRecord_IsRefused()
+    {
+        var stored = new List<DNSRecord> { new() { Id = "a", Name = "old" }, new() { Id = "b" } };
+
+        var updated = DdnsController.WithRecord(stored, new DNSRecord { Id = "a", Name = "new" }, update: true);
+        var added = DdnsController.WithRecord(stored, new DNSRecord { Id = "c" }, update: false);
+        var removed = DdnsController.WithRecord(stored, new DNSRecord { Id = "gone" }, update: true);
+
+        Assert.Equal(new[] { "new", string.Empty }, updated!.Select(r => r.Name));
+        Assert.Equal(new[] { "a", "b", "c" }, added!.Select(r => r.Id));
+        Assert.Null(removed);
+    }
 }

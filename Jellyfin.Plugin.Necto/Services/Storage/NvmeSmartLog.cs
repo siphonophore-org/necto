@@ -1,6 +1,5 @@
 using System;
 using System.Buffers.Binary;
-using Jellyfin.Plugin.Necto.Configuration.Storage;
 
 namespace Jellyfin.Plugin.Necto.Services.Storage;
 

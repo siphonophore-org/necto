@@ -4,7 +4,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Jellyfin.Plugin.Necto.Configuration.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.Necto.Services.Storage;
@@ -139,11 +138,11 @@ public sealed class DiskFormatting : IDisposable
             var before = new HashSet<string>(_mounts.GetMountPoints(), StringComparer.FromComparison(MountPaths.Comparison));
             _logger.LogInformation("Formatting {Device} as {FileSystem} named {Name}", disk.Device, request.FileSystem, name);
             var run = await _probe.RunAsync("format:" + disk.Device, () => _formatter.Format(disk, name, request.FileSystem), FormatTimeout, cancellationToken).ConfigureAwait(false);
-            var result = run.Completed && run.Value is not null ? run.Value : FormatResult.Failed("The format did not finish in time");
+            var result = run.Completed && run.Value is not null ? run.Value : FormatResult.Refused("ErrorFormatTimeout");
             if (!result.Formatted)
             {
-                _activity.NotFormatted(disk, result.Error ?? string.Empty);
-                return new FormatOutcome(false, Error: result.Error);
+                _activity.NotFormatted(disk, result);
+                return new FormatOutcome(false, ErrorKey: result.ErrorKey, Error: result.Error);
             }
 
             var mountPoint = result.MountPoint is { } known ? MountPaths.Normalize(known) : await WaitForNewMountAsync(before, cancellationToken).ConfigureAwait(false);

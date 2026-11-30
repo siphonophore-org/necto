@@ -7,8 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using Xunit.Abstractions;
 
-using Jellyfin.Plugin.Necto.Tests.Fakes.Storage;
-
 namespace Jellyfin.Plugin.Necto.Tests.Services.Storage;
 
 /// <summary>

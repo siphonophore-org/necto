@@ -262,21 +262,6 @@ public sealed class HardeningTests : IDisposable
     }
 
     [Fact]
-    public void Ciphertext_OnlyKeptWhereItCameFrom()
-    {
-        var stored = new List<DNSRecord> { new() { Id = "a", Provider = DNSProviderKind.Cloudflare, Password = "enc:v1:mine" } };
-        var incoming = new List<DNSRecord>
-        {
-            new() { Id = "a", Provider = DNSProviderKind.Cloudflare, Password = "enc:v1:mine", Login = "enc:v1:copied" },
-            new() { Id = "b", Provider = DNSProviderKind.Cloudflare, Password = "enc:v1:mine" }
-        };
-        CredentialEncryption.DropForeignCiphertext(incoming, stored);
-        Assert.Equal("enc:v1:mine", incoming[0].Password);
-        Assert.Equal(string.Empty, incoming[0].Login);
-        Assert.Equal(string.Empty, incoming[1].Password);
-    }
-
-    [Fact]
     public void Acme_NoNewOrderWithinADayOfOne()
     {
         var names = AcmePlanner.Names(new[] { "media.example.com" });

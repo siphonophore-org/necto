@@ -323,6 +323,8 @@ export function buildTroubleshooting(content, ctx) {
         nectoModule.createResetGroup([replaceRow, restartRow]).element
     ].forEach(function (node) { content.appendChild(node); });
 
+    // report
+    // Shows a result on the section's status line.
     function report(message, isError) {
         shared.setStatus(status, message, !!isError, { timeout: 10000 });
     }

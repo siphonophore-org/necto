@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Jellyfin.Plugin.Necto.Configuration.Storage;
 
 namespace Jellyfin.Plugin.Necto.Services.Storage;
 
@@ -19,5 +18,5 @@ public sealed class NoDiskFormatter : IDiskFormatter
     public string? MountRoot => null;
 
     /// <inheritdoc />
-    public FormatResult Format(RawDisk disk, string name, string fileSystem) => FormatResult.Failed("Formatting is not supported on this OS");
+    public FormatResult Format(RawDisk disk, string name, string fileSystem) => FormatResult.Refused("NoticeFormatUnavailable");
 }

@@ -2,14 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
-using Jellyfin.Plugin.Necto.Configuration.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.Necto.Services.Storage;
 
 /// <summary>
-/// Formats a disk on macOS with Apple's diskutil, the one place the plugin runs an outside tool: macOS has no public
-/// API for formatting, and diskutil is what Disk Utility itself uses. The disk gets a GPT partition map and one APFS
+/// Formats a disk on macOS with Apple's diskutil, the one place the plugin runs an outside tool, since macOS has no
+/// public API for formatting, and diskutil is what Disk Utility itself uses. The disk gets a GPT partition map and one APFS
 /// or exFAT volume, which macOS mounts in /Volumes under its name and mounts again whenever the disk is plugged in.
 /// </summary>
 public sealed partial class MacDiskFormatter : IDiskFormatter
@@ -69,7 +68,7 @@ public sealed partial class MacDiskFormatter : IDiskFormatter
         var arguments = Arguments(disk.Device, name, fileSystem);
         if (!OperatingSystem.IsMacOS() || arguments is null)
         {
-            return FormatResult.Failed("This disk cannot be formatted");
+            return FormatResult.Refused("ErrorFormatUnsupported");
         }
 
         var start = new ProcessStartInfo(DiskUtil) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
@@ -81,7 +80,7 @@ public sealed partial class MacDiskFormatter : IDiskFormatter
         using var process = Process.Start(start);
         if (process is null)
         {
-            return FormatResult.Failed("diskutil could not start");
+            return FormatResult.Refused("ErrorFormatNoDiskutil");
         }
 
         var output = process.StandardOutput.ReadToEndAsync();

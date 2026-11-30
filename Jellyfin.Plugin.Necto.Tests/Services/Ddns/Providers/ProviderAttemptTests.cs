@@ -1,17 +1,6 @@
 using System.Threading.Tasks;
 using Xunit;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns;
 using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Services.Notifications;
-using Jellyfin.Plugin.Necto.Api.Ddns;
-using Jellyfin.Plugin.Necto.Tests.Fakes;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.Ddns.Providers;
 
@@ -45,7 +34,7 @@ public class ProviderAttemptTests
     [Fact]
     public void LookupMissThenServerError_IsTransient()
     {
-        // A 404 lookup that leads to a create is routine; the create failing with a 5xx is temporary.
+        // A 404 lookup that leads to a create is routine, and the create failing with a 5xx is temporary.
         var attempt = new ProviderAttempt();
         attempt.Observe(404);
         attempt.Observe(503);

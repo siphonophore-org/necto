@@ -56,7 +56,7 @@ These are the defaults for every peer. A peer can override them in its editor. 0
 
 How much data all of a member's peers may move together is set on groups, as **Data per member (GB)**.
 
-A period is an hour, day, week, month, or year, in UTC. A peer over its data limit is left out of the tunnel until its period starts over, and an activity log entry says so.
+A period is an hour, day, week, month, or year, in UTC. A peer over its data limit is left out of the tunnel until its period starts over, and an activity log entry says so. Removing a peer or connection drops its counts.
 
 ### Advanced
 
@@ -135,18 +135,20 @@ Saving or deleting a group applies its peers to the tunnel at once, and any othe
 
 ![WireGuard troubleshooting](screenshots/troubleshooting/WireGuard.png)
 
-* **Replace wireguard-go** names the version and platform it downloads again, such as "Downloads version 1.0.0 for linux-amd64 again and restarts the tunnels with it." **Replace** asks first, then downloads it and restarts every tunnel with it. Before the first download the row reads **Download wireguard-go**, and **Download** downloads it at once.
+* **Replace wireguard-go** names the version and platform it downloads again, such as "Downloads version 1.0.0 for linux-amd64 again and restarts the tunnels with it." **Replace** asks first, then downloads it, stops every tunnel while the file is replaced, and starts them again with it. When the file cannot be replaced, the tunnels start again with the one kept before. Before the first download the row reads **Download wireguard-go**, and **Download** downloads it at once.
 * **Restart tunnels** stops every tunnel and starts them again. Peers reconnect on their own.
 
 | Reason | What to do |
 | :--- | :--- |
 | "wireguard-go is not downloaded. Download it in Troubleshooting to run WireGuard." | Select **Download** in **Troubleshooting > VPN** |
-| "Could not reach the sidecar release. Check the server's internet connection." | Let the server reach `github.com`, then select **Download** again |
-| "The downloaded sidecar does not match its release hash, so it was not kept." | Select **Download** again. A file changed on its way is never kept |
+| "Could not reach the wireguard-go release. Check the server's internet connection." | Let the server reach `github.com`, then select **Download** again |
+| "The downloaded wireguard-go does not match its release hash, so it was not kept." | Select **Download** again. A file changed on its way is never kept |
+| "Could not save wireguard-go in Jellyfin's data folder. Check that Jellyfin can write to it." | Give Jellyfin's user write access to its data folder, then select **Download** again |
+| "wireguard-go could not run on this server. Download it again in Troubleshooting." | Select **Replace** in **Troubleshooting > VPN** |
 | "The tunnel is not running. Check the tunnel subnet and the server log." | Check **Tunnel subnet** and that **Listen port** is free, then select **Restart** |
 | A peer shows **Not allowed** | Add its owner to a group with **Allow peers** on |
 | A peer shows **Over peer count** | Raise **Peers per member** on the owner's group, or disable another of their peers |
-| "Download wireguard-go in Settings first, so Necto can make the keys." | Download wireguard-go, or paste the device's own public key |
+| "Download wireguard-go in Troubleshooting first, so Necto can make the keys." | Download wireguard-go, or paste the device's own public key |
 
 ## Activity Log
 
@@ -186,10 +188,10 @@ Every route is for administrators.
 | `DELETE /WireGuard/Connections/{id}` | Removes a connection |
 | `GET /WireGuard/Users` | Lists each user's peers against what their groups give |
 | `GET /WireGuard/Sidecar` | Describes the downloaded wireguard-go and the release Necto downloads |
-| `POST /WireGuard/Sidecar/Download` | Downloads wireguard-go and restarts the tunnels with it |
+| `POST /WireGuard/Sidecar/Download` | Downloads wireguard-go, replaces the kept file while every tunnel is stopped, and starts the tunnels again |
 | `POST /WireGuard/Restart` | Stops every tunnel and starts them again |
 
-A refused change answers `400` with `{ "Error": "..." }`, and a missing peer or connection answers `404`. A download that fails answers `502` with the reason.
+A refused change answers `400` with `{ "Error": "..." }`, and a missing peer or connection answers `404`. A download that fails, or a file that cannot be saved, answers `502` with the reason. Every reason is in the language the page asks for.
 
 ## Limitations
 

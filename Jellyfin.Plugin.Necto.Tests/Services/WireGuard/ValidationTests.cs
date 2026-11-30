@@ -1,6 +1,7 @@
 using System;
 using Jellyfin.Plugin.Necto.Configuration.WireGuard;
 using Jellyfin.Plugin.Necto.Services.WireGuard;
+using Jellyfin.Plugin.Necto.Tests.Fakes;
 using Xunit;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.WireGuard;
@@ -85,8 +86,8 @@ public class ValidationTests
     [Fact]
     public void UnownedPeersAreNotOneUser()
     {
-        var now = new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc);
-        using var usage = new UsageTracker(null, () => now);
+        var clock = new FixedTime(new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc));
+        using var usage = new UsageTracker(null, clock);
         var config = new WireGuardSettings();
         var a = new TunnelPeer { PublicKey = "a" };
         var b = new TunnelPeer { PublicKey = "b" };

@@ -154,24 +154,6 @@ export function typeOf(t, disk) {
     return { label: t.tr('LabelLocal'), icon: 'storage', color: 'gray' };
 }
 
-// meterOptions
-// Builds a usage meter's options for a disk: its used share as the label over the bar, and the bar turning orange
-// and red at the disk's own alert points.
-//
-// Inputs
-// disk [object]: One disk from GET Storage/Disks.
-//
-// Output
-// [object]: The options for createUsageMeter.
-export function meterOptions(disk) {
-    var used = disk.TotalBytes - disk.FreeBytes;
-    var options = { bytes: true, used: used, total: disk.TotalBytes, warning: 101, danger: 101 };
-    options.label = (disk.TotalBytes ? Math.round(used * 100 / disk.TotalBytes) : 0) + '%';
-    if (disk.WarningPercent !== null && disk.WarningPercent !== undefined) options.warning = disk.WarningPercent;
-    if (disk.ErrorPercent !== null && disk.ErrorPercent !== undefined) options.danger = disk.ErrorPercent;
-    return options;
-}
-
 // tagsOf
 // Lists a disk's tags: its type, then any missing folders, a hot disk, and a worn SSD. The system disk is already
 // named System, so it takes no type tag.
@@ -248,22 +230,6 @@ export function issuesOf(t, shared, disk) {
             : { text: t.format('StorageIssueReadOnly', name), serious: false, key: n.key });
     });
     return issues;
-}
-
-// allIssues
-// Lists what needs a look on every disk in use, the serious problems first.
-//
-// Inputs
-// t [object]: The strings.
-// shared [object]: The Necto helper bag.
-// used [object[]]: The disks in use.
-//
-// Output
-// [object[]]: { text, serious } for each problem.
-export function allIssues(t, shared, used) {
-    var issues = [];
-    used.forEach(function (disk) { issues = issues.concat(issuesOf(t, shared, disk)); });
-    return issues.sort(function (a, b) { return (b.serious ? 1 : 0) - (a.serious ? 1 : 0); });
 }
 
 // sidecarNotices

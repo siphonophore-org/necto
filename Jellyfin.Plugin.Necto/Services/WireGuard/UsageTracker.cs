@@ -4,10 +4,10 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using Jellyfin.Plugin.Necto.Configuration.WireGuard;
-using Siphonophore.Stolon;
 using MediaBrowser.Common.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.WireGuard;
 
@@ -23,7 +23,7 @@ public sealed class UsageTracker : IDisposable
     private static readonly LimitPeriod[] Periods = Enum.GetValues<LimitPeriod>();
 
     private readonly JsonFileStore<UsageData>? _store;
-    private readonly Func<DateTime> _now;
+    private readonly TimeProvider _time;
     private readonly object _gate = new();
     private readonly UsageData _data;
 
@@ -37,9 +37,10 @@ public sealed class UsageTracker : IDisposable
     /// Initializes a new instance of the <see cref="UsageTracker"/> class, kept in Jellyfin's data folder.
     /// </summary>
     /// <param name="paths">The application paths.</param>
+    /// <param name="time">The clock that decides each count's window.</param>
     /// <param name="logger">The logger.</param>
-    public UsageTracker(IApplicationPaths paths, ILogger<UsageTracker> logger)
-        : this(new JsonFileStore<UsageData>(Path.Combine(paths.DataPath, "necto", "wireguard", "usage.json"), logger), () => DateTime.UtcNow)
+    public UsageTracker(IApplicationPaths paths, TimeProvider time, ILogger<UsageTracker> logger)
+        : this(new JsonFileStore<UsageData>(Path.Combine((paths ?? throw new ArgumentNullException(nameof(paths))).DataPath, "necto", "wireguard", "usage.json"), logger), time)
     {
     }
 
@@ -47,13 +48,13 @@ public sealed class UsageTracker : IDisposable
     /// Initializes a new instance of the <see cref="UsageTracker"/> class with a given store and clock, for tests.
     /// </summary>
     /// <param name="store">The file store, or null to keep counts in memory only.</param>
-    /// <param name="now">The clock.</param>
-    internal UsageTracker(JsonFileStore<UsageData>? store, Func<DateTime> now)
+    /// <param name="time">The clock.</param>
+    internal UsageTracker(JsonFileStore<UsageData>? store, TimeProvider time)
     {
         _store = store;
-        _now = now;
+        _time = time ?? throw new ArgumentNullException(nameof(time));
         _data = store?.Load() ?? new UsageData();
-        _savedUtc = now();
+        _savedUtc = Now();
     }
 
     /// <summary>
@@ -83,7 +84,7 @@ public sealed class UsageTracker : IDisposable
         ArgumentNullException.ThrowIfNull(peers);
         ArgumentNullException.ThrowIfNull(idOf);
 
-        var now = _now();
+        var now = Now();
         lock (_gate)
         {
             foreach (var peer in peers)
@@ -128,6 +129,24 @@ public sealed class UsageTracker : IDisposable
         }
     }
 
+    /// <summary>
+    /// Drops the counts of every peer and connection the settings no longer hold, so a removed one leaves nothing behind.
+    /// </summary>
+    /// <param name="config">The WireGuard settings.</param>
+    public void Prune(WireGuardSettings config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        var kept = new HashSet<string>(config.Peers.Select(p => p.Id.ToString("N")).Concat(config.Connections.Select(c => c.Id.ToString("N"))), StringComparer.Ordinal);
+        lock (_gate)
+        {
+            foreach (var key in _data.Counts.Keys.Where(k => !kept.Contains(k)).ToList())
+            {
+                _data.Counts.Remove(key);
+                _dirty = true;
+            }
+        }
+    }
+
     /// <summary>Forgets a tunnel's last counters, when its sidecar stops.</summary>
     /// <param name="tunnelKey">The tunnel.</param>
     public void Forget(string tunnelKey)
@@ -147,7 +166,7 @@ public sealed class UsageTracker : IDisposable
     /// <returns>The bytes sent and received together, or 0 once the window has passed.</returns>
     public long BytesOf(Guid id, LimitPeriod period)
     {
-        var window = WindowOf(period, _now());
+        var window = WindowOf(period, Now());
         lock (_gate)
         {
             return _data.Counts.TryGetValue(id.ToString("N"), out var counts)
@@ -231,10 +250,12 @@ public sealed class UsageTracker : IDisposable
         }
     }
 
+    private DateTime Now() => _time.GetUtcNow().UtcDateTime;
+
     private void SaveLocked()
     {
         _store?.Save(_data);
-        _savedUtc = _now();
+        _savedUtc = Now();
         _dirty = false;
     }
 }

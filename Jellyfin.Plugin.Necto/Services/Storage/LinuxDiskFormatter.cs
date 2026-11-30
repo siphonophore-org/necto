@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using Jellyfin.Plugin.Necto.Configuration.Storage;
 using Microsoft.Extensions.Logging;
 using Tmds.DBus.Protocol;
 
@@ -53,7 +52,7 @@ public sealed class LinuxDiskFormatter : IDiskFormatter
         }
     }
 
-    // Writes a method's arguments. The writer is a struct, so it is passed by reference: a copy would leave the
+    // Writes a method's arguments. The writer is a struct, so it is passed by reference. A copy would leave the
     // message's length unset, and the bus would drop the connection.
     private delegate void WriteBody(ref MessageWriter writer);
 
@@ -70,7 +69,7 @@ public sealed class LinuxDiskFormatter : IDiskFormatter
         var address = DBusAddress.System;
         if (string.IsNullOrEmpty(address))
         {
-            return FormatResult.Failed("udisks is not running");
+            return FormatResult.Refused("ErrorFormatNoUdisks");
         }
 
         try
@@ -80,12 +79,12 @@ public sealed class LinuxDiskFormatter : IDiskFormatter
         catch (DBusErrorReplyException ex)
         {
             _logger.LogWarning(ex, "udisks could not format {Device}", disk.Device);
-            return FormatResult.Failed(Describe(ex));
+            return Describe(ex);
         }
         catch (Exception ex) when (ex is DBusExceptionBase or System.Net.Sockets.SocketException)
         {
             _logger.LogWarning(ex, "Could not reach udisks to format {Device}", disk.Device);
-            return FormatResult.Failed("udisks is not running");
+            return FormatResult.Refused("ErrorFormatNoUdisks");
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
@@ -114,11 +113,11 @@ public sealed class LinuxDiskFormatter : IDiskFormatter
     }
 
     // Says what went wrong in words an admin can act on.
-    private static string Describe(DBusErrorReplyException ex) => ex.ErrorName switch
+    private static FormatResult Describe(DBusErrorReplyException ex) => ex.ErrorName switch
     {
         "org.freedesktop.UDisks2.Error.NotAuthorized" or "org.freedesktop.UDisks2.Error.NotAuthorizedCanObtain" or "org.freedesktop.DBus.Error.AccessDenied"
-            => "Jellyfin is not allowed to manage disks",
-        _ => ex.Message
+            => FormatResult.Refused("ErrorFormatNotAllowed"),
+        _ => FormatResult.Failed(ex.Message)
     };
 
     private static async Task<FormatResult> FormatAsync(string address, string device, string name, string fileSystem)
@@ -127,14 +126,17 @@ public sealed class LinuxDiskFormatter : IDiskFormatter
         await connection.ConnectAsync().ConfigureAwait(false);
 
         var objects = await LinuxSmartReader.GetManagedObjectsAsync(address).ConfigureAwait(false);
-        var disk = FindBlock(objects, device) ?? throw new InvalidOperationException("udisks does not know " + device);
+        if (FindBlock(objects, device) is not { } disk)
+        {
+            return FormatResult.Refused("ErrorFormatGone");
+        }
 
         // udisks says for itself whether anything on the disk is mounted or in use as swap, before anything changes, so
         // a busy disk keeps its /etc/fstab entries.
         var blocks = new[] { disk }.Concat(PartitionsOf(objects, disk)).ToList();
         if (blocks.Any(b => InUse(objects, b)))
         {
-            throw new InvalidOperationException("Something on " + device + " is mounted or in use");
+            return FormatResult.Refused("ErrorFormatInUse");
         }
 
         // A disk being erased loses its /etc/fstab entries too, so the new file system's entry is the only one left
@@ -169,10 +171,11 @@ public sealed class LinuxDiskFormatter : IDiskFormatter
         }, r => r.ReadObjectPathAsString()).ConfigureAwait(false);
 
         objects = await LinuxSmartReader.GetManagedObjectsAsync(address).ConfigureAwait(false);
-        var uuid = objects.TryGetValue(partition, out var created) && created.TryGetValue("org.freedesktop.UDisks2.Block", out var block)
-            && block.TryGetValue("IdUUID", out var id) && id is string text && text.Length > 0
-            ? text
-            : throw new InvalidOperationException("The new partition has no UUID");
+        if (!objects.TryGetValue(partition, out var created) || !created.TryGetValue("org.freedesktop.UDisks2.Block", out var block)
+            || !block.TryGetValue("IdUUID", out var id) || id is not string uuid || uuid.Length == 0)
+        {
+            return FormatResult.Refused("ErrorFormatNoUuid");
+        }
 
         var mountPoint = FormatNames.MountPoint("/mnt", name);
         var entry = FstabEntry(uuid, mountPoint, fileSystem, UnixNative.getuid(), UnixNative.getgid());

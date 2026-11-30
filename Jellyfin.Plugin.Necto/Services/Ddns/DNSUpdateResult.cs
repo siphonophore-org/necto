@@ -1,12 +1,3 @@
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 namespace Jellyfin.Plugin.Necto.Services.Ddns;
 
 /// <summary>
@@ -34,7 +25,7 @@ public sealed class DNSUpdateResult
     /// <summary>
     /// Gets a value indicating whether the IPv4 address was pushed successfully: <c>null</c> when no
     /// IPv4 push was attempted, otherwise the per-family outcome. Providers that push each family in its
-    /// own request report this so the update cycle records only addresses that actually landed; providers
+    /// own request report this so the update cycle records only addresses that actually landed. Providers
     /// whose single request carries every family leave it <c>null</c> and <see cref="Success"/> governs.
     /// </summary>
     public bool? IPv4Applied { get; init; }

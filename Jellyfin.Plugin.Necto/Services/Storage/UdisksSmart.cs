@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using Jellyfin.Plugin.Necto.Configuration.Storage;
 
 namespace Jellyfin.Plugin.Necto.Services.Storage;
 

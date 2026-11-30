@@ -6,21 +6,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using Jellyfin.Plugin.Necto.Configuration.Ddns;
 using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
 using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 using Jellyfin.Plugin.Necto.Tests.Fakes;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.Ddns.Providers;
 
 /// <summary>
 /// Covers ClouDNS: the DynURL from the Password field is fetched with <c>proxy=1</c> appended and the
-/// desired address in <c>X-Forwarded-For</c>. Only the two documented error replies fail; anything else
+/// desired address in <c>X-Forwarded-For</c>. Only the two documented error replies fail, and anything else
 /// is success because ClouDNS does not document a success body.
 /// </summary>
 public class CloudNsProviderTests

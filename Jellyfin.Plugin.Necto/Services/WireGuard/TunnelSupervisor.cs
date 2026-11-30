@@ -5,7 +5,6 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.WireGuard;
 using Jellyfin.Plugin.Necto.Services.Configuration;
 using Jellyfin.Plugin.Necto.Services.Groups;
@@ -97,7 +96,7 @@ public sealed class TunnelSupervisor : IDisposable
 
         // Limits are checked each minute as well as with every stats report, so a connection cut off for its limit
         // comes back when its window ends even while no tunnel runs to report.
-        _limitCheck = new Timer(_ => CheckLimits(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+        _limitCheck = new Timer(_ => OnLimitTimer(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
         Apply();
     }
 
@@ -152,21 +151,41 @@ public sealed class TunnelSupervisor : IDisposable
         await ApplyAsync().ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Stops every tunnel, runs a change while none runs, such as replacing the sidecar they run, then starts the
+    /// tunnels again, even when the change fails.
+    /// </summary>
+    /// <param name="change">The change, run while every tunnel is stopped.</param>
+    /// <returns>A task that completes once the tunnels started again.</returns>
+    public async Task WhileStoppedAsync(Action change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        try
+        {
+            await _applyGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await StopAllAsync().ConfigureAwait(false);
+                change();
+            }
+            finally
+            {
+                _applyGate.Release();
+            }
+        }
+        finally
+        {
+            await ApplyAsync().ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Reads every tunnel's state, with each peer's traffic and handshake.</summary>
     /// <returns>One status per running tunnel.</returns>
     public IReadOnlyList<TunnelStatus> Status()
     {
-        var connections = _store.Read(c => c.WireGuard.Connections.Select(x => (Key: x.Id.ToString("N"), x.Name)).ToList());
         lock (_running)
         {
-            return _running.Values.Select(p =>
-            {
-                var status = p.Status();
-                status.Name = p.Key == SidecarConfigBuilder.HostKey
-                    ? "Host"
-                    : connections.FirstOrDefault(c => c.Key == p.Key).Name ?? p.Key;
-                return status;
-            }).ToList();
+            return _running.Values.Select(p => p.Status()).ToList();
         }
     }
 
@@ -209,6 +228,22 @@ public sealed class TunnelSupervisor : IDisposable
         if (string.Equals(e.Key, "network", StringComparison.OrdinalIgnoreCase))
         {
             Apply();
+        }
+    }
+
+    /// <summary>
+    /// Checks the limits for the one-minute timer. A failure is logged here, since the timer's thread is the last place
+    /// it can be seen and an exception there would end the server.
+    /// </summary>
+    internal void OnLimitTimer()
+    {
+        try
+        {
+            CheckLimits();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not check the WireGuard data limits");
         }
     }
 
@@ -359,6 +394,7 @@ public sealed class TunnelSupervisor : IDisposable
                 config = _store.Read(c => SecretJson.Copy(c.WireGuard));
             }
 
+            _usage.Prune(config);
             var over = _usage.OverLimit(config, OwnerLimit);
             var refused = PeerAccess.Refused(config, _permissions.For);
             HashSet<Guid> before;

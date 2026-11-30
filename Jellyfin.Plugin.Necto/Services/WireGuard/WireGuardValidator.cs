@@ -4,6 +4,8 @@ using System.Linq;
 using System.Net;
 using System.Text.RegularExpressions;
 using Jellyfin.Plugin.Necto.Configuration.WireGuard;
+using Jellyfin.Plugin.Necto.Services.Ddns;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.WireGuard;
 
@@ -37,42 +39,43 @@ public static partial class WireGuardValidator
 
     /// <summary>Checks the settings, before keys and addresses are filled in.</summary>
     /// <param name="config">The incoming configuration.</param>
+    /// <param name="language">The language of the reason a refusal gives, or <c>null</c> for the server's.</param>
     /// <exception cref="ArgumentException">When a setting is not valid.</exception>
-    public static void Validate(WireGuardSettings config)
+    public static void Validate(WireGuardSettings config, string? language = null)
     {
         ArgumentNullException.ThrowIfNull(config);
 
         if (config.HostEnabled && !SidecarConfigBuilder.TryHostAddress(config.TunnelSubnet, out _))
         {
-            throw new ArgumentException("The tunnel subnet must be an IPv4 network from /8 to /30, such as 10.66.0.0/24.");
+            throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorTunnelSubnet));
         }
 
         if (config.ListenPort is < 1 or > 65535)
         {
-            throw new ArgumentException("The listen port must be from 1 to 65535.");
+            throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorListenPort));
         }
 
         if (config.Mtu is < 1280 or > 1500)
         {
-            throw new ArgumentException("The MTU must be from 1280 to 1500.");
+            throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorMtu));
         }
 
         if (config.Keepalive is < 0 or > 3600)
         {
-            throw new ArgumentException("The keepalive must be from 0 to 3600 seconds.");
+            throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorKeepalive));
         }
 
         if (config.DnsEnabled)
         {
             if (!DnsNamePattern().IsMatch(config.DnsName.Trim().TrimEnd('.')))
             {
-                throw new ArgumentException("The DNS name must be a host name, such as jellyfin.internal.");
+                throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorDnsName));
             }
 
             var upstreams = config.DnsUpstreams.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             if (upstreams.Length == 0 || upstreams.Any(u => !IPEndPoint.TryParse(u, out _)))
             {
-                throw new ArgumentException("Each upstream resolver must be an IP address, such as 1.1.1.1.");
+                throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorDnsUpstreams));
             }
         }
 
@@ -85,14 +88,15 @@ public static partial class WireGuardValidator
             .Concat(config.Connections.SelectMany(c => new long?[] { c.DownloadMbps, c.UploadMbps, c.DataLimit }).OfType<long>());
         if (limits.Any(l => l < 0))
         {
-            throw new ArgumentException("Limits cannot be negative.");
+            throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorNegativeLimit));
         }
     }
 
     /// <summary>Checks peer and connection addresses, after empty ones are filled in.</summary>
     /// <param name="config">The incoming configuration.</param>
+    /// <param name="language">The language of the reason a refusal gives, or <c>null</c> for the server's.</param>
     /// <exception cref="ArgumentException">When an address is not valid or is used twice.</exception>
-    public static void ValidateAddresses(WireGuardSettings config)
+    public static void ValidateAddresses(WireGuardSettings config, string? language = null)
     {
         ArgumentNullException.ThrowIfNull(config);
 
@@ -110,37 +114,37 @@ public static partial class WireGuardValidator
         {
             if (!ids.Add(peer.Id))
             {
-                throw new ArgumentException($"More than one peer has the identifier {peer.Id}.");
+                throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorPeerIdTaken, peer.Id));
             }
 
             if (!SidecarConfigBuilder.IsPeerAddress(config.TunnelSubnet, peer.Address))
             {
-                throw new ArgumentException($"{peer.Address} is not a peer address in {config.TunnelSubnet}.");
+                throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorPeerAddress, peer.Address, config.TunnelSubnet));
             }
 
             // Compared as addresses, so 10.66.0.2 and " 10.66.0.2" are one address.
             if (!seen.Add(IPAddress.Parse(peer.Address.Trim())))
             {
-                throw new ArgumentException($"{peer.Address} is used by more than one peer.");
+                throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorAddressTaken, peer.Address));
             }
 
             // Two peers on one key would share one session, and the second would take the first's routes.
             if (!string.IsNullOrEmpty(peer.PublicKey) && !keys.Add(peer.PublicKey))
             {
-                throw new ArgumentException($"The public key of {peer.Name} is used by the host or another peer.");
+                throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorPublicKeyTaken, peer.Name));
             }
 
             foreach (var subnet in peer.RoutedSubnets)
             {
                 if (!IPNetwork.TryParse(subnet, out var child))
                 {
-                    throw new ArgumentException($"A child network of {peer.Name} is not a subnet, such as 192.168.1.0/24.");
+                    throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorChildNetwork, peer.Name));
                 }
 
                 // A child network over the tunnel would let the peer send as other peers' addresses.
                 if (hasTunnel && Overlaps(child, tunnel))
                 {
-                    throw new ArgumentException($"A child network of {peer.Name} overlaps the tunnel subnet.");
+                    throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorChildOverlaps, peer.Name));
                 }
             }
         }
@@ -150,19 +154,19 @@ public static partial class WireGuardValidator
         {
             if (!connectionIds.Add(connection.Id))
             {
-                throw new ArgumentException($"More than one connection has the identifier {connection.Id}.");
+                throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorConnectionIdTaken, connection.Id));
             }
 
             if (!string.IsNullOrEmpty(connection.Address) && !IPAddress.TryParse(connection.Address, out _))
             {
-                throw new ArgumentException($"The address of {connection.Name} is not an IP address.");
+                throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorConnectionAddress, connection.Name));
             }
 
             var ports = connection.Forwards.Select(f => f.LocalPort).ToList();
             if (ports.Distinct().Count() != ports.Count
                 || config.Connections.Where(c => c != connection).SelectMany(c => c.Forwards).Any(f => ports.Contains(f.LocalPort)))
             {
-                throw new ArgumentException($"A local port of {connection.Name} is used by more than one forward.");
+                throw new ArgumentException(ServerText.In(language, TranslationKeys.WireGuardErrorLocalPortTaken, connection.Name));
             }
         }
     }

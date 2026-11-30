@@ -1,11 +1,8 @@
 using System;
 using System.IO;
-using System.Linq;
 using Jellyfin.Plugin.Necto.Services.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
-
-using Jellyfin.Plugin.Necto.Tests.Fakes.Storage;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.Storage;
 
