@@ -4,14 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 
@@ -42,7 +35,7 @@ public sealed class ServerLocation
         _logger = logger;
     }
 
-    /// <summary>Gets the server's location; empty fields while unknown.</summary>
+    /// <summary>Gets the server's location. Empty fields while unknown.</summary>
     public GeoLocation Location => Volatile.Read(ref _location);
 
     /// <summary>
@@ -62,7 +55,7 @@ public sealed class ServerLocation
         if (found is null)
         {
             var config = Plugin.Instance?.ReadConfiguration(c => c.Ddns) ?? new DdnsSettings();
-            // IPv4 first; IPv6 is only asked for when IPv4 gives nothing, so an IPv4-only host is not left
+            // IPv4 first. IPv6 is only asked for when IPv4 gives nothing, so an IPv4-only host is not left
             // failing IPv6 lookups every few minutes.
             var v4 = await _detection.DetectAsync(config, needIPv4: true, needIPv6: false, cancellationToken).ConfigureAwait(false);
             found = Lookup(v4.IPv4);

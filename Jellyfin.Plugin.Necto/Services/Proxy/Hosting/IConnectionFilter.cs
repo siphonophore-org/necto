@@ -1,14 +1,4 @@
 using System.Net;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
 
@@ -23,8 +13,8 @@ public interface IConnectionFilter
     /// </summary>
     /// <param name="address">The normalized remote address.</param>
     /// <param name="runtime">The current runtime, for the rules in force.</param>
-    /// <param name="countries">Whether country rules apply; bans and the block list always do.</param>
-    /// <param name="record">Whether a refusal is recorded; off when an already counted connection is checked again.</param>
+    /// <param name="countries">Whether country rules apply. Bans and the block list always do.</param>
+    /// <param name="record">Whether a refusal is recorded. Off when an already counted connection is checked again.</param>
     /// <returns>True to accept the connection.</returns>
     bool Allow(IPAddress address, ProxyRuntime runtime, bool countries = true, bool record = true);
 

@@ -1,15 +1,5 @@
 using System;
 using Microsoft.AspNetCore.Http;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy;
 
@@ -97,7 +87,7 @@ public static class RequestPolicy
     }
 
     // Port 80 on the router lands here. A configured name is sent on to HTTPS, so http://
-    // links still work; anything else, such as the bare IP, is dropped.
+    // links still work. Anything else, such as the bare IP, is dropped.
     private static RequestDecision DecideWanHttp(ProxyRuntime runtime, RequestFacts facts)
     {
         if (runtime.RouteFor(facts.Host) is not { } route || route.LocalOnlyFor(facts.Host) || facts.Path.StartsWithSegments(ChallengePrefix, StringComparison.Ordinal))

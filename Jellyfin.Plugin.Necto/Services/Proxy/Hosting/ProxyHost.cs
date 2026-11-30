@@ -18,23 +18,12 @@ using Microsoft.Extensions.Logging;
 using Yarp.ReverseProxy.Configuration;
 using Yarp.ReverseProxy.Forwarder;
 using Yarp.ReverseProxy.Transforms;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
 
 /// <summary>
 /// The reverse proxy: a separate ASP.NET Core host with its own Kestrel server and service container,
-/// running inside the Jellyfin process. Built once per set of <see cref="ListenerOptions"/>; everything else
+/// running inside the Jellyfin process. Built once per set of <see cref="ListenerOptions"/>. Everything else
 /// changes live through the runtime holder.
 /// </summary>
 public sealed class ProxyHost : IAsyncDisposable
@@ -132,7 +121,7 @@ public sealed class ProxyHost : IAsyncDisposable
 
     /// <summary>
     /// Pushes a new runtime's routes and clusters into the running host. The caller has already swapped the
-    /// holder; listener changes need a new host instead.
+    /// holder. Listener changes need a new host instead.
     /// </summary>
     /// <param name="runtime">The new runtime.</param>
     public void Update(ProxyRuntime runtime) => _config.Update(runtime);
@@ -151,7 +140,7 @@ public sealed class ProxyHost : IAsyncDisposable
         }
         catch (OperationCanceledException)
         {
-            // Shutdown timed out; disposing below still closes the listeners.
+            // Shutdown timed out. Disposing below still closes the listeners.
         }
     }
 
@@ -227,9 +216,9 @@ public sealed class ProxyHost : IAsyncDisposable
         limits.MaxConcurrentConnections = null;
         limits.MaxConcurrentUpgradedConnections = null;
 
-        // Each HTTP/2 stream is a request in flight and a connection to the backend, so the default of 100 per
-        // connection let one address multiply its connection cap a hundredfold. 32 is plenty for a page load or
-        // a player, and the policy middleware also caps requests in flight per address group.
+        // Each HTTP/2 stream is a request in flight and a connection to the backend, so Kestrel's default of 100
+        // per connection lets one address multiply its connection cap a hundredfold. 32 is plenty for a page load
+        // or a player, and the policy middleware also caps requests in flight per address group.
         limits.Http2.MaxStreamsPerConnection = MaxStreamsPerConnection;
 
         // Both are set per request by the policy middleware: body size by LAN or internet, response rate off for media.

@@ -11,22 +11,14 @@ using System.Threading.Tasks;
 using Siphonophore.Stolon;
 using MaxMind.Db;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 
 /// <summary>
 /// Looks up where internet addresses are, using DB-IP's free database kept on this server. Lookups never
-/// leave the server. The database is downloaded when needed and refreshed by a scheduled task; a failed
+/// leave the server. The database is downloaded when needed and refreshed by a scheduled task. A failed
 /// download keeps the current database.
 /// </summary>
 public sealed class GeoIpService : IDisposable
@@ -34,7 +26,7 @@ public sealed class GeoIpService : IDisposable
     /// <summary>The attribution DB-IP's licence requires wherever its data is shown.</summary>
     public const string Attribution = "IP geolocation by DB-IP";
 
-    // Decompressed size cap. The city database is about 130 MB; anything far larger is not a real database.
+    // Decompressed size cap. The city database is about 130 MB. Anything far larger is not a real database.
     private const long MaxDatabaseBytes = 512L * 1024 * 1024;
 
     // Long enough for the city edition on a slow line.
@@ -60,7 +52,7 @@ public sealed class GeoIpService : IDisposable
     /// <summary>
     /// Initializes a new instance of the <see cref="GeoIpService"/> class.
     /// </summary>
-    /// <param name="paths">The proxy data paths; the database lives beside the proxy's files.</param>
+    /// <param name="paths">The proxy data paths. The database lives beside the proxy's files.</param>
     /// <param name="http">The HTTP client factory.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="activity">The activity log writer, for download failures and recovery.</param>
@@ -107,7 +99,7 @@ public sealed class GeoIpService : IDisposable
 
     /// <summary>
     /// Opens the database for the configured detail if it is on disk, and downloads it when it is not.
-    /// Never throws; problems are kept for the status.
+    /// Never throws. Problems are kept for the status.
     /// </summary>
     /// <param name="detail">The configured detail.</param>
     /// <param name="cancellationToken">Cancels a download.</param>
@@ -301,7 +293,7 @@ public sealed class GeoIpService : IDisposable
         {
             location = Parse(reader.Find<Dictionary<string, object>>(ip));
         }
-        // A damaged or hostile database file can fail in other ways inside the reader; a lookup only ever costs
+        // A damaged or hostile database file can fail in other ways inside the reader. A lookup only ever costs
         // the location, never the sign-in or connection it was for.
         catch (Exception ex) when (ex is InvalidDatabaseException or ObjectDisposedException or IndexOutOfRangeException
             or ArgumentException or InvalidOperationException or InvalidCastException or OverflowException or NullReferenceException)
@@ -444,7 +436,7 @@ public sealed class GeoIpService : IDisposable
         _loadedDetail = reader is null ? LocationDetail.Off : detail;
         _cache.Clear();
 
-        // A lookup may still be reading the old database; give it a moment before releasing the file.
+        // A lookup may still be reading the old database. Give it a moment before releasing the file.
         if (old is not null)
         {
             _ = Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ => old.Dispose(), TaskScheduler.Default);

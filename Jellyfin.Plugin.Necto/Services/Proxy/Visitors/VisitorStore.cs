@@ -7,23 +7,12 @@ using System.Linq;
 using Siphonophore.Stolon;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 
 /// <summary>
 /// The People history: who was seen from which address, and every sign-in attempt. Kept in a small SQLite
-/// file beside the proxy's data. Each call opens its own connection; the volume is a few writes a minute.
+/// file beside the proxy's data. Each call opens its own connection. The volume is a few writes a minute.
 /// </summary>
 public sealed class VisitorStore
 {
@@ -396,7 +385,7 @@ public sealed class VisitorStore
         var removed = cmd.ExecuteNonQuery();
         if (removed >= ShrinkAfterRows)
         {
-            // The file never shrinks on its own; after a large prune, such as the end of an attack, it is rewritten.
+            // The file never shrinks on its own. After a large prune, such as the end of an attack, it is rewritten.
             using var shrink = c.CreateCommand();
             shrink.CommandText = "VACUUM; PRAGMA wal_checkpoint(TRUNCATE);";
             shrink.ExecuteNonQuery();
@@ -655,7 +644,7 @@ public sealed class VisitorStore
     private static string Group(string ip)
         => NetworkClassifier.ParseKey(ip) is { } address ? NetworkClassifier.GroupKey(NetworkClassifier.Normalize(address)) : ip;
 
-    // The Seen list asks, for every address, whether it did anything else; without these that is a full scan
+    // The Seen list asks, for every address, whether it did anything else. Without these that is a full scan
     // per row, and a page load slows with the square of the history.
     private static void CreateAddressIndexes(DbConnection connection)
     {

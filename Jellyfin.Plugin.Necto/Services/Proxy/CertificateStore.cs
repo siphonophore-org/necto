@@ -8,16 +8,8 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using Siphonophore.Stolon;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy;
 
@@ -98,7 +90,7 @@ public sealed class CertificateStore : IDisposable
 
     /// <summary>
     /// Applies certificate settings: loads the certificate when they or the hostnames changed, and watches its
-    /// files for changes. Unchanged settings keep the loaded certificate; the file watch covers renewals.
+    /// files for changes. Unchanged settings keep the loaded certificate. The file watch covers renewals.
     /// </summary>
     /// <param name="settings">The certificate settings.</param>
     /// <param name="hostnames">The route's hostname, to report coverage and to name a self-signed certificate.</param>
@@ -129,8 +121,8 @@ public sealed class CertificateStore : IDisposable
     }
 
     /// <summary>
-    /// Chooses the certificate for a handshake. Internet clients must ask for a name the certificate covers;
-    /// anything else is refused so scanners probing the bare address get no certificate. Local clients get the
+    /// Chooses the certificate for a handshake. Internet clients must ask for a name the certificate covers.
+    /// Anything else is refused so scanners probing the bare address get no certificate. Local clients get the
     /// certificate regardless, so connecting by IP on the LAN still works.
     /// </summary>
     /// <param name="serverName">The SNI name the client asked for, if any.</param>
@@ -310,7 +302,7 @@ public sealed class CertificateStore : IDisposable
 
     private static bool Covers(X509Certificate2 leaf, string hostname)
     {
-        // A configured wildcard is covered by the identical wildcard SAN; test it with a sample name.
+        // A configured wildcard is covered by the identical wildcard SAN. Test it with a sample name.
         var probe = hostname.StartsWith("*.", StringComparison.Ordinal) ? "probe" + hostname[1..] : hostname;
         return leaf.MatchesHostname(probe);
     }
@@ -329,13 +321,13 @@ public sealed class CertificateStore : IDisposable
             .FirstOrDefault()
             ?? throw new CryptographicException("The certificate file has no private key.");
 
-        // Only certificates without a key are chain certificates; other keyed ones would show their names in
+        // Only certificates without a key are chain certificates. Other keyed ones would show their names in
         // every handshake.
         var intermediates = new X509Certificate2Collection(all.Where(c => !c.HasPrivateKey).ToArray());
         return Build(leaf, intermediates, stamp);
     }
 
-    // The certificate Let's Encrypt issued, once there is one; until then there is nothing to load.
+    // The certificate Let's Encrypt issued, once there is one. Until then there is nothing to load.
     private Loaded? LoadIssued(string stamp)
     {
         if (!File.Exists(_slot.AcmeChainFile))
@@ -343,7 +335,7 @@ public sealed class CertificateStore : IDisposable
             return null;
         }
 
-        // A chain file holding its key needs nothing else; an older one needs the separate key file.
+        // A chain file holding its key needs nothing else. An older one needs the separate key file.
         if (ChainHoldsKey())
         {
             return LoadPem(_slot.AcmeChainFile, _slot.AcmeChainFile, string.Empty, stamp);
@@ -438,7 +430,7 @@ public sealed class CertificateStore : IDisposable
     }
 
     /// <summary>
-    /// Gets the root the self-signed certificate is issued from, for devices to install; null until one is made.
+    /// Gets the root the self-signed certificate is issued from, for devices to install. Null until one is made.
     /// </summary>
     public RootCertificate? Root => Volatile.Read(ref _root);
 

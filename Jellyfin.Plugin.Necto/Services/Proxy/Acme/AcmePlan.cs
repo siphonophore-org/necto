@@ -4,18 +4,12 @@ using System.Linq;
 using Jellyfin.Plugin.Necto.Configuration.Ddns;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Acme;
 
 /// <summary>
 /// Chooses how to prove the addresses to Let's Encrypt. DNS-01 is used when every name, wildcards included,
-/// falls under an enabled DDNS record whose provider can publish TXT records; otherwise HTTP-01 is used for
+/// falls under an enabled DDNS record whose provider can publish TXT records. Otherwise HTTP-01 is used for
 /// the names that are not wildcards. Pure, so the choice is unit-tested.
 /// </summary>
 public sealed class AcmePlan

@@ -18,6 +18,7 @@ using MediaBrowser.Common.Net;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Api.Proxy;
@@ -43,6 +44,9 @@ public class ProxyController : ControllerBase
     private readonly ServerLocation _server;
     private readonly INetworkManager _network;
     private readonly ProxyPaths _paths;
+    private readonly ProxySettingsLock _settingsLock;
+    private readonly VisitorService _people;
+    private readonly ILogger<ProxyController> _logger;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ProxyController"/> class.
@@ -55,13 +59,20 @@ public class ProxyController : ControllerBase
     /// <param name="server">This server's country.</param>
     /// <param name="network">Jellyfin's LAN test.</param>
     /// <param name="paths">Where each route keeps its certificate files.</param>
-    public ProxyController(ProxyManager proxy, JellyfinNetworkOrchestrator orchestrator, SecretProtector secrets, ActivityLogger activity, GeoIpService geo, ServerLocation server, INetworkManager network, ProxyPaths paths)
+    /// <param name="settingsLock">Lets one change to the proxy's settings run at a time.</param>
+    /// <param name="people">The visitor history, pruned when its settings change.</param>
+    /// <param name="logger">Writes the server log.</param>
+    public ProxyController(ProxyManager proxy, JellyfinNetworkOrchestrator orchestrator, SecretProtector secrets, ActivityLogger activity, GeoIpService geo, ServerLocation server, INetworkManager network, ProxyPaths paths, ProxySettingsLock settingsLock, VisitorService people, ILogger<ProxyController> logger)
     {
         ArgumentNullException.ThrowIfNull(proxy);
         ArgumentNullException.ThrowIfNull(orchestrator);
         ArgumentNullException.ThrowIfNull(secrets);
         ArgumentNullException.ThrowIfNull(activity);
         ArgumentNullException.ThrowIfNull(paths);
+        ArgumentNullException.ThrowIfNull(settingsLock);
+        _settingsLock = settingsLock;
+        _people = people;
+        _logger = logger;
         _geo = geo;
         _server = server;
         _network = network;
@@ -87,23 +98,34 @@ public class ProxyController : ControllerBase
     }
 
     /// <summary>
-    /// Saves the proxy's settings and brings the proxy in line. The routes stay as they are.
+    /// Saves the proxy's settings, the visitor history's included, and brings the proxy in line. The routes stay as
+    /// they are. A block list or country list sent with the list it was edited from keeps every entry added or
+    /// removed elsewhere since.
     /// </summary>
     /// <param name="incoming">The settings. Its routes are ignored.</param>
     /// <returns>The settings and status as saved, or 400 with every problem.</returns>
     [HttpPost("Settings")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<object>> SaveSettings([FromBody] ProxySettings incoming)
+    public async Task<ActionResult<object>> SaveSettings([FromBody] ProxySettingsChange incoming)
     {
         if (incoming is null)
         {
             return BadRequest(Errors(Reply(TranslationKeys.ErrorNothingSent)));
         }
 
-        var stored = Read();
-        incoming.Routes = stored.Routes;
-        return await CommitAsync(incoming, stored).ConfigureAwait(false);
+        using (await _settingsLock.EnterAsync().ConfigureAwait(false))
+        {
+            var stored = Read();
+            var settings = incoming.MergedWith(stored);
+            var result = await CommitAsync(settings, stored, from => live => ApplySettings(live, from)).ConfigureAwait(false);
+            if (result.Result is OkObjectResult)
+            {
+                HistorySettings.Saved(stored.Visitors, settings.Visitors, User, _activity, _geo, _people);
+            }
+
+            return result;
+        }
     }
 
     /// <summary>
@@ -174,7 +196,10 @@ public class ProxyController : ControllerBase
         }
 
         route.Id = Guid.NewGuid().ToString("N");
-        return await SaveRouteAsync(route, null).ConfigureAwait(false);
+        using (await _settingsLock.EnterAsync().ConfigureAwait(false))
+        {
+            return await SaveRouteAsync(route, null).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -194,14 +219,17 @@ public class ProxyController : ControllerBase
             return BadRequest(Errors(Reply(TranslationKeys.ErrorNothingSent)));
         }
 
-        var existing = Read().Routes.FirstOrDefault(r => string.Equals(r.Id, id, StringComparison.Ordinal));
-        if (existing is null)
+        using (await _settingsLock.EnterAsync().ConfigureAwait(false))
         {
-            return NotFound(Errors(Reply(TranslationKeys.ProxyErrorRouteNotFound)));
-        }
+            var existing = Read().Routes.FirstOrDefault(r => string.Equals(r.Id, id, StringComparison.Ordinal));
+            if (existing is null)
+            {
+                return NotFound(Errors(Reply(TranslationKeys.ProxyErrorRouteNotFound)));
+            }
 
-        route.Id = existing.Id;
-        return await SaveRouteAsync(route, existing).ConfigureAwait(false);
+            route.Id = existing.Id;
+            return await SaveRouteAsync(route, existing).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -215,27 +243,31 @@ public class ProxyController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<object>> RemoveRoute([FromRoute] string id)
     {
-        var stored = Read();
-        var existing = stored.Routes.FirstOrDefault(r => string.Equals(r.Id, id, StringComparison.Ordinal));
-        if (existing is null)
+        using (await _settingsLock.EnterAsync().ConfigureAwait(false))
         {
-            return NotFound(Errors(Reply(TranslationKeys.ProxyErrorRouteNotFound)));
-        }
+            var stored = Read();
+            var existing = stored.Routes.FirstOrDefault(r => string.Equals(r.Id, id, StringComparison.Ordinal));
+            if (existing is null)
+            {
+                return NotFound(Errors(Reply(TranslationKeys.ProxyErrorRouteNotFound)));
+            }
 
-        var incoming = ProxyRuntimeFactory.Clone(stored);
-        incoming.Routes.RemoveAll(r => string.Equals(r.Id, id, StringComparison.Ordinal));
-        var result = await CommitAsync(incoming, stored).ConfigureAwait(false);
-        if (result.Result is OkObjectResult)
-        {
-            DeleteRouteFiles(existing.Id);
-        }
+            var incoming = ProxyRuntimeFactory.Clone(stored);
+            incoming.Routes.RemoveAll(r => string.Equals(r.Id, id, StringComparison.Ordinal));
+            var result = await CommitAsync(incoming, stored, from => live => ApplyRoute(live, from, existing.Id)).ConfigureAwait(false);
+            if (result.Result is OkObjectResult)
+            {
+                DeleteRouteFiles(existing.Id);
+            }
 
-        return result;
+            return result;
+        }
     }
 
     /// <summary>
     /// Takes a certificate for a route: a PKCS#12 file with its password, or a PEM chain with its key. The files are
-    /// kept in the route's own folder, readable only by Jellyfin's account, and the route serves them from then on.
+    /// kept in the route's own folder, readable only by Jellyfin's account, and the route serves them from then on. A
+    /// refused save keeps the files the route had.
     /// </summary>
     /// <param name="id">The route's id.</param>
     /// <param name="certificate">The .pfx or PEM chain file.</param>
@@ -248,6 +280,15 @@ public class ProxyController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<object>> UploadCertificate([FromRoute] string id, IFormFile? certificate, IFormFile? key, [FromForm] string? password)
+    {
+        using (await _settingsLock.EnterAsync().ConfigureAwait(false))
+        {
+            return await UploadCertificateHeldAsync(id, certificate, key, password).ConfigureAwait(false);
+        }
+    }
+
+    // Takes an uploaded certificate while the settings are held.
+    private async Task<ActionResult<object>> UploadCertificateHeldAsync(string id, IFormFile? certificate, IFormFile? key, string? password)
     {
         var existing = Read().Routes.FirstOrDefault(r => string.Equals(r.Id, id, StringComparison.Ordinal));
         if (existing is null)
@@ -271,27 +312,25 @@ public class ProxyController : ControllerBase
         var problem = UploadProblem(certBytes, keyBytes, password ?? string.Empty, pem);
         if (problem is not null)
         {
-            return BadRequest(Errors(Reply(TranslationKeys.ProxyErrorCertificateUnloadable, problem)));
+            return BadRequest(Errors(Reply(problem)));
         }
 
         var slot = _paths.ForRoute(existing.Id);
-        Directory.CreateDirectory(slot.Directory);
-        AtomicFile.WriteAllBytes(slot.UploadedFile, certBytes, ownerOnly: true);
-        if (keyBytes is not null)
-        {
-            AtomicFile.WriteAllBytes(slot.UploadedKeyFile, keyBytes, ownerOnly: true);
-        }
-        else if (System.IO.File.Exists(slot.UploadedKeyFile))
-        {
-            System.IO.File.Delete(slot.UploadedKeyFile);
-        }
-
+        using var upload = CertificateUpload.Stage(slot, certBytes, keyBytes);
         var route = Clone(existing);
         route.Certificate.Mode = pem ? CertificateMode.PemFiles : CertificateMode.Pkcs12File;
         route.Certificate.Path = slot.UploadedFile;
         route.Certificate.KeyPath = pem ? (keyBytes is null ? slot.UploadedFile : slot.UploadedKeyFile) : string.Empty;
         route.Certificate.Password = string.IsNullOrEmpty(password) ? string.Empty : _secrets.Protect(password);
-        return await SaveRouteAsync(route, existing, passwordResolved: true).ConfigureAwait(false);
+        var result = await SaveRouteAsync(route, existing, passwordResolved: true).ConfigureAwait(false);
+        if (result.Result is not OkObjectResult)
+        {
+            return result;
+        }
+
+        upload.Keep();
+        _proxy.Certificates.For(existing.Id)?.Refresh();
+        return Ok(new { Route = Redact(route), Status = _proxy.RouteStatuses(Read()) });
     }
 
     /// <summary>
@@ -303,8 +342,11 @@ public class ProxyController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult<object>> RequestCertificate([FromRoute] string id)
     {
-        _activity.Log(ServerText.Get(TranslationKeys.ProxyActivityCertificateRequested), "Necto.Proxy.CertificateRequested", ServerText.Format(TranslationKeys.ProxyActivityCertificateRequestedOverview, ActivityUser.NameOf(User)), userId: ActivityUser.Of(User));
-        var (ok, message) = await _proxy.RequestCertificateAsync(id, CancellationToken.None).ConfigureAwait(false);
+        var user = User;
+        var (ok, message) = await _proxy.RequestCertificateAsync(
+            id,
+            CancellationToken.None,
+            () => _activity.Log(ServerText.Get(TranslationKeys.ProxyActivityCertificateRequested), "Necto.Proxy.CertificateRequested", ServerText.Format(TranslationKeys.ProxyActivityCertificateRequestedOverview, ActivityUser.NameOf(user)), userId: ActivityUser.Of(user))).ConfigureAwait(false);
         return Ok(new { Ok = ok, Message = message, Status = _proxy.RouteStatuses(Read()) });
     }
 
@@ -357,6 +399,7 @@ public class ProxyController : ControllerBase
     public ActionResult<ProxyDefaults> GetDefaults() => Ok(new ProxyDefaults
     {
         Values = ProxyOptions.Defaults,
+        Profiles = RouteProfiles.ByName(),
         Standard = ProxyOptions.Standard,
         LowMemory = ProxyOptions.LowMemory,
         IsLowMemory = ProxyOptions.IsLowMemory,
@@ -412,7 +455,8 @@ public class ProxyController : ControllerBase
     }
 
     /// <summary>
-    /// Resolves a kept certificate password, checks a route against the others, and saves it.
+    /// Resolves a kept certificate password, checks a route against the others, and saves it. The caller holds the
+    /// settings.
     /// </summary>
     /// <param name="route">The route to save.</param>
     /// <param name="existing">The route as stored, or <c>null</c> for a new one.</param>
@@ -468,18 +512,21 @@ public class ProxyController : ControllerBase
             incoming.Routes.Add(route);
         }
 
-        var result = await CommitAsync(incoming, stored).ConfigureAwait(false);
+        var result = await CommitAsync(incoming, stored, from => live => ApplyRoute(live, from, route.Id)).ConfigureAwait(false);
         return result.Result is OkObjectResult ? Ok(new { Route = Redact(route), Status = _proxy.RouteStatuses(Read()) }) : result;
     }
 
     /// <summary>
-    /// Checks the whole settings, saves them, and brings the proxy and Jellyfin's network settings in line. A
-    /// save that would stop a working proxy while Jellyfin listens on this machine only is undone and refused.
+    /// Checks the whole settings, saves the part that changed, and brings the proxy and Jellyfin's network settings
+    /// in line. A save that would stop a working proxy while Jellyfin listens on this machine only is undone and
+    /// refused. The caller holds the settings.
     /// </summary>
     /// <param name="incoming">The settings to save, routes included.</param>
     /// <param name="stored">The settings in effect.</param>
+    /// <param name="change">Gives the change that copies the changed part from a set of settings to the stored
+    /// ones. It saves from the incoming settings and undoes from the stored ones.</param>
     /// <returns>The settings and status, or 400 with every problem.</returns>
-    private async Task<ActionResult<object>> CommitAsync(ProxySettings incoming, ProxySettings stored)
+    private async Task<ActionResult<object>> CommitAsync(ProxySettings incoming, ProxySettings stored, Func<ProxySettings, Action<ProxySettings>> change)
     {
         var plugin = Plugin.Instance;
         if (plugin is null)
@@ -531,16 +578,12 @@ public class ProxyController : ControllerBase
         }
 
         var wasRunning = _proxy.IsRunning;
-        plugin.MutateConfiguration(c =>
-        {
-            c.Proxy = incoming;
-            return true;
-        });
+        Save(plugin, change(incoming));
         await _proxy.ApplyAsync(CancellationToken.None).ConfigureAwait(false);
         if (incoming.Enabled && wasRunning && !_proxy.IsRunning && _orchestrator.IsBoundToLoopback)
         {
             var why = await _proxy.CheckRunningAsync(CancellationToken.None).ConfigureAwait(false);
-            await PutBackAsync(plugin, stored).ConfigureAwait(false);
+            await PutBackAsync(plugin, change(stored)).ConfigureAwait(false);
             return BadRequest(Errors(Reply(TranslationKeys.ProxyErrorProxyCouldNotStart) + " " + why));
         }
 
@@ -549,7 +592,7 @@ public class ProxyController : ControllerBase
             var result = await _orchestrator.ApplyLoopbackChangeAsync(incoming, _proxy, user).ConfigureAwait(false);
             if (!result.Success)
             {
-                await PutBackAsync(plugin, stored).ConfigureAwait(false);
+                await PutBackAsync(plugin, change(stored)).ConfigureAwait(false);
                 return BadRequest(Errors(result.Message));
             }
 
@@ -577,19 +620,78 @@ public class ProxyController : ControllerBase
         return Ok(new { Settings = saved, Status = _proxy.GetStatus(_orchestrator.State), Restart = restart });
     }
 
-    // Puts the settings from before a refused save back, and the proxy with them.
-    private async Task PutBackAsync(Plugin plugin, ProxySettings stored)
+    // Puts the part a refused save changed back as it was, and the proxy with it.
+    private async Task PutBackAsync(Plugin plugin, Action<ProxySettings> undo)
     {
-        plugin.MutateConfiguration(c =>
-        {
-            c.Proxy = stored;
-            return true;
-        });
+        Save(plugin, undo);
         await _proxy.ApplyAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
+    // Applies one change to the stored settings, which then take the tidy form every save gives them.
+    private static void Save(Plugin plugin, Action<ProxySettings> apply)
+    {
+        plugin.MutateConfiguration(c =>
+        {
+            c.Proxy ??= new ProxySettings();
+            apply(c.Proxy);
+            ProxySettingsValidator.Normalize(c.Proxy);
+            return true;
+        });
+    }
+
     /// <summary>
-    /// Names what a save changed, in the page's own words, for the activity entry. An unchanged save names nothing.
+    /// Copies one route from a set of settings to the stored ones, in its place. A route the source lacks is removed.
+    /// </summary>
+    /// <param name="live">The stored settings, changed in place.</param>
+    /// <param name="source">The settings that hold the route as it should be.</param>
+    /// <param name="routeId">The route's id.</param>
+    internal static void ApplyRoute(ProxySettings live, ProxySettings source, string routeId)
+    {
+        ArgumentNullException.ThrowIfNull(live);
+        ArgumentNullException.ThrowIfNull(source);
+        bool Same(ProxyRoute r) => string.Equals(r.Id, routeId, StringComparison.Ordinal);
+        live.Routes ??= new List<ProxyRoute>();
+        var at = live.Routes.FindIndex(Same);
+        var wanted = source.Routes.FindIndex(Same);
+        if (wanted < 0)
+        {
+            if (at >= 0)
+            {
+                live.Routes.RemoveAt(at);
+            }
+
+            return;
+        }
+
+        var copy = Clone(source.Routes[wanted]);
+        if (at >= 0)
+        {
+            live.Routes[at] = copy;
+        }
+        else
+        {
+            live.Routes.Insert(Math.Min(wanted, live.Routes.Count), copy);
+        }
+    }
+
+    /// <summary>
+    /// Copies everything but the routes from a set of settings to the stored ones.
+    /// </summary>
+    /// <param name="live">The stored settings, changed in place.</param>
+    /// <param name="source">The settings to copy from.</param>
+    internal static void ApplySettings(ProxySettings live, ProxySettings source)
+    {
+        ArgumentNullException.ThrowIfNull(live);
+        ArgumentNullException.ThrowIfNull(source);
+        live.Enabled = source.Enabled;
+        live.AcceptTerms = source.AcceptTerms;
+        live.Advanced = SecretJson.Copy(source.Advanced ?? new ProxyAdvancedSettings());
+        live.Visitors = SecretJson.Copy(source.Visitors ?? new VisitorSettings());
+    }
+
+    /// <summary>
+    /// Names what a save changed, in the page's own words, for the activity entry. An unchanged save names nothing,
+    /// and the visitor history writes an entry of its own.
     /// </summary>
     /// <param name="before">The settings before.</param>
     /// <param name="after">The settings after.</param>
@@ -613,7 +715,7 @@ public class ProxyController : ControllerBase
             changed.Add(ServerText.Get(TranslationKeys.ProxyActivitySectionCertificate));
         }
 
-        if (Json(before.Advanced) != Json(after.Advanced) || Json(before.Visitors) != Json(after.Visitors))
+        if (Json(before.Advanced) != Json(after.Advanced))
         {
             changed.Add(ServerText.Get(TranslationKeys.ProxyActivitySectionAdvanced));
         }
@@ -665,7 +767,7 @@ public class ProxyController : ControllerBase
     /// <param name="key">The PEM key, or <c>null</c> when the chain holds it or the file is a .pfx.</param>
     /// <param name="password">The password, empty for none.</param>
     /// <param name="pem">Whether the files are PEM.</param>
-    /// <returns>Why they do not load, or <c>null</c> when they do.</returns>
+    /// <returns>The key of why they do not load, or <c>null</c> when they do.</returns>
     internal static string? UploadProblem(byte[] certificate, byte[]? key, string password, bool pem)
     {
         try
@@ -677,7 +779,7 @@ public class ProxyController : ControllerBase
                 using var cert = string.IsNullOrEmpty(password)
                     ? X509Certificate2.CreateFromPem(chain, keyText)
                     : X509Certificate2.CreateFromEncryptedPem(chain, keyText, password);
-                return cert.HasPrivateKey ? null : "no private key";
+                return cert.HasPrivateKey ? null : TranslationKeys.ProxyErrorNoPrivateKey;
             }
 
             var all = X509CertificateLoader.LoadPkcs12Collection(certificate, string.IsNullOrEmpty(password) ? null : password);
@@ -687,11 +789,11 @@ public class ProxyController : ControllerBase
                 c.Dispose();
             }
 
-            return keyed ? null : "no private key";
+            return keyed ? null : TranslationKeys.ProxyErrorNoPrivateKey;
         }
         catch (Exception ex) when (ex is CryptographicException or ArgumentException)
         {
-            return ex.Message;
+            return TranslationKeys.ProxyErrorCertificateUnloadable;
         }
     }
 
@@ -705,13 +807,13 @@ public class ProxyController : ControllerBase
         return stream.ToArray();
     }
 
-    // The files go with the route. A folder that cannot be removed now is left for the administrator, and logged nowhere
-    // sensitive, since it only ever holds this route's own certificate.
+    // The files go with the route. A folder that cannot be deleted stays and is logged, since the route is gone
+    // either way and nothing reads the folder again.
     private void DeleteRouteFiles(string routeId)
     {
+        var slot = _paths.ForRoute(routeId);
         try
         {
-            var slot = _paths.ForRoute(routeId);
             if (Directory.Exists(slot.Directory))
             {
                 Directory.Delete(slot.Directory, recursive: true);
@@ -719,8 +821,7 @@ public class ProxyController : ControllerBase
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            // The route is gone either way, and a leftover folder is never read again.
-            _ = ex;
+            _logger.LogDebug(ex, "Could not delete the certificate folder {Folder} of a removed route", slot.Directory);
         }
     }
 

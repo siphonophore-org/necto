@@ -1,11 +1,11 @@
 // necto_proxy.js
 // The Proxy tool. It shows how the proxy stands, lists its routes and opens each in an editor sidecar with its
-// upstream, who may reach it, and its certificate, lets Jellyfin trust the proxy, and shows the visitors, bans and
-// block list.
+// upstream, who may reach it, and its certificate, lets Jellyfin trust the proxy, shows the visitors and bans, and
+// lists what the proxy runs with under Checks.
 
 import * as nectoModule from './configurationpage?name=necto_shared.js';
 import * as fields from './configurationpage?name=necto_netfields.js';
-import { createProxyDetails } from './configurationpage?name=necto_proxy_sections.js';
+import { createProxyDetails, LOCATIONS } from './configurationpage?name=necto_proxy_sections.js';
 
 var h = nectoModule.h;
 
@@ -15,7 +15,9 @@ export var CHALLENGES = ['Auto', 'Http', 'Dns'];
 var PHASES = ['Unmanaged', 'PendingRestart', 'Managed', 'Degraded'];
 var ACTIVITY_TYPES = ['User', 'Failure', 'Blocked', 'Seen'];
 var ACTIVITY_KEYS = { User: 'ProxyActivityUser', Failure: 'LabelFailed', Blocked: 'HeaderRefused', Seen: 'ProxyActivitySeen' };
-var LOCATIONS = ['Country', 'City', 'Off'];
+
+// The largest certificate or key file the server takes, in bytes.
+var UPLOAD_MAX_BYTES = 256 * 1024;
 
 // How often the page reads the proxy's status and the visitors again, in milliseconds.
 export var STATUS_POLL_MS = 10000;
@@ -26,30 +28,6 @@ export var TEMPLATES = [
     { key: 'jellyfin', title: 'LabelJellyfin', help: 'ProxyTemplateJellyfinHelp' },
     { key: 'blank', title: 'ProxyTemplateBlank', help: 'ProxyTemplateBlankHelp' }
 ];
-
-// certificateTag
-// Turns a route's certificate status into a tag for its row.
-//
-// Inputs
-// status [object]: The route's status from Proxy/Routes, or null.
-// route [object]: The route.
-// t [object]: The strings.
-//
-// Output
-// [object|null]: The tag.
-export function certificateTag(status, route, t) {
-    var mode = fields.enumName(route.Certificate && route.Certificate.Mode, CERTIFICATE_MODES);
-    if (mode === 'None') return { label: t.tr('ProxyTagNoCertificate'), color: 'gray' };
-    var cert = (status && status.Certificate) || {};
-    var acme = (status && status.Acme) || {};
-    if (acme.Issuing) return { label: t.tr('ProxyTagRequesting'), color: 'purple' };
-    if (cert.Loaded) {
-        var soon = cert.NotAfterUtc && (new Date(cert.NotAfterUtc) - new Date()) < 14 * 86400000;
-        return soon ? { label: t.tr('ProxyTagExpiresSoon'), color: 'orange' } : { label: t.tr('ProxyTagCertificateReady'), color: 'green' };
-    }
-    if (cert.Error || acme.LastError) return { label: t.tr('ProxyTagCertificateFailed'), color: 'red' };
-    return { label: t.tr('ProxyTagCertificateWaiting'), color: 'orange' };
-}
 
 // upstreamText
 // Names where a route forwards to.
@@ -63,21 +41,6 @@ export function certificateTag(status, route, t) {
 export function upstreamText(route, t) {
     if (route.Upstream) return route.Upstream;
     return route.LocalHost ? t.format('ProxyJellyfinWithLocal', route.LocalHost) : t.tr('LabelJellyfin');
-}
-
-// routeState
-// Gives the state a route's row ends with: Off while the route is off, else its certificate's state.
-//
-// Inputs
-// route [object]: The route.
-// status [object]: The route's status from Proxy/Routes, or null.
-// t [object]: The strings.
-//
-// Output
-// [object]: label and color.
-export function routeState(route, status, t) {
-    if (!route.Enabled) return { label: t.tr('Off'), color: 'gray' };
-    return certificateTag(status, route, t);
 }
 
 // ROUTE_STATES
@@ -216,13 +179,12 @@ export function newRoute() {
 }
 
 // PROFILES
-// What each Jellyfin preset forwards with, after Jellyfin's reverse proxy guide, as RouteProfiles does on the server.
-// A null upload limit or timeout takes the one in Settings.
+// The name and help keys of each Jellyfin preset. What each one forwards with comes from Proxy/Defaults.
 export var PROFILES = {
-    Recommended: { key: 'ProxyPresetRecommended', help: 'ProxyPresetRecommendedHelp', MaxBodyMb: null, TimeoutSeconds: null, MediaTimeoutMinutes: 360, BackendConnections: 256 },
-    LowMemory: { key: 'ProxyPresetLowMemory', help: 'ProxyPresetLowMemoryHelp', MaxBodyMb: 20, TimeoutSeconds: 120, MediaTimeoutMinutes: 60, BackendConnections: 32 },
-    HighBandwidth: { key: 'ProxyPresetHighBandwidth', help: 'ProxyPresetHighBandwidthHelp', MaxBodyMb: 2048, TimeoutSeconds: 900, MediaTimeoutMinutes: 720, BackendConnections: 512 },
-    Custom: { key: 'Custom', help: 'ProxyPresetCustomHelp', MaxBodyMb: null, TimeoutSeconds: null, MediaTimeoutMinutes: 360, BackendConnections: 256 }
+    Recommended: { key: 'ProxyPresetRecommended', help: 'ProxyPresetRecommendedHelp' },
+    LowMemory: { key: 'ProxyPresetLowMemory', help: 'ProxyPresetLowMemoryHelp' },
+    HighBandwidth: { key: 'ProxyPresetHighBandwidth', help: 'ProxyPresetHighBandwidthHelp' },
+    Custom: { key: 'Custom', help: 'ProxyPresetCustomHelp' }
 };
 
 // PROFILE_NAMES
@@ -261,6 +223,22 @@ export function defaultOptions() {
 export function profileName(value) {
     if (typeof value === 'number') return PROFILE_NAMES[value] || 'Recommended';
     return PROFILES[value] ? value : 'Recommended';
+}
+
+// profileValues
+// Gives what a Jellyfin preset forwards with, as Proxy/Defaults lists it. A null upload limit or timeout takes the one
+// in Settings.
+//
+// Inputs
+// profiles [object]: The Profiles from Proxy/Defaults, by preset name, or null while unknown.
+// name [string]: The preset.
+//
+// Output
+// [object]: MaxBodyMb, TimeoutSeconds, MediaTimeoutMinutes, and BackendConnections, each null while unknown.
+export function profileValues(profiles, name) {
+    var p = (profiles && profiles[name]) || {};
+    var value = function (v) { return v == null ? null : v; };
+    return { MaxBodyMb: value(p.MaxBodyMb), TimeoutSeconds: value(p.TimeoutSeconds), MediaTimeoutMinutes: value(p.MediaTimeoutMinutes), BackendConnections: value(p.BackendConnections) };
 }
 
 // profileItems
@@ -338,8 +316,8 @@ export function fitsDdnsName(host, ddnsHostname) {
 // route [object]: The route to edit, or a new one.
 // ctx [object]: shared is the Necto helper bag, status the route's status, records the DDNS records that can publish
 //   TXT records, hostnames the names the DDNS records keep, requestable whether the proxy runs with the Let's Encrypt
-//   terms accepted, root the self-signed root, and onAction(action, route) runs Request certificate, Test route, Upload
-//   and Download root.
+//   terms accepted, root the self-signed root, profiles the Profiles from Proxy/Defaults, and onAction(action, route)
+//   runs Request certificate, Test route, Upload and Download root.
 //
 // Output
 // [object]: A handle with element, getValue, validate, setStatus, setRouteStatus, setRoot, setRequestable, and destroy.
@@ -388,7 +366,7 @@ export function createRouteEditor(route, ctx) {
     profile.element.setAttribute('data-field', 'Options.Profile');
     handles.push(profile);
     var profileHelp = h('div', { class: 'fieldDescription', text: t.tr('ProxyPresetHelp') });
-    var custom = opts.Profile === 'Custom' ? opts : PROFILES[opts.Profile];
+    var custom = opts.Profile === 'Custom' ? opts : profileValues(ctx.profiles, opts.Profile);
     var jfBody = nectoModule.createInputField({ label: t.tr('ProxyLabelRouteBodyLimit'), field: 'Options.Jellyfin.MaxBodyMb', type: 'number', min: 0, value: text(custom.MaxBodyMb), help: t.tr('ProxyRouteBodyLimitHelp') });
     var jfTimeout = nectoModule.createInputField({ label: t.tr('ProxyLabelRouteTimeout'), field: 'Options.Jellyfin.TimeoutSeconds', type: 'number', min: 1, max: 86400, value: text(custom.TimeoutSeconds), help: t.tr('ProxyRouteTimeoutHelp') });
     var jfMedia = nectoModule.createInputField({ label: t.tr('ProxyLabelMediaTimeout'), field: 'Options.Jellyfin.MediaTimeoutMinutes', type: 'number', min: 1, max: 1440, value: text(custom.MediaTimeoutMinutes), help: t.tr('ProxyMediaTimeoutHelp') });
@@ -436,14 +414,14 @@ export function createRouteEditor(route, ctx) {
         var isCustom = name === 'Custom';
         customBody.classList.toggle('stolon-hidden', !isCustom);
         summary.element.classList.toggle('stolon-hidden', isCustom);
-        if (!isCustom) summary.setItems(profileItems(t, PROFILES[name]));
+        if (!isCustom) summary.setItems(profileItems(t, profileValues(ctx.profiles, name)));
     }
 
     // Custom starts from the preset picked before it, so its fields begin from working values.
     var lastProfile = opts.Profile;
     profile.element.addEventListener('change', function () {
         if (profile.get() === 'Custom' && lastProfile !== 'Custom') {
-            var from = PROFILES[lastProfile];
+            var from = profileValues(ctx.profiles, lastProfile);
             jfBody.input.value = text(from.MaxBodyMb);
             jfTimeout.input.value = text(from.TimeoutSeconds);
             jfMedia.input.value = text(from.MediaTimeoutMinutes);
@@ -465,7 +443,7 @@ export function createRouteEditor(route, ctx) {
             var name = profile.get();
             var p = name === 'Custom'
                 ? { MaxBodyMb: number(jfBody.input), TimeoutSeconds: number(jfTimeout.input), MediaTimeoutMinutes: number(jfMedia.input), BackendConnections: number(jfConnections.input) }
-                : PROFILES[name];
+                : profileValues(ctx.profiles, name);
             return Object.assign(defaultOptions(), {
                 Profile: name,
                 MaxBodyMb: p.MaxBodyMb,
@@ -524,14 +502,17 @@ export function createRouteEditor(route, ctx) {
     var password = nectoModule.createSecretField({ label: t.tr('LabelPassword'), field: 'Certificate.Password', help: t.tr('ProxyCertificatePasswordHelp'), stored: !!draft.Certificate.Password, clearText: t.tr('ButtonClearSaved') });
 
     var upload = h('div', { 'data-role': 'upload' });
-    var uploadCert = h('input', { type: 'file', 'data-field': 'UploadCertificate', accept: '.pfx,.p12,.pem,.crt,.cer' });
-    var uploadKey = h('input', { type: 'file', 'data-field': 'UploadKey', accept: '.pem,.key' });
+    var uploadCert = nectoModule.createFilePicker({ accept: '.pfx,.p12,.pem,.crt,.cer', maxSize: UPLOAD_MAX_BYTES });
+    var uploadKey = nectoModule.createFilePicker({ accept: '.pem,.key', maxSize: UPLOAD_MAX_BYTES });
+    uploadCert.element.setAttribute('data-field', 'UploadCertificate');
+    uploadKey.element.setAttribute('data-field', 'UploadKey');
+    handles.push(uploadCert, uploadKey);
     var uploadPassword = nectoModule.createInputField({ label: t.tr('LabelCertificatePassword'), field: 'UploadPassword', type: 'password' });
     [
         h('h3', { class: 'stolon-subsection-title', text: t.tr('ProxyHeaderUpload') }),
         h('div', { class: 'fieldDescription', text: t.tr('ProxyUploadHelp') }),
-        h('label', { class: 'selectLabel', text: t.tr('ProxyLabelUploadFile') }), uploadCert,
-        h('label', { class: 'selectLabel', text: t.tr('LabelPrivateKey') }), uploadKey,
+        h('div', { class: 'selectLabel', text: t.tr('ProxyLabelUploadFile') }), uploadCert.element,
+        h('div', { class: 'selectLabel', text: t.tr('LabelPrivateKey') }), uploadKey.element,
         uploadPassword.element
     ].forEach(function (n) { upload.appendChild(n); });
 
@@ -763,6 +744,20 @@ export function showsCity(data) {
     return fields.enumName(data && data.Settings && data.Settings.Location, LOCATIONS) === 'City';
 }
 
+// uploadHeaders
+// Builds the headers of a certificate upload: the viewer's token, and the page's language so a refusal comes back in
+// it, as Stolon's request helper sends.
+//
+// Inputs
+// token [string]: The viewer's access token.
+// language [string]: The page's language.
+//
+// Output
+// [object]: The headers.
+export function uploadHeaders(token, language) {
+    return { 'Authorization': 'MediaBrowser Token="' + token + '"', 'X-Jellyfin-Plugin-Language': language || 'en-us' };
+}
+
 export default function (view) {
     'use strict';
 
@@ -778,6 +773,8 @@ export default function (view) {
     var details = null;
     var loadSeq = 0;
     var refreshSeq = 0;
+    var cardSeq = 0;
+    var defaults = null;
     var acceptTerms = false;
     var tabs = null;
     var openEditor = null;
@@ -869,13 +866,16 @@ export default function (view) {
 
     // showRoutes
     // Keeps the routes and their status for the cards and the editor, draws the table again, and updates the open
-    // editor's certificate status when its route is among them.
+    // editor's certificate status when its route is among them. Counts that land after a later read began are
+    // dropped.
     function showRoutes(answer) {
         routes = (answer && answer.Routes) || [];
         statuses = (answer && answer.Status) || [];
         if (!table) createTable();
         table.refresh();
+        var mine = ++cardSeq;
         shared.request('Proxy/Routes/All?skip=0&take=1000').then(function (page) {
+            if (mine !== cardSeq) return;
             shared.renderCards('proxyCards', routeCards((page && page.Items) || [], shared.t));
         }).catch(function () { /* the cards keep their last counts */ });
         if (openEditor && openEditor.id) {
@@ -954,7 +954,8 @@ export default function (view) {
     }
 
     // loadAll
-    // Reads the routes, the status, the DDNS records and names, then draws them. A late answer is dropped.
+    // Reads the routes, the status, the DDNS records and names, and the presets' values, then draws them. A late
+    // answer is dropped.
     function loadAll() {
         var mine = ++loadSeq;
         return Promise.all([
@@ -963,10 +964,12 @@ export default function (view) {
             shared.request('Ddns/Records').catch(function () { return { Records: [] }; }),
             shared.request('Ddns/Providers').catch(function () { return []; }),
             shared.request('Proxy/DdnsHostnames').catch(function () { return []; }),
-            shared.request('Proxy/Settings').catch(function () { return {}; })
+            shared.request('Proxy/Settings').catch(function () { return {}; }),
+            shared.request('Proxy/Defaults').catch(function () { return null; })
         ]).then(function (answers) {
             if (mine !== loadSeq) return;
             acceptTerms = !!(answers[5] && answers[5].AcceptTerms);
+            if (answers[6]) defaults = answers[6];
             var txt = {};
             (Array.isArray(answers[3]) ? answers[3] : []).forEach(function (p) { if (p.Txt) txt[p.Value] = true; });
             records = ((answers[2] && answers[2].Records) || []).map(function (e) { return e.Record; }).filter(function (r) { return txt[r.Provider]; });
@@ -1030,19 +1033,20 @@ export default function (view) {
     function uploadCertificate(route, editor) {
         var t = shared.t;
         var inputs = editor.uploadInputs;
-        var file = inputs.certificate.files && inputs.certificate.files[0];
+        var file = inputs.certificate.getValue()[0];
         if (!file) {
             editor.setStatus(t.tr('ProxyErrorChooseCertificateFile'), true);
             return Promise.resolve();
         }
         var form = new FormData();
         form.append('certificate', file);
-        if (inputs.key.files && inputs.key.files[0]) form.append('key', inputs.key.files[0]);
+        var key = inputs.key.getValue()[0];
+        if (key) form.append('key', key);
         if (inputs.password.value) form.append('password', inputs.password.value);
         editor.setStatus(t.tr('ProxyUploading'), false);
         return fetch(ApiClient.getUrl('Proxy/Routes/' + encodeURIComponent(route.Id) + '/Certificate'), {
             method: 'POST',
-            headers: { 'Authorization': 'MediaBrowser Token="' + ApiClient.accessToken() + '"' },
+            headers: uploadHeaders(ApiClient.accessToken(), t.language),
             body: form
         }).then(function (response) {
             if (!response.ok) throw response;
@@ -1066,6 +1070,7 @@ export default function (view) {
             link.href = URL.createObjectURL(blob);
             link.download = 'necto-root.crt';
             link.click();
+            URL.revokeObjectURL(link.href);
             editor.setStatus(shared.t.format('ProxyRootFingerprint', root.Fingerprint), false);
             editor.setRoot(root);
         }).catch(function (err) {
@@ -1112,7 +1117,7 @@ export default function (view) {
     function openRoute(route, status, badge) {
         var t = shared.t;
         var isNew = !route || !route.Id;
-        var editor = createRouteEditor(route || newRoute(), { shared: shared, status: status, records: records, hostnames: hostnames, requestable: requestable(), onAction: onEditorAction });
+        var editor = createRouteEditor(route || newRoute(), { shared: shared, status: status, records: records, hostnames: hostnames, requestable: requestable(), profiles: defaults && defaults.Profiles, onAction: onEditorAction });
         var mine = { id: isNew ? '' : route.Id, editor: editor };
         openEditor = mine;
         // A route to Jellyfin holds Trust, which lets Jellyfin see each visitor's address through the proxy.
@@ -1320,23 +1325,38 @@ export default function (view) {
         return { load: load, destroy: function () { banned.destroy(); activity.destroy(); } };
     }
 
+    // createTabs
+    // Builds the Routes, Visitors, and Checks tabs, each drawn the first time it opens, and takes them down with the
+    // page, putting the routes' table holder back where the next showing finds it.
+    function createTabs() {
+        var t = shared.t;
+        var routesHost = view.querySelector('#proxyRoutes');
+        var home = routesHost.parentNode;
+        tabs = nectoModule.createSubTabs({
+            label: t.tr('TabProxy'),
+            tabs: [{ id: 'routes', label: t.tr('ProxyHeaderRoutes') }, { id: 'visitors', label: t.tr('HeaderVisitors') }, { id: 'checks', label: t.tr('HeaderChecks') }],
+            render: function (tab, panel) {
+                panel.classList.add('stolon-stack');
+                if (tab.id === 'routes') panel.appendChild(routesHost);
+                else if (tab.id === 'visitors') { visitors = createVisitors(panel); return Promise.resolve(visitors.load()); }
+                else { details = createProxyDetails(shared); panel.appendChild(details.element); return Promise.resolve(details.load()); }
+            }
+        });
+        view.querySelector('#proxyTabs').appendChild(tabs.element);
+        page.addCleanup(function () {
+            if (visitors) { visitors.destroy(); visitors = null; }
+            if (details) { details.destroy(); details = null; }
+            home.appendChild(routesHost);
+            tabs.destroy();
+            if (tabs.element.parentNode) tabs.element.parentNode.removeChild(tabs.element);
+            tabs = null;
+        });
+    }
+
     var made = nectoModule.createNectoPage(view, {
         page: 'necto_proxy',
-        bind: function (bag, pg) {
-            var t = bag.t;
-            tabs = nectoModule.createSubTabs({
-                label: t.tr('TabProxy'),
-                tabs: [{ id: 'routes', label: t.tr('ProxyHeaderRoutes') }, { id: 'visitors', label: t.tr('HeaderVisitors') }, { id: 'checks', label: t.tr('HeaderChecks') }],
-                render: function (tab, panel) {
-                    panel.classList.add('stolon-stack');
-                    if (tab.id === 'routes') panel.appendChild(view.querySelector('#proxyRoutes'));
-                    else if (tab.id === 'visitors') { visitors = createVisitors(panel); return Promise.resolve(visitors.load()); }
-                    else { details = createProxyDetails(shared); panel.appendChild(details.element); return Promise.resolve(details.load()); }
-                }
-            });
-            view.querySelector('#proxyTabs').appendChild(tabs.element);
-        },
         load: function (bag, pg) {
+            if (!tabs) createTabs();
             loadAll();
             pg.createPoller(refresh, STATUS_POLL_MS).start(false);
             pg.createPoller(function () { return visitors && anyRouteOn() ? visitors.load() : null; }, VISITORS_POLL_MS).start(false);

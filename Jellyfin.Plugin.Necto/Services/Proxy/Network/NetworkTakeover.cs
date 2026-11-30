@@ -6,22 +6,14 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using MediaBrowser.Common.Net;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Network;
 
 /// <summary>
 /// The pure parts of trusting the proxy: what to capture, what to write, and what to put back. Jellyfin keeps its
-/// own ports and HTTPS; it only learns to trust the proxy on this machine and to accept remote clients.
+/// own ports and HTTPS. It only learns to trust the proxy on this machine and to accept remote clients.
 /// </summary>
 public static class NetworkTakeover
 {

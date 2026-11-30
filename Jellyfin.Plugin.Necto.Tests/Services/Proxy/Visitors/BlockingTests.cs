@@ -294,7 +294,7 @@ public sealed class BlockingTests : IDisposable
     [InlineData("2001:db8::/64", "2001:db8::1", false)]
     [InlineData("203.0.113.8", "203.0.113.7", false)]
     public void BlockGuard_NamesOnlyOneAddress(string entry, string ip, bool expected)
-        => Assert.Equal(expected, Jellyfin.Plugin.Necto.Api.Proxy.BlockGuard.NamesOnly(entry, IPAddress.Parse(ip)));
+        => Assert.Equal(expected, Jellyfin.Plugin.Necto.Api.Proxy.BlockGuard.NamesOnly(entry, Jellyfin.Plugin.Necto.Api.Proxy.BlockGuard.Single(IPAddress.Parse(ip))));
 
     [Fact]
     public void FullTracker_StillCountsANewAddress()

@@ -7,28 +7,20 @@ using System.Threading;
 using Siphonophore.Stolon;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
 using Jellyfin.Plugin.Necto.Services.Notifications;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
 using Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 
 /// <summary>
 /// Bans internet addresses that fail to sign in too often, for a set time. Failures are counted in memory over
-/// a sliding window; bans are kept in the history database so a restart does not lift them. Local and trusted
+/// a sliding window. Bans are kept in the history database so a restart does not lift them. Local and trusted
 /// networks never reach it, because the proxy only reports internet failures.
 /// </summary>
 public sealed class BanList : IFailureTracker
 {
-    // Keys counted at once, about 12 MB at most; beyond it, the one counted longest ago is dropped. An IPv6
+    // Keys counted at once, about 12 MB at most. Beyond it, the one counted longest ago is dropped. An IPv6
     // failure counts under three keys (its /64, /56 and /48), so this holds 20,000 IPv6 addresses' worth.
     private const int MaxTracked = 60_000;
 
@@ -38,7 +30,7 @@ public sealed class BanList : IFailureTracker
     private static readonly int[] _tierFactors = { 1, 3, 6 };
 
     // A ban on a /56 or /48 also shuts out everyone else in it, such as a carrier's or a university's customers,
-    // so it is short; an attacker who carries on is banned again when it ends.
+    // so it is short. An attacker who carries on is banned again when it ends.
     private const int WideBanMinutes = 15;
 
     // A /56 or /48 banned again within a day gets twice its last ban, up to the configured ban length, or up
@@ -171,8 +163,8 @@ public sealed class BanList : IFailureTracker
             }
 
             // Still full: drop the tenth whose counting started longest ago, in one pass. Refusing new addresses
-            // instead would let an attacker who keeps the tracker full guess from one more address without limit;
-            // dropping one at a time would scan the whole tracker on every guess.
+            // instead would let an attacker who keeps the tracker full guess from one more address without limit.
+            // Dropping one at a time would scan the whole tracker on every guess.
             if (_failures.Count >= MaxTracked)
             {
                 foreach (var oldest in _failures.Select(p => (p.Key, Start: Started(p.Value))).OrderBy(p => p.Start).Take(MaxTracked / 10).Select(p => p.Key).ToList())
@@ -270,7 +262,7 @@ public sealed class BanList : IFailureTracker
     /// </summary>
     public void Preload() => _ = Bans;
 
-    // A few bans a minute are logged one by one; past that, they are summed up by the activity summary, so an
+    // A few bans a minute are logged one by one. Past that, they are summed up by the activity summary, so an
     // attack spread over many addresses cannot bury everything else in Jellyfin's activity log.
     // Returns whether this ban was written out on its own. A null name only writes the server log's count.
     private bool LogActivity(DateTime now, string? name, string? overview)
@@ -350,7 +342,7 @@ public sealed class BanList : IFailureTracker
             return true;
         }
 
-        // Only this expired entry is removed; a fresh ban written meanwhile stays. The database row is left for
+        // Only this expired entry is removed. A fresh ban written meanwhile stays. The database row is left for
         // the daily prune, so no write happens on the connection path.
         bans.TryRemove(new KeyValuePair<string, Ban>(ban.Ip, ban));
         return false;
@@ -365,7 +357,7 @@ public sealed class BanList : IFailureTracker
         var now = DateTime.UtcNow;
         var bans = Bans;
 
-        // Ended bans leave memory here; their rows are left for the daily prune.
+        // Ended bans leave memory here. Their rows are left for the daily prune.
         foreach (var ended in bans.Where(p => !p.Value.ActiveAt(now)).ToList())
         {
             bans.TryRemove(ended);
@@ -444,7 +436,7 @@ public sealed class BanList : IFailureTracker
         }
     }
 
-    // A ban still holds in memory when the database cannot be written; it is only lost on restart.
+    // A ban still holds in memory when the database cannot be written. It is only lost on restart.
     private void Save(Action write)
     {
         try

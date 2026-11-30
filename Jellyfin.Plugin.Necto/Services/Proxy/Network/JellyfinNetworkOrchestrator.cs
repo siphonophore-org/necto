@@ -13,17 +13,8 @@ using MediaBrowser.Common.Net;
 using MediaBrowser.Controller;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Network;
 
@@ -274,7 +265,7 @@ public sealed class JellyfinNetworkOrchestrator : IDisposable
             state.Snapshot.WrittenExternal = written;
         }
 
-        // What binding to this machine only replaces is recorded before it happens; turning it off later puts
+        // What binding to this machine only replaces is recorded before it happens. Turning it off later puts
         // back what the earlier apply replaced, so that apply's record is kept for the call below.
         var wasBound = state.Snapshot.BoundToLoopback;
         var writtenLocal = state.Snapshot.AllWrittenLocal.ToList();
@@ -388,7 +379,7 @@ public sealed class JellyfinNetworkOrchestrator : IDisposable
     /// </summary>
     /// <param name="reason">Why, for the logs.</param>
     /// <param name="restart">Whether to restart Jellyfin so the settings take effect.</param>
-    /// <param name="userId">The administrator who asked, for the activity log; empty when automatic.</param>
+    /// <param name="userId">The administrator who asked, for the activity log. Empty when automatic.</param>
     /// <returns>The outcome.</returns>
     public TakeoverResult Restore(string reason, bool restart, Guid userId = default)
     {

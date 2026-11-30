@@ -1,15 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
 using Jellyfin.Plugin.Necto.Services.Proxy.Network;
 using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy;
 
@@ -89,14 +81,14 @@ public sealed class ProxyStatus
 
     /// <summary>
     /// Gets or sets a public address of this machine where Jellyfin's own ports answer without the proxy, while
-    /// Jellyfin accepts remote clients and listens on every interface; empty when there is none.
+    /// Jellyfin accepts remote clients and listens on every interface. Empty when there is none.
     /// </summary>
     public string JellyfinExposedAt { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets who the country rule lets in from the internet, in words; empty when it is off.</summary>
+    /// <summary>Gets or sets who the country rule lets in from the internet, in words. Empty when it is off.</summary>
     public string CountryRule { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets why the plugin cannot use its own folders, with the fix; empty when it can.</summary>
+    /// <summary>Gets or sets why the plugin cannot use its own folders, with the fix. Empty when it can.</summary>
     public string FolderProblem { get; set; } = string.Empty;
 
     /// <summary>

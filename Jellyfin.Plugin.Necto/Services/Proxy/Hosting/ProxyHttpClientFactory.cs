@@ -1,13 +1,6 @@
 using System;
 using System.Net.Http;
 using Yarp.ReverseProxy.Forwarder;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
 

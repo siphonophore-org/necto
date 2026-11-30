@@ -5,15 +5,7 @@ using Siphonophore.Stolon;
 using Microsoft.Extensions.Hosting;
 using MediaBrowser.Common.Configuration;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 
@@ -75,7 +67,7 @@ public sealed class VisitorHostedService : BackgroundService
         // The proxy reads them too when it starts. Whichever comes first, saved bans hold from the first connection.
         _bans.Preload();
 
-        // Found at startup, before the activity log was ready; it is written there once now.
+        // Found at startup, before the activity log was ready. It is written there once now.
         if (FolderAccess.Problem.Length > 0)
         {
             _activity.Log(ServerText.Get(TranslationKeys.ProxyActivityFileAccessFailed), "Necto.Proxy.FolderAccess", ActivityEntries.Plain(FolderAccess.Problem), LogLevel.Error);
@@ -140,7 +132,7 @@ public sealed class VisitorHostedService : BackgroundService
                 {
                     _people.Prune();
 
-                    // The key ring adds a new key every 90 days, written in the clear; it is wrapped here too.
+                    // The key ring adds a new key every 90 days, written in the clear. It is wrapped here too.
                     KeyRingProtection.Protect(StableSecretProtection.KeyDirectory(_paths, DdnsServices.SecretsName), _logger);
 
                     lastPrune = DateTime.UtcNow;

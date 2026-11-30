@@ -10,17 +10,6 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.AspNetCore.Server.Kestrel.Core.Features;
 using Microsoft.Net.Http.Headers;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
 
@@ -82,7 +71,7 @@ public sealed class ProxyPolicyMiddleware
         ArgumentNullException.ThrowIfNull(request);
 
         // Rebuilt from the parsed name and port rather than the raw header, which a client can pad to tens of
-        // kilobytes; this string is kept in memory and in history.
+        // kilobytes. This string is kept in memory and in history.
         var name = request.Host.Host;
         if (name.Length > 253)
         {
@@ -145,7 +134,7 @@ public sealed class ProxyPolicyMiddleware
         request.Headers.Remove(RouteHeader);
         request.Headers[RouteHeader] = route.IsJellyfin && PathRules.IsMedia(path) ? route.Id + ProxyRuntime.MediaSuffix : route.Id;
 
-        // An upload that declares a size over the limit is refused before the backend hears about it; without
+        // An upload that declares a size over the limit is refused before the backend hears about it. Without
         // a declared size the limit still stops the body mid-stream.
         var limitMb = route.Options?.MaxBodyMb ?? EffectiveSettings.MaxRequestBodyMb(runtime, local);
         if (limitMb > 0 && request.ContentLength > limitMb * 1024L * 1024L)
@@ -332,7 +321,7 @@ public sealed class ProxyPolicyMiddleware
         }
 
         // Kestrel only lets HTTP/1.1 requests set a response rate. HTTP/2 would take one server-wide value for every
-        // stream, media included, and a paused player stops reading, so HTTP/2 has none; the idle timers and the
+        // stream, media included, and a paused player stops reading, so HTTP/2 has none. The idle timers and the
         // per-address connection cap bound a slow reader there instead.
         if (!HttpProtocol.IsHttp11(context.Request.Protocol))
         {

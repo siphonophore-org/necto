@@ -2,16 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using MediaBrowser.Common.Net;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
 using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Api.Proxy;
 
@@ -29,15 +20,6 @@ internal static class BlockGuard
     /// <returns>True when the address is exempt.</returns>
     public static bool IsExempt(IPAddress ip, INetworkManager network, IEnumerable<IPNetwork> trusted)
         => IPAddress.IsLoopback(ip) || network.IsInLocalNetwork(ip) || trusted.Any(n => n.Contains(ip));
-
-    /// <summary>
-    /// Whether a block list entry names exactly one address, written bare or as a full-length block.
-    /// </summary>
-    /// <param name="entry">The block list entry.</param>
-    /// <param name="ip">The normalized address.</param>
-    /// <returns>True when the entry is that address alone.</returns>
-    public static bool NamesOnly(string entry, IPAddress ip)
-        => NamesOnly(entry, Single(ip));
 
     /// <summary>
     /// Whether a block list entry names exactly this network, such as an IPv6 /64 the history keeps a visitor as.

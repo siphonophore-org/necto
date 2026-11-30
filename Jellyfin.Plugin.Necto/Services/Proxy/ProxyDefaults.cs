@@ -1,11 +1,6 @@
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
+using System.Collections.Generic;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Api.Ddns;
+
 namespace Jellyfin.Plugin.Necto.Services.Proxy;
 
 /// <summary>
@@ -30,4 +25,7 @@ public sealed class ProxyDefaults
 
     /// <summary>Gets or sets the memory below which the low-memory defaults apply, in MB.</summary>
     public long LowMemoryBelowMb { get; set; }
+
+    /// <summary>Gets or sets what each Jellyfin profile forwards with, by the profile's name.</summary>
+    public Dictionary<string, RouteOptions> Profiles { get; set; } = RouteProfiles.ByName();
 }

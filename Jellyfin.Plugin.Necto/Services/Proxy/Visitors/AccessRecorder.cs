@@ -4,31 +4,21 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Threading;
-using Jellyfin.Plugin.Necto.Configuration.Ddns;
-using Jellyfin.Plugin.Necto.Configuration.Proxy;
-using Jellyfin.Plugin.Necto.Services.Ddns;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers;
-using Jellyfin.Plugin.Necto.Services.Ddns.Providers.Implementations;
-using Jellyfin.Plugin.Necto.Services.Proxy;
-using Jellyfin.Plugin.Necto.Services.Proxy.Acme;
 using Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
-using Jellyfin.Plugin.Necto.Services.Proxy.Network;
-using Jellyfin.Plugin.Necto.Services.Proxy.Reachability;
-using Jellyfin.Plugin.Necto.Api.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 
 /// <summary>
 /// Remembers the address each client IP last used to reach Jellyfin, buffers internet visits for the history,
 /// and holds sign-in failures the proxy saw until Jellyfin's own failure event claims them. A failure no event
-/// claims was for a username that does not exist, which Jellyfin does not report; it is kept with the username
+/// claims was for a username that does not exist, which Jellyfin does not report. It is kept with the username
 /// the proxy read from the request.
 /// </summary>
 public sealed class AccessRecorder : IAccessRecorder
 {
     private const int MaxClients = 10_000;
 
-    // New internet address groups taken into the history per minute, and per IPv6 /48 within that; known ones
+    // New internet address groups taken into the history per minute, and per IPv6 /48 within that. Known ones
     // keep counting past it. Groups, not addresses, so one /64 rotating addresses takes a single slot.
     private const int MaxNewSeen = 1_000;
     private const int MaxNewSeenPerNetwork = 16;
@@ -163,8 +153,8 @@ public sealed class AccessRecorder : IAccessRecorder
     }
 
     /// <summary>
-    /// Takes the proxy's failures that waited out the grace period and match no failure Jellyfin reported;
-    /// those were for usernames that do not exist.
+    /// Takes the proxy's failures that waited out the grace period and match no failure Jellyfin reported.
+    /// Those were for usernames that do not exist.
     /// </summary>
     /// <param name="grace">How long a failure waits for its pair.</param>
     /// <returns>The unpaired failures.</returns>
