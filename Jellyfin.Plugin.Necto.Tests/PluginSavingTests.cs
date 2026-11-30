@@ -1,5 +1,8 @@
+using System.Linq;
 using Jellyfin.Plugin.Necto.Configuration;
+using Jellyfin.Plugin.Necto.Configuration.Accounts;
 using Jellyfin.Plugin.Necto.Configuration.Ddns;
+using Jellyfin.Plugin.Necto.Configuration.Groups;
 using Jellyfin.Plugin.Necto.Configuration.Invites;
 using Jellyfin.Plugin.Necto.Configuration.Notifications;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
@@ -80,5 +83,43 @@ public class PluginSavingTests
         Assert.Equal("enc:v1:tmdb", saved.Requests.TmdbApiKey);
         Assert.Equal("enc:v1:radarr", saved.Requests.ArrServers[0].ApiKey);
         Assert.Equal("$PBKDF2$pin", saved.Invites[0].PinHash);
+    }
+
+    /// <summary>
+    /// A whole save keeps the stored groups, Everyone, password rule records, invites, and presets, whatever it sends.
+    /// True: a page that read the configuration before a PIN lock, a member's new invite, or a new membership never
+    /// undoes it on save.
+    /// False: saving Settings could turn a locked invite back on, drop a member's invite, or lose a membership.
+    /// </summary>
+    [Fact]
+    public void UpdateConfiguration_KeepsTheStoredGroupsAndInvites()
+    {
+        var plugin = TestPlugin.CreateWithSettings();
+        var page = System.Text.Json.JsonSerializer.Deserialize<PluginConfiguration>(System.Text.Json.JsonSerializer.Serialize(plugin.Configuration))!;
+        var member = System.Guid.NewGuid();
+        var locked = new Invite { Id = System.Guid.NewGuid(), Token = "locked", Enabled = true };
+        plugin.MutateConfiguration(c =>
+        {
+            c.Groups.Add(new Group { Id = System.Guid.NewGuid(), Name = "Family", MemberIds = { member } });
+            c.Everyone.Permissions.Issues.MayReport = true;
+            c.ProviderEnrollments.Add(new ProviderEnrollment { UserId = member });
+            c.Invites.Add(new Invite { Id = locked.Id, Token = locked.Token, Enabled = false });
+            c.Invites.Add(new Invite { Id = System.Guid.NewGuid(), Token = "new", CreatedBy = member, Enabled = true });
+            c.InvitePresets.Add(new InvitePreset { Id = System.Guid.NewGuid(), Name = "Guests" });
+            return false;
+        });
+        page.Invites.Add(locked);
+        page.Groups.Add(new Group { Id = System.Guid.NewGuid(), Name = "Sent" });
+
+        plugin.UpdateConfiguration(page);
+
+        var saved = plugin.Configuration;
+        Assert.Equal(new[] { member }, Assert.Single(saved.Groups).MemberIds);
+        Assert.True(saved.Everyone.Permissions.Issues.MayReport);
+        Assert.Equal(member, Assert.Single(saved.ProviderEnrollments).UserId);
+        Assert.Equal(2, saved.Invites.Count);
+        Assert.False(saved.Invites.Single(i => i.Id == locked.Id).Enabled);
+        Assert.Contains(saved.Invites, i => i.CreatedBy == member);
+        Assert.Equal("Guests", Assert.Single(saved.InvitePresets).Name);
     }
 }

@@ -4,22 +4,7 @@
 // group set for new users. Browser notifications sit in the user menu's Notifications item, as on the request page.
 
 import { startWebClientShell, loadTranslations, createTranslations, createQrCode, webConfirm, webEmptyState, h, copyToClipboard, browserNotificationsItem } from './configurationpage?name=necto_shared.js';
-import { STATE_KEYS, stateName } from './configurationpage?name=necto_invites.js';
-
-// inviteLink
-// Builds an invite's link from the address in Settings, or the server's root the page is open at.
-//
-// Inputs
-// token [string]: The invite's token.
-// linkUrl [string]: The address in Settings, or empty.
-// baseHref [string]: The page's base address, the server's root.
-//
-// Output
-// [string]: The link.
-export function inviteLink(token, linkUrl, baseHref) {
-    var root = (linkUrl || String(baseHref || '').replace(/\/+$/, '')).replace(/\/+$/, '');
-    return root + '/invites/' + encodeURIComponent(token);
-}
+import { STATE_KEYS, stateName, inviteLink, usesText } from './configurationpage?name=necto_invites.js';
 
 // memberRequest
 // Builds what the new invite form sends. It names no group, since the server puts every member invite in the group
@@ -49,8 +34,7 @@ export function memberRequest(form) {
 // Output
 // [string]: The line.
 export function inviteLine(invite, t) {
-    var uses = invite.MaxUses > 0 ? t.plural(invite.MaxUses, 'InvitesUsesOfOne', 'InvitesUsesOfMany', invite.UsedCount) : t.plural(invite.UsedCount, 'InvitesUsesOne', 'InvitesUsesMany');
-    return [t.tr(STATE_KEYS[stateName(invite.State)]), invite.GroupName, uses].filter(Boolean).join(' · ');
+    return [t.tr(STATE_KEYS[stateName(invite.State)]), invite.GroupName, usesText(invite, t)].filter(Boolean).join(' · ');
 }
 
 // iconButton

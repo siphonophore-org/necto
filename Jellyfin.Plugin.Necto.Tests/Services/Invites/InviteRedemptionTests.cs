@@ -229,6 +229,40 @@ public sealed class InviteRedemptionTests : IDisposable
     }
 
     /// <summary>
+    /// A member's invite stops making accounts once the member is deleted, or their groups stop allowing invites.
+    /// True: taking a member's right to invite takes back the links they already shared.
+    /// False: a removed or demoted member's old links would keep making accounts.
+    /// </summary>
+    [Theory]
+    [InlineData("deleted")]
+    [InlineData("revoked")]
+    public async Task Redeem_MakerMayNoLongerInvite_IsRefused(string why)
+    {
+        var member = _h.Users.Add("member");
+        var inviters = TestGroups.Make("Inviters", p => { p.Invites.MayCreate = true; p.Invites.MaxInvites = 0; }, member.Id);
+        _h.Config.Configuration.Groups.Add(inviters);
+        var (summary, error) = _h.Service.CreateForMember(member.Id, new InviteRequest(), null);
+        Assert.Null(error);
+        var invite = _h.Config.Configuration.Invites.Single(i => i.Id == summary!.Id);
+        Assert.True(_h.Service.IsRedeemableNow(invite));
+        if (why == "deleted")
+        {
+            _h.Users.Users.Remove(member.Id);
+        }
+        else
+        {
+            inviters.Permissions.Invites.MayCreate = false;
+        }
+
+        var result = await _h.RedeemAsync(invite.Token);
+
+        Assert.False(result.Success);
+        Assert.Equal("The person who sent this invite can no longer invite people.", result.Message);
+        Assert.DoesNotContain(_h.Users.Users.Values, u => u.Username == "viewer");
+        Assert.False(_h.Service.IsRedeemableNow(invite));
+    }
+
+    /// <summary>
     /// A wrong PIN counts, and the last allowed wrong PIN locks the invite with an entry and an event.
     /// True: guessing a PIN locks the link for everyone until an administrator turns it on.
     /// False: a PIN could be guessed without end.

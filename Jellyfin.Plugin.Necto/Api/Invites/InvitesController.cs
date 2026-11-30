@@ -1,19 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Net;
 using System.Net.Mime;
 using System.Threading;
 using System.Threading.Tasks;
-using Jellyfin.Data;
-using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.Invites;
-using Jellyfin.Plugin.Necto.Services.Configuration;
-using Jellyfin.Plugin.Necto.Services.Groups;
 using Jellyfin.Plugin.Necto.Services.Invites;
-using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -50,8 +44,6 @@ public class InvitesController : ControllerBase
 
     private readonly InviteService _invites;
     private readonly InviteAttemptLimiter _limiter;
-    private readonly IConfigurationStore _store;
-    private readonly IUserManager _userManager;
     private readonly ILogger<InvitesController> _logger;
 
     /// <summary>
@@ -59,15 +51,11 @@ public class InvitesController : ControllerBase
     /// </summary>
     /// <param name="invites">Makes, changes, and uses invites.</param>
     /// <param name="limiter">Limits the signup page's calls by address.</param>
-    /// <param name="store">Reads the settings and the groups.</param>
-    /// <param name="userManager">Finds the caller.</param>
     /// <param name="logger">Writes the server log.</param>
-    public InvitesController(InviteService invites, InviteAttemptLimiter limiter, IConfigurationStore store, IUserManager userManager, ILogger<InvitesController> logger)
+    public InvitesController(InviteService invites, InviteAttemptLimiter limiter, ILogger<InvitesController> logger)
     {
         _invites = invites ?? throw new ArgumentNullException(nameof(invites));
         _limiter = limiter ?? throw new ArgumentNullException(nameof(limiter));
-        _store = store ?? throw new ArgumentNullException(nameof(store));
-        _userManager = userManager ?? throw new ArgumentNullException(nameof(userManager));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 

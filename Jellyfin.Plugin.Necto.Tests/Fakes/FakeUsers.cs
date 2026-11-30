@@ -73,7 +73,11 @@ public sealed class FakeUsers
         stub.Answer("DeleteUserAsync", args =>
         {
             var id = (Guid)args[0]!;
-            Users.Remove(id);
+            if (Users.Remove(id, out var gone))
+            {
+                OnDeleted?.Invoke(gone);
+            }
+
             Deleted.Add(id);
             return Task.CompletedTask;
         });
@@ -94,6 +98,8 @@ public sealed class FakeUsers
     public Dictionary<Guid, string> Passwords { get; } = new();
 
     public Action<User>? OnCreated { get; set; }
+
+    public Action<User>? OnDeleted { get; set; }
 
     public List<Guid> Deleted { get; } = new();
 

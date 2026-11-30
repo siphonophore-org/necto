@@ -174,7 +174,7 @@ public class GroupsController : ControllerBase
     }
 
     /// <summary>
-    /// Lists the server's users with the groups that apply to each, and the expiry and inactivity those groups give.
+    /// Lists the server's users with the groups that apply to each, and the expiry date those groups give.
     /// </summary>
     /// <returns>The users, by name.</returns>
     [HttpGet("Users")]
@@ -191,10 +191,8 @@ public class GroupsController : ControllerBase
                 Id = u.Id,
                 Name = u.Username,
                 IsAdministrator = admin,
-                IsDisabled = u.HasPermission(PermissionKind.IsDisabled),
                 GroupIds = admin ? new List<Guid>() : GroupMembership.GroupIdsOf(c, u.Id),
-                ExpiresOn = admin ? null : AccountRuleMerger.ExpiresOn(group),
-                InactiveDays = admin ? null : AccountRuleMerger.InactiveDays(group)
+                ExpiresOn = admin ? null : AccountRuleMerger.ExpiresOn(group)
             };
         }).ToList());
 
@@ -202,9 +200,7 @@ public class GroupsController : ControllerBase
         {
             if (users.FirstOrDefault(u => u.Id == row.Id) is { } user)
             {
-                var dto = _userManager.GetUserDto(user, string.Empty);
-                row.PrimaryImageTag = dto?.PrimaryImageTag;
-                row.LastActivityDate = dto?.LastActivityDate ?? dto?.LastLoginDate;
+                row.PrimaryImageTag = _userManager.GetUserDto(user, string.Empty)?.PrimaryImageTag;
             }
         }
 

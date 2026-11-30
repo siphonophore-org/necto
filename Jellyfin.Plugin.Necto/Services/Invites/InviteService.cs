@@ -2,12 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using User = Jellyfin.Database.Implementations.Entities.User;
 using Jellyfin.Data;
+using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.Groups;
 using Jellyfin.Plugin.Necto.Configuration.Invites;
@@ -46,6 +45,12 @@ public sealed class InviteService : IDisposable
     private readonly ILogger<InviteService> _logger;
     private readonly TimeProvider _time;
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>The most characters an invite's name or a preset's name keeps.</summary>
+    public const int MaxLabelLength = 100;
+
+    /// <summary>The most characters a welcome message keeps.</summary>
+    public const int MaxMessageLength = 2000;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="InviteService"/> class.
@@ -98,7 +103,7 @@ public sealed class InviteService : IDisposable
     /// Makes a new token, 192 random bits as hex.
     /// </summary>
     /// <returns>The token.</returns>
-    public static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+    public static string NewToken() => SecretCompare.NewTokenHex(24);
 
     /// <summary>
     /// Works out whether a PIN can be used: empty, or six digits as a Quick Connect code has.
@@ -181,12 +186,9 @@ public sealed class InviteService : IDisposable
         query ??= new PagedQuery();
         var filter = (query.Filter ?? string.Empty).Trim();
         var every = filter.Length == 0 || filter.Equals("All", StringComparison.OrdinalIgnoreCase);
-        // A filter saved as GroupExpired lists the expired invites, since an expired group expires its invites.
-        InviteState? state = filter.Equals("GroupExpired", StringComparison.OrdinalIgnoreCase)
-            ? InviteState.Expired
-            : !every && !int.TryParse(filter, out _) && Enum.TryParse<InviteState>(filter, true, out var named) && Enum.IsDefined(named)
-                ? named
-                : null;
+        InviteState? state = !every && !int.TryParse(filter, out _) && Enum.TryParse<InviteState>(filter, true, out var named) && Enum.IsDefined(named)
+            ? named
+            : null;
         var search = (query.Search ?? string.Empty).Trim();
         var matching = all
             .Where(i => every || i.State == state)
@@ -273,10 +275,14 @@ public sealed class InviteService : IDisposable
             return (null, StolonTranslations.Get(TranslationKeys.InvitesErrorNotAllowed, language));
         }
 
-        // A member's invite makes one account, so only an administrator makes a link that signs up several.
+        // A member's invite makes one account and shows no message or links, which only an administrator writes.
         request.GroupId = null;
         request.MaxUses = 1;
-        var isAdmin = user.HasPermission(Jellyfin.Database.Implementations.Enums.PermissionKind.IsAdministrator);
+        request.Message = string.Empty;
+        request.Resources = new List<InviteResource>();
+        var isAdmin = user.HasPermission(PermissionKind.IsAdministrator);
+        var status = _status.Load();
+        var now = Now;
         return Create(request, userId, language, c =>
         {
             var permissions = PermissionService.Resolve(c, userId, isAdmin);
@@ -285,7 +291,7 @@ public sealed class InviteService : IDisposable
                 return StolonTranslations.Get(TranslationKeys.InvitesErrorNotAllowed, language);
             }
 
-            var open = c.Invites.Count(i => i.CreatedBy == userId && StateOf(c, i, _status.Find(i.Id), Now) == InviteState.Active);
+            var open = c.Invites.Count(i => i.CreatedBy == userId && StateOf(c, i, status.Invites.GetValueOrDefault(i.Id), now) == InviteState.Active);
             return permissions.Invites.MaxInvites > 0 && open >= permissions.Invites.MaxInvites
                 ? StolonTranslations.Format(TranslationKeys.InvitesErrorLimit, language, permissions.Invites.MaxInvites)
                 : null;
@@ -548,9 +554,10 @@ public sealed class InviteService : IDisposable
         }
 
         var names = new List<string>();
+        var now = Now;
         _store.Mutate(c =>
         {
-            foreach (var invite in c.Invites.Where(i => i.Enabled && IsExpired(i, Now)))
+            foreach (var invite in c.Invites.Where(i => i.Enabled && IsExpired(i, now)))
             {
                 invite.Enabled = false;
                 names.Add(DisplayName(invite));
@@ -589,27 +596,58 @@ public sealed class InviteService : IDisposable
             return null;
         }
 
-        var candidate = Encoding.UTF8.GetBytes(token);
-        return _store.Read(c => c.Invites.FirstOrDefault(i => TokenMatches(i.Token, candidate)) is { } match ? SecretJson.Copy(match) : null);
+        return _store.Read(c => c.Invites.FirstOrDefault(i => SecretCompare.FixedTimeEquals(i.Token, token, StringComparison.Ordinal)) is { } match ? SecretJson.Copy(match) : null);
     }
 
     /// <summary>
-    /// Works out whether an invite can make an account now, with its group able to take one.
+    /// Works out whether an invite can make an account now, with its group able to take one and its maker still able to
+    /// invite.
     /// </summary>
     /// <param name="invite">The invite.</param>
     /// <returns><c>true</c> when it can.</returns>
     public bool IsRedeemableNow(Invite invite)
     {
         ArgumentNullException.ThrowIfNull(invite);
+        if (!MakerMayInvite(invite))
+        {
+            return false;
+        }
+
+        var status = _status.Find(invite.Id);
+        var now = Now;
         return _store.Read(c =>
         {
-            if (!ToolSwitches.IsOn(c, ToolSwitches.Invites) || StateOf(c, invite, _status.Find(invite.Id), Now) != InviteState.Active)
+            if (!ToolSwitches.IsOn(c, ToolSwitches.Invites) || StateOf(c, invite, status, now) != InviteState.Active)
             {
                 return false;
             }
 
             return !InviteNormalizer.BlocksInvites(InviteNormalizer.TargetGroup(c, invite));
         });
+    }
+
+    /// <summary>
+    /// Works out whether the maker of an invite may still invite. An invite from the Invites tool has no maker and always
+    /// may, and a member's invite works only while the member exists and their groups allow invites.
+    /// </summary>
+    /// <param name="invite">The invite.</param>
+    /// <returns><c>true</c> when the invite's maker may still invite.</returns>
+    private bool MakerMayInvite(Invite invite)
+    {
+        ArgumentNullException.ThrowIfNull(invite);
+        if (invite.CreatedBy == Guid.Empty)
+        {
+            return true;
+        }
+
+        var maker = _userManager.GetUserById(invite.CreatedBy);
+        if (maker is null)
+        {
+            return false;
+        }
+
+        var isAdmin = maker.HasPermission(PermissionKind.IsAdministrator);
+        return _store.Read(c => PermissionService.Resolve(c, maker.Id, isAdmin).Invites.MayCreate);
     }
 
     /// <summary>
@@ -651,7 +689,14 @@ public sealed class InviteService : IDisposable
             return InviteRedeemResult.Fail(StolonTranslations.Get(TranslationKeys.InvitesErrorUnavailable, language));
         }
 
-        if (IsExpired(invite, Now))
+        // A member who was deleted, or whose groups stopped allowing invites, takes their open invites with them.
+        if (!MakerMayInvite(invite))
+        {
+            return InviteRedeemResult.Fail(StolonTranslations.Get(TranslationKeys.InvitesErrorMakerCannotInvite, language));
+        }
+
+        var now = Now;
+        if (IsExpired(invite, now))
         {
             return InviteRedeemResult.Fail(StolonTranslations.Get(TranslationKeys.InvitesErrorExpired, language));
         }
@@ -665,7 +710,7 @@ public sealed class InviteService : IDisposable
         var settings = _store.Read(c => SecretJson.Copy(c.InviteSettings ?? new InviteSettings()));
         if (settings.RateLimitCount > 0 && settings.RateLimitWindowMinutes > 0)
         {
-            var cutoff = Now.AddMinutes(-settings.RateLimitWindowMinutes);
+            var cutoff = now.AddMinutes(-settings.RateLimitWindowMinutes);
             if (status.RecentRedemptions.Count(t => t >= cutoff) >= settings.RateLimitCount)
             {
                 return InviteRedeemResult.Fail(StolonTranslations.Get(TranslationKeys.InvitesErrorUsedRecently, language));
@@ -697,7 +742,7 @@ public sealed class InviteService : IDisposable
         }
 
         // An account in an expired group would be disabled or deleted on the next run, so it is never made.
-        if (InviteNormalizer.HasExpired(group, Now))
+        if (InviteNormalizer.HasExpired(group, now))
         {
             return InviteRedeemResult.Fail(StolonTranslations.Get(TranslationKeys.InvitesErrorExpired, language));
         }
@@ -825,7 +870,8 @@ public sealed class InviteService : IDisposable
     private int RecordRedemption(Guid inviteId, int windowMinutes)
     {
         var used = 0;
-        var valid = _store.Read(c => c.Invites.Select(i => i.Id).ToHashSet());
+        var now = Now;
+        var valid =_store.Read(c => c.Invites.Select(i => i.Id).ToHashSet());
         _status.Update(d =>
         {
             // Counters of deleted invites go in the same write, so the file never grows without end.
@@ -844,9 +890,9 @@ public sealed class InviteService : IDisposable
             status.FailedPinAttempts = 0;
             if (windowMinutes > 0)
             {
-                var cutoff = Now.AddMinutes(-windowMinutes);
+                var cutoff = now.AddMinutes(-windowMinutes);
                 status.RecentRedemptions.RemoveAll(t => t < cutoff);
-                status.RecentRedemptions.Add(Now);
+                status.RecentRedemptions.Add(now);
             }
 
             used = status.UsedCount;
@@ -902,12 +948,7 @@ public sealed class InviteService : IDisposable
             _logger.LogWarning(ex, "Could not delete half made user {UserId}", userId);
         }
 
-        _store.Mutate(c =>
-        {
-            var removed = c.Groups.Sum(g => g.MemberIds.RemoveAll(id => id == userId));
-            removed += c.ProviderEnrollments.RemoveAll(e => e.UserId == userId);
-            return removed > 0;
-        });
+        _store.Mutate(c => GroupMembership.Forget(c, userId) > 0);
     }
 
     private async Task WithUserRetryAsync(Guid userId, Func<User, Task> action)
@@ -989,8 +1030,8 @@ public sealed class InviteService : IDisposable
             return error;
         }
 
-        invite.Label = (request.Label ?? string.Empty).Trim();
-        invite.Message = (request.Message ?? string.Empty).Trim();
+        invite.Label = Cap(request.Label, MaxLabelLength);
+        invite.Message = Cap(request.Message, MaxMessageLength);
         invite.Resources = resources;
         invite.GroupId = request.GroupId;
         invite.ExpiresAt = request.ExpiresAt?.Date;
@@ -1024,13 +1065,20 @@ public sealed class InviteService : IDisposable
             return error;
         }
 
-        preset.Name = name.Length > 100 ? name[..100] : name;
-        preset.Message = (request.Message ?? string.Empty).Trim();
+        preset.Name = Cap(name, MaxLabelLength);
+        preset.Message = Cap(request.Message, MaxMessageLength);
         preset.Resources = resources;
         preset.GroupId = request.GroupId;
         preset.ExpiryDays = Math.Max(0, request.ExpiryDays);
         preset.MaxUses = Math.Max(0, request.MaxUses);
         return null;
+    }
+
+    // Trims a text and cuts it to its limit, so a request cannot grow the configuration without end.
+    private static string Cap(string? text, int limit)
+    {
+        var trimmed = (text ?? string.Empty).Trim();
+        return trimmed.Length > limit ? trimmed[..limit] : trimmed;
     }
 
     // Trims each link, or gives null when one has no title or no web address.
@@ -1124,15 +1172,4 @@ public sealed class InviteService : IDisposable
 
     private static InviteStatus StatusFor(InviteStatusData data, Guid id)
         => data.Invites.TryGetValue(id, out var status) ? status : (data.Invites[id] = new InviteStatus());
-
-    private static bool TokenMatches(string? stored, byte[] candidate)
-    {
-        if (string.IsNullOrEmpty(stored))
-        {
-            return false;
-        }
-
-        var bytes = Encoding.UTF8.GetBytes(stored);
-        return bytes.Length == candidate.Length && CryptographicOperations.FixedTimeEquals(bytes, candidate);
-    }
 }

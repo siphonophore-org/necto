@@ -1,8 +1,10 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Data.Events.Users;
 using Jellyfin.Plugin.Necto.Configuration.Accounts;
 using Jellyfin.Plugin.Necto.Services.Accounts;
+using Jellyfin.Plugin.Necto.Services.Groups;
 using Jellyfin.Plugin.Necto.Tests.Fakes;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -86,7 +88,7 @@ public class AccountRuleServiceTests
     }
 
     /// <summary>
-    /// An expired group with Delete deletes its member and drops them from every group.
+    /// An expired group with Delete deletes its member, and the user deleted event drops them from every group.
     /// True: a trial account goes away on its date.
     /// False: the account would stay, or a deleted id would stay a member.
     /// </summary>
@@ -95,6 +97,8 @@ public class AccountRuleServiceTests
     {
         var viewer = _users.Add("viewer");
         Expires(-1, ExpiryAction.Delete, viewer.Id);
+        var consumer = new UserDeletedConsumer(_config, NullLogger<UserDeletedConsumer>.Instance);
+        _users.OnDeleted = user => consumer.OnEvent(new UserDeletedEventArgs(user)).GetAwaiter().GetResult();
 
         var run = await Run();
 

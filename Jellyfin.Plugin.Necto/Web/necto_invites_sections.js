@@ -21,19 +21,10 @@ var fieldSeq = 0;
 // min [number]: The least value.
 //
 // Output
-// [object]: wrap, the container, and input.
+// [object]: Stolon's input field handle, with element and input.
 function numberField(label, help, data, min) {
     fieldSeq += 1;
-    var id = 'necto-invites-' + data + '-' + fieldSeq;
-    var input = h('input', { is: 'emby-input', type: 'number', id: id, min: String(min), 'data-field': data });
-    return {
-        input: input,
-        wrap: h('div', { class: 'inputContainer' }, [
-            h('label', { class: 'inputLabel inputLabelUnfocused', for: id, text: label }),
-            input,
-            h('div', { class: 'fieldDescription', text: help })
-        ])
-    };
+    return nectoModule.createInputField({ label: label, help: help, id: 'necto-invites-' + data + '-' + fieldSeq, field: data, type: 'number', min: min });
 }
 
 // readCount
@@ -78,13 +69,17 @@ export function linksInsecure(linkUrl, protocol) {
 function buildSettings(content, ctx) {
     var t = ctx.shared.t;
     fieldSeq += 1;
-    var linkId = 'necto-invites-link-' + fieldSeq;
-    var link = h('input', { is: 'emby-input', type: 'url', id: linkId, placeholder: 'https://jellyfin.example.com', 'data-field': 'LinkUrl' });
+    var linkField = nectoModule.createInputField({
+        label: t.tr('InvitesLabelLinkUrl'), help: t.tr('InvitesLinkUrlHelp'), id: 'necto-invites-link-' + fieldSeq,
+        field: 'LinkUrl', type: 'url', placeholder: 'https://jellyfin.example.com'
+    });
+    var link = linkField.input;
     var count = numberField(t.tr('InvitesLabelRateCount'), t.tr('InvitesRateCountHelp'), 'RateLimitCount', 0);
     var windowField = numberField(t.tr('InvitesLabelRateWindow'), t.tr('InvitesRateWindowHelp'), 'RateLimitWindowMinutes', 0);
     var pins = numberField(t.tr('InvitesLabelPinAttempts'), t.tr('InvitesPinAttemptsHelp'), 'MaxPinAttempts', 1);
     var httpsWarn = h('div', { class: 'stolon-warn stolon-hidden', 'data-role': 'https-warning', text: t.tr('InvitesHttpsWarning') });
-    var linkHelp = h('div', { class: 'fieldDescription', text: t.tr('InvitesLinkUrlHelp') });
+    var linkHelp = linkField.help;
+    linkField.element.appendChild(httpsWarn);
     // checkHttps
     // Shows the warning in place of the help while links would use plain http, which carries the new password unencrypted.
     var checkHttps = function () {
@@ -97,13 +92,8 @@ function buildSettings(content, ctx) {
 
     [
         enabled.element,
-        nectoModule.createPart(t, 'HeaderLinks', 'insert_link', [h('div', { class: 'inputContainer' }, [
-            h('label', { class: 'inputLabel inputLabelUnfocused', for: linkId, text: t.tr('InvitesLabelLinkUrl') }),
-            link,
-            linkHelp,
-            httpsWarn
-        ])]),
-        nectoModule.createPart(t, 'HeaderLimits', 'production_quantity_limits', [count.wrap, windowField.wrap, pins.wrap])
+        nectoModule.createPart(t, 'HeaderLinks', 'insert_link', [linkField.element]),
+        nectoModule.createPart(t, 'HeaderLimits', 'production_quantity_limits', [count.element, windowField.element, pins.element])
     ].forEach(function (node) { content.appendChild(node); });
 
     return {

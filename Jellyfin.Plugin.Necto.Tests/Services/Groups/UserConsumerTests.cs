@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using Jellyfin.Data.Events.Users;
+using Jellyfin.Plugin.Necto.Configuration.Invites;
 using Jellyfin.Plugin.Necto.Services.Accounts;
 using Jellyfin.Plugin.Necto.Services.Groups;
 using Jellyfin.Plugin.Necto.Services.Policies;
@@ -10,7 +11,8 @@ using Xunit;
 namespace Jellyfin.Plugin.Necto.Tests.Services.Groups;
 
 /// <summary>
-/// A new user joins the group for new users and moves onto its password rules, and a deleted user leaves every group.
+/// A new user joins the group for new users and moves onto its password rules, and a deleted user leaves every group
+/// and takes their invites with them.
 /// </summary>
 public class UserConsumerTests
 {
@@ -75,9 +77,9 @@ public class UserConsumerTests
     }
 
     /// <summary>
-    /// A deleted user leaves every group and the password rule records.
-    /// True: the page stops counting a deleted account at once.
-    /// False: a deleted account would count as a member until the next pass.
+    /// A deleted user leaves every group and the password rule records, and the invites they made are removed.
+    /// True: the page stops counting a deleted account at once, and its links stop making accounts.
+    /// False: a deleted account would count as a member, or its shared links would keep signing people up.
     /// </summary>
     [Fact]
     public async Task OnDeleted_DropsTheUserEverywhere()
@@ -87,12 +89,16 @@ public class UserConsumerTests
         var kids = TestGroups.Make("Kids", viewer.Id);
         _config.Configuration.Groups.AddRange(new[] { family, kids });
         _config.Configuration.ProviderEnrollments.Add(new Jellyfin.Plugin.Necto.Configuration.Accounts.ProviderEnrollment { UserId = viewer.Id });
+        _config.Configuration.Invites.Add(new Invite { Id = System.Guid.NewGuid(), CreatedBy = viewer.Id });
+        var kept = new Invite { Id = System.Guid.NewGuid() };
+        _config.Configuration.Invites.Add(kept);
 
         await new UserDeletedConsumer(_config, NullLogger<UserDeletedConsumer>.Instance).OnEvent(new UserDeletedEventArgs(viewer));
 
         Assert.Empty(family.MemberIds);
         Assert.Empty(kids.MemberIds);
         Assert.Empty(_config.Configuration.ProviderEnrollments);
+        Assert.Equal(new[] { kept }, _config.Configuration.Invites);
         Assert.Equal(1, _config.Saves);
     }
 }

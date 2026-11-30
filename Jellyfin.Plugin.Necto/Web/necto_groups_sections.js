@@ -58,27 +58,18 @@ export function groupOptions(config, t) {
 // [object]: A handle with load(config) and apply(config).
 function buildSettings(content, ctx) {
     var t = ctx.shared.t;
-    var selectId = fieldId('new-user-group');
-    var select = h('select', { is: 'emby-select', id: selectId, 'data-field': 'NewUserGroupId' });
+    var select = nectoModule.createSelectField({ label: t.tr('LabelNewUserGroup'), help: t.tr('NewUserGroupHelp'), id: fieldId('new-user-group'), field: 'NewUserGroupId' });
 
-    content.appendChild(nectoModule.createPart(t, 'HeaderNewUsers', 'person_add', [h('div', { class: 'selectContainer' }, [
-        h('label', { class: 'selectLabel', for: selectId, text: t.tr('LabelNewUserGroup') }),
-        select,
-        h('div', { class: 'fieldDescription', text: t.tr('NewUserGroupHelp') })
-    ])]));
+    content.appendChild(nectoModule.createPart(t, 'HeaderNewUsers', 'person_add', [select.element]));
 
     return {
         load: function (config) {
             var chosen = (config.GroupSettings && config.GroupSettings.NewUserGroupId) || '';
-            select.textContent = '';
-            groupOptions(config, t).forEach(function (o) {
-                select.appendChild(h('option', { value: o.value, text: o.label }));
-            });
-            select.value = chosen;
+            select.setOptions(groupOptions(config, t).map(function (o) { return { value: o.value, text: o.label }; }), chosen);
         },
         apply: function (config) {
             config.GroupSettings = config.GroupSettings || {};
-            config.GroupSettings.NewUserGroupId = select.value || null;
+            config.GroupSettings.NewUserGroupId = select.getValue() || null;
         }
     };
 }

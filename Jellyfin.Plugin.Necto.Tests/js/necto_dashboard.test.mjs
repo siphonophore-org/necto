@@ -142,7 +142,7 @@ test('the Issues card counts the open reports with the first open state as its p
     assert.deepEqual(parts(dashboard.issuesCard(t, { Reported: 1, Resolved: 2 })), ['Reported 1', 'Resolved 2']);
     assert.equal(dashboard.issuesCard(t, { Resolved: 4 }).status, 'Idle');
 
-    var invites = dashboard.invitesCard(t, [{ State: 'Active' }, { State: 'Active' }, { State: 'Expired' }, { State: 'GroupExpired' }, { State: 'UsedUp' }]);
+    var invites = dashboard.invitesCard(t, [{ State: 'Active' }, { State: 'Active' }, { State: 'Expired' }, { State: 'Expired' }, { State: 'UsedUp' }]);
     assert.equal(invites.value, 2);
     assert.equal(invites.status, 'Active');
     assert.deepEqual([invites.detail, shown(invites)], ['', 'Active 2, Expired 2, Used up 1']);

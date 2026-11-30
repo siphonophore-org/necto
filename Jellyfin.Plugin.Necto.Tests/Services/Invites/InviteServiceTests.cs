@@ -373,6 +373,46 @@ public sealed class InviteServiceTests : IDisposable
     }
 
     /// <summary>
+    /// A member's invite carries no welcome message and no links, whatever the request sends.
+    /// True: the signup page shows only text and links an administrator wrote.
+    /// False: a member could put any text and any link in front of the people they invite.
+    /// </summary>
+    [Fact]
+    public void CreateForMember_DropsTheMessageAndLinks()
+    {
+        var member = _h.Users.Add("member");
+        _h.Config.Configuration.Groups.Add(TestGroups.Make("Inviters", p => { p.Invites.MayCreate = true; p.Invites.MaxInvites = 0; }, member.Id));
+
+        var (invite, error) = _h.Service.CreateForMember(member.Id, new InviteRequest { Label = "Friends", Message = "Sign in at https://example.com", Resources = { new InviteResource { Title = "Guide", Url = "https://example.com" } } }, null);
+
+        Assert.Null(error);
+        Assert.Equal("Friends", invite!.Label);
+        Assert.Empty(Stored(invite.Id).Message);
+        Assert.Empty(Stored(invite.Id).Resources);
+    }
+
+    /// <summary>
+    /// An invite's name and welcome message are cut to their limits, and so are a preset's.
+    /// True: no request can grow the configuration without end.
+    /// False: one request could store megabytes of text in the configuration every page reads.
+    /// </summary>
+    [Fact]
+    public void Create_CapsTheNameAndMessage()
+    {
+        var request = new InviteRequest { Label = new string('a', 500), Message = new string('b', 50000) };
+
+        var (invite, error) = _h.Service.Create(request, Guid.Empty, null);
+        var (preset, presetError) = _h.Service.CreatePreset(new InvitePresetRequest { Name = new string('c', 500), Message = new string('d', 50000) }, null);
+
+        Assert.Null(error);
+        Assert.Null(presetError);
+        Assert.Equal(InviteService.MaxLabelLength, Stored(invite!.Id).Label.Length);
+        Assert.Equal(InviteService.MaxMessageLength, Stored(invite.Id).Message.Length);
+        Assert.Equal(InviteService.MaxLabelLength, preset!.Name.Length);
+        Assert.Equal(InviteService.MaxMessageLength, preset.Message.Length);
+    }
+
+    /// <summary>
     /// A member's invite always joins the group set for new users, whatever group the request names.
     /// True: a member never picks where new accounts land.
     /// False: a member could send a group and sign users into it.
@@ -438,7 +478,7 @@ public sealed class InviteServiceTests : IDisposable
         Assert.Equal(new[] { "Family", "Cousins" }, InviteService.PageOf(all, new() { Search = "fam" }).Items.Select(i => i.Label));
         Assert.Equal(new[] { "Book club" }, InviteService.PageOf(all, new() { Search = "VIEWER" }).Items.Select(i => i.Label));
         Assert.Equal(new[] { "Cousins" }, InviteService.PageOf(all, new() { Filter = "UsedUp", Search = "family" }).Items.Select(i => i.Label));
-        Assert.Equal(new[] { "Old" }, InviteService.PageOf(all, new() { Filter = "GroupExpired" }).Items.Select(i => i.Label));
+        Assert.Empty(InviteService.PageOf(all, new() { Filter = "GroupExpired" }).Items);
 
         var page = InviteService.PageOf(all, new() { Skip = 2, Take = 1 });
         Assert.Equal("Book club", Assert.Single(page.Items).Label);
