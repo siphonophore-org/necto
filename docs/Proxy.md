@@ -14,7 +14,7 @@ The proxy is off until **Settings > Proxy > Enable proxy** is on. While it is of
 
 Under the cards the page has three tabs, each opening with its table. **Routes** holds the routes, **Visitors** the activity and the bans, and **Checks** what the proxy runs with.
 
-The page reads the proxy's status and routes again every 10 seconds, and the visitors every 30 seconds, so a certificate being issued, Jellyfin restarting, and new visitors or bans show without a reload.
+The page reads the proxy's status and routes again every 10 seconds, and the visitors every 30 seconds, so a certificate being issued, Jellyfin restarting, and new visitors or bans show without a reload. While the proxy is off, or every route is off, it reads nothing on its own.
 
 ## Routes
 

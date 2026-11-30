@@ -930,10 +930,18 @@ export default function (view) {
         }).then(function (done) { if (done !== null) return loadAll(); });
     }
 
+    // anyRouteOn
+    // Whether the proxy is on with a route on, the only time a route's status or its visitors can change on their own.
+    function anyRouteOn() {
+        return !!proxyStatus.Enabled && routes.some(function (route) { return route.Enabled; });
+    }
+
     // refresh
     // Reads the routes and the status again, so a certificate being issued or Jellyfin restarting shows on its own.
-    // An answer that lands after a later read began is dropped.
+    // With no route on there is nothing to watch, so it reads nothing. An answer that lands after a later read began
+    // is dropped.
     function refresh() {
+        if (!anyRouteOn()) return null;
         var mine = ++refreshSeq;
         var loading = loadSeq;
         return Promise.all([shared.request('Proxy/Routes'), shared.request('Proxy/Status')]).then(function (answers) {
@@ -1331,7 +1339,7 @@ export default function (view) {
         load: function (bag, pg) {
             loadAll();
             pg.createPoller(refresh, STATUS_POLL_MS).start(false);
-            pg.createPoller(function () { return visitors ? visitors.load() : null; }, VISITORS_POLL_MS).start(false);
+            pg.createPoller(function () { return visitors && anyRouteOn() ? visitors.load() : null; }, VISITORS_POLL_MS).start(false);
         }
     });
     shared = made.shared;

@@ -202,7 +202,7 @@ A test checks that every key a tool sends is in a list, so no event is left out 
 ![Notifications troubleshooting](screenshots/troubleshooting/Notifications.png)
 
 * **Clear** beside **Clear the send log** empties the send log.
-* **Clear waiting messages** asks first, then drops every held Jellyfin message. Its tile is gray while none wait, and the tile of **Clear the send log** is gray while the log is empty.
+* **Clear waiting messages** asks first, then drops every held Jellyfin message. Its tile is gray while none wait, and the tile of **Clear the send log** is gray while the log is empty. Both counts are read again each time the section opens.
 * **Replace** beside **Make new push keys** asks first, then makes a new key pair. Every browser must turn notifications on again.
 
 | Reason | What to do |

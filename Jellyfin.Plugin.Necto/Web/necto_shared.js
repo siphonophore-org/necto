@@ -304,10 +304,13 @@ export function drawSections(container, kind, shared, page, addFooter) {
             container.appendChild(h('div', { class: 'fieldDescription', 'data-group-help': group, text: shared.t.tr(heads[kind]) }));
         }
         var content = h('div', { class: 'stolon-stack', 'data-role': 'section-content' });
-        var section = createCollapsibleSection({ title: tool.name, icon: tool.icon, collapsed: true, content: content });
+        var handle = null;
+        // A Troubleshooting section reads its state again each time it opens, so a count that changed since the page showed is current.
+        var onToggle = kind === 'troubleshooting' ? function (open) { if (open && handle && handle.load) handle.load(); } : undefined;
+        var section = createCollapsibleSection({ title: tool.name, icon: tool.icon, collapsed: true, content: content, onToggle: onToggle });
         section.element.setAttribute('data-tool', tool.key);
         container.appendChild(section.element);
-        var handle = tool.section.build(content, { shared: shared, page: page });
+        handle = tool.section.build(content, { shared: shared, page: page });
         if (addFooter) addFooter(content, handle, tool);
         return { key: tool.key, collapsible: section, handle: handle };
     });

@@ -447,6 +447,24 @@ test('the page reads the status every 10 seconds and the visitors every 30', asy
     assert.equal(count('Proxy/Visitors'), seen + 1);
 });
 
+test('the page reads nothing on its own while every route is off or there are none', async function () {
+    var off = ROUTES.map(function (route) { return Object.assign({}, route, { Enabled: false }); });
+    for (var routes of [off, []]) {
+        var opened = await openProxyPage({ 'GET Proxy/Routes': { Routes: routes, Status: [] } });
+        var count = function (url) { return opened.page.requests.filter(function (r) { return r.url === url; }).length; };
+        var tick = function (ms) { return opened.timers.filter(function (x) { return x.ms === ms; }).pop(); };
+        clickButton(opened.view, 'Visitors');
+        await settle(50);
+        var status = count('Proxy/Status');
+        var seen = count('Proxy/Visitors');
+        tick(10000).fn();
+        tick(30000).fn();
+        await settle(50);
+        assert.equal(count('Proxy/Status'), status);
+        assert.equal(count('Proxy/Visitors'), seen);
+    }
+});
+
 // clickRowAction
 // Puts a row button, as the status cell draws it, into a table row and clicks it.
 function clickRowAction(opened, row, action, id) {

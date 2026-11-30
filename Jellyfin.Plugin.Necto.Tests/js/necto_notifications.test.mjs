@@ -205,6 +205,22 @@ test('Settings ends with the send log and the browsers in tables, and Troublesho
     assert.ok(opened.page.requests.some(function (r) { return r.type === 'POST' && r.url === 'Notifications/Push/Keys'; }));
 });
 
+test('the Troubleshooting section reads the waiting messages again each time it opens', async function () {
+    var opened = await openTool('troubleshooting', {});
+    var fold = opened.view.querySelector('[data-tool="notifications"]');
+    var header = fold.querySelector('.stolon-collapsible-header');
+    var count = function () { return opened.page.requests.filter(function (r) { return r.url === 'Notifications/Push'; }).length; };
+    if (header.getAttribute('aria-expanded') === 'true') header.click();
+    await settle(50);
+    var before = count();
+    header.click();
+    await settle(50);
+    assert.equal(count(), before + 1);
+    header.click();
+    await settle(50);
+    assert.equal(count(), before + 1);
+});
+
 test('a custom body lists every placeholder the server fills', async function () {
     installPage({});
     var mod = await loadScript('necto_notifications_sections.js');
