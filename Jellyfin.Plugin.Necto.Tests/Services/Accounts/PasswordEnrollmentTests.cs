@@ -28,6 +28,27 @@ public class PasswordEnrollmentTests
     /// True: the rules check the member's next password.
     /// False: the rules would never run for the member.
     /// </summary>
+    /// <summary>
+    /// A user the replaced User Management plugin left on its provider moves to Jellyfin's own provider, and onto
+    /// Necto's when password rules hold for them.
+    /// True: they keep signing in after the older plugin is gone.
+    /// False: Jellyfin cannot find their provider and refuses every sign-in.
+    /// </summary>
+    [Fact]
+    public async Task Reconcile_UserOnTheReplacedPluginsProvider_MovesOff()
+    {
+        const string Legacy = "Jellyfin.Plugin.UserManagement.Services.PasswordRuleAuthenticationProvider";
+        Assert.Equal(Legacy, Jellyfin.Plugin.UserManagement.Services.PasswordRuleAuthenticationProvider.Id);
+        var plain = _users.Add("plain", provider: Legacy);
+        var ruled = _users.Add("ruled", provider: Legacy);
+        Enforce(ruled.Id);
+
+        await Enrollment().ReconcileAsync();
+
+        Assert.Equal(FakeUsers.DefaultProvider, _users.Users[plain.Id].AuthenticationProviderId);
+        Assert.Equal(PasswordEnrollment.ProviderId, _users.Users[ruled.Id].AuthenticationProviderId);
+    }
+
     [Fact]
     public async Task Reconcile_RuledMember_IsEnrolled()
     {
