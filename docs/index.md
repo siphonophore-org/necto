@@ -11,19 +11,6 @@ Necto is a Jellyfin plugin with tools to keep your server reachable, secure and 
 
 Necto is one page, **Dashboard > Plugins > Necto**, with a sidebar of tools: [Dashboard](Dashboard.md), [Groups](Groups.md), [Requests](Requests.md), [Issues](Issues.md), [Invites](Invites.md), [Proxy](Proxy.md), [DDNS](DDNS.md), [VPN](VPN.md), [Scripts](Scripts.md), [Pages](Pages.md), [Storage](Storage.md), **Settings**, and **Troubleshooting**. **Dashboard** is home, with a card for each tool that is on. **Settings** holds its sections in two groups. **System** holds what applies across Necto, the Groups settings, [Notifications](Notifications.md), and [Menu links](MenuLinks.md) for the web client's side menu. **Services** holds a section for each tool. **Troubleshooting** holds a section of resets, tests, and repairs for each, in the same two groups. Each tool and each of its tabs loads behind one spinner, and shows once its data is in. The sidebar stays in view under Jellyfin's top bar while a tool scrolls, and scrolls on its own when the window is too short for every tool. On a phone the tool's title, which opens the list of tools, stays in view instead.
 
-## Moving From the Old Plugins
-
-Necto reads nothing the old plugins stored, so each tool starts fresh. Remove each old plugin before installing Necto, since the old plugins answer at the same routes and two plugins on one route break both.
-
-!!! danger "User Management: turn off password rules first"
-    Members of a User Management group with password requirements sign in through that plugin's provider. Removing the plugin while they are enrolled leaves them on a provider that no longer exists, and they cannot sign in. Before removing it:
-
-    1. On its **Groups** tab, turn off **Enforce password requirements** on every group, or delete those groups.
-    2. Save, and check **Dashboard > Activity** for "Users removed from password rules" naming each member.
-    3. Remove the plugin.
-
-    If it is already removed and members cannot sign in, open **Dashboard > Users**, then each member, and set **Authentication provider** back to **Default**.
-
 ## Turning Tools On and Off
 
 Dashboard, Groups, Notifications, Settings, and Troubleshooting are always on. Every other tool has a switch named **Enable** and the tool's name, such as **Enable storage**, the first checkbox of its section in **Settings**, and is off on a fresh install. Its tile is green while it is on and gray while it is off.

@@ -1,6 +1,6 @@
 # Installation
 
-Necto needs Jellyfin 12.4. Remove the plugins it brings together before you install it. See [Moving From the Old Plugins](index.md#moving-from-the-old-plugins).
+Necto needs Jellyfin 12.4.
 
 ## Add the Plugin Repository
 

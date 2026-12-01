@@ -4,7 +4,6 @@ This page sets up remote access with **DDNS** and **Proxy**, through the two rou
 
 ## Before You Start
 
-* Remove the Remote Access plugin first. It answers at the same routes, and two plugins on one route break both.
 * Own a domain, such as `example.com`, at a DNS provider [DDNS](DDNS.md#providers) supports. A DNS challenge needs Cloudflare, DigitalOcean, Duck DNS, or Porkbun.
 * Know your router's port forwarding page. The internet reaches the proxy on ports 80 and 443.
 
