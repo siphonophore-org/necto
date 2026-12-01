@@ -278,7 +278,7 @@ public sealed class JellyfinNetworkOrchestrator : IDisposable
         {
             state.Snapshot.BoundToLoopback = loopbackOnly;
             state.Snapshot.WrittenInternal = string.Empty;
-            state.Snapshot.WrittenLocal = loopbackOnly ? NetworkTakeover.LocalEntries(settings).ToList() : new List<string>();
+            state.Snapshot.WrittenLocal = NetworkTakeover.LanEntries(settings, loopbackOnly).ToList();
             state.Snapshot.WrittenSubnets = loopbackOnly && !network.LocalNetworkSubnets.Any(s => !string.IsNullOrWhiteSpace(s))
                 ? NetworkTakeover.DetectLanSubnets(network).ToList()
                 : loopbackOnly ? state.Snapshot.WrittenSubnets : new List<string>();
@@ -296,7 +296,7 @@ public sealed class JellyfinNetworkOrchestrator : IDisposable
         {
             state.Snapshot.BoundToLoopback = false;
             state.Snapshot.WrittenInternal = string.Empty;
-            state.Snapshot.WrittenLocal = new List<string>();
+            state.Snapshot.WrittenLocal = NetworkTakeover.LanEntries(settings, loopbackOnly: false).ToList();
             state.Snapshot.WrittenSubnets = new List<string>();
             _store.Save(state);
         }
@@ -329,7 +329,7 @@ public sealed class JellyfinNetworkOrchestrator : IDisposable
 
             // A name that cannot be advertised, such as a wildcard alone, leaves the earlier entries in place.
             var external = NetworkTakeover.ExternalEntry(settings);
-            var local = snapshot.BoundToLoopback ? NetworkTakeover.LocalEntries(settings).ToList() : new List<string>();
+            var local = NetworkTakeover.LanEntries(settings, snapshot.BoundToLoopback).ToList();
             var externalChanged = external.Length > 0 && !string.Equals(external, snapshot.WrittenExternal, StringComparison.OrdinalIgnoreCase);
             var localChanged = local.Count > 0 && !local.SequenceEqual(snapshot.AllWrittenLocal, StringComparer.OrdinalIgnoreCase);
             if (!externalChanged && !localChanged)
@@ -450,7 +450,58 @@ public sealed class JellyfinNetworkOrchestrator : IDisposable
     public Task OnStartupAsync(ProxyManager proxy, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(proxy);
+        if (!File.Exists(_paths.DisableFlag))
+        {
+            RepairDrift(ProxyManager.ReadSettings(), _configuration.GetNetworkConfiguration());
+        }
+
         return OnStartupCoreAsync(token => VerifyAsync(proxy, token), cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes Jellyfin's network settings again when they no longer match what trusting the proxy writes for the
+    /// current settings, such as after a hand edit or a change saved while Jellyfin was stopped. Jellyfin restarts once
+    /// to take them. Nothing happens when they match, so a restart never repeats.
+    /// </summary>
+    /// <param name="settings">The proxy settings.</param>
+    /// <param name="network">Jellyfin's network settings.</param>
+    /// <returns><c>true</c> when the settings were written again.</returns>
+    internal bool RepairDrift(ProxySettings settings, NetworkConfiguration network)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(network);
+        _gate.Wait();
+        try
+        {
+            if (!TryReadState(out var state) || state.Phase != TakeoverPhase.Managed || state.Snapshot is not { } snapshot || !settings.Enabled)
+            {
+                return false;
+            }
+
+            var loopbackOnly = ProxyOptions.From(settings.Advanced).JellyfinLoopbackOnly;
+            var expected = NetworkTakeover.Copy(network);
+            NetworkTakeover.ApplyManaged(expected, settings, snapshot, snapshot.BoundToLoopback && !loopbackOnly, snapshot.AllWrittenLocal);
+            if (NetworkTakeover.SameManaged(expected, network) && snapshot.BoundToLoopback == loopbackOnly)
+            {
+                return false;
+            }
+
+            // Written within the last ten minutes: writing again would restart Jellyfin in a loop if something keeps
+            // changing them back, so the mismatch is only logged.
+            if (state.AppliedUtc is { } applied && DateTime.UtcNow - applied < TimeSpan.FromMinutes(10))
+            {
+                _logger.LogError("Jellyfin's network settings no longer match the proxy settings, and were written less than ten minutes ago, so they are left as they are");
+                return false;
+            }
+
+            _logger.LogWarning("Jellyfin's network settings no longer match the proxy settings, so they are written again");
+            CommitCore(settings, network, Guid.Empty);
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <summary>

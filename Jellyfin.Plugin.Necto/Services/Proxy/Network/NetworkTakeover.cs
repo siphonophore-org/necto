@@ -23,6 +23,45 @@ public static class NetworkTakeover
     private static readonly string[] _virtualPrefixes = { "docker", "br-", "veth", "virbr", "vmnet", "utun", "tun", "tap", "wg", "zt", "tailscale" };
 
     /// <summary>
+    /// Copies the network settings trusting the proxy changes onto a fresh configuration, so a change can be worked
+    /// out without touching Jellyfin's own.
+    /// </summary>
+    /// <param name="network">Jellyfin's network configuration.</param>
+    /// <returns>The copy.</returns>
+    public static NetworkConfiguration Copy(NetworkConfiguration network)
+    {
+        ArgumentNullException.ThrowIfNull(network);
+        return new NetworkConfiguration
+        {
+            EnableIPv4 = network.EnableIPv4,
+            EnableIPv6 = network.EnableIPv6,
+            EnableRemoteAccess = network.EnableRemoteAccess,
+            LocalNetworkAddresses = network.LocalNetworkAddresses.ToArray(),
+            LocalNetworkSubnets = network.LocalNetworkSubnets.ToArray(),
+            KnownProxies = network.KnownProxies.ToArray(),
+            PublishedServerUriBySubnet = network.PublishedServerUriBySubnet.ToArray(),
+            VirtualInterfaceNames = network.VirtualInterfaceNames.ToArray()
+        };
+    }
+
+    /// <summary>
+    /// Whether two network configurations agree on every setting trusting the proxy writes.
+    /// </summary>
+    /// <param name="a">One configuration.</param>
+    /// <param name="b">The other.</param>
+    /// <returns><c>true</c> when they agree.</returns>
+    public static bool SameManaged(NetworkConfiguration a, NetworkConfiguration b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        return a.EnableRemoteAccess == b.EnableRemoteAccess
+            && a.LocalNetworkAddresses.SequenceEqual(b.LocalNetworkAddresses, StringComparer.OrdinalIgnoreCase)
+            && a.LocalNetworkSubnets.SequenceEqual(b.LocalNetworkSubnets, StringComparer.OrdinalIgnoreCase)
+            && a.KnownProxies.SequenceEqual(b.KnownProxies, StringComparer.OrdinalIgnoreCase)
+            && a.PublishedServerUriBySubnet.SequenceEqual(b.PublishedServerUriBySubnet, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// Captures the settings trusting the proxy changes.
     /// </summary>
     /// <param name="network">Jellyfin's network configuration.</param>
@@ -55,9 +94,19 @@ public static class NetworkTakeover
         ArgumentNullException.ThrowIfNull(network);
         ArgumentNullException.ThrowIfNull(settings);
         network.EnableRemoteAccess = true;
+
+        // A wildcard among the known proxies trusts the forwarding headers of every client, so anyone could claim a
+        // LAN address. Only this machine, where the proxy runs, is trusted.
         network.KnownProxies = network.KnownProxies
+            .Where(p => !IsWildcard(p))
             .Concat(_loopback)
             .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        // The entries an earlier apply wrote go first, so each apply writes the same entries once.
+        var written = (writtenLocal ?? Enumerable.Empty<string>()).Where(w => !string.IsNullOrEmpty(w)).ToList();
+        network.PublishedServerUriBySubnet = network.PublishedServerUriBySubnet
+            .Where(e => !written.Contains(e, StringComparer.OrdinalIgnoreCase))
             .ToArray();
 
         var loopbackOnly = ProxyOptions.From(settings.Advanced).JellyfinLoopbackOnly;
@@ -85,7 +134,7 @@ public static class NetworkTakeover
 
             network.LocalNetworkSubnets = WithoutWrittenSubnets(network.LocalNetworkSubnets, snapshot);
 
-            network.PublishedServerUriBySubnet = PutBackLocal(network.PublishedServerUriBySubnet, snapshot, writtenLocal);
+            network.PublishedServerUriBySubnet = PutBackLocal(network.PublishedServerUriBySubnet, snapshot, writtenLocal, removedAlready: true);
         }
 
         if (network.LocalNetworkAddresses.Any(a => !string.IsNullOrWhiteSpace(a)))
@@ -99,7 +148,20 @@ public static class NetworkTakeover
                 .ToArray();
         }
 
-        network.PublishedServerUriBySubnet = PublishedUris(network.PublishedServerUriBySubnet, settings).ToArray();
+        network.PublishedServerUriBySubnet = ExternalFirst(PublishedUris(network.PublishedServerUriBySubnet, settings));
+    }
+
+    // An address or range that stands for every address.
+    private static bool IsWildcard(string entry)
+    {
+        var value = (entry ?? string.Empty).Trim();
+        var slash = value.IndexOf('/', StringComparison.Ordinal);
+        if (slash >= 0)
+        {
+            return value[(slash + 1)..] == "0";
+        }
+
+        return IPAddress.TryParse(value, out var ip) && (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any));
     }
 
     /// <summary>
@@ -133,12 +195,12 @@ public static class NetworkTakeover
         }
         else if (written.Length > 0 && entries.RemoveAll(e => string.Equals(e, written, StringComparison.OrdinalIgnoreCase)) == 0)
         {
-            network.PublishedServerUriBySubnet = entries.ToArray();
+            network.PublishedServerUriBySubnet = WithAllEntries(entries, snapshot);
             return;
         }
 
         entries.AddRange(snapshot.PublishedServerUriBySubnet.Where(e => IsExternal(e) && !entries.Contains(e, StringComparer.OrdinalIgnoreCase)));
-        network.PublishedServerUriBySubnet = entries.ToArray();
+        network.PublishedServerUriBySubnet = WithAllEntries(entries, snapshot);
     }
 
     /// <summary>
@@ -176,6 +238,32 @@ public static class NetworkTakeover
             ? new[] { "0.0.0.0/0=" + url, "::/0=" + url }
             : Array.Empty<string>();
     }
+
+    /// <summary>
+    /// The URL entries written for LAN clients. While Jellyfin listens on this machine only, they are the catch-all
+    /// entries of <see cref="LocalEntries"/>. Otherwise a Jellyfin route's local name, when it has one, is given to
+    /// LAN clients through an <c>internal</c> entry, so they too reach Jellyfin through the proxy by that name.
+    /// </summary>
+    /// <param name="settings">The proxy settings.</param>
+    /// <param name="loopbackOnly">Whether Jellyfin listens on this machine only.</param>
+    /// <returns>The entries, or none.</returns>
+    public static IReadOnlyList<string> LanEntries(ProxySettings settings, bool loopbackOnly)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (loopbackOnly)
+        {
+            return LocalEntries(settings);
+        }
+
+        return HasLocalName(settings) && LocalUrl(settings) is { } url ? new[] { "internal=" + url } : Array.Empty<string>();
+    }
+
+    // Whether a Jellyfin route has a name of its own for the LAN.
+    private static bool HasLocalName(ProxySettings settings)
+        => settings.Routes.Where(r => r.Enabled && r.IsJellyfin)
+            .SelectMany(r => r.LocalOnly ? new[] { r.Host, r.LocalHost } : new[] { r.LocalHost })
+            .Select(HostnameMatcher.Normalize)
+            .Any(n => n.Length > 0 && !n.StartsWith('*'));
 
     /// <summary>
     /// The address LAN clients reach Jellyfin at through the proxy: the local name of a Jellyfin route, over HTTPS
@@ -316,11 +404,11 @@ public static class NetworkTakeover
 
     // Removes the entries for every client an apply wrote and brings back the administrator's own from before
     // it. Entries the administrator has changed since stay.
-    private static string[] PutBackLocal(IEnumerable<string> current, NetworkSnapshot snapshot, IEnumerable<string>? written)
+    private static string[] PutBackLocal(IEnumerable<string> current, NetworkSnapshot snapshot, IEnumerable<string>? written, bool removedAlready = false)
     {
         var entries = current.ToList();
         var mine = (written ?? Enumerable.Empty<string>()).Where(w => !string.IsNullOrEmpty(w)).ToList();
-        if (entries.RemoveAll(e => mine.Contains(e, StringComparer.OrdinalIgnoreCase)) == 0)
+        if (entries.RemoveAll(e => mine.Contains(e, StringComparer.OrdinalIgnoreCase)) == 0 && !(removedAlready && mine.Count > 0))
         {
             return entries.ToArray();
         }
@@ -339,6 +427,16 @@ public static class NetworkTakeover
             : list.ToArray();
     }
 
+    // Brings back an "all" entry the administrator had, which trusting the proxy removed, ahead of the rest as
+    // the administrator had it.
+    private static string[] WithAllEntries(List<string> entries, NetworkSnapshot snapshot)
+        => snapshot.PublishedServerUriBySubnet
+            .Where(e => IsAll(e) && !entries.Contains(e, StringComparer.OrdinalIgnoreCase))
+            .Concat(entries)
+            .ToArray();
+
+    private static bool IsAll(string entry) => entry.StartsWith("all=", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsExternal(string entry) => entry.StartsWith("external=", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
@@ -354,19 +452,17 @@ public static class NetworkTakeover
     {
         ArgumentNullException.ThrowIfNull(settings);
         var publicName = PublicName(settings);
-        // For every client, the administrator's own entries all go: each would send someone to an address that
-        // no longer answers. Undo brings them back.
-        foreach (var entry in (existing ?? Enumerable.Empty<string>()).Where(e => publicName is null || !(IsExternal(e) || forLocalToo)))
+        // While Jellyfin listens on this machine only, the administrator's own entries all go: each would send
+        // someone to an address that no longer answers. An "all" entry goes too, since Jellyfin then ignores every
+        // other entry. Undo brings them back.
+        foreach (var entry in (existing ?? Enumerable.Empty<string>()).Where(e => publicName is null || !(IsExternal(e) || IsAll(e) || forLocalToo)))
         {
             yield return entry;
         }
 
-        if (forLocalToo)
+        foreach (var entry in LanEntries(settings, forLocalToo))
         {
-            foreach (var entry in LocalEntries(settings))
-            {
-                yield return entry;
-            }
+            yield return entry;
         }
 
         if (publicName is not null)

@@ -477,6 +477,9 @@ test('the Checks tab of the Proxy page lists what the proxy runs with in a table
     assert.match(cells, /Location database[\s\S]*Downloading/);
     assert.match(cells, /Reachable[\s\S]*Yes/);
     assert.match(cells, /Memory[\s\S]*8 GB/);
+    assert.doesNotMatch(cells, /Startup address/);
+    var withOverride = sections.detailRows({ StartupAddress: 'https://kelp.family' }, {}, null, bag).map(function (r) { return r.label + ' ' + r.value; });
+    assert.ok(withOverride.indexOf('Startup address https://kelp.family') >= 0);
     assert.match(cells, /Most connections per address[\s\S]*64[\s\S]*Most connections<[\s\S]*2,000/);
     assert.match(cells, /Largest local upload \(MB\)[\s\S]*No limit/);
     assert.match(cells, /Service timeout \(seconds\)[\s\S]*300/);

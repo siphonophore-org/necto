@@ -118,6 +118,11 @@ public sealed class ProxyStatus
     /// <summary>Gets or sets the last check from outside the network, empty before any.</summary>
     public ReachabilityResult Reachability { get; set; } = new();
 
+    /// <summary>
+    /// Gets or sets Jellyfin's PublishedServerUrl startup setting, which gives every client that one address, or empty.
+    /// </summary>
+    public string StartupAddress { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the connection, upload, and timeout limits the proxy runs with.</summary>
     public ProxyLimits? Limits { get; set; }
 }

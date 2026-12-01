@@ -698,6 +698,7 @@ public sealed class ProxyManager : IAsyncDisposable
             Name = name ?? _names.Cached(PublicHostname(settings)),
             Reachability = _reachability.Last,
             Limits = ProxyLimits.Of(options),
+            StartupAddress = Network.StartupOverride.PublishedServerUrl(),
         };
     }
 
@@ -789,7 +790,11 @@ public sealed class ProxyManager : IAsyncDisposable
     private static List<DNSRecord> ReadRecords()
         => Plugin.Instance?.ReadConfiguration(c => c.Ddns.Records.Select(r => r.Clone()).ToList()) ?? new List<DNSRecord>();
 
-    private static ProxySettings ReadSettings()
+    /// <summary>
+    /// Reads the proxy settings as saved, normalized.
+    /// </summary>
+    /// <returns>A copy of the settings.</returns>
+    internal static ProxySettings ReadSettings()
     {
         var settings = Plugin.Instance?.ReadConfiguration(c => ProxyRuntimeFactory.Clone(c.Proxy)) ?? new ProxySettings();
         ProxySettingsValidator.Normalize(settings);
@@ -871,6 +876,9 @@ public sealed class ProxyManager : IAsyncDisposable
 
     private static string RelaySuggestion(IPAddress? source)
         => source is null ? string.Empty : RelaySuggestion(source, ContainerGateway.Detect());
+
+    /// <summary>Gets a value indicating whether most visitors reach the proxy from one local address, such as a relay in front of it.</summary>
+    public bool EveryoneLooksLocal => _localTraffic.Suspected;
 
     private void ReportEveryoneLooksLocal()
     {

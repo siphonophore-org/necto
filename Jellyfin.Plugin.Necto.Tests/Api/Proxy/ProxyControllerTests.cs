@@ -1,5 +1,6 @@
 using Jellyfin.Plugin.Necto.Api.Proxy;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
+using Siphonophore.Stolon;
 using Xunit;
 
 namespace Jellyfin.Plugin.Necto.Tests.Api.Proxy;
@@ -76,5 +77,19 @@ public class ProxyControllerTests
         Assert.False(live.Enabled);
         Assert.True(live.AcceptTerms);
         Assert.Equal(30, live.Visitors.HistoryDays);
+    }
+
+    /// <summary>
+    /// Binding Jellyfin to this machine is refused while a startup address overrides the published ones, or while a
+    /// relay hides whether a client is at home.
+    /// True: the option cannot break the server, since every client would otherwise be sent to one address.
+    /// False: home clients are sent to the public name and the web client stops working.
+    /// </summary>
+    [Fact]
+    public void LoopbackRefusalKey_StartupAddressOrRelay_IsRefused()
+    {
+        Assert.Equal(TranslationKeys.ProxyErrorLoopbackPublishedOverride, ProxyController.LoopbackRefusalKey("https://kelp.family", behindRelay: true));
+        Assert.Equal(TranslationKeys.ProxyErrorLoopbackBehindRelay, ProxyController.LoopbackRefusalKey(string.Empty, behindRelay: true));
+        Assert.Null(ProxyController.LoopbackRefusalKey(string.Empty, behindRelay: false));
     }
 }

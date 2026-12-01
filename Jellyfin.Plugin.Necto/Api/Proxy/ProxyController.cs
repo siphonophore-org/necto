@@ -589,6 +589,15 @@ public class ProxyController : ControllerBase
 
         if (loopbackChanged && loopbackNow)
         {
+            // Home and internet clients get addresses of their own only when Jellyfin honours the ones written and
+            // the proxy can tell the two apart. Otherwise binding Jellyfin to this machine breaks every client.
+            var refusal = LoopbackRefusal(StartupOverride.PublishedServerUrl(), _proxy.EveryoneLooksLocal || options.RelayAddresses.Count > 0);
+            if (refusal is not null)
+            {
+                await PutBackAsync(plugin, change(stored)).ConfigureAwait(false);
+                return BadRequest(Errors(refusal));
+            }
+
             var result = await _orchestrator.ApplyLoopbackChangeAsync(incoming, _proxy, user).ConfigureAwait(false);
             if (!result.Success)
             {
@@ -845,4 +854,30 @@ public class ProxyController : ControllerBase
     private string Reply(string key, params object?[] args) => ServerText.Reply(Request, key, args);
 
     private static ApiError Errors(string error) => new(error);
+
+    /// <summary>
+    /// Why Jellyfin cannot be bound to this machine only: a startup address that overrides the published ones, or a
+    /// relay in front of the proxy that hides whether a client is at home.
+    /// </summary>
+    /// <param name="startupAddress">Jellyfin's PublishedServerUrl startup setting, or empty.</param>
+    /// <param name="behindRelay">Whether visitors reach the proxy through a relay.</param>
+    /// <returns>The reason, or null when nothing stands in the way.</returns>
+    internal string? LoopbackRefusal(string startupAddress, bool behindRelay)
+        => LoopbackRefusalKey(startupAddress, behindRelay) is { } key ? Reply(key, startupAddress) : null;
+
+    /// <summary>
+    /// The key of the reason Jellyfin cannot be bound to this machine only, the startup address first.
+    /// </summary>
+    /// <param name="startupAddress">Jellyfin's PublishedServerUrl startup setting, or empty.</param>
+    /// <param name="behindRelay">Whether visitors reach the proxy through a relay.</param>
+    /// <returns>The key, or null when nothing stands in the way.</returns>
+    internal static string? LoopbackRefusalKey(string startupAddress, bool behindRelay)
+    {
+        if (!string.IsNullOrEmpty(startupAddress))
+        {
+            return TranslationKeys.ProxyErrorLoopbackPublishedOverride;
+        }
+
+        return behindRelay ? TranslationKeys.ProxyErrorLoopbackBehindRelay : null;
+    }
 }

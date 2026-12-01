@@ -565,6 +565,7 @@ export function detailRows(s, d, visitors, shared) {
         { label: t.tr('ProxyLabelServerCountry'), value: s.ServerCountry || t.tr('Unknown') },
         { label: t.tr('ProxyLabelMemory'), value: d.MemoryMb ? shared.formatSize(d.MemoryMb * 1024 * 1024) : t.tr('Unknown') }
     ].concat(limitItems(s.Limits, t)).concat(relayItems(s.RelayAddresses, t));
+    if (s.StartupAddress) items.push({ label: t.tr('ProxyLabelPublishedOverride'), value: s.StartupAddress });
     if (s.CountryRefused && Object.keys(s.CountryRefused).length) items.push({ label: t.tr('ProxyLabelRefusedByCountry'), value: refusedText(s.CountryRefused, t) });
     items = items.concat(nameItems(s.Name, t));
     var r = s.Reachability;

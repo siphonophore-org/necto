@@ -132,6 +132,67 @@ public class NetworkTakeoverTests
         Assert.Equal(expected, NetworkTakeover.LanSubnet(IPAddress.Parse(address), prefix));
     }
 
+    /// <summary>
+    /// A wildcard among Jellyfin's known proxies is dropped, since it would trust every client's forwarding headers.
+    /// True: only this machine is trusted to say where a client comes from.
+    /// False: any client could claim a LAN address and get past remote access rules.
+    /// </summary>
+    [Fact]
+    public void ApplyManaged_DropsWildcardKnownProxies()
+    {
+        var network = Original();
+        network.KnownProxies = new[] { "0.0.0.0", "::", "0.0.0.0/0", "10.0.0.5" };
+
+        NetworkTakeover.ApplyManaged(network, Settings());
+
+        Assert.Equal(new[] { "10.0.0.5", "127.0.0.1", "::1" }, network.KnownProxies);
+    }
+
+    /// <summary>
+    /// Applying again writes the same entries once, with a local name for LAN clients in both modes.
+    /// True: network.xml holds exactly one entry for the internet and the LAN entries, whatever ran before.
+    /// False: entries pile up or contradict each other, and clients are sent to the wrong name.
+    /// </summary>
+    [Fact]
+    public void ApplyManaged_Again_WritesTheSameEntriesOnce()
+    {
+        var settings = Settings();
+        settings.Routes.Single(r => r.Host == "media.example.com").LocalHost = "home.example.com";
+        settings.Routes.Single(r => r.Host == "media.example.com").Certificate.Mode = CertificateMode.Automatic;
+        var network = Original();
+        var snapshot = NetworkTakeover.Capture(network);
+
+        NetworkTakeover.ApplyManaged(network, settings, snapshot);
+        var written = NetworkTakeover.LanEntries(settings, loopbackOnly: false);
+        NetworkTakeover.ApplyManaged(network, settings, snapshot, writtenLocal: written);
+
+        Assert.Equal(new[] { "external=https://media.example.com", "internal=https://home.example.com" }, network.PublishedServerUriBySubnet);
+
+        var bound = Settings();
+        bound.Routes = settings.Routes;
+        bound.Advanced.JellyfinLoopbackOnly = true;
+        snapshot.WrittenSubnets = new List<string> { "192.168.1.0/24" };
+        NetworkTakeover.ApplyManaged(network, bound, snapshot, writtenLocal: written);
+        var boundWritten = NetworkTakeover.LanEntries(bound, loopbackOnly: true);
+        NetworkTakeover.ApplyManaged(network, bound, snapshot, wasBound: true, writtenLocal: boundWritten);
+
+        Assert.Equal(new[] { "external=https://media.example.com", "0.0.0.0/0=https://home.example.com", "::/0=https://home.example.com" }, network.PublishedServerUriBySubnet);
+    }
+
+    /// <summary>
+    /// Jellyfin's PublishedServerUrl startup setting is found from its variable or its argument, the argument first.
+    /// True: Necto can refuse binding Jellyfin to this machine while that setting would send every client to one address.
+    /// False: the addresses Necto writes are ignored and home clients are sent to the public name.
+    /// </summary>
+    [Fact]
+    public void StartupOverride_IsFoundFromTheVariableOrTheArgument()
+    {
+        Assert.Equal("https://kelp.family", StartupOverride.Find("https://kelp.family", Array.Empty<string>()));
+        Assert.Equal("https://a.example", StartupOverride.Find("https://kelp.family", new[] { "jellyfin.dll", "--published-server-url", "https://a.example" }));
+        Assert.Equal("https://b.example", StartupOverride.Find(null, new[] { "--published-server-url=https://b.example" }));
+        Assert.Equal(string.Empty, StartupOverride.Find(null, new[] { "jellyfin.dll" }));
+    }
+
     [Fact]
     public void OnlyThroughTheProxy_BindsToThisMachine_AndUndoPutsItBack()
     {
@@ -174,7 +235,7 @@ public class NetworkTakeoverTests
         NetworkTakeover.ApplyManaged(network, Settings(), snapshot, wasBound: true, writtenLocal: written);
         Assert.Equal(new[] { "192.168.1.10", "127.0.0.1" }, network.LocalNetworkAddresses);
         Assert.All(written, w => Assert.DoesNotContain(w, network.PublishedServerUriBySubnet));
-        Assert.Equal(new[] { "all=https://old.example.com", "external=https://media.example.com" }, network.PublishedServerUriBySubnet);
+        Assert.Equal(new[] { "external=https://media.example.com" }, network.PublishedServerUriBySubnet);
     }
 
     [Fact]
@@ -233,8 +294,9 @@ public class NetworkTakeoverTests
         Assert.Equal(new Uri("http://127.0.0.1:8096/"), NetworkTakeover.BackendUri(network));
         Assert.True(NetworkTakeover.TrustsForwarding(network));
 
-        // The administrator's own published entries stay; the internet's points at the public name.
-        Assert.Equal(new[] { "all=https://old.example.com", "external=https://media.example.com" }, network.PublishedServerUriBySubnet);
+        // An "all" entry would make Jellyfin ignore every other entry, so it goes until Undo. The internet's entry
+        // points at the public name.
+        Assert.Equal(new[] { "external=https://media.example.com" }, network.PublishedServerUriBySubnet);
     }
 
     [Fact]

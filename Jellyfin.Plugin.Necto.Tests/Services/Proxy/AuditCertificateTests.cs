@@ -283,6 +283,36 @@ public sealed class AuditCertificateTests : IDisposable
         Assert.Equal(new[] { "0.0.0.0/0=https://watch.example.com", "::/0=https://watch.example.com" }, orchestrator.State.Snapshot!.WrittenLocal);
     }
 
+    /// <summary>
+    /// At startup, network settings that no longer match what trusting writes are written again once, and the
+    /// write is not repeated within ten minutes.
+    /// True: a hand edit or a half-applied change, such as a wildcard known proxy or entries for every client left
+    /// after binding was turned off, puts itself right on the next start.
+    /// False: Jellyfin keeps running with settings that send clients to the wrong address.
+    /// </summary>
+    [Fact]
+    public async Task RepairDrift_RewritesSettingsThatNoLongerMatch_Once()
+    {
+        var network = Network();
+        Serve(network);
+        using var orchestrator = Orchestrator(started: false);
+        orchestrator.Commit(Settings(false), network);
+        await orchestrator.OnStartupCoreAsync(_ => Task.FromResult<string?>(null), CancellationToken.None);
+        Assert.False(orchestrator.RepairDrift(Settings(false), network));
+
+        var paths = new ProxyPaths(_dir);
+        var state = orchestrator.State;
+        state.AppliedUtc = DateTime.UtcNow.AddHours(-1);
+        File.WriteAllText(paths.StateFile, System.Text.Json.JsonSerializer.Serialize(state));
+        network.KnownProxies = new[] { "127.0.0.1", "0.0.0.0" };
+        network.PublishedServerUriBySubnet = new[] { "0.0.0.0/0=https://media.example.com", "external=https://media.example.com" };
+
+        Assert.True(orchestrator.RepairDrift(Settings(false), network));
+        Assert.DoesNotContain("0.0.0.0", network.KnownProxies);
+        Assert.Equal("external=https://media.example.com", network.PublishedServerUriBySubnet[0]);
+        Assert.False(orchestrator.RepairDrift(Settings(false), network));
+    }
+
     [Fact]
     public void UpdatePublishedAddresses_DoesNothingWhileUnmanaged()
     {

@@ -151,6 +151,8 @@ Its badge says **Trusted**, **Restarting**, or **Not trusted**. **Trust the prox
 
 ## Turning Necto Off
 
+While Jellyfin trusts the proxy, Necto writes only these network settings: it adds this machine to **Known proxies** and removes any entry there that stands for every address, such as `0.0.0.0`, since that would let any client claim a LAN address. It gives internet clients the public name with an `external` entry, and LAN clients a route's local name with an `internal` entry when there is one. An `all` entry is removed while trusting, since Jellyfin would ignore every other entry. **Undo** puts each back. At each start, when these settings no longer match what Necto writes, such as after a hand edit, Necto writes them again and Jellyfin restarts once. It does so at most once in ten minutes.
+
 Disabling Necto on Jellyfin's **Plugins** page stops the proxy but leaves Jellyfin trusting it. With **Only through the proxy** on, Jellyfin listens on this machine alone, so nobody can reach it at all.
 
 !!! danger "Undo before disabling"
@@ -252,6 +254,10 @@ Every setting under **Enable proxy** shows while it is on. The rest sit in folda
 * **Visitors**: **Record visitors**, **Keep history (days)**, and **Location lookup** set the visitor history.
 * **Listener**: **HTTP port** (80), **HTTPS port** (443), **LAN address**, and **HTTP/2**.
 * **Jellyfin**: **Only through the proxy**, which binds Jellyfin to this machine so every client goes through the proxy, **Trusted networks**, and **Relay addresses**, as [When Visitors Look Local](#when-visitors-look-local) describes. Turning on **Only through the proxy** asks before it saves, since apps, casting, and DLNA that use the server's own address stop working.
+
+    * With it on, Jellyfin gives internet clients the route's public name and LAN clients the route's local name, such as `home.example.com`, or the public name when the route has none. It keeps treating your LAN as local: when its **LAN networks** setting is empty, Necto fills it with this machine's LAN networks while the option is on.
+    * It is refused while Jellyfin's `PublishedServerUrl` startup setting is set, such as the `JELLYFIN_PublishedServerUrl` variable in Docker, since Jellyfin then gives every client that one address. The Checks tab shows that address as **Startup address**. Remove it first.
+    * It is refused while every visitor seems to come from one local address, or **Relay addresses** lists one, since the proxy cannot then tell home clients from internet ones. In Docker, run Jellyfin with host networking, `network_mode: host`.
 * **Security headers**: **HSTS**, **HSTS age (days)**, and **Same origin frames only**.
 * **Restrictions**: **Block list**, **Ban after failures**, **Count failures over (minutes)**, and **Ban length (minutes)**.
 * **Locations**: **Country rule**, **Countries**, **Refuse unknown places**, and **Refuse without the database**.
