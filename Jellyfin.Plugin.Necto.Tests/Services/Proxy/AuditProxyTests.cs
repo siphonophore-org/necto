@@ -84,38 +84,151 @@ public sealed class AuditProxyTests : IAsyncLifetime
         }
     }
 
+    /// <summary>
+    /// Requests in flight are capped at four times each connection cap, and released slots free up.
+    /// True: one address cannot multiply its connection cap with HTTP/2 streams.
+    /// False: an address holds every connection to Jellyfin.
+    /// </summary>
     [Fact]
     public void RequestLimit_IsFourTimesEachConnectionCap_AndReleases()
     {
         using var gate = new ConnectionGate(new ProxyRuntimeHolder(Runtime()), Array.Empty<IConnectionFilter>());
         var options = ProxyOptions.Standard with { MaxConnectionsPerIp = 2, MaxConnections = 2000 };
+        var limits = ConnectionGate.RequestLimits(options, "media", 256);
         var address = IPAddress.Parse("203.0.113.5");
-        var held = Enumerable.Range(0, 8).Select(_ => gate.TryEnterRequest(address, null, options)).ToList();
+        var held = Enumerable.Range(0, 8).Select(_ => gate.TryEnterRequest(address, null, limits)).ToList();
         Assert.All(held, Assert.NotNull);
-        Assert.Null(gate.TryEnterRequest(address, null, options));
+        Assert.Null(gate.TryEnterRequest(address, null, limits));
 
         // Another address is unaffected, and a finished request frees its slot.
-        Assert.NotNull(gate.TryEnterRequest(IPAddress.Parse("203.0.113.6"), null, options));
+        Assert.NotNull(gate.TryEnterRequest(IPAddress.Parse("203.0.113.6"), null, limits));
         gate.ExitRequest(held[0]!);
-        Assert.NotNull(gate.TryEnterRequest(address, null, options));
+        Assert.NotNull(gate.TryEnterRequest(address, null, limits));
 
-        // Many /64s in one /56 share four times the /56's connection cap.
+        // Many /64s in one /56 share the /56's limit, twice one group's.
         var wide = Enumerable.Range(0, 40)
-            .Count(i => gate.TryEnterRequest(IPAddress.Parse($"2001:db8:9:{i:x}::1"), null, options) is not null);
-        Assert.Equal(4 * ConnectionGate.WideLimit(2, 2000), wide);
+            .Count(i => gate.TryEnterRequest(IPAddress.Parse($"2001:db8:9:{i:x}::1"), null, limits) is not null);
+        Assert.Equal(16, limits.Wide);
+        Assert.Equal(limits.Wide, wide);
     }
 
+    /// <summary>
+    /// An address group holds a sixteenth of Jellyfin's connections, at least 8, a /56 twice that, a /48 four times,
+    /// and the internet three quarters in all. A relay may hold the whole internet share.
+    /// True: one address, or a few, never hold the connections local clients and other visitors need.
+    /// False: one address with 64 connections holds all 256 connections to Jellyfin.
+    /// </summary>
+    [Fact]
+    public void RequestLimits_AreSmallSharesOfTheServicesConnections()
+    {
+        var defaults = ConnectionGate.RequestLimits(ProxyOptions.Standard, "a", 256);
+        Assert.Equal((16, 32, 64, 192), (defaults.Group, defaults.Wide, defaults.Network, defaults.ClusterLimit));
+
+        var small = ConnectionGate.RequestLimits(ProxyOptions.Standard, "a", 32);
+        Assert.Equal((8, 16, 24, 24), (small.Group, small.Wide, small.Network, small.ClusterLimit));
+
+        var large = ConnectionGate.RequestLimits(ProxyOptions.Standard, "a", 512);
+        Assert.Equal((32, 64, 128, 384), (large.Group, large.Wide, large.Network, large.ClusterLimit));
+
+        var relay = ConnectionGate.RequestLimits(ProxyOptions.Standard, "a", 256, relay: true);
+        Assert.Equal((192, 192, 192, 192), (relay.Group, relay.Wide, relay.Network, relay.ClusterLimit));
+        Assert.Equal(1, ConnectionGate.ClusterLimit(1));
+    }
+
+    /// <summary>
+    /// The internet as a whole holds at most three quarters of a service's connections, whoever asks.
+    /// True: local clients always find a free connection to Jellyfin.
+    /// False: many internet addresses together fill YARP's pool and local requests queue behind them.
+    /// </summary>
+    [Fact]
+    public void RequestLimit_TheInternetKeepsAQuarterOfEachServiceFree()
+    {
+        using var gate = new ConnectionGate(new ProxyRuntimeHolder(Runtime()), Array.Empty<IConnectionFilter>());
+        var limits = ConnectionGate.RequestLimits(ProxyOptions.Standard, "jellyfin", 256);
+        var taken = Enumerable.Range(0, 300)
+            .Count(i => gate.TryEnterRequest(IPAddress.Parse($"198.51.{i / 200}.{i % 200}"), null, limits) is not null);
+
+        Assert.Equal(192, taken);
+
+        // Each service has a share of its own.
+        Assert.NotNull(gate.TryEnterRequest(IPAddress.Parse("198.18.0.1"), null, ConnectionGate.RequestLimits(ProxyOptions.Standard, "jellyfin-media", 256)));
+    }
+
+    /// <summary>
+    /// A request over a limit waits for a slot to free and takes it, and gives up when none frees in time.
+    /// True: a page loading many images at once gets every one, and a client holding its share is refused.
+    /// False: a burst of thumbnails fails, or a refused client waits forever.
+    /// </summary>
+    [Fact]
+    public async Task RequestLimit_AWaitingRequestTakesTheNextFreeSlot()
+    {
+        using var gate = new ConnectionGate(new ProxyRuntimeHolder(Runtime()), Array.Empty<IConnectionFilter>()) { RequestWait = TimeSpan.FromMinutes(5) };
+        var limits = ConnectionGate.RequestLimits(ProxyOptions.Standard, "a", 256);
+        var address = IPAddress.Parse("203.0.113.9");
+        var held = Enumerable.Range(0, 16).Select(_ => gate.TryEnterRequest(address, null, limits)!).ToList();
+
+        var waiting = gate.EnterRequestAsync(address, null, limits, CancellationToken.None).AsTask();
+        Assert.False(waiting.IsCompleted);
+        gate.ExitRequest(held[0]);
+        Assert.NotNull(await waiting.WaitAsync(TimeSpan.FromSeconds(30)));
+
+        gate.RequestWait = TimeSpan.Zero;
+        Assert.Null(await gate.EnterRequestAsync(address, null, limits, CancellationToken.None));
+
+        using var gone = new CancellationTokenSource();
+        gate.RequestWait = TimeSpan.FromMinutes(5);
+        var abandoned = gate.EnterRequestAsync(address, null, limits, gone.Token).AsTask();
+        await gone.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned.WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    /// <summary>
+    /// A burst over the cap over HTTP/2 waits for the requests ahead of it and then goes through.
+    /// True: a household loading a page of images over one connection sees every image.
+    /// False: the requests past the cap fail at once.
+    /// </summary>
+    [Fact]
+    public async Task RequestLimit_ABurstOverTheCapWaitsAndGoesThrough()
+    {
+        await using var proxy = await StartProxyAsync(s => s.Advanced.MaxConnectionsPerIp = 1, TimeSpan.FromMinutes(2));
+        using var client = Client(proxy.HttpsPort, http2: true);
+        var url = new Uri($"https://{Host}:{proxy.HttpsPort}/slow");
+        var requests = Enumerable.Range(0, 6).Select(_ => client.GetAsync(url)).ToList();
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (Volatile.Read(ref _slowHits) < 4 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Equal(4, Volatile.Read(ref _slowHits));
+        Assert.All(requests, r => Assert.False(r.IsCompleted));
+
+        _release.SetResult();
+        foreach (var response in await Task.WhenAll(requests))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            response.Dispose();
+        }
+
+        Assert.Equal(6, Volatile.Read(ref _slowHits));
+    }
+
+    /// <summary>
+    /// Streams past the cap from one address are refused with 503 and Retry-After once no slot frees.
+    /// True: one address cannot hold its connection cap times the streams HTTP/2 allows.
+    /// False: an address multiplies its connections and fills Jellyfin's pool.
+    /// </summary>
     [Fact]
     public async Task RequestLimit_RefusesExtraHttp2Streams_From_OneAddress()
     {
         // One connection per address allowed, so four requests in flight; HTTP/2 would otherwise carry 32.
-        await using var proxy = await StartProxyAsync(s => s.Advanced.MaxConnectionsPerIp = 1);
+        await using var proxy = await StartProxyAsync(s => s.Advanced.MaxConnectionsPerIp = 1, TimeSpan.Zero);
         using var client = Client(proxy.HttpsPort, http2: true);
         var url = new Uri($"https://{Host}:{proxy.HttpsPort}/slow");
         var requests = Enumerable.Range(0, 6).Select(_ => client.GetAsync(url)).ToList();
 
         var refused = new List<HttpResponseMessage>();
-        var deadline = DateTime.UtcNow.AddSeconds(10);
+        var deadline = DateTime.UtcNow.AddSeconds(30);
         while (refused.Count < 2 && DateTime.UtcNow < deadline)
         {
             var done = await Task.WhenAny(requests);
@@ -123,7 +236,8 @@ public sealed class AuditProxyTests : IAsyncLifetime
             refused.Add(await done);
         }
 
-        Assert.All(refused, r => Assert.Equal(HttpStatusCode.TooManyRequests, r.StatusCode));
+        Assert.All(refused, r => Assert.Equal(HttpStatusCode.ServiceUnavailable, r.StatusCode));
+        Assert.All(refused, r => Assert.Equal("5", r.Headers.RetryAfter?.Delta?.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         Assert.All(refused, r => Assert.Equal(new Version(2, 0), r.Version));
 
         // The four let through reach Jellyfin and wait there.
@@ -432,7 +546,7 @@ public sealed class AuditProxyTests : IAsyncLifetime
         };
     }
 
-    private async Task<RunningProxy> StartProxyAsync(Action<ProxySettings>? edit = null)
+    private async Task<RunningProxy> StartProxyAsync(Action<ProxySettings>? edit = null, TimeSpan? wait = null)
     {
         var settings = new ProxySettings { Enabled = true, Routes = TestRoutes.Of(Host) };
         edit?.Invoke(settings);
@@ -452,7 +566,8 @@ public sealed class AuditProxyTests : IAsyncLifetime
                 Certificates = certificates,
                 Challenges = new Http01ChallengeStore(),
                 LoggerFactory = NullLoggerFactory.Instance,
-                ContentRoot = _dir
+                ContentRoot = _dir,
+                RequestWait = wait ?? ConnectionGate.DefaultRequestWait
             },
             CancellationToken.None).ConfigureAwait(false);
         return new RunningProxy(host, certificates);

@@ -132,9 +132,27 @@ public class ProxyRulesTests
     [InlineData("/Users/AuthenticateWithQuickConnect/", true)]
     [InlineData("/Users/0123456789abcdef/Authenticate", true)]
     [InlineData("/Users/0123456789abcdef/Authenticate/", true)]
+    [InlineData("/Users/ForgotPassword", true)]
+    [InlineData("/Users/ForgotPassword/Pin/", true)]
+    [InlineData("/QuickConnect/Connect", true)]
+    [InlineData("/QuickConnect/Initiate", false)]
     [InlineData("/Users/Public", false)]
     [InlineData("/Users/0123/Images/Primary", false)]
     public void Path_SignIn(string path, bool expected) => Assert.Equal(expected, PathRules.IsSignIn(path));
+
+    /// <summary>
+    /// Quick Connect's start and poll are told apart from every other path.
+    /// True: only those two are kept to a human pace.
+    /// False: Quick Connect is unthrottled, or another path is throttled by mistake.
+    /// </summary>
+    [Theory]
+    [InlineData("/QuickConnect/Initiate", true, false)]
+    [InlineData("/quickconnect/initiate/", true, false)]
+    [InlineData("/QuickConnect/Connect", false, true)]
+    [InlineData("/QuickConnect/Enabled", false, false)]
+    [InlineData("/QuickConnect/Authorize", false, false)]
+    public void Path_QuickConnect(string path, bool initiate, bool poll)
+        => Assert.Equal((initiate, poll), (PathRules.IsQuickConnectInitiate(path), PathRules.IsQuickConnectPoll(path)));
 
     [Theory]
     [InlineData("media.example.com", true)]
@@ -152,6 +170,56 @@ public class ProxyRulesTests
         Assert.Equal("2001:db8:1:2::/64", NetworkClassifier.GroupKey(IPAddress.Parse("2001:db8:1:2:aaaa:bbbb:cccc:dddd")));
         Assert.Equal(NetworkClassifier.GroupKey(IPAddress.Parse("2001:db8:1:2::1")), NetworkClassifier.GroupKey(IPAddress.Parse("2001:db8:1:2:ffff::9")));
         Assert.Equal("203.0.113.7", NetworkClassifier.GroupKey(IPAddress.Parse("203.0.113.7")));
+    }
+
+    /// <summary>
+    /// A NAT64 address is counted under the IPv4 address it carries, with no /56 or /48, while other IPv6 keeps its
+    /// /64, /56 and /48.
+    /// True: each NAT64 visitor is banned and capped alone.
+    /// False: every visitor behind one NAT64 translator shares one /64 key, and one ban locks them all out.
+    /// </summary>
+    [Fact]
+    public void Group_UnwrapsNat64ToItsIPv4Address()
+    {
+        var nat64 = IPAddress.Parse("64:ff9b::198.51.100.7");
+        Assert.Equal("198.51.100.7", NetworkClassifier.GroupKey(nat64));
+        Assert.NotEqual(NetworkClassifier.GroupKey(nat64), NetworkClassifier.GroupKey(IPAddress.Parse("64:ff9b::198.51.100.8")));
+        Assert.Null(NetworkClassifier.Prefix(nat64, 56));
+        Assert.Equal(new[] { "198.51.100.7" }, NetworkClassifier.TierKeys(nat64));
+        Assert.Equal(3, NetworkClassifier.TierKeys(IPAddress.Parse("2001:db8:1:2::1")).Count());
+
+        // Only the well-known /96 carries an address. The local-use prefix keeps its /64.
+        Assert.Equal("64:ff9b:1::/64", NetworkClassifier.GroupKey(IPAddress.Parse("64:ff9b:1::5")));
+    }
+
+    /// <summary>
+    /// An IPv4-mapped CIDR entry names the IPv4 network, as a bare mapped address already did.
+    /// True: such an entry in the block list, trusted networks or relay addresses matches the IPv4 clients it names.
+    /// False: the entry is kept mapped and never matches, since clients are compared as IPv4.
+    /// </summary>
+    [Theory]
+    [InlineData("::ffff:203.0.113.0/120", "203.0.113.0/24")]
+    [InlineData("::ffff:10.0.0.0/104", "10.0.0.0/8")]
+    [InlineData("::ffff:203.0.113.5", "203.0.113.5/32")]
+    [InlineData("2001:db8::/32", "2001:db8::/32")]
+    public void Networks_MappedEntriesNameTheirIPv4Network(string entry, string expected)
+    {
+        Assert.True(NetworkClassifier.TryParseNetwork(entry, out var network));
+        Assert.Equal(expected, network.ToString());
+    }
+
+    /// <summary>
+    /// A mapped CIDR entry matches the IPv4 client in every list the classifier reads.
+    /// True: trusting or relaying ::ffff:10.0.0.0/104 covers 10.0.0.5.
+    /// False: the entry silently matches nothing.
+    /// </summary>
+    [Fact]
+    public void Networks_MappedEntriesMatchIPv4Clients()
+    {
+        var trusted = new NetworkClassifier(_ => false, NetworkClassifier.ParseNetworks(new[] { "::ffff:10.0.0.0/104" }));
+        Assert.True(trusted.IsLocal(IPAddress.Parse("10.0.0.5")));
+        var relays = new NetworkClassifier(_ => true, System.Array.Empty<IPNetwork>(), NetworkClassifier.ParseNetworks(new[] { "::ffff:172.17.0.0/112" }));
+        Assert.True(relays.IsRelay(IPAddress.Parse("172.17.0.1")));
     }
 
     [Fact]

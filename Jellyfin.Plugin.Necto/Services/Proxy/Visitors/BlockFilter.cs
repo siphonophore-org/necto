@@ -11,7 +11,8 @@ namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 
 /// <summary>
 /// Refuses internet connections from blocked and banned addresses and by country, before TLS starts. Local and trusted
-/// networks never reach it. What it refuses is buffered here and written to the visitor history once a minute,
+/// networks never reach it, and a relay address meets only its bans. While a country rule is on, an address that
+/// hides where its visitor is, such as Teredo, is refused once the location database is loaded. What it refuses is buffered here and written to the visitor history once a minute,
 /// so a scan costs memory for a bounded set of addresses rather than a database write per connection.
 /// </summary>
 public sealed class BlockFilter : IConnectionFilter
@@ -89,7 +90,10 @@ public sealed class BlockFilter : IConnectionFilter
     {
         ArgumentNullException.ThrowIfNull(address);
         ArgumentNullException.ThrowIfNull(runtime);
-        if (runtime.BlockedNetworks.Any(n => n.Contains(address)))
+
+        // A relay hides its visitors' addresses, so the block list and country rules cannot judge them. Its bans hold.
+        var relay = runtime.Classifier.IsRelay(address);
+        if (!relay && runtime.BlockedNetworks.Any(n => n.Contains(address)))
         {
             if (record)
             {
@@ -110,7 +114,7 @@ public sealed class BlockFilter : IConnectionFilter
         }
 
         var options = runtime.Options;
-        if (!countries || !CountryRules.NeedsDatabase(options))
+        if (relay || !countries || !CountryRules.NeedsDatabase(options))
         {
             return true;
         }
@@ -118,7 +122,7 @@ public sealed class BlockFilter : IConnectionFilter
         var loaded = _geo.IsLoaded;
         var location = loaded ? _geo.Lookup(address) : null;
         var country = location?.CountryCode ?? string.Empty;
-        if (CountryRules.Allows(options, loaded, country, _server.Location.CountryCode))
+        if (CountryRules.Allows(options, loaded, country, _server.Location.CountryCode, CountryRules.CannotPlace(address)))
         {
             return true;
         }

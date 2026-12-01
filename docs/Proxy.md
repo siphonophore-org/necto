@@ -4,7 +4,7 @@
 
 ## The Proxy Tool
 
-The page opens with notices that need a look, such as a port another program holds or visitors that all look local. The cards under them count the routes in each state, **Untrusted**, **HTTP**, **Incomplete**, **HTTPS**, and **Off**. The first internet route's line says **DNS not found** while its name has no DNS record, or **DNS points elsewhere** while it points away from this server, and the **Checks** tab gives the details.
+The page opens with notices that need a look, such as a port another program holds, visitors that all look local, or Jellyfin's setup not yet finished. The cards under them count the routes in each state, **Untrusted**, **HTTP**, **Incomplete**, **HTTPS**, and **Off**. The first internet route's line says **DNS not found** while its name has no DNS record, or **DNS points elsewhere** while it points away from this server, and the **Checks** tab gives the details.
 
 | Proxy | Proxy on a phone |
 | :---: | :---: |
@@ -45,7 +45,7 @@ A route to **Jellyfin** picks a **Preset**, built on [Jellyfin's reverse proxy g
 * **Upload limit (MB)** replaces the limit in **Settings** for this route. Blank keeps the limit in **Settings**, and 0 is no limit.
 * **Idle timeout (seconds)** closes a request Jellyfin stays silent on for this long. Blank keeps the timeout in **Settings**.
 * **Media idle timeout (minutes)** closes a stream a paused player has not read for this long.
-* **Connections to Jellyfin** limits the connections the proxy opens to Jellyfin, for pages and for media each. Requests past it wait for a free connection.
+* **Connections to Jellyfin** limits the connections the proxy opens to Jellyfin, for pages and for media each. Requests past it wait for a free connection. The internet may hold three quarters of them, as [Request limits](#request-limits) says.
 
 The server's own memory also picks the defaults marked **Auto** in [Settings](#settings), such as fewer open connections below 3 GB.
 
@@ -80,7 +80,7 @@ A local client that asks by this server's address, or by a name no route has, re
 
 ## Remote and Local Addresses
 
-One route to Jellyfin carries both of its addresses. **Host name** is the remote address, such as `kelp.ink`, which answers the internet. **Local address**, such as `home.kelp.ink`, answers only the local network and **Trusted networks**, and the internet gets nothing for it, over HTTPS or plain HTTP. Both forward to Jellyfin with the route's preset, and both go on its one certificate.
+One route to Jellyfin carries both of its addresses. **Host name** is the remote address, such as `kelp.ink`, which answers the internet. **Local address**, such as `home.kelp.ink`, answers only the local network and **Trusted networks**, and the internet gets nothing for it, over HTTPS or plain HTTP. Both forward to Jellyfin with the route's preset, and both go on its one certificate. A route whose wildcard host covers its own local address, such as `*.kelp.ink` with `home.kelp.ink`, is refused, since the wildcard would answer the internet for it.
 
 * Point the local address at this server's LAN address inside the house, in your router's or your DNS server's local records.
 * Let's Encrypt never reaches a local name, so a route with a local address needs a DNS challenge, through a DDNS record that covers both names. **Pick for me** picks it when one does.
@@ -167,14 +167,32 @@ If you are already locked out:
 
 ## Protection
 
-* **Bans** ban an internet address after **Ban after failures** failed Jellyfin sign-ins within **Count failures over (minutes)**, for **Ban length (minutes)**. A ban closes every connection from the address at once, and holds across restarts. Repeat offenders in one IPv6 network are banned by their /56 or /48.
+* **Bans** ban an internet address after **Ban after failures** failed Jellyfin sign-ins within **Count failures over (minutes)**, for **Ban length (minutes)**. A ban closes every connection from the address at once, and holds across restarts. Repeat offenders in one IPv6 network are banned by their /56 or /48. A NAT64 address, in `64:ff9b::/96`, counts as the IPv4 address inside it.
 * **Block list** refuses internet addresses and ranges before TLS starts.
-* **Rate limits** cap open internet connections per address and in total, requests in flight, sign-ins in flight, upload sizes, and slow readers. The local network is never capped.
-* **Locations** refuse internet connections by country with the location database: **This server's country**, **Block these countries**, or **Allow only these countries**, with **Refuse unknown places** and **Refuse without the database**.
+* **Rate limits** cap open internet connections per address and in total, requests in flight, sign-ins in flight, upload sizes, and slow readers. The local network is never capped. See [Request limits](#request-limits).
+* **Locations** refuse internet connections by country with the location database: **This server's country**, **Block these countries**, or **Allow only these countries**, with **Refuse unknown places** and **Refuse without the database**. NAT64 and 6to4 addresses are placed by the IPv4 address inside. While a rule is on and the database is loaded, an address no country can be told for, such as Teredo, documentation, or other reserved ranges, is refused whatever **Refuse unknown places** says. Private ranges such as `10.0.0.0/8`, `100.64.0.0/10`, `fd00::/8`, and link-local addresses are judged as unknown places, as before.
 * **Trusted networks** are treated like the local network.
-* On a Jellyfin route, Jellyfin's startup wizard and API docs are refused from the internet, and its sign-in is read for failed sign-ins.
+* **Relay addresses** are treated as the internet. See [When Visitors Look Local](#when-visitors-look-local).
+* On a Jellyfin route, Jellyfin's startup wizard and API docs are refused from the internet. Until Jellyfin's startup wizard is finished, every internet request to a Jellyfin route is refused with 403 and the reason, and the Proxy page shows a notice. Finish the setup from your home network.
+* Jellyfin's sign-ins are read for failed sign-ins: password and Quick Connect sign-in, the Quick Connect poll, and the password reset with its PIN. From the internet, every answer that is not a success counts as a failure, such as 401 for a wrong password, 403 for a disabled user, and 404 for a wrong Quick Connect secret or reset PIN. An answer the proxy gives itself, such as 502 while Jellyfin restarts, never counts.
+* Quick Connect is kept to a human pace from the internet. One address may start 5 Quick Connect requests in 10 minutes and poll about once a second, with bursts of 5. An IPv6 /56 gets twice that and a /48 four times. Past it the proxy answers 429 with `Retry-After`.
 
 Every response drops the `Server`, `X-Powered-By`, and timing headers, and gets `nosniff`, a referrer policy, **Same origin frames only**, and **HSTS** for a route's name over HTTPS. Forwarding headers a client sends are replaced, so no client can claim a local address. A save that would block the administrator's own address or country is refused.
+
+### Request Limits
+
+Each request from the internet holds one of the proxy's connections to the service while it runs, so the proxy caps requests in flight from the internet. A request over a cap waits up to 5 seconds for a slot, so a page loading many images at once still gets each one. When no slot frees in time, the proxy answers 503 with `Retry-After: 5`.
+
+| Limit | Default for a route to Jellyfin |
+| :--- | :--- |
+| One address, or one IPv6 /64 | 16, a sixteenth of the route's connections and never fewer than 8, and at most 4 times **Most connections per address** |
+| One IPv6 /56 | 32, twice one address |
+| One IPv6 /48 | 64, four times one address |
+| The internet in all, for each route | 192, three quarters of the route's connections, so the local network always keeps a quarter |
+
+The route's connections are its preset's **Connections to Jellyfin**, 256 with **Recommended**, and 256 for a route to another service. Media streams count apart from the rest of Jellyfin, each with the same limits.
+
+A response that is not media, sent to an internet client, ends when one write makes no progress for 30 seconds, as when a client stops reading. This holds over HTTP/2, which has no minimum send rate, as well as HTTP/1.1. Setting **Slowest reader (bytes per second)** to 0 turns it off too. Media and WebSockets are never cut off for a pause.
 
 ## Docker and Tunnels
 
@@ -193,7 +211,16 @@ When something hides the real addresses, visitors seem to come from one local ad
 * bans, the block list, and country rules never apply to them,
 * the Visitors tab and the Dashboard map show them as local, with no countries.
 
-The proxy page shows a notice, and the `proxy.visitors_hidden` event sends once, when an hour brings 100 or more requests for your public names from one local address, with none from anywhere else or with that address carrying more than half of them. The only fix is to let the real addresses reach the proxy, for example with host networking. No setting works around it.
+The proxy page shows a notice, and the `proxy.visitors_hidden` event sends once, when an hour brings 100 or more requests for your public names from one local address, with none from anywhere else or with that address carrying more than half of them. The best fix is to let the real addresses reach the proxy, for example with host networking.
+
+When that cannot be done, add the address they arrive from to **Relay addresses**, in **Settings > Proxy** under **Jellyfin**, or with **Add relay address** in **Troubleshooting > Proxy**. That row shows while the notice does, filled with the address visitors arrive from, or in a container with the container's default gateway. Relay addresses is empty by default. A connection from a relay address is never local:
+
+* the startup wizard, the API docs, and **Local network only** routes and local addresses are refused, as for the internet,
+* failed sign-ins count toward a ban of the relay address, which shuts out everyone behind it at once,
+* the connection and request limits apply, with the whole limit in place of one address's share, since one address carries every visitor,
+* Jellyfin hears the visitor as `203.0.113.1`, a documentation address, in `X-Forwarded-For`, so it applies its remote access and remote bitrate rules.
+
+The block list and country rules cannot see the real address, so they skip relay addresses. **Checks** says so beside the relay addresses. Through a relay, Quick Connect's limits and the sign-ins in flight are shared by every visitor behind it too.
 
 ## Visitors
 
@@ -207,7 +234,7 @@ The [Dashboard](Dashboard.md) map shows the same totals by country, through `GET
 
 ## Checks
 
-**Checks**, the page's third tab after **Routes** and **Visitors**, lists what the proxy runs with in a table without search. It shows the addresses it listens on, the Jellyfin it forwards to, the LAN address, the location database, the server's country, the server's **Memory**, and each connection, upload, and timeout limit the proxy runs with, as set in Settings or picked from the server's memory, where 0 reads as **No limit**. While a country rule refused anyone, **Refused by country** counts them since Jellyfin started. With a public name, it also shows the name, the addresses it points to, and this server's public address, and after a **Test from outside** in Troubleshooting, when it ran and which places connected.
+**Checks**, the page's third tab after **Routes** and **Visitors**, lists what the proxy runs with in a table without search. It shows the addresses it listens on, the Jellyfin it forwards to, the LAN address, the location database, the server's country, the server's **Memory**, and each connection, upload, and timeout limit the proxy runs with, as set in Settings or picked from the server's memory, where 0 reads as **No limit**. While a country rule refused anyone, **Refused by country** counts them since Jellyfin started. With a relay address set, **Relay addresses** lists them and **Skipped for relays** names the country rules and the block list. With a public name, it also shows the name, the addresses it points to, and this server's public address, and after a **Test from outside** in Troubleshooting, when it ran and which places connected.
 
 To turn the proxy off without the dashboard, create an empty file named `DISABLE` in the proxy's folder, `plugins/configurations/Jellyfin.Plugin.Necto.Proxy` in Jellyfin's data folder, and restart Jellyfin. **Troubleshooting > Proxy > Turn off without the dashboard** shows the full path. While the file is there the page says so in a notice.
 
@@ -224,7 +251,7 @@ Every setting under **Enable proxy** shows while it is on. The rest sit in folda
 
 * **Visitors**: **Record visitors**, **Keep history (days)**, and **Location lookup** set the visitor history.
 * **Listener**: **HTTP port** (80), **HTTPS port** (443), **LAN address**, and **HTTP/2**.
-* **Jellyfin**: **Only through the proxy**, which binds Jellyfin to this machine so every client goes through the proxy, and **Trusted networks**. Turning on **Only through the proxy** asks before it saves, since apps, casting, and DLNA that use the server's own address stop working.
+* **Jellyfin**: **Only through the proxy**, which binds Jellyfin to this machine so every client goes through the proxy, **Trusted networks**, and **Relay addresses**, as [When Visitors Look Local](#when-visitors-look-local) describes. Turning on **Only through the proxy** asks before it saves, since apps, casting, and DLNA that use the server's own address stop working.
 * **Security headers**: **HSTS**, **HSTS age (days)**, and **Same origin frames only**.
 * **Restrictions**: **Block list**, **Ban after failures**, **Count failures over (minutes)**, and **Ban length (minutes)**.
 * **Locations**: **Country rule**, **Countries**, **Refuse unknown places**, and **Refuse without the database**.
@@ -242,8 +269,9 @@ The description under **Country rule** says what the picked rule does and, for *
 
 * **Check outside access**, **Renew certificates**, and **Update location database** run their tasks at once.
 * **Test from outside** sends the first internet route's name to [check-host.net](https://check-host.net), which tries to connect to its HTTPS port from a few countries. Only the name and port are sent.
+* **Add relay address** shows only while most visitors look local. It names the address they arrive from, fills in the address to add, asks first, and adds it to **Relay addresses**.
 * **Restart the proxy** stops it and starts it again, such as after a port was freed.
-* **Reset the proxy settings** puts every listener and protection value back to its default. It lists the settings that change and asks first. The routes, **Trusted networks**, the block list, and the country rule with its countries stay.
+* **Reset the proxy settings** puts every listener and protection value back to its default. It lists the settings that change and asks first. The routes, **Trusted networks**, **Relay addresses**, the block list, and the country rule with its countries stay.
 * **Clear visitor history** asks first. Bans stay.
 * **Turn off without the dashboard** shows the path of the `DISABLE` file, and **Copy path** copies it.
 
@@ -285,7 +313,7 @@ Every route needs an administrator.
 | `POST /Proxy/Routes/{id}/Certificate` | Uploads a certificate, as `multipart/form-data` with `certificate`, `key`, and `password`. |
 | `POST /Proxy/Routes/{id}/Certificate/Request` | Orders a Let's Encrypt certificate at once. |
 | `POST /Proxy/Routes/{id}/Test` | Tests a route through the running proxy. |
-| `GET /Proxy/Status` | Describes the proxy, with `Limits`, the connection, upload, and timeout limits it runs with. |
+| `GET /Proxy/Status` | Describes the proxy, with `Limits`, the connection, upload, and timeout limits it runs with, `RelayAddresses`, `SetupComplete`, and while visitors look local `SuspectedRelay` and `RelaySuggestion`. |
 | `POST /Proxy/Reachability` | Runs the check from outside. |
 | `POST /Proxy/Trust` and `POST /Proxy/Trust/Undo` | Trust the proxy in Jellyfin, and undo it. |
 | `POST /Proxy/Restart` | Restarts the proxy. |

@@ -35,6 +35,7 @@ public sealed class LocalTrafficWatch
     private int _publicInternet;
     private IPAddress? _top;
     private int _topCount;
+    private IPAddress? _source;
     private bool _carried;
     private bool _suspected;
     private bool _reported;
@@ -56,6 +57,21 @@ public sealed class LocalTrafficWatch
             lock (_lock)
             {
                 return _suspected;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the local address most visitors arrive from while they look local, which is likely what hides their
+    /// addresses, or null while they do not.
+    /// </summary>
+    public IPAddress? Source
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _suspected ? _source : null;
             }
         }
     }
@@ -146,6 +162,7 @@ public sealed class LocalTrafficWatch
                 return false;
             }
 
+            _source = _top;
             if (!_suspected)
             {
                 _suspected = true;

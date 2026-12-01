@@ -264,7 +264,8 @@ public sealed class GeoIpService : IDisposable
     }
 
     /// <summary>
-    /// Looks up an internet address. Local, loopback and private addresses are not looked up.
+    /// Looks up an internet address, a NAT64 or 6to4 one by the IPv4 address inside. Local, loopback and private
+    /// addresses are not looked up.
     /// </summary>
     /// <param name="address">The address.</param>
     /// <returns>The location, or <see cref="GeoLocation.Unknown"/>.</returns>
@@ -276,7 +277,8 @@ public sealed class GeoIpService : IDisposable
             return GeoLocation.Unknown;
         }
 
-        var ip = NetworkClassifier.Normalize(address);
+        // NAT64 and 6to4 carry the visitor's IPv4 address, which the database knows where it does not know the wrapper.
+        var ip = NetworkClassifier.Placeable(NetworkClassifier.Normalize(address));
         if (!IPAddressClassifier.IsPublic(ip))
         {
             return GeoLocation.Unknown;

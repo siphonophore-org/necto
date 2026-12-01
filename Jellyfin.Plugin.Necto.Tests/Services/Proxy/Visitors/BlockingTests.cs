@@ -318,10 +318,50 @@ public sealed class BlockingTests : IDisposable
         Assert.True(_bans.IsBanned(guesser));
     }
 
-    private static ProxyRuntime Runtime(CountryRuleMode mode, params string[] blocked)
+    /// <summary>
+    /// A relay address meets its bans, but the block list and country rules, which cannot see the real visitor, skip it.
+    /// True: a ban on a tunnel's address holds, and a block list range covering it does not cut off every visitor.
+    /// False: a relay escapes bans, or a rule meant for strangers refuses everyone behind the tunnel.
+    /// </summary>
+    [Fact]
+    public void Relay_MeetsBansButSkipsTheBlockListAndCountries()
+    {
+        // Refuse without the database turns the country rule against every address here, which no database places.
+        var runtime = Runtime(CountryRuleMode.AllowOnly, new[] { "172.17.0.1" }, true, "172.17.0.0/16");
+        var relay = IPAddress.Parse("172.17.0.1");
+        Assert.True(_filter.Allow(relay, runtime));
+        Assert.False(_filter.Allow(IPAddress.Parse("172.17.0.9"), runtime));
+        Assert.False(_filter.Allow(IPAddress.Parse("198.51.100.20"), runtime));
+
+        var options = runtime.Options with { BanFailures = 2 };
+        _bans.RecordFailure(relay, options);
+        _bans.RecordFailure(relay, options);
+        Assert.False(_filter.Allow(relay, runtime));
+    }
+
+    /// <summary>
+    /// With a country rule on, an address the location database cannot place stays allowed while the database is
+    /// missing, and a relay is never judged by country.
+    /// True: the default rule never shuts everyone out before the database loads.
+    /// False: tunnelling addresses or relays are refused while nothing can be known about them.
+    /// </summary>
+    [Fact]
+    public void Unplaceable_WaitsForTheDatabase()
+    {
+        var runtime = Runtime(CountryRuleMode.Block, new[] { "10.9.9.9" }, false);
+        Assert.True(_filter.Allow(IPAddress.Parse("2001:0:4136:e378::1"), runtime));
+        Assert.True(_filter.Allow(IPAddress.Parse("10.9.9.9"), runtime));
+        Assert.Empty(_filter.Drain());
+    }
+
+    private static ProxyRuntime Runtime(CountryRuleMode mode, params string[] blocked) => Runtime(mode, Array.Empty<string>(), false, blocked);
+
+    private static ProxyRuntime Runtime(CountryRuleMode mode, string[] relays, bool blockWithoutDatabase, params string[] blocked)
     {
         var settings = new ProxySettings { Enabled = true, Routes = TestRoutes.Of("media.example.com") };
         settings.Advanced.CountryMode = mode;
+        settings.Advanced.RelayAddresses = new List<string>(relays);
+        settings.Advanced.BlockWithoutDatabase = blockWithoutDatabase;
         settings.Advanced.BlockedAddresses = new List<string>(blocked);
         ProxySettingsValidator.Normalize(settings);
         var view = new JellyfinNetworkView(new Uri("http://127.0.0.1:8097/"), string.Empty, true, 8097, 0);

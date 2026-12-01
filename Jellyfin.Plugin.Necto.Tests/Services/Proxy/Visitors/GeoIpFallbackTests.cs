@@ -63,6 +63,24 @@ public sealed class GeoIpFallbackTests : IDisposable
         Assert.Equal(0, http.Created);
     }
 
+    /// <summary>
+    /// A NAT64 or 6to4 address is placed by the IPv4 address it carries, and Teredo stays unknown.
+    /// True: a country rule judges visitors over NAT64 and 6to4 by where they are.
+    /// False: wrapping an address in IPv6 hides its country from the rule.
+    /// </summary>
+    [Fact]
+    public async Task Lookup_PlacesNat64And6to4ByTheirIPv4Address()
+    {
+        File.WriteAllBytes(Target, CountryDatabase("US"));
+        using var geo = new GeoIpService(new ProxyPaths(_dir), Stubs.NoHttp(), NullLogger<GeoIpService>.Instance);
+        await geo.EnsureAsync(LocationDetail.Country, CancellationToken.None);
+
+        Assert.Equal("US", geo.Lookup(IPAddress.Parse("64:ff9b::8.8.8.8")).CountryCode);
+        Assert.Equal("US", geo.Lookup(IPAddress.Parse("2002:0808:0808::1")).CountryCode);
+        Assert.Equal(string.Empty, geo.Lookup(IPAddress.Parse("2001:0:4136:e378::1")).CountryCode);
+        Assert.Equal(string.Empty, geo.Lookup(IPAddress.Parse("64:ff9b::10.0.0.1")).CountryCode);
+    }
+
     [Fact]
     public async Task FailedDownload_KeepsTheDatabaseInUse()
     {

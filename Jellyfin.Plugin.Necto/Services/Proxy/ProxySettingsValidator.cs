@@ -35,6 +35,7 @@ public static partial class ProxySettingsValidator
         var a = settings.Advanced ??= new ProxyAdvancedSettings();
         a.LanAddress = (a.LanAddress ?? string.Empty).Trim();
         a.TrustedNetworks = CleanEntries(a.TrustedNetworks);
+        a.RelayAddresses = CleanEntries(a.RelayAddresses);
         a.BlockedAddresses = CleanEntries(a.BlockedAddresses);
         a.Countries = (a.Countries ?? new List<string>())
             .Select(c => (c ?? string.Empty).Trim().ToUpperInvariant())
@@ -176,6 +177,11 @@ public static partial class ProxySettingsValidator
             if (route.LocalHost.StartsWith('*') || string.Equals(route.LocalHost, route.Host, StringComparison.Ordinal) || !HostnameMatcher.IsValidPattern(route.LocalHost))
             {
                 errors.Add(Text(language, TranslationKeys.ProxyErrorLocalHost, route.LocalHost));
+            }
+            else if (route.Host.StartsWith('*') && HostnameMatcher.Matches(route.LocalHost, route.Host))
+            {
+                // The wildcard answers the internet for every name under it, the local address included.
+                errors.Add(Text(language, TranslationKeys.ProxyErrorLocalHostCovered, route.LocalHost, route.Host));
             }
             else if (rest.Any(o => NamesOf(o).Contains(route.LocalHost)))
             {
@@ -353,6 +359,11 @@ public static partial class ProxySettingsValidator
         foreach (var raw in o.TrustedNetworks.Where(n => !NetworkClassifier.TryParseNetwork(n, out _)))
         {
             errors.Add(Text(language, TranslationKeys.ProxyErrorTrustedNetwork, raw));
+        }
+
+        foreach (var raw in o.RelayAddresses.Where(n => !NetworkClassifier.TryParseNetwork(n, out _)))
+        {
+            errors.Add(Text(language, TranslationKeys.ProxyErrorRelayAddress, raw));
         }
 
         foreach (var raw in o.BlockedAddresses.Where(n => !NetworkClassifier.TryParseNetwork(n, out _)))

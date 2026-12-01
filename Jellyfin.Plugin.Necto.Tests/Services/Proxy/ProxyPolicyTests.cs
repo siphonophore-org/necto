@@ -180,4 +180,45 @@ public class ProxyPolicyTests
         var decision = Decide(true, false, "192.168.1.10", "/web/index.html");
         Assert.Equal(RequestAction.Forward, decision.Action);
     }
+
+    /// <summary>
+    /// While Jellyfin's startup wizard is not complete, the internet gets nothing from a route to Jellyfin, with a
+    /// reason, and the local network gets everything.
+    /// True: a stranger cannot reach the half set up server through any path, not only /Startup.
+    /// False: the internet reaches the wizard's other endpoints and creates the first administrator.
+    /// </summary>
+    [Theory]
+    [InlineData("/web/index.html")]
+    [InlineData("/Users/AuthenticateByName")]
+    [InlineData("/System/Info/Public")]
+    [InlineData("/Startup/User")]
+    public void Wan_RefusedWhileSetupIsNotComplete(string path)
+    {
+        var settings = Settings();
+        var setup = ProxyRuntimeFactory.Build(settings, Jellyfin, _ => false, httpsAvailable: true, setupComplete: false);
+
+        var refused = Decide(false, true, "media.example.com", path, runtime: setup);
+        Assert.Equal(RequestAction.Forbidden, refused.Action);
+        Assert.Contains("setup", refused.Value, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(RequestAction.Forward, Decide(true, true, "media.example.com", path, runtime: setup).Action);
+        Assert.Equal(RequestAction.Forward, Decide(false, true, "media.example.com", "/web/index.html").Action);
+    }
+
+    /// <summary>
+    /// A relay address is the internet to the policy, so the setup wizard and API docs are refused through it.
+    /// True: a tunnel's visitors meet the internet's rules.
+    /// False: everyone through a tunnel on this machine reaches /Startup as if at home.
+    /// </summary>
+    [Fact]
+    public void Relay_IsTheInternetToThePolicy()
+    {
+        var runtime = ProxyRuntimeFactory.Build(Settings(s => s.Advanced.RelayAddresses = new List<string> { "127.0.0.1" }), Jellyfin, _ => true, httpsAvailable: true);
+        var relay = IPAddress.Parse("127.0.0.1");
+        Assert.True(runtime.Classifier.IsRelay(relay));
+        Assert.False(runtime.Classifier.IsLocal(relay));
+        Assert.True(runtime.Classifier.IsLocal(IPAddress.Parse("192.168.1.9")));
+        Assert.Equal(RequestAction.Forbidden, Decide(runtime.Classifier.IsLocal(relay), true, "media.example.com", "/Startup/User", runtime: runtime).Action);
+        Assert.Equal(NetworkClassifier.RelayStandIn, runtime.Classifier.Forwarded(relay));
+        Assert.Equal(IPAddress.Parse("192.168.1.9"), runtime.Classifier.Forwarded(IPAddress.Parse("::ffff:192.168.1.9")));
+    }
 }

@@ -346,6 +346,30 @@ public sealed class RoutesTests : IDisposable
     }
 
     /// <summary>
+    /// A route whose wildcard host covers its own local address is refused, since the wildcard answers the internet
+    /// for that name too. A local address outside the wildcard is fine.
+    /// True: the local address answers only the local network.
+    /// False: the internet reaches Jellyfin by the local address through the wildcard.
+    /// </summary>
+    [Fact]
+    public void Validate_LocalAddress_OutsideTheRoutesOwnWildcard()
+    {
+        static List<string> Errors(ProxyRoute route)
+        {
+            ProxySettingsValidator.NormalizeRoute(route);
+            return ProxySettingsValidator.ValidateRoute(route, Array.Empty<ProxyRoute>());
+        }
+
+        var covered = Errors(new ProxyRoute { Id = "j", Host = "*.kelp.ink", LocalHost = "home.kelp.ink", Certificate = new ProxyCertificateSettings { Challenge = CertificateChallenge.Dns } });
+        Assert.Equal("The local address home.kelp.ink falls under the wildcard *.kelp.ink, so the internet would reach it. Pick a name outside it.", Assert.Single(covered));
+        Assert.Empty(Errors(new ProxyRoute { Id = "j", Host = "*.kelp.ink", LocalHost = "home.lan.example", Certificate = new ProxyCertificateSettings { Challenge = CertificateChallenge.Dns } }));
+
+        // Without the check the runtime route would hand that name to the internet.
+        var route = new RuntimeRoute("j", "*.kelp.ink", new Uri("http://127.0.0.1:8096/"), true, false, null, "home.kelp.ink");
+        Assert.False(route.LocalOnlyFor("home.kelp.ink"));
+    }
+
+    /// <summary>
     /// A stored local only route to Jellyfin folds into the internet one as its local address, keeping the DNS
     /// challenge it was proved with, and nothing changes without exactly one internet route to Jellyfin.
     /// True: an upgrade turns the two Jellyfin routes into one route with a remote and a local address.

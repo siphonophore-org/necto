@@ -28,17 +28,9 @@ internal static class BlockGuard
     /// <param name="target">The network.</param>
     /// <returns>True when the entry is that network alone.</returns>
     public static bool NamesOnly(string entry, IPNetwork target)
-        => NetworkClassifier.TryParseNetwork(entry, out var parsed)
-            && Unmapped(parsed) is var n
+        => NetworkClassifier.TryParseNetwork(entry, out var n)
             && n.BaseAddress.Equals(target.BaseAddress)
             && n.PrefixLength == target.PrefixLength;
-
-    // An entry written as an IPv4-mapped IPv6 address, such as ::ffff:203.0.113.5, names the IPv4 address that
-    // the proxy compares it as.
-    private static IPNetwork Unmapped(IPNetwork n)
-        => n.BaseAddress.IsIPv4MappedToIPv6 && n.PrefixLength >= 96
-            ? new IPNetwork(n.BaseAddress.MapToIPv4(), n.PrefixLength - 96)
-            : n;
 
     /// <summary>
     /// Reads what the Proxy page asks to block: one address, or an IPv6 /64 as its history shows it.

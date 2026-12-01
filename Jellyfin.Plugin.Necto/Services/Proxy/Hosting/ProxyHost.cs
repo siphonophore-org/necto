@@ -63,7 +63,7 @@ public sealed class ProxyHost : IAsyncDisposable
         var runtime = holder.Current;
         var listener = runtime.Listener;
         var config = new ProxyConfigProvider(runtime);
-        var gate = new ConnectionGate(holder, options.ConnectionFilters);
+        var gate = new ConnectionGate(holder, options.ConnectionFilters, options.Time) { RequestWait = options.RequestWait };
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
         {
@@ -92,6 +92,7 @@ public sealed class ProxyHost : IAsyncDisposable
         builder.Services.AddSingleton(options.AccessRecorder ?? NullAccessRecorder.Instance);
         builder.Services.AddSingleton(options.FailureTracker ?? NullFailureTracker.Instance);
         builder.Services.AddSingleton(options.LocalTraffic);
+        builder.Services.AddSingleton(options.Time);
         builder.Services.AddSingleton<IProxyConfigProvider>(config);
         builder.Services.AddSingleton<IForwarderHttpClientFactory, ProxyHttpClientFactory>();
         builder.Services.AddReverseProxy().AddTransforms(ConfigureTransforms);
@@ -161,8 +162,8 @@ public sealed class ProxyHost : IAsyncDisposable
     private static void ConfigureTransforms(Yarp.ReverseProxy.Transforms.Builder.TransformBuilderContext context)
     {
         // The proxy's own forwarding headers replace anything the client sent, so a client cannot claim a LAN address.
+        // X-Forwarded-For and X-Real-IP are set below, where a relay's visitors get the stand-in address.
         context.UseDefaultForwarders = false;
-        context.AddXForwardedFor(action: ForwardedTransformActions.Set);
         context.AddXForwardedProto(action: ForwardedTransformActions.Set);
         context.AddXForwardedHost(action: ForwardedTransformActions.Set);
         context.AddRequestHeaderRemove("Forwarded");
@@ -178,11 +179,15 @@ public sealed class ProxyHost : IAsyncDisposable
         context.AddRequestTransform(t =>
         {
             var headers = t.ProxyRequest.Headers;
+            headers.Remove("X-Forwarded-For");
             headers.Remove("X-Real-IP");
             var ip = t.HttpContext.Connection.RemoteIpAddress;
             if (ip is not null)
             {
-                headers.TryAddWithoutValidation("X-Real-IP", NetworkClassifier.Normalize(ip).ToString());
+                // A relay hides the visitor, so the service hears an internet address and applies its remote rules.
+                var shown = t.HttpContext.RequestServices.GetRequiredService<ProxyRuntimeHolder>().Current.Classifier.Forwarded(ip).ToString();
+                headers.TryAddWithoutValidation("X-Forwarded-For", shown);
+                headers.TryAddWithoutValidation("X-Real-IP", shown);
             }
 
             return ValueTask.CompletedTask;

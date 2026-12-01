@@ -1,6 +1,9 @@
 using System;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
+using Jellyfin.Plugin.Necto.Services.Ddns;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 
@@ -16,8 +19,9 @@ public static class CountryRules
     /// <param name="databaseLoaded">Whether the location database is available.</param>
     /// <param name="countryCode">The two-letter country of the address, empty when the database does not know it.</param>
     /// <param name="serverCountry">The two-letter country this server is in, empty while unknown.</param>
+    /// <param name="unplaceable">Whether the address hides where its visitor is, as <see cref="CannotPlace"/> tells.</param>
     /// <returns>True to allow.</returns>
-    public static bool Allows(ProxyOptions options, bool databaseLoaded, string countryCode, string serverCountry = "")
+    public static bool Allows(ProxyOptions options, bool databaseLoaded, string countryCode, string serverCountry = "", bool unplaceable = false)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (options.CountryMode == CountryRuleMode.Off)
@@ -28,6 +32,13 @@ public static class CountryRules
         if (!databaseLoaded)
         {
             return !options.BlockWithoutDatabase;
+        }
+
+        // A tunnelling or reserved address could carry a visitor from anywhere past the rule. Until the server's
+        // country is known the default rule cuts nobody off, these included.
+        if (unplaceable)
+        {
+            return options.CountryMode == CountryRuleMode.ServerCountry && string.IsNullOrEmpty(serverCountry);
         }
 
         if (string.IsNullOrEmpty(countryCode))
@@ -45,6 +56,41 @@ public static class CountryRules
         }
 
         return options.CountryMode == CountryRuleMode.Block ? !listed : listed;
+    }
+
+    /// <summary>
+    /// Whether an internet address hides where its visitor is: neither public nor in a range a private network or a
+    /// VPN hands out. Teredo, 6to4 and NAT64 around a private address, documentation and other reserved ranges are,
+    /// while 6to4 and NAT64 around a public address are placed by that address.
+    /// </summary>
+    /// <param name="address">The client address.</param>
+    /// <returns>True when no country can be told for it.</returns>
+    public static bool CannotPlace(IPAddress address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        var ip = NetworkClassifier.Normalize(address);
+        return !IPAddressClassifier.IsPublic(ip) && !IsPrivateUse(ip);
+    }
+
+    // The ranges a home network, a VPN such as Tailscale, or a link hands out. The database never knows them, and
+    // a visitor from one is someone the administrator let in.
+    private static bool IsPrivateUse(IPAddress ip)
+    {
+        if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            return IPAddress.IsLoopback(ip) || ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6UniqueLocal;
+        }
+
+        return ip.GetAddressBytes() switch
+        {
+            [10, ..] => true,
+            [127, ..] => true,
+            [100, >= 64 and <= 127, ..] => true,
+            [169, 254, ..] => true,
+            [172, >= 16 and <= 31, ..] => true,
+            [192, 168, ..] => true,
+            _ => false
+        };
     }
 
     /// <summary>

@@ -35,4 +35,10 @@ public sealed class ProxyHostOptions
 
     /// <summary>Gets what notices every visitor looking local.</summary>
     public LocalTrafficWatch LocalTraffic { get; init; } = new();
+
+    /// <summary>Gets the clock the proxy's waits, rate limits and stalled writes follow.</summary>
+    public System.TimeProvider Time { get; init; } = System.TimeProvider.System;
+
+    /// <summary>Gets how long an internet request waits for a slot before it is refused.</summary>
+    public System.TimeSpan RequestWait { get; init; } = ConnectionGate.DefaultRequestWait;
 }

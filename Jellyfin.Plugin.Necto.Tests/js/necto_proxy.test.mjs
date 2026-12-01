@@ -359,7 +359,7 @@ test('Troubleshooting holds only the Proxy and DDNS rows, one Reset per DDNS rec
     assert.equal(section.querySelector('.stolon-definition-list, pre'), null);
     assert.equal(section.querySelector('[data-action="undo"]'), null);
     assert.deepEqual(Array.prototype.map.call(section.querySelectorAll('[data-action]'), function (b) { return b.getAttribute('data-action'); }),
-        ['task-external', 'task-certificates', 'task-locations', 'reach', 'restart', 'reset', 'clear', 'copy-recovery']);
+        ['task-external', 'task-certificates', 'task-locations', 'reach', 'add-relay', 'restart', 'reset', 'clear', 'copy-recovery']);
     assert.deepEqual(texts(section, '.stolon-subsection-title'), ['Scheduled tasks', 'Repairs']);
     assert.equal(section.querySelector('[data-action="reset"]').closest('.stolon-reset-row').querySelector('.stolon-reset-info > div').textContent, 'Reset the proxy settings');
     assert.deepEqual(texts(view.querySelector('[data-tool="ddns"]'), '.stolon-subsection-title'), ['Scheduled tasks', 'Repairs']);
@@ -368,6 +368,91 @@ test('Troubleshooting holds only the Proxy and DDNS rows, one Reset per DDNS rec
     assert.equal(ddns.querySelector('[data-action="update-now"]'), null);
     assert.equal(ddns.querySelector('select'), null);
     assert.deepEqual(texts(ddns, '[data-record] .stolon-reset-info > div:first-child'), ['home.example.com', 'media.example.com']);
+});
+
+// openTroubleshooting
+// Shows Troubleshooting with the Proxy on, over a status and settings, and gives its Proxy section.
+//
+// Inputs
+// status [object]: The answer from Proxy/Status.
+// settings [object]: The answer from Proxy/Settings.
+//
+// Output
+// [object]: page, dom, and section.
+async function openTroubleshooting(status, settings) {
+    var page = installPage({ config: { Proxy: { Enabled: true } } });
+    var dom = page.dom;
+    var view = pageView(dom, [dom.el('div', { id: 'troubleshootingSections' })]);
+    dom.document.documentElement.appendChild(view);
+    routeApi(page, {
+        'GET Proxy/Status': Object.assign({ Running: true, Reachability: {} }, status),
+        'GET Proxy/Settings': settings || { Enabled: true, Advanced: {} },
+        'GET Ddns/Records': { Records: [] }
+    });
+    var mod = await loadScript('necto_troubleshooting.js');
+    mod.default(view);
+    view.dispatchEvent(new globalThis.CustomEvent('viewshow'));
+    await settle();
+    return { page: page, dom: dom, section: view.querySelector('[data-tool="proxy"]') };
+}
+
+test('Troubleshooting offers a relay address only while most visitors look local, filled with the suggestion', async function () {
+    var quiet = await openTroubleshooting({ EveryoneLooksLocal: false });
+    assert.ok(quiet.section.querySelector('[data-role="relay-row"]').classList.contains('stolon-hidden'));
+
+    var hidden = await openTroubleshooting({ EveryoneLooksLocal: true, SuspectedRelay: '172.17.0.1', RelaySuggestion: '172.18.0.1' });
+    var row = hidden.section.querySelector('[data-role="relay-row"]');
+    assert.ok(!row.classList.contains('stolon-hidden'));
+    assert.equal(row.querySelector('input').value, '172.18.0.1');
+    assert.match(row.querySelector('.fieldDescription').textContent, /Most visitors arrive from 172\.17\.0\.1\./);
+});
+
+test('Add relay address asks first, then adds the address to the relay addresses and keeps the lists', async function () {
+    var opened = await openTroubleshooting(
+        { EveryoneLooksLocal: true, SuspectedRelay: '127.0.0.1', RelaySuggestion: '127.0.0.1' },
+        { Enabled: true, Advanced: { RelayAddresses: ['10.0.0.9'], BlockedAddresses: ['203.0.113.0/24'], Countries: ['CN'] } });
+    opened.section.querySelector('[data-action="add-relay"]').click();
+    await settle(50);
+
+    var dialog = dialogText(opened.dom);
+    assert.equal(dialog.title, 'Add 127.0.0.1 as a relay address');
+    assert.match(dialog.body, /Country rules and the block list skip them/);
+    clickDialogButton(opened.dom, 'Add');
+    await settle(50);
+    var body = JSON.parse(posts(opened, 'Proxy/Settings')[0].data);
+    assert.deepEqual(body.Advanced.RelayAddresses, ['10.0.0.9', '127.0.0.1']);
+    assert.deepEqual([body.LoadedBlockedAddresses, body.LoadedCountries], [['203.0.113.0/24'], ['CN']]);
+    assert.deepEqual(body.Routes, []);
+});
+
+test('addRelay adds a new address once and leaves the rest of the settings alone', async function () {
+    var sections = await loadScript('necto_proxy_sections.js');
+    assert.deepEqual(sections.addRelay({ KeepAliveSeconds: 30 }, ' 172.17.0.1 '), { KeepAliveSeconds: 30, RelayAddresses: ['172.17.0.1'] });
+    assert.equal(sections.addRelay({ RelayAddresses: ['172.17.0.1'] }, '172.17.0.1'), null);
+    assert.equal(sections.addRelay({}, ''), null);
+});
+
+test('the Checks tab names the relay addresses and what skips them, and nothing without one', async function () {
+    var bag = await strings();
+    var sections = await loadScript('necto_proxy_sections.js');
+    assert.deepEqual(sections.relayItems(['172.17.0.1', 'fd00::/8'], bag.t), [
+        { label: 'Relay addresses', value: '172.17.0.1, fd00::/8' },
+        { label: 'Skipped for relays', value: 'Country rules and the block list' }
+    ]);
+    assert.deepEqual(sections.relayItems([], bag.t), []);
+    assert.deepEqual(sections.relayItems(null, bag.t), []);
+});
+
+test('the Proxy settings hold Relay addresses beside Trusted networks, and a notice says while Jellyfin setup is unfinished', async function () {
+    var bag = await strings();
+    var sections = await loadScript('necto_proxy_sections.js');
+    var jellyfin = sections.advancedSpecs().find(function (s) { return s.title === 'LabelJellyfin'; });
+    assert.deepEqual(jellyfin.fields.map(function (f) { return f.key; }), ['JellyfinLoopbackOnly', 'TrustedNetworks', 'RelayAddresses']);
+
+    var proxy = await loadScript('necto_proxy.js');
+    var texts = proxy.notices({ Enabled: true, SetupComplete: false }, bag.t).map(function (n) { return n.text; });
+    assert.ok(texts.some(function (text) { return /setup is not finished/.test(text); }));
+    assert.deepEqual(proxy.notices({ Enabled: true, SetupComplete: true }, bag.t), []);
 });
 
 test('the Checks tab of the Proxy page lists what the proxy runs with in a table with no search', async function () {
@@ -621,12 +706,12 @@ test('the country rule note names the server country, warns while the database i
     assert.match(sections.locationNote('City', t), /130 MB/);
 });
 
-test('a reset keeps the trusted networks, block list and country rules, and lists what goes back', async function () {
+test('a reset keeps the trusted networks, relay addresses, block list and country rules, and lists what goes back', async function () {
     var sections = await loadScript('necto_proxy_sections.js');
-    var stored = { HttpsPort: 8443, KeepAliveSeconds: 30, TrustedNetworks: ['100.64.0.0/10'], BlockedAddresses: ['203.0.113.0/24'], CountryMode: 'Block', Countries: ['CN'], HstsEnabled: null };
+    var stored = { HttpsPort: 8443, KeepAliveSeconds: 30, TrustedNetworks: ['100.64.0.0/10'], RelayAddresses: ['172.17.0.1'], BlockedAddresses: ['203.0.113.0/24'], CountryMode: 'Block', Countries: ['CN'], HstsEnabled: null };
 
     assert.deepEqual(sections.resetChanges(stored).map(function (c) { return c.key; }), ['HttpsPort', 'KeepAliveSeconds']);
-    assert.deepEqual(sections.resetAdvanced(stored), { TrustedNetworks: ['100.64.0.0/10'], BlockedAddresses: ['203.0.113.0/24'], CountryMode: 'Block', Countries: ['CN'] });
+    assert.deepEqual(sections.resetAdvanced(stored), { TrustedNetworks: ['100.64.0.0/10'], RelayAddresses: ['172.17.0.1'], BlockedAddresses: ['203.0.113.0/24'], CountryMode: 'Block', Countries: ['CN'] });
     assert.deepEqual(sections.resetChanges({}), []);
 });
 
@@ -726,7 +811,7 @@ test('Reset to defaults in Troubleshooting lists what goes back and keeps the li
 
     var dialog = dialogText(dom);
     assert.equal(dialog.title, 'Reset the proxy settings');
-    assert.match(dialog.body, /trusted networks, block list and country rules stay/);
+    assert.match(dialog.body, /trusted networks, relay addresses, block list and country rules stay/);
     clickDialogButton(dom, 'Reset');
     await settle(50);
     var body = JSON.parse(posts(opened, 'Proxy/Settings')[0].data);

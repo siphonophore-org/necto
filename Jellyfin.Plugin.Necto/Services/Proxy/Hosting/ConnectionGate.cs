@@ -13,10 +13,14 @@ namespace Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
 /// Runs on every new connection before TLS: caps open internet connections per address, per /56 and /48 and in
 /// total, and applies the connection filters. A refused connection is closed without a handshake, so it costs
 /// almost nothing. Open internet connections are remembered, so a new ban or rule also closes the ones it now
-/// refuses. It also caps internet requests in flight per address group, which HTTP/2 would otherwise multiply.
+/// refuses. It also caps internet requests in flight per address group, /56 and /48, which HTTP/2 would otherwise
+/// multiply, and in all for each service, so the local network always keeps connections to it.
 /// </summary>
 public sealed class ConnectionGate : IDisposable
 {
+    /// <summary>How long a request waits for a slot before it is refused, so a burst such as a page of images gets through.</summary>
+    public static readonly TimeSpan DefaultRequestWait = TimeSpan.FromSeconds(5);
+
     // Concurrent sign-in requests per address group, and per IPv6 /56 and /48. Each request in flight when a ban
     // lands gets its guess, so these caps keep a client that opens many at once, or spreads them over many /64s,
     // to a few guesses past one ban.
@@ -24,22 +28,29 @@ public sealed class ConnectionGate : IDisposable
     private const int MaxSignInsPerSite = 4;
     private const int MaxSignInsPerNetwork = 8;
 
-    // Requests in flight per address group, /56 and /48, as a multiple of each one's connection cap. Generous, so
-    // a household streaming over HTTP/2 never meets it, while one address never holds its connection cap times the
-    // streams each connection allows.
+    // Requests in flight per address group, /56 and /48, as a multiple of each one's connection cap. The tighter
+    // share of the service's connections below applies too.
     private const int RequestsPerConnection = 4;
+
+    // One address group may hold a sixteenth of a service's connections, never fewer than this, so a household with
+    // a few players and their sessions open still loads a page.
+    private const int MinGroupRequests = 8;
 
     private static readonly int[] _signInLimits = { MaxSignInsPerGroup, MaxSignInsPerSite, MaxSignInsPerNetwork };
     private readonly ProxyRuntimeHolder _holder;
     private readonly IReadOnlyList<IConnectionFilter> _filters;
+    private readonly TimeProvider _time;
     private readonly ConcurrentDictionary<IPAddress, int> _open = new();
     private readonly ConcurrentDictionary<IPAddress, int> _openWide = new();
     private readonly ConcurrentDictionary<IPAddress, int> _openNetwork = new();
     private readonly ConcurrentDictionary<IPAddress, int> _requests = new();
     private readonly ConcurrentDictionary<IPAddress, int> _requestsWide = new();
     private readonly ConcurrentDictionary<IPAddress, int> _requestsNetwork = new();
+    private readonly ConcurrentDictionary<string, int> _requestsCluster = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, int> _signIns = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<ConnectionContext, LiveConnection> _live = new();
+    private TaskCompletionSource _freed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _waiting;
     private int _internet;
     private long _sequence;
 
@@ -48,10 +59,12 @@ public sealed class ConnectionGate : IDisposable
     /// </summary>
     /// <param name="holder">The runtime holder.</param>
     /// <param name="filters">The connection filters.</param>
-    public ConnectionGate(ProxyRuntimeHolder holder, IEnumerable<IConnectionFilter> filters)
+    /// <param name="time">The clock a waiting request's deadline follows, the system's when null.</param>
+    public ConnectionGate(ProxyRuntimeHolder holder, IEnumerable<IConnectionFilter> filters, TimeProvider? time = null)
     {
         _holder = holder;
         _filters = filters.ToList();
+        _time = time ?? TimeProvider.System;
         _holder.Changed += OnRuntimeChanged;
 
         // Built before the proxy listens, so saved bans and the like hold from the first connection.
@@ -69,6 +82,9 @@ public sealed class ConnectionGate : IDisposable
 
     /// <summary>Gets the number of open internet connections.</summary>
     public int InternetConnections => Volatile.Read(ref _internet);
+
+    /// <summary>Gets or sets how long a request waits for a slot before it is refused.</summary>
+    public TimeSpan RequestWait { get; set; } = DefaultRequestWait;
 
     /// <summary>
     /// Kestrel connection middleware entry point.
@@ -118,7 +134,7 @@ public sealed class ConnectionGate : IDisposable
         }
 
         var keys = ClientKeys.For(address);
-        if (!TryEnterAll(keys, runtime.Options))
+        if (!TryEnterAll(keys, runtime.Options, runtime.Classifier.IsRelay(address)))
         {
             foreach (var filter in _filters)
             {
@@ -203,54 +219,143 @@ public sealed class ConnectionGate : IDisposable
     }
 
     /// <summary>
-    /// Takes a request slot for an internet client, under its address group and, for IPv6, its /56 and /48.
+    /// Takes a request slot for an internet client, under its address group, for IPv6 its /56 and /48, and the
+    /// service's share for the internet. A client over a limit waits up to <see cref="RequestWait"/> for a slot to
+    /// free, so a burst gets through while a client holding its share is refused.
     /// </summary>
     /// <param name="address">The normalized address.</param>
     /// <param name="keys">The keys the gate kept on the connection, or null to work them out.</param>
-    /// <param name="options">The options in force.</param>
-    /// <returns>The keys to release with <see cref="ExitRequest"/>, or null when the client has too many in flight.</returns>
-    internal ClientKeys? TryEnterRequest(IPAddress address, ClientKeys? keys, ProxyOptions options)
+    /// <param name="limits">The limits for the client and the service, from <see cref="RequestLimits"/>.</param>
+    /// <param name="cancellationToken">Ends the wait when the request goes away.</param>
+    /// <returns>The slot to release with <see cref="ExitRequest"/>, or null when none freed in time.</returns>
+    internal async ValueTask<RequestSlot?> EnterRequestAsync(IPAddress address, ClientKeys? keys, RequestCaps limits, CancellationToken cancellationToken)
     {
         keys ??= ClientKeys.For(address);
-        var perAddress = options.MaxConnectionsPerIp;
-        if (!TryCount(_requests, keys.Group, RequestLimit(perAddress)))
+        if (TryEnterRequest(address, keys, limits) is { } slot)
+        {
+            return slot;
+        }
+
+        if (RequestWait <= TimeSpan.Zero)
         {
             return null;
         }
 
-        if (keys.Wide is { } wide && !TryCount(_requestsWide, wide, RequestLimit(WideLimit(perAddress, options.MaxConnections))))
+        Interlocked.Increment(ref _waiting);
+        try
+        {
+            using var deadline = new CancellationTokenSource(RequestWait, _time);
+            using var both = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, cancellationToken);
+            while (true)
+            {
+                // The signal is read before trying, so a slot freed between the try and the wait still wakes it.
+                var freed = Volatile.Read(ref _freed).Task;
+                if (TryEnterRequest(address, keys, limits) is { } taken)
+                {
+                    return taken;
+                }
+
+                try
+                {
+                    await freed.WaitAsync(both.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    return null;
+                }
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _waiting);
+        }
+    }
+
+    /// <summary>
+    /// Takes a request slot at once, as <see cref="EnterRequestAsync"/> does without waiting.
+    /// </summary>
+    /// <param name="address">The normalized address.</param>
+    /// <param name="keys">The keys the gate kept on the connection, or null to work them out.</param>
+    /// <param name="limits">The limits for the client and the service.</param>
+    /// <returns>The slot to release with <see cref="ExitRequest"/>, or null when the client or the service is at a limit.</returns>
+    internal RequestSlot? TryEnterRequest(IPAddress address, ClientKeys? keys, RequestCaps limits)
+    {
+        keys ??= ClientKeys.For(address);
+        if (!TryCount(_requests, keys.Group, limits.Group))
+        {
+            return null;
+        }
+
+        if (keys.Wide is { } wide && !TryCount(_requestsWide, wide, limits.Wide))
         {
             Release(_requests, keys.Group);
             return null;
         }
 
-        if (keys.Network is { } network && !TryCount(_requestsNetwork, network, RequestLimit(NetworkLimit(perAddress, options.MaxConnections))))
+        if (keys.Network is { } network && !TryCount(_requestsNetwork, network, limits.Network))
         {
             Release(_requestsWide, keys.Wide!);
             Release(_requests, keys.Group);
             return null;
         }
 
-        return keys;
+        if (!TryCount(_requestsCluster, limits.Cluster, limits.ClusterLimit))
+        {
+            ReleaseRequestTiers(keys);
+            return null;
+        }
+
+        return new RequestSlot(keys, limits.Cluster);
     }
 
     /// <summary>
-    /// Releases a request slot taken by <see cref="TryEnterRequest"/>.
+    /// Releases a request slot, and wakes the requests waiting for one.
     /// </summary>
-    /// <param name="keys">The keys it returned.</param>
-    internal void ExitRequest(ClientKeys keys)
+    /// <param name="slot">The slot taken.</param>
+    internal void ExitRequest(RequestSlot slot)
     {
-        Release(_requests, keys.Group);
-        if (keys.Wide is { } wide)
+        ArgumentNullException.ThrowIfNull(slot);
+        ReleaseRequestTiers(slot.Keys);
+        Release(_requestsCluster, slot.Cluster);
+        if (Volatile.Read(ref _waiting) > 0)
         {
-            Release(_requestsWide, wide);
-        }
-
-        if (keys.Network is { } network)
-        {
-            Release(_requestsNetwork, network);
+            Interlocked.Exchange(ref _freed, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
         }
     }
+
+    /// <summary>
+    /// Works out the request limits for an internet client of one service. The service keeps a quarter of its
+    /// connections for the local network. One address group may hold a sixteenth of them, at least 8, a /56 twice
+    /// that and a /48 four times, each also within four times its connection cap. A relay, which carries every
+    /// visitor behind it, may hold the whole internet share.
+    /// </summary>
+    /// <param name="options">The options in force.</param>
+    /// <param name="cluster">The service's cluster id, as the route header names it.</param>
+    /// <param name="connections">The most connections the proxy opens to the service.</param>
+    /// <param name="relay">Whether the client is a relay address.</param>
+    /// <returns>The limits, where 0 is none.</returns>
+    internal static RequestCaps RequestLimits(ProxyOptions options, string cluster, int connections, bool relay = false)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var share = ClusterLimit(connections);
+        if (relay)
+        {
+            return new RequestCaps(share, share, share, cluster, share);
+        }
+
+        var perAddress = options.MaxConnectionsPerIp;
+        var group = Within(Math.Max(MinGroupRequests, connections / 16), RequestLimit(perAddress), share);
+        var wide = Within(group * 2, RequestLimit(WideLimit(perAddress, options.MaxConnections)), share);
+        var network = Within(group * 4, RequestLimit(NetworkLimit(perAddress, options.MaxConnections)), share);
+        return new RequestCaps(group, wide, network, cluster, share);
+    }
+
+    /// <summary>
+    /// The internet's share of a service's connections, three quarters, so the local network always keeps the rest.
+    /// </summary>
+    /// <param name="connections">The most connections the proxy opens to the service.</param>
+    /// <returns>The share, at least 1, or 0 for no limit when the service has none.</returns>
+    internal static int ClusterLimit(int connections) => connections <= 0 ? 0 : Math.Max(1, connections * 3 / 4);
 
     /// <inheritdoc />
     public void Dispose()
@@ -273,6 +378,9 @@ public sealed class ConnectionGate : IDisposable
     }
 
     private static int RequestLimit(int connections) => connections <= 0 ? 0 : connections * RequestsPerConnection;
+
+    // The smallest of a value and the caps that are set, where 0 is no cap.
+    private static int Within(int value, params int[] caps) => caps.Where(c => c > 0).Aggregate(value, Math.Min);
 
     private static IEnumerable<(string Key, int Limit)> SignInTiers(IPAddress address)
         => NetworkClassifier.TierKeys(address).Select((key, i) => (key, _signInLimits[i]));
@@ -312,9 +420,10 @@ public sealed class ConnectionGate : IDisposable
     private bool Allowed(IPAddress address, ProxyRuntime runtime, bool countries, bool record = true)
         => _filters.All(f => f.Allow(address, runtime, countries, record));
 
-    private bool TryEnterAll(ClientKeys keys, ProxyOptions options)
+    private bool TryEnterAll(ClientKeys keys, ProxyOptions options, bool relay)
     {
-        var perAddress = options.MaxConnectionsPerIp;
+        // A relay carries every visitor behind it, so one address's share would lock them all out. It gets the whole.
+        var perAddress = relay ? options.MaxConnections : options.MaxConnectionsPerIp;
         if (!TryCount(_open, keys.Group, perAddress))
         {
             return false;
@@ -405,6 +514,20 @@ public sealed class ConnectionGate : IDisposable
         }
     }
 
+    private void ReleaseRequestTiers(ClientKeys keys)
+    {
+        Release(_requests, keys.Group);
+        if (keys.Wide is { } wide)
+        {
+            Release(_requestsWide, wide);
+        }
+
+        if (keys.Network is { } network)
+        {
+            Release(_requestsNetwork, network);
+        }
+    }
+
     private void ExitAll(ClientKeys keys)
     {
         ReleaseTiers(keys);
@@ -442,6 +565,23 @@ public sealed class ConnectionGate : IDisposable
             _ => Network
         };
     }
+
+    /// <summary>
+    /// The limits one internet request is counted against, where 0 is none.
+    /// </summary>
+    /// <param name="Group">Requests in flight for the client's address group.</param>
+    /// <param name="Wide">Requests in flight for its IPv6 /56.</param>
+    /// <param name="Network">Requests in flight for its IPv6 /48.</param>
+    /// <param name="Cluster">The service's cluster id.</param>
+    /// <param name="ClusterLimit">Internet requests in flight for the service in all.</param>
+    internal sealed record RequestCaps(int Group, int Wide, int Network, string Cluster, int ClusterLimit);
+
+    /// <summary>
+    /// A request slot taken, to release when the request ends.
+    /// </summary>
+    /// <param name="Keys">The client's keys.</param>
+    /// <param name="Cluster">The service's cluster id.</param>
+    internal sealed record RequestSlot(ClientKeys Keys, string Cluster);
 
     // Keys is null for a connection that opened as local, which is not counted.
     private readonly record struct LiveConnection(IPAddress Address, ClientKeys? Keys, bool Countries, long Sequence)

@@ -102,7 +102,7 @@ public sealed class ProxyConfigProvider : IProxyConfigProvider
                     ActivityTimeout = o.TimeoutSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : request.ActivityTimeout
                 }
                 : request;
-            var connections = route.Options?.BackendConnections ?? JellyfinConnections;
+            var connections = ConnectionsOf(route);
             clusters.Add(Cluster(route.Id, route.Backend, own, connections));
 
             // YARP's activity timer only restarts when a read or write completes, and a paused player stops
@@ -115,6 +115,17 @@ public sealed class ProxyConfigProvider : IProxyConfigProvider
         }
 
         return clusters;
+    }
+
+    /// <summary>
+    /// The most connections each of a route's clusters opens to its service.
+    /// </summary>
+    /// <param name="route">The route.</param>
+    /// <returns>The route's own number, or <see cref="JellyfinConnections"/> when it sets none.</returns>
+    public static int ConnectionsOf(RuntimeRoute route)
+    {
+        ArgumentNullException.ThrowIfNull(route);
+        return route.Options?.BackendConnections ?? JellyfinConnections;
     }
 
     private static ClusterConfig Cluster(string id, Uri backend, ForwarderRequestConfig request, int connections) => new()

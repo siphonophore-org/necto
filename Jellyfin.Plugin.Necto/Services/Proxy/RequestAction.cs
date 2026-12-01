@@ -11,7 +11,7 @@ public enum RequestAction
     /// <summary>Close the connection without answering.</summary>
     Drop,
 
-    /// <summary>Answer 403.</summary>
+    /// <summary>Answer 403, with the reason as text when the decision gives one.</summary>
     Forbidden,
 
     /// <summary>Redirect to HTTPS.</summary>

@@ -707,6 +707,7 @@ export function notices(status, t) {
     if (status.DisableFlagPresent) out.push({ cls: 'stolon-warn', text: t.format('ProxyDisableFlagNotice', status.DisableFlagPath) });
     if (status.Error) out.push({ cls: 'stolon-error', text: status.Error });
     if (status.FolderProblem) out.push({ cls: 'stolon-error', text: status.FolderProblem });
+    if (status.Enabled && status.SetupComplete === false) out.push({ cls: 'stolon-warn', text: t.tr('ProxySetupNotice') });
     if (status.EveryoneLooksLocal) out.push({ cls: 'stolon-warn', text: t.tr('ProxyEveryoneLocalNotice') });
     if (status.JellyfinExposedAt) out.push({ cls: 'stolon-warn', text: t.format('ProxyExposedNotice', status.JellyfinExposedAt) });
     if (status.TakeoverError) out.push({ cls: 'stolon-error', text: status.TakeoverError });

@@ -56,21 +56,50 @@ public static class PathRules
     /// <returns>True for the API reference and its viewer.</returns>
     public static bool IsApiDocs(PathString path) => StartsWithAny(Collapse(path), _apiDocs);
 
-    /// <summary>Whether a path is Quick Connect sign-in, which answers a wrong secret with 404.</summary>
-    /// <param name="path">The base-relative path.</param>
-    /// <returns>True for Quick Connect sign-in.</returns>
-    public static bool IsQuickConnectSignIn(PathString path)
-        => Trim(Collapse(path)).Equals("/Users/AuthenticateWithQuickConnect", StringComparison.OrdinalIgnoreCase);
+    // Sign-ins that answer a wrong secret, code or PIN with 404: Quick Connect sign-in and its poll, and the
+    // password reset PIN.
+    private static readonly string[] _notFoundFailures =
+    {
+        "/Users/AuthenticateWithQuickConnect",
+        "/QuickConnect/Connect",
+        "/Users/ForgotPassword/Pin"
+    };
 
-    /// <summary>Whether a path is one of Jellyfin's sign-in endpoints.</summary>
+    // Every path read for failed sign-ins, beside the older /Users/{id}/Authenticate.
+    private static readonly string[] _signIns =
+    {
+        "/Users/AuthenticateByName",
+        "/Users/AuthenticateWithQuickConnect",
+        "/QuickConnect/Connect",
+        "/Users/ForgotPassword",
+        "/Users/ForgotPassword/Pin"
+    };
+
+    /// <summary>Whether a path is a sign-in that answers a wrong secret, code or PIN with 404.</summary>
     /// <param name="path">The base-relative path.</param>
-    /// <returns>True for password and Quick Connect sign-in.</returns>
+    /// <returns>True for Quick Connect sign-in and its poll, and the password reset PIN.</returns>
+    public static bool FailsAsNotFound(PathString path) => IsAny(Trim(Collapse(path)), _notFoundFailures);
+
+    /// <summary>Whether a path starts a Quick Connect request, which hands out a code to approve.</summary>
+    /// <param name="path">The base-relative path.</param>
+    /// <returns>True for Quick Connect's initiate.</returns>
+    public static bool IsQuickConnectInitiate(PathString path)
+        => Trim(Collapse(path)).Equals("/QuickConnect/Initiate", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a path polls a Quick Connect request for its approval.</summary>
+    /// <param name="path">The base-relative path.</param>
+    /// <returns>True for Quick Connect's connect.</returns>
+    public static bool IsQuickConnectPoll(PathString path)
+        => Trim(Collapse(path)).Equals("/QuickConnect/Connect", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a path is one of Jellyfin's sign-in endpoints, read for failed sign-ins.</summary>
+    /// <param name="path">The base-relative path.</param>
+    /// <returns>True for password and Quick Connect sign-in, Quick Connect's poll, and the password reset.</returns>
     public static bool IsSignIn(PathString path)
     {
         // Jellyfin's routing ignores a trailing slash, so the rules must too.
         var trimmed = Trim(Collapse(path));
-        if (trimmed.Equals("/Users/AuthenticateByName", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Equals("/Users/AuthenticateWithQuickConnect", StringComparison.OrdinalIgnoreCase))
+        if (IsAny(trimmed, _signIns))
         {
             return true;
         }
@@ -143,6 +172,9 @@ public static class PathRules
         var trimmed = value.TrimEnd('/');
         return trimmed.Length == value.Length ? path : new PathString(trimmed.Length == 0 ? "/" : trimmed);
     }
+
+    private static bool IsAny(PathString path, IEnumerable<string> paths)
+        => paths.Any(p => path.Equals(p, StringComparison.OrdinalIgnoreCase));
 
     private static bool StartsWithAny(PathString path, IEnumerable<string> prefixes)
         => prefixes.Any(p => path.StartsWithSegments(p, StringComparison.OrdinalIgnoreCase));

@@ -45,8 +45,9 @@ public class ProxySettingsTests
     {
         var o = ProxyOptions.From(new ProxyAdvancedSettings());
         // Lists compare by reference in a record, so they are checked separately.
-        Assert.Equal(ProxyOptions.Defaults, o with { TrustedNetworks = ProxyOptions.Defaults.TrustedNetworks, BlockedAddresses = ProxyOptions.Defaults.BlockedAddresses, Countries = ProxyOptions.Defaults.Countries });
+        Assert.Equal(ProxyOptions.Defaults, o with { TrustedNetworks = ProxyOptions.Defaults.TrustedNetworks, RelayAddresses = ProxyOptions.Defaults.RelayAddresses, BlockedAddresses = ProxyOptions.Defaults.BlockedAddresses, Countries = ProxyOptions.Defaults.Countries });
         Assert.Empty(o.TrustedNetworks);
+        Assert.Empty(o.RelayAddresses);
         Assert.Empty(o.Countries);
         Assert.Equal(80, o.HttpPort);
         Assert.Equal(443, o.HttpsPort);
@@ -99,6 +100,22 @@ public class ProxySettingsTests
         var s = new ProxySettings();
         s.Advanced.TrustedNetworks = new List<string> { "100.64.0.0/10", "10.1.2.3", "nope" };
         Assert.Single(Errors(s));
+    }
+
+    /// <summary>
+    /// Relay addresses are empty by default, cleaned on save, and each must be an address or CIDR block.
+    /// True: a typo is refused with its own message, and a fresh install treats no address as a relay.
+    /// False: a bad entry is saved and silently relays nothing, or a default relay hides the LAN.
+    /// </summary>
+    [Fact]
+    public void Validate_RelayAddresses()
+    {
+        Assert.Empty(new ProxyAdvancedSettings().RelayAddresses);
+        var s = new ProxySettings();
+        s.Advanced.RelayAddresses = new List<string> { " 172.17.0.1 ", "172.17.0.1", "fd00::/8", "gateway" };
+        ProxySettingsValidator.Normalize(s);
+        Assert.Equal(new[] { "172.17.0.1", "fd00::/8", "gateway" }, s.Advanced.RelayAddresses);
+        Assert.Equal("Relay address \"gateway\" is not an address or CIDR block.", Assert.Single(ProxySettingsValidator.Validate(s)));
     }
 
     /// <summary>

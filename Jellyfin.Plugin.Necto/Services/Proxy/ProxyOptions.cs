@@ -84,6 +84,9 @@ public sealed record ProxyOptions
     /// <summary>Gets extra networks treated like the LAN.</summary>
     public IReadOnlyList<string> TrustedNetworks { get; init; } = Array.Empty<string>();
 
+    /// <summary>Gets the addresses that relay internet visitors, which are treated as the internet. None by default.</summary>
+    public IReadOnlyList<string> RelayAddresses { get; init; } = Array.Empty<string>();
+
     /// <summary>Gets internet addresses that are always refused, as addresses or CIDR blocks.</summary>
     public IReadOnlyList<string> BlockedAddresses { get; init; } = Array.Empty<string>();
 
@@ -166,6 +169,7 @@ public sealed record ProxyOptions
             SameOriginFramesOnly = a.SameOriginFramesOnly ?? d.SameOriginFramesOnly,
             JellyfinLoopbackOnly = a.JellyfinLoopbackOnly ?? d.JellyfinLoopbackOnly,
             TrustedNetworks = (a.TrustedNetworks ?? new List<string>()).ToList(),
+            RelayAddresses = (a.RelayAddresses ?? new List<string>()).ToList(),
             BlockedAddresses = (a.BlockedAddresses ?? new List<string>()).ToList(),
             BanFailures = a.BanFailures ?? d.BanFailures,
             BanWindowMinutes = a.BanWindowMinutes ?? d.BanWindowMinutes,

@@ -50,6 +50,12 @@ public static class RequestPolicy
             return new RequestDecision(RequestAction.Drop);
         }
 
+        // Until the startup wizard is done, much more than /Startup lets a stranger take the server over.
+        if (!facts.Local && route.IsJellyfin && !runtime.SetupComplete)
+        {
+            return new RequestDecision(RequestAction.Forbidden, Value: Ddns.ServerText.Get(Siphonophore.Stolon.TranslationKeys.ProxyRefusedSetup));
+        }
+
         if (!facts.Local && route.IsJellyfin)
         {
             var path = PathRules.StripBase(facts.Path, runtime.BaseUrl);
