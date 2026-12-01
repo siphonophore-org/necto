@@ -32,7 +32,8 @@ public sealed class ProxySettingsChange : ProxySettings
             AcceptTerms = AcceptTerms,
             Routes = stored.Routes,
             Advanced = Advanced ?? new ProxyAdvancedSettings(),
-            Visitors = Visitors ?? new VisitorSettings()
+            Visitors = Visitors ?? new VisitorSettings(),
+            DismissedLocalSource = stored.DismissedLocalSource
         };
         var kept = stored.Advanced ?? new ProxyAdvancedSettings();
         merged.Advanced.BlockedAddresses = MergeList(kept.BlockedAddresses, LoadedBlockedAddresses, merged.Advanced.BlockedAddresses);

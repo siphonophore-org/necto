@@ -11,4 +11,5 @@ namespace Jellyfin.Plugin.Necto.Services.Proxy;
 /// <param name="Method">The HTTP method.</param>
 /// <param name="Path">The path, including Jellyfin's base URL.</param>
 /// <param name="Query">The raw query string.</param>
-public readonly record struct RequestFacts(bool Local, bool IsHttps, string Host, string Method, PathString Path, QueryString Query);
+/// <param name="UserAgent">The User-Agent header, or empty.</param>
+public readonly record struct RequestFacts(bool Local, bool IsHttps, string Host, string Method, PathString Path, QueryString Query, string UserAgent = "");

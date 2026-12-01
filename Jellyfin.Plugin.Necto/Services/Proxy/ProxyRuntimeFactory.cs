@@ -46,11 +46,11 @@ public static class ProxyRuntimeFactory
 
             if (route.IsJellyfin)
             {
-                routes.Add(new RuntimeRoute(route.Id, host, jellyfin.Backend, true, route.LocalOnly, RouteProfiles.ForJellyfin(route.Options), HostnameMatcher.Normalize(route.LocalHost)));
+                routes.Add(new RuntimeRoute(route.Id, host, jellyfin.Backend, true, route.LocalOnly, RouteProfiles.ForJellyfin(route.Options), HostnameMatcher.Normalize(route.LocalHost), route.HideFromSearch));
             }
             else if (ProxySettingsValidator.ParseUpstream(route.Upstream) is { } upstream)
             {
-                routes.Add(new RuntimeRoute(route.Id, host, upstream, false, route.LocalOnly, route.Options ?? new RouteOptions()));
+                routes.Add(new RuntimeRoute(route.Id, host, upstream, false, route.LocalOnly, route.Options ?? new RouteOptions(), HideFromSearch: route.HideFromSearch));
             }
         }
 

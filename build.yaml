@@ -32,6 +32,9 @@ changelog:
   - "The proxy caps internet requests per address and per service, ends stalled downloads, rate limits Quick Connect, and refuses internet requests to Jellyfin until its setup is finished"
   - "Relay addresses lists addresses that relay visitors, such as a Docker gateway. Visitors through them are never treated as local"
   - "The Dashboard map's help names only visitors or tunnels when only the proxy or the VPN is on"
+  - "Each proxy route hides from search engines unless Hide from search engines is turned off, with a no-index header, its own robots.txt, and search engine and AI crawlers refused"
+  - "The looks-local notice on the Proxy page can be dismissed, and stays away while visitors keep arriving from the same address"
+  - "Wildcard certificate notes that it keeps route names out of public certificate logs"
   fixed:
   - "With Only through the proxy on, every client was sent to the public name, so the web client broke at home and no one could sign in"
   - "A disabled user, or one outside their schedule or without remote access, could still use page stores and routes"

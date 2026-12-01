@@ -12,5 +12,8 @@ public enum BlockReason
     Country,
 
     /// <summary>It is banned for too many failed sign-ins.</summary>
-    Ban
+    Ban,
+
+    /// <summary>A search engine or AI crawler asked for a route kept from search engines.</summary>
+    Crawler
 }

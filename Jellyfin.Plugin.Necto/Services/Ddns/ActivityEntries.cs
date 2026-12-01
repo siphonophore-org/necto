@@ -112,7 +112,8 @@ public static class ActivityEntries
             [StolonTranslations.Get(TranslationKeys.DdnsActivityRefusedByCountryRules, language)] = Clamp(totals.Country),
             [StolonTranslations.Get(TranslationKeys.DdnsActivityRefusedByBans, language)] = Clamp(totals.Ban),
             [StolonTranslations.Get(TranslationKeys.DdnsActivityRefusedByBlockList, language)] = Clamp(totals.Address),
-            [StolonTranslations.Get(TranslationKeys.DdnsActivityRefusedByLimits, language)] = Clamp(totals.Limit)
+            [StolonTranslations.Get(TranslationKeys.DdnsActivityRefusedByLimits, language)] = Clamp(totals.Limit),
+            [StolonTranslations.Get(TranslationKeys.DdnsActivityRefusedAsCrawlers, language)] = Clamp(totals.Crawler)
         };
         var total = Clamp(totals.Total);
         var name = StolonTranslations.Get(total == 1 ? TranslationKeys.DdnsActivityConnectionsRefusedOne : TranslationKeys.DdnsActivityConnectionsRefusedMany, language);

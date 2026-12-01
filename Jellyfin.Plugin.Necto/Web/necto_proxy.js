@@ -175,7 +175,7 @@ export function certificateItems(status, shared, root) {
 // Output
 // [object]: The route.
 export function newRoute() {
-    return { Id: '', Enabled: true, Host: '', DdnsHostname: '', Upstream: '', LocalOnly: false, Certificate: { Mode: 'Automatic', Challenge: 'Auto', DnsRecordId: '', Path: '', KeyPath: '', Password: '' } };
+    return { Id: '', Enabled: true, Host: '', DdnsHostname: '', Upstream: '', LocalOnly: false, HideFromSearch: true, Certificate: { Mode: 'Automatic', Challenge: 'Auto', DnsRecordId: '', Path: '', KeyPath: '', Password: '' } };
 }
 
 // PROFILES
@@ -351,6 +351,7 @@ export function createRouteEditor(route, ctx) {
     });
     var upstream = nectoModule.createInputField({ label: t.tr('ProxyLabelUpstream'), field: 'Upstream', value: draft.Upstream, placeholder: 'http://192.168.1.20:8096', help: t.tr('ProxyUpstreamHelp') });
     var localOnly = nectoModule.createCheckboxField({ label: t.tr('ProxyLabelLocalOnly'), field: 'LocalOnly', checked: !!draft.LocalOnly, help: t.tr('ProxyLocalOnlyHelp') });
+    var hideSearch = nectoModule.createCheckboxField({ label: t.tr('ProxyLabelHideFromSearch'), field: 'HideFromSearch', checked: draft.HideFromSearch !== false, help: t.tr('ProxyHideFromSearchHelp') });
     var localHost = nectoModule.createInputField({ label: t.tr('ProxyLabelLocalAddress'), field: 'LocalHost', value: draft.LocalHost || '', placeholder: 'home.example.com', help: t.tr('ProxyLocalAddressHelp') });
 
     // A route to Jellyfin forwards with a preset, and a route to another service with each setting shown as it is.
@@ -541,7 +542,7 @@ export function createRouteEditor(route, ctx) {
     if (names.length) routePart.appendChild(ddnsNames.element);
     routePart.appendChild(subdomain.element);
     routePart.appendChild(host.element);
-    [enabled, target, upstream, localHost, localOnly].forEach(function (f) { routePart.appendChild(f.element); });
+    [enabled, target, upstream, localHost, localOnly, hideSearch].forEach(function (f) { routePart.appendChild(f.element); });
     var forwarding = nectoModule.createCollapsibleSection({ title: t.tr('ProxyHeaderForwarding'), icon: 'tune', collapsible: false, content: forwardingPart });
     forwarding.element.setAttribute('data-section', 'forwarding');
     var certPart = h('div', { class: 'stolon-stack' });
@@ -626,6 +627,7 @@ export function createRouteEditor(route, ctx) {
             out.Enabled = !!enabled.input.checked;
             out.Upstream = target.input.value === 'other' ? upstream.input.value.trim() : '';
             out.LocalOnly = !!localOnly.input.checked;
+            out.HideFromSearch = !!hideSearch.input.checked;
             out.LocalHost = target.input.value === 'other' ? '' : localHost.input.value.trim().toLowerCase();
             out.Options = readOptions(target.input.value !== 'other');
             out.Certificate = {
@@ -708,7 +710,7 @@ export function notices(status, t) {
     if (status.Error) out.push({ cls: 'stolon-error', text: status.Error });
     if (status.FolderProblem) out.push({ cls: 'stolon-error', text: status.FolderProblem });
     if (status.Enabled && status.SetupComplete === false) out.push({ cls: 'stolon-warn', text: t.tr('ProxySetupNotice') });
-    if (status.EveryoneLooksLocal) out.push({ cls: 'stolon-warn', text: t.tr('ProxyEveryoneLocalNotice') });
+    if (status.EveryoneLooksLocal && !status.LocalNoticeDismissed) out.push({ cls: 'stolon-warn', text: t.tr('ProxyEveryoneLocalNotice'), dismiss: 'Proxy/LocalNotice/Dismiss' });
     if (status.JellyfinExposedAt) out.push({ cls: 'stolon-warn', text: t.format('ProxyExposedNotice', status.JellyfinExposedAt) });
     if (status.TakeoverError) out.push({ cls: 'stolon-error', text: status.TakeoverError });
     return out;
@@ -800,7 +802,17 @@ export default function (view) {
         box.textContent = '';
         var list = notices(proxyStatus, t);
         list.forEach(function (n) {
-            box.appendChild(nectoModule.createBanner({ kind: n.cls.replace('stolon-', ''), text: n.text, dismissible: false }).element);
+            box.appendChild(nectoModule.createBanner({
+                kind: n.cls.replace('stolon-', ''),
+                text: n.text,
+                dismissible: !!n.dismiss,
+                onDismiss: n.dismiss ? function () {
+                    shared.request(n.dismiss, 'POST').then(function () {
+                        proxyStatus.LocalNoticeDismissed = true;
+                        shared.setVisible(box, notices(proxyStatus, t).length > 0 && !!proxyStatus.Enabled);
+                    }).catch(function () { report(t.tr('ErrorDismissNotice'), true); });
+                } : null
+            }).element);
         });
         shared.setVisible(box, list.length > 0 && !!proxyStatus.Enabled);
         showOff(!proxyStatus.Enabled);

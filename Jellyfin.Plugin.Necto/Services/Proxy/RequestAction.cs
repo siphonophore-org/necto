@@ -18,5 +18,11 @@ public enum RequestAction
     Redirect,
 
     /// <summary>Answer an ACME HTTP-01 challenge.</summary>
-    Challenge
+    Challenge,
+
+    /// <summary>Answer robots.txt, asking every crawler to stay away.</summary>
+    Robots,
+
+    /// <summary>Refuse a search engine or AI crawler that names itself.</summary>
+    Crawler
 }

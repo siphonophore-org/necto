@@ -43,6 +43,18 @@ public static class RequestPolicy
             return new RequestDecision(RequestAction.Drop);
         }
 
+        // A route kept from search engines answers robots.txt itself, for every client, and refuses crawlers that
+        // name themselves before they reach the service.
+        if (route.HideFromSearch && SearchEngines.IsRobotsPath(facts.Path))
+        {
+            return new RequestDecision(RequestAction.Robots);
+        }
+
+        if (route.HideFromSearch && !facts.Local && SearchEngines.IsCrawler(facts.UserAgent))
+        {
+            return new RequestDecision(RequestAction.Crawler);
+        }
+
         // Without forwarding headers honoured, Jellyfin would treat this client as local: no remote
         // access rules, no remote bitrate limit. Refuse until Jellyfin trusts the proxy.
         if (!facts.Local && route.IsJellyfin && !runtime.JellyfinTrustsForwarding)

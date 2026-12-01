@@ -29,6 +29,7 @@ Select a row to open the route in a sidecar, with its state badge beside the tit
 * **Answer for this route** turns the route on or off.
 * **Forward to** picks **Jellyfin** or **Another service**. **Service address** is the other service's `http` or `https` address and port, such as `http://192.168.1.20:8096`. Paths are forwarded as they come.
 * **Local network only** answers only the local network and **Trusted networks**. The internet gets nothing.
+* **Hide from search engines**, on by default, keeps search engines and AI crawlers away. See [Search Engines](#search-engines).
 * **Local address**, on a route to Jellyfin, is a second name that answers only the local network and **Trusted networks**, such as `home.example.com` beside `example.com`. See [Remote and Local Addresses](#remote-and-local-addresses).
 
 **Forwarding** sets how the route forwards.
@@ -88,7 +89,7 @@ One route to Jellyfin carries both of its addresses. **Host name** is the remote
 
 ## Wildcard Certificates
 
-**Wildcard certificate**, under **Let's Encrypt**, asks for one certificate that covers the route's domain and every name one level under it, such as `kelp.ink` and `*.kelp.ink`. The editor says so: "Covers kelp.ink and every name under it. Every route under kelp.ink uses this certificate."
+**Wildcard certificate**, under **Let's Encrypt**, asks for one certificate that covers the route's domain and every name one level under it, such as `kelp.ink` and `*.kelp.ink`. The editor says so: "Covers kelp.ink and every name under it, for every route under kelp.ink. It is more secure, since route names stay out of public certificate logs." Every certificate Let's Encrypt issues is published in the public Certificate Transparency logs, which scanners watch for new names. A wildcard shows only `*.kelp.ink` there, so names such as `home.kelp.ink` are never published.
 
 * Every other route under the domain, such as `app.kelp.ink`, uses it in place of its own, and its editor says "Uses the wildcard certificate of kelp.ink." A name two levels down, such as `a.b.kelp.ink`, is not covered and keeps its own.
 * A wildcard needs a DNS challenge. Let's Encrypt checks `_acme-challenge.kelp.ink` once for the domain and once for the wildcard, one after the other, so a provider that keeps one TXT value per name still works.
@@ -172,7 +173,7 @@ If you are already locked out:
 * **Bans** ban an internet address after **Ban after failures** failed Jellyfin sign-ins within **Count failures over (minutes)**, for **Ban length (minutes)**. A ban closes every connection from the address at once, and holds across restarts. Repeat offenders in one IPv6 network are banned by their /56 or /48. A NAT64 address, in `64:ff9b::/96`, counts as the IPv4 address inside it.
 * **Block list** refuses internet addresses and ranges before TLS starts.
 * **Rate limits** cap open internet connections per address and in total, requests in flight, sign-ins in flight, upload sizes, and slow readers. The local network is never capped. See [Request limits](#request-limits).
-* **Locations** refuse internet connections by country with the location database: **This server's country**, **Block these countries**, or **Allow only these countries**, with **Refuse unknown places** and **Refuse without the database**. NAT64 and 6to4 addresses are placed by the IPv4 address inside. While a rule is on and the database is loaded, an address no country can be told for, such as Teredo, documentation, or other reserved ranges, is refused whatever **Refuse unknown places** says. Private ranges such as `10.0.0.0/8`, `100.64.0.0/10`, `fd00::/8`, and link-local addresses are judged as unknown places, as before.
+* **Locations** refuse internet connections by country with the location database: **This server's country**, **Block these countries**, or **Allow only these countries**, with **Refuse unknown places** and **Refuse without the database**. NAT64 and 6to4 addresses are placed by the IPv4 address inside. While a rule is on and the database is loaded, an address no country can be told for, such as Teredo, documentation, or other reserved ranges, is refused whatever **Refuse unknown places** says. Private ranges such as `10.0.0.0/8`, `100.64.0.0/10`, `fd00::/8`, and link-local addresses are judged as unknown places.
 * **Trusted networks** are treated like the local network.
 * **Relay addresses** are treated as the internet. See [When Visitors Look Local](#when-visitors-look-local).
 * On a Jellyfin route, Jellyfin's startup wizard and API docs are refused from the internet. Until Jellyfin's startup wizard is finished, every internet request to a Jellyfin route is refused with 403 and the reason, and the Proxy page shows a notice. Finish the setup from your home network.
@@ -180,6 +181,16 @@ If you are already locked out:
 * Quick Connect is kept to a human pace from the internet. One address may start 5 Quick Connect requests in 10 minutes and poll about once a second, with bursts of 5. An IPv6 /56 gets twice that and a /48 four times. Past it the proxy answers 429 with `Retry-After`.
 
 Every response drops the `Server`, `X-Powered-By`, and timing headers, and gets `nosniff`, a referrer policy, **Same origin frames only**, and **HSTS** for a route's name over HTTPS. Forwarding headers a client sends are replaced, so no client can claim a local address. A save that would block the administrator's own address or country is refused.
+
+### Search Engines
+
+A route with **Hide from search engines** on, the default for every route:
+
+* adds `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet` to every answer, so search engines leave it out of their results,
+* answers `/robots.txt` itself with `Disallow: /` for every crawler, in place of the service's own,
+* refuses internet requests from crawlers that name themselves in their User-Agent, such as Googlebot, Bingbot, GPTBot, ClaudeBot, CCBot, and Bytespider, with 403. Each shows on the **Visitors** tab as **Refused**, and the hourly **Connections refused** entry counts them as hiding from search engines.
+
+Link previews, such as Discord's or Slack's, still work. A crawler that pretends to be a browser is not refused, but the header still keeps what it finds out of results. Turn it off on a route meant to be found, such as one serving a public page.
 
 ### Request Limits
 
@@ -223,6 +234,8 @@ When that cannot be done, add the address they arrive from to **Relay addresses*
 * Jellyfin hears the visitor as `203.0.113.1`, a documentation address, in `X-Forwarded-For`, so it applies its remote access and remote bitrate rules.
 
 The block list and country rules cannot see the real address, so they skip relay addresses. **Checks** says so beside the relay addresses. Through a relay, Quick Connect's limits and the sign-ins in flight are shared by every visitor behind it too.
+
+**Dismiss** on the notice hides it while visitors keep arriving from that address, for when neither fix is possible, such as a tunnel that forwards connections without their addresses. The `proxy.visitors_hidden` event and the activity entry stop for it too. The notice shows again if another address starts hiding visitors.
 
 ## Visitors
 
@@ -319,7 +332,8 @@ Every route needs an administrator.
 | `POST /Proxy/Routes/{id}/Certificate` | Uploads a certificate, as `multipart/form-data` with `certificate`, `key`, and `password`. |
 | `POST /Proxy/Routes/{id}/Certificate/Request` | Orders a Let's Encrypt certificate at once. |
 | `POST /Proxy/Routes/{id}/Test` | Tests a route through the running proxy. |
-| `GET /Proxy/Status` | Describes the proxy, with `Limits`, the connection, upload, and timeout limits it runs with, `RelayAddresses`, `SetupComplete`, and while visitors look local `SuspectedRelay`, the address they arrive from. |
+| `GET /Proxy/Status` | Describes the proxy, with `Limits`, the connection, upload, and timeout limits it runs with, `RelayAddresses`, `SetupComplete`, and while visitors look local `SuspectedRelay`, the address they arrive from, with `LocalNoticeDismissed` once its notice is dismissed. |
+| `POST /Proxy/LocalNotice/Dismiss` | Dismisses the looks-local notice for the address visitors arrive from now. 409 while visitors do not look local. |
 | `POST /Proxy/Reachability` | Runs the check from outside. |
 | `POST /Proxy/Trust` and `POST /Proxy/Trust/Undo` | Trust the proxy in Jellyfin, and undo it. |
 | `POST /Proxy/Restart` | Restarts the proxy. |

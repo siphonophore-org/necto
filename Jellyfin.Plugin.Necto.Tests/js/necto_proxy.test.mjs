@@ -171,6 +171,17 @@ test('notices say how the proxy stands, leaving the DNS record to the route line
     assert.deepEqual(proxy.notices({ Enabled: false, CountryRule: 'Only visitors from United States can connect.' }, bag.t), []);
 });
 
+test('the looks-local notice can be dismissed and stays away once it is', async function () {
+    var bag = await strings();
+    var proxy = await loadScript('necto_proxy.js');
+    var local = proxy.notices({ Enabled: true, EveryoneLooksLocal: true, SuspectedRelay: '10.192.0.1' }, bag.t);
+    assert.equal(local.length, 1);
+    assert.equal(local[0].text, bag.t.tr('ProxyEveryoneLocalNotice'));
+    assert.equal(local[0].dismiss, 'Proxy/LocalNotice/Dismiss');
+    assert.deepEqual(proxy.notices({ Enabled: true, EveryoneLooksLocal: true, SuspectedRelay: '10.192.0.1', LocalNoticeDismissed: true }, bag.t), []);
+    assert.equal(proxy.notices({ Enabled: true, Error: 'Port 443 is in use.' }, bag.t)[0].dismiss, undefined);
+});
+
 test('rowAction unbans a ban, never blocks your network, and lets a country through', async function () {
     var proxy = await loadScript('necto_proxy.js');
     assert.deepEqual(proxy.rowAction({ Banned: true, Ip: '203.0.113.5' }), { action: 'unban', value: '203.0.113.5' });
@@ -207,6 +218,20 @@ test('certificateItems adds the self-signed root expiry and fingerprint', async 
     assert.ok(labels.indexOf('Root expires') >= 0);
     assert.equal(items.find(function (i) { return i.label === 'Root SHA-256'; }).value, 'AB:CD');
     assert.equal(proxy.certificateItems({ Certificate: { Loaded: true, Names: [] }, Acme: {} }, bag, null).some(function (i) { return i.label === 'Root SHA-256'; }), false);
+});
+
+test('the route editor hides a route from search engines unless it is turned off', async function () {
+    var bag = await strings();
+    var proxy = await loadScript('necto_proxy.js');
+    var ctx = { shared: bag, status: null, records: [], hostnames: [] };
+    var editor = proxy.createRouteEditor(ROUTES[0], ctx);
+    var box = editor.element.querySelector('[data-field="HideFromSearch"]');
+    assert.equal(box.checked, true);
+    assert.equal(editor.getValue().HideFromSearch, true);
+    box.checked = false;
+    assert.equal(editor.getValue().HideFromSearch, false);
+    assert.equal(proxy.createRouteEditor(Object.assign({}, ROUTES[0], { HideFromSearch: false }), ctx).getValue().HideFromSearch, false);
+    assert.equal(proxy.newRoute().HideFromSearch, true);
 });
 
 test('the route editor turns Request certificate off until the proxy can order one', async function () {
@@ -875,7 +900,7 @@ test('a route to Jellyfin takes a local address, a wildcard certificate names it
     assert.equal(field('LocalHost').value, 'home.kelp.ink');
     assert.equal(hidden(field('LocalHost')), false);
     assert.equal(field('Certificate.Wildcard').checked, true);
-    assert.match(field('Certificate.Wildcard').closest('.checkboxContainer, .inputContainer, div').parentNode.textContent, /Covers kelp\.ink and every name under it\. Every route under kelp\.ink uses this certificate\./);
+    assert.match(field('Certificate.Wildcard').closest('.checkboxContainer, .inputContainer, div').parentNode.textContent, /Covers kelp\.ink and every name under it, for every route under kelp\.ink\. It is more secure/);
     var value = editor.getValue();
     assert.deepEqual([value.LocalHost, value.Certificate.Wildcard], ['home.kelp.ink', true]);
     assert.equal(proxy.upstreamText(value, bag.t), 'Jellyfin, and home.kelp.ink at home');

@@ -31,6 +31,7 @@ public sealed class BlockFilter : IConnectionFilter
     private long _byBan;
     private long _byCountry;
     private long _byLimit;
+    private long _byCrawler;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BlockFilter"/> class.
@@ -65,7 +66,8 @@ public sealed class BlockFilter : IConnectionFilter
     {
         var totals = new RefusalTotals(Interlocked.Exchange(ref _byAddress, 0), Interlocked.Exchange(ref _byBan, 0), Interlocked.Exchange(ref _byCountry, 0))
         {
-            Limit = Interlocked.Exchange(ref _byLimit, 0)
+            Limit = Interlocked.Exchange(ref _byLimit, 0),
+            Crawler = Interlocked.Exchange(ref _byCrawler, 0)
         };
         if (totals.Total > 0)
         {
@@ -140,6 +142,13 @@ public sealed class BlockFilter : IConnectionFilter
     public void RecordLimited(IPAddress address) => Interlocked.Increment(ref _byLimit);
 
     /// <inheritdoc />
+    public void RecordCrawler(IPAddress address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        Record(address, BlockReason.Crawler, _geo.IsLoaded ? _geo.Lookup(address) : null);
+    }
+
+    /// <inheritdoc />
     public void Prepare() => _bans.Preload();
 
     private void Record(IPAddress address, BlockReason reason, GeoLocation? location)
@@ -151,6 +160,9 @@ public sealed class BlockFilter : IConnectionFilter
                 break;
             case BlockReason.Ban:
                 Interlocked.Increment(ref _byBan);
+                break;
+            case BlockReason.Crawler:
+                Interlocked.Increment(ref _byCrawler);
                 break;
             default:
                 Interlocked.Increment(ref _byCountry);
@@ -212,8 +224,11 @@ public readonly record struct RefusalTotals(long Address, long Ban, long Country
     /// <summary>Gets how many the connection limits refused, such as a full proxy or one address holding too many.</summary>
     public long Limit { get; init; }
 
+    /// <summary>Gets how many crawlers were refused on routes kept from search engines.</summary>
+    public long Crawler { get; init; }
+
     /// <summary>Gets every refusal counted.</summary>
-    public long Total => Address + Ban + Country + Limit;
+    public long Total => Address + Ban + Country + Limit + Crawler;
 
     /// <summary>
     /// Adds two periods together.
@@ -221,7 +236,7 @@ public readonly record struct RefusalTotals(long Address, long Ban, long Country
     /// <param name="a">One period.</param>
     /// <param name="b">The other.</param>
     /// <returns>The sum.</returns>
-    public static RefusalTotals operator +(RefusalTotals a, RefusalTotals b) => new(a.Address + b.Address, a.Ban + b.Ban, a.Country + b.Country) { Limit = a.Limit + b.Limit };
+    public static RefusalTotals operator +(RefusalTotals a, RefusalTotals b) => new(a.Address + b.Address, a.Ban + b.Ban, a.Country + b.Country) { Limit = a.Limit + b.Limit, Crawler = a.Crawler + b.Crawler };
 
     /// <summary>
     /// Adds another period to this one.
@@ -236,7 +251,7 @@ public readonly record struct RefusalTotals(long Address, long Ban, long Country
     /// <returns>The description, empty when nothing was refused.</returns>
     public string Describe()
     {
-        var parts = new List<string>(4);
+        var parts = new List<string>(5);
         if (Country > 0)
         {
             parts.Add(Country + " by the country rules");
@@ -255,6 +270,11 @@ public readonly record struct RefusalTotals(long Address, long Ban, long Country
         if (Limit > 0)
         {
             parts.Add(Limit + " by the connection limits");
+        }
+
+        if (Crawler > 0)
+        {
+            parts.Add(Crawler + " as search engine crawlers");
         }
 
         return string.Join(", ", parts);

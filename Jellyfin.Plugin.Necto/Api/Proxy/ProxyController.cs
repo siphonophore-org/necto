@@ -427,6 +427,29 @@ public class ProxyController : ControllerBase
         => Ok(_orchestrator.Restore(ServerText.Format(TranslationKeys.ProxyActivityUndoneBy, ActivityUser.NameOf(User)), restart: true, Caller.UserId(User)));
 
     /// <summary>
+    /// Hides the looks-local notice while visitors keep arriving from the address they arrive from now. It shows
+    /// again if another address starts hiding them.
+    /// </summary>
+    /// <returns>204, or 409 while visitors do not look local.</returns>
+    [HttpPost("LocalNotice/Dismiss")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult> DismissLocalNotice()
+    {
+        if (_proxy.LocalSource is not { } source)
+        {
+            return Conflict(Errors(Reply(TranslationKeys.ProxyErrorNothingToDismiss)));
+        }
+
+        using (await _settingsLock.EnterAsync().ConfigureAwait(false))
+        {
+            Save(Plugin.Instance!, s => s.DismissedLocalSource = source.ToString());
+        }
+
+        return NoContent();
+    }
+
+    /// <summary>
     /// Gives the root a device installs to trust the self-signed certificates.
     /// </summary>
     /// <returns>The root, or 404 while no route uses a self-signed certificate.</returns>

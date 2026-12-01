@@ -173,7 +173,7 @@ public sealed class ProxyPolicyMiddleware
         var host = HostnameMatcher.Normalize(request.Host.Host);
         var publicName = HostnameMatcher.IsPublicName(host) && runtime.IsConfiguredHost(host);
         _localTraffic.Observe(local, publicName, clientAddress, DateTime.UtcNow);
-        var facts = new RequestFacts(local, request.IsHttps, request.Host.Host, request.Method, request.Path, request.QueryString);
+        var facts = new RequestFacts(local, request.IsHttps, request.Host.Host, request.Method, request.Path, request.QueryString, request.Headers.UserAgent.ToString());
         var decision = RequestPolicy.Decide(runtime, facts, _challenges);
 
         // The connection was checked when it opened, but a client blocked or banned since then must not keep
@@ -207,6 +207,24 @@ public sealed class ProxyPolicyMiddleware
                 context.Response.StatusCode = StatusCodes.Status200OK;
                 context.Response.ContentType = "text/plain";
                 await context.Response.WriteAsync(decision.Value, context.RequestAborted).ConfigureAwait(false);
+                return;
+            case RequestAction.Robots:
+                context.Response.StatusCode = StatusCodes.Status200OK;
+                context.Response.ContentType = "text/plain; charset=utf-8";
+                context.Response.Headers[SearchEngines.HeaderName] = SearchEngines.NoIndex;
+                await context.Response.WriteAsync(SearchEngines.RobotsTxt, context.RequestAborted).ConfigureAwait(false);
+                return;
+            case RequestAction.Crawler:
+                if (clientAddress is not null)
+                {
+                    foreach (var filter in _gate.Filters)
+                    {
+                        filter.RecordCrawler(clientAddress);
+                    }
+                }
+
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                context.Response.Headers[SearchEngines.HeaderName] = SearchEngines.NoIndex;
                 return;
         }
 
@@ -246,6 +264,11 @@ public sealed class ProxyPolicyMiddleware
         context.Response.OnStarting(() =>
         {
             ApplySecurityHeaders(context, runtime);
+            if (route.HideFromSearch)
+            {
+                context.Response.Headers[SearchEngines.HeaderName] = SearchEngines.NoIndex;
+            }
+
             return Task.CompletedTask;
         });
 

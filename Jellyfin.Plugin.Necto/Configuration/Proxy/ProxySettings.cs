@@ -24,4 +24,10 @@ public class ProxySettings
 
     /// <summary>Gets or sets the visitor history settings, which the Dashboard map reads.</summary>
     public VisitorSettings Visitors { get; set; } = new();
+
+    /// <summary>
+    /// Gets or sets the local address the administrator dismissed the looks-local notice for, or empty. The notice
+    /// stays hidden while visitors keep arriving from it, and shows again if another address hides them.
+    /// </summary>
+    public string DismissedLocalSource { get; set; } = string.Empty;
 }

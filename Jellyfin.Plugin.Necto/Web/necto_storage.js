@@ -942,7 +942,7 @@ export default function (view) {
             });
             render();
         }).catch(function (err) {
-            return shared.errorText(err, t.tr('StorageErrorDismissNotice')).then(function (text) { shared.setStatus('storageCheckStatus', text, true); });
+            return shared.errorText(err, t.tr('ErrorDismissNotice')).then(function (text) { shared.setStatus('storageCheckStatus', text, true); });
         });
     }
 

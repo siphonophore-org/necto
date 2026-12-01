@@ -691,6 +691,7 @@ public sealed class ProxyManager : IAsyncDisposable
             FolderProblem = FolderAccess.Problem,
             EveryoneLooksLocal = _localTraffic.Suspected,
             SuspectedRelay = _localTraffic.Source?.ToString() ?? string.Empty,
+            LocalNoticeDismissed = LocalNoticeDismissed(settings, _localTraffic.Source),
             RelayAddresses = options.RelayAddresses.ToList(),
             SetupComplete = SetupComplete,
             CountryRule = DescribeCountryRule(options, _blocks.ServerCountry.Country),
@@ -866,8 +867,28 @@ public sealed class ProxyManager : IAsyncDisposable
     /// <summary>Gets a value indicating whether most visitors reach the proxy from one local address, such as a relay in front of it.</summary>
     public bool EveryoneLooksLocal => _localTraffic.Suspected;
 
+    /// <summary>Gets the local address most visitors arrive from while they look local, or null.</summary>
+    public IPAddress? LocalSource => _localTraffic.Source;
+
+    /// <summary>
+    /// Tells whether the administrator dismissed the looks-local notice for the address visitors arrive from now.
+    /// </summary>
+    /// <param name="settings">The proxy settings.</param>
+    /// <param name="source">The local address most visitors arrive from, or null.</param>
+    /// <returns>True when the notice was dismissed for that address.</returns>
+    public static bool LocalNoticeDismissed(ProxySettings settings, IPAddress? source)
+        => source is not null && settings is not null
+            && IPAddress.TryParse(settings.DismissedLocalSource, out var dismissed)
+            && NetworkClassifier.Normalize(dismissed).Equals(source);
+
     private void ReportEveryoneLooksLocal()
     {
+        // Dismissed for this address, so the administrator already knows and chose to leave it.
+        if (LocalNoticeDismissed(ReadSettings(), _localTraffic.Source))
+        {
+            return;
+        }
+
         _logger.LogWarning("Most visitors in the last hour came from one local address, so something in front of the proxy, such as rootless Docker, a tunnel or another proxy, may be hiding their addresses and bans, the block list and country rules cannot apply");
         _activity?.Log(
             ServerText.Get(TranslationKeys.ProxyActivityEveryoneLocal),

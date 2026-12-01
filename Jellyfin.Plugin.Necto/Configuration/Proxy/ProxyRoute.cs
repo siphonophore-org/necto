@@ -37,6 +37,12 @@ public class ProxyRoute
     /// <summary>Gets or sets a value indicating whether the route answers only the local network and trusted networks.</summary>
     public bool LocalOnly { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether search engines are kept away: every answer says not to index it, the
+    /// proxy answers robots.txt itself, and crawlers that name themselves are refused.
+    /// </summary>
+    public bool HideFromSearch { get; set; } = true;
+
     /// <summary>Gets or sets where the route's certificate comes from.</summary>
     public ProxyCertificateSettings Certificate { get; set; } = new();
 

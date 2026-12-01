@@ -28,6 +28,15 @@ public interface IConnectionFilter
     }
 
     /// <summary>
+    /// Notes a crawler refused on a route kept from search engines, so it shows in the visitor history. Filters
+    /// that keep no history ignore it.
+    /// </summary>
+    /// <param name="address">The normalized remote address.</param>
+    void RecordCrawler(IPAddress address)
+    {
+    }
+
+    /// <summary>
     /// Readies the filter before the proxy starts listening, such as reading saved bans, so its rules apply
     /// from the first connection.
     /// </summary>

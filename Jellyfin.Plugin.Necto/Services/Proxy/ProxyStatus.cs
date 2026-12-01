@@ -100,6 +100,9 @@ public sealed class ProxyStatus
     /// <summary>Gets or sets the local address most visitors arrive from while they look local, empty otherwise.</summary>
     public string SuspectedRelay { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets a value indicating whether the administrator dismissed the looks-local notice for <see cref="SuspectedRelay"/>.</summary>
+    public bool LocalNoticeDismissed { get; set; }
+
     /// <summary>Gets or sets the relay addresses the proxy treats as the internet.</summary>
     public List<string> RelayAddresses { get; set; } = new();
 
