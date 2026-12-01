@@ -83,7 +83,18 @@ public sealed class PasswordEnrollment
         var ruled = !isAdmin && _store.Read(c => AccountRuleMerger.Password(GroupMembership.GroupOf(c, user.Id))) is not null;
         try
         {
-            return ruled ? await EnrollAsync(user).ConfigureAwait(false) : await UnenrollAsync(user).ConfigureAwait(false);
+            // A user the replaced User Management plugin moved onto its provider goes back to Jellyfin's own first, so
+            // the pass below treats them as any other user.
+            var moved = false;
+            if (string.Equals(user.AuthenticationProviderId, UserManagement.Services.PasswordRuleAuthenticationProvider.Id, StringComparison.Ordinal))
+            {
+                await SetProviderAsync(user, DefaultProviderId).ConfigureAwait(false);
+                user = _userManager.GetUserById(user.Id) ?? user;
+                _logger.LogInformation("Moved {UserId} off the User Management plugin's provider", user.Id);
+                moved = true;
+            }
+
+            return (ruled ? await EnrollAsync(user).ConfigureAwait(false) : await UnenrollAsync(user).ConfigureAwait(false)) || moved;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
