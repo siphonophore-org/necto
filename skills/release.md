@@ -27,7 +27,7 @@ A feature release is cut on `unstable`, then **Sync Branches** with `promote` mo
 
 ## Before the Release
 
-1. **Stolon.** When the release needs a Stolon change, release Stolon first with its **Release** workflow, then raise `Siphonophore.Stolon` in `Jellyfin.Plugin.Necto/Jellyfin.Plugin.Necto.csproj` and delete any local copy Stolon replaces. Wait until GitHub Packages serves the version, and never release against a local package. Raise it on `unstable`, like every change. When the local GitHub token cannot read packages, download the release's `.nupkg` with `gh release download` into a folder of its own and restore with a `nuget.config` that maps `Siphonophore.*` to that folder.
+1. **Stolon.** When the release needs a Stolon change, release Stolon first with its **Release** workflow, then raise `Siphonophore.Stolon` in `Jellyfin.Plugin.Necto/Jellyfin.Plugin.Necto.csproj` and delete any local copy Stolon replaces. Wait until GitHub Packages serves the version, and never release against a local package. Raise it on `unstable`, like every change. When the local GitHub token cannot read packages, download the release's `.nupkg` with `gh release download` into a folder of its own and restore with a `nuget.config` that maps `Siphonophore.*` to that folder. `build.sh` reads it from `NUGET_CONFIG`, but `dotnet test` does not, so run `dotnet restore --configfile <file>` first and test with `--no-restore`.
 2. **Build.**
 
     ```bash
