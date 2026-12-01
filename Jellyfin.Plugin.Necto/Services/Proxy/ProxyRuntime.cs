@@ -32,6 +32,12 @@ public sealed class ProxyRuntime
     /// </summary>
     public required bool JellyfinTrustsForwarding { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether Jellyfin's startup wizard is complete. Until it is, anyone who reaches Jellyfin
+    /// can create its first administrator, so internet requests for Jellyfin are refused.
+    /// </summary>
+    public bool SetupComplete { get; init; } = true;
+
     /// <summary>Gets the resolved options: the administrator's changes over the built-in defaults.</summary>
     public required ProxyOptions Options { get; init; }
 

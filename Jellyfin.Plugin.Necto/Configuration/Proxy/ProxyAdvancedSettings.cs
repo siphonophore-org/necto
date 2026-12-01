@@ -45,6 +45,12 @@ public class ProxyAdvancedSettings
     /// <summary>Gets or sets extra networks treated like the LAN, as addresses or CIDR blocks.</summary>
     public List<string> TrustedNetworks { get; set; } = new();
 
+    /// <summary>
+    /// Gets or sets addresses that relay internet visitors, such as a tunnel or a container gateway, as addresses or
+    /// CIDR blocks. A connection from one is treated as the internet. Empty by default.
+    /// </summary>
+    public List<string> RelayAddresses { get; set; } = new();
+
     /// <summary>Gets or sets internet addresses that are always refused, as addresses or CIDR blocks.</summary>
     public List<string> BlockedAddresses { get; set; } = new();
 

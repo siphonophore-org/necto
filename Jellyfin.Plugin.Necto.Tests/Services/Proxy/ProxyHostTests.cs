@@ -65,6 +65,9 @@ public sealed class ProxyHostTests : IAsyncLifetime
                 _lastSignInBody = await reader.ReadToEndAsync();
                 return Results.Unauthorized();
             });
+            app.MapPost("/Users/{id}/Authenticate", () => Results.StatusCode(StatusCodes.Status403Forbidden));
+            app.MapPost("/Users/ForgotPassword/Pin", () => Results.NotFound());
+            app.MapPost("/Users/ForgotPassword", () => Results.Json(new { Action = "InNetworkRequired" }));
             app.MapGet("/web/main.js", () =>
             {
                 Interlocked.Increment(ref _webAssetHits);
@@ -248,6 +251,103 @@ public sealed class ProxyHostTests : IAsyncLifetime
 
         using var docs = await client.GetAsync(new Uri($"https://{Host}:{proxy.HttpsPort}/api-docs/openapi.json"));
         Assert.Equal(HttpStatusCode.Forbidden, docs.StatusCode);
+    }
+
+    /// <summary>
+    /// A relay's visitors reach Jellyfin as the stand-in internet address, whatever they claim, and meet the
+    /// internet's path rules, even from an address that is otherwise local.
+    /// True: Jellyfin applies its remote access and remote bitrate rules to everyone behind a tunnel.
+    /// False: a tunnel on this machine makes every stranger look like they sit at home.
+    /// </summary>
+    [Fact]
+    public async Task Relay_ForwardsTheStandInAddressAndTheInternetsRules()
+    {
+        await using var proxy = await StartProxyAsync(s => s.Advanced.RelayAddresses = new List<string> { "127.0.0.1" }, loopbackIsLocal: true);
+        using var client = Client(proxy.HttpsPort);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"https://{Host}:{proxy.HttpsPort}/Items");
+        request.Headers.TryAddWithoutValidation("X-Forwarded-For", "192.168.1.5");
+
+        using var response = await client.SendAsync(request);
+        var echo = await ReadEcho(response);
+        Assert.Equal("203.0.113.1", echo["x-forwarded-for"]);
+        Assert.Equal("203.0.113.1", echo["x-real-ip"]);
+
+        using var startup = await client.GetAsync(new Uri($"https://{Host}:{proxy.HttpsPort}/Startup/User"));
+        Assert.Equal(HttpStatusCode.Forbidden, startup.StatusCode);
+    }
+
+    /// <summary>
+    /// While Jellyfin's setup is not finished, every internet request to it is refused with the reason, and the
+    /// local network still reaches it.
+    /// True: no stranger reaches a half set up server through any of its paths.
+    /// False: the internet reaches setup endpoints beyond /Startup.
+    /// </summary>
+    [Fact]
+    public async Task Setup_RefusesTheInternetWithItsReason()
+    {
+        await using (var proxy = await StartProxyAsync(setupComplete: false))
+        {
+            using var client = Client(proxy.HttpsPort);
+            using var refused = await client.GetAsync(new Uri($"https://{Host}:{proxy.HttpsPort}/System/Info/Public"));
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Contains("setup is not finished", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+
+        await using var lan = await StartProxyAsync(loopbackIsLocal: true, setupComplete: false);
+        using var lanClient = Client(lan.HttpPort);
+        var info = await lanClient.GetStringAsync(new Uri($"http://127.0.0.1:{lan.HttpPort}/System/Info/Public"));
+        Assert.Contains("abc", info, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Every internet sign-in answer that is not a success is counted, such as 403 from the older sign-in and 404
+    /// from the reset PIN, and a successful password reset start is not.
+    /// True: guessing through answers other than 401 still leads to a ban.
+    /// False: a disabled account or a reset PIN can be guessed at without limit.
+    /// </summary>
+    [Fact]
+    public async Task SignIn_EveryInternetFailureIsCounted()
+    {
+        var recorder = new AccessRecorder();
+        await using var proxy = await StartProxyAsync(recorder: recorder);
+        using var client = Client(proxy.HttpsPort);
+
+        using var forbiddenBody = new StringContent("{}");
+        using var forbidden = await client.PostAsync(new Uri($"https://{Host}:{proxy.HttpsPort}/Users/0123456789abcdef/Authenticate"), forbiddenBody);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        using var pinBody = new StringContent("{\"Pin\":\"1234\"}");
+        using var pin = await client.PostAsync(new Uri($"https://{Host}:{proxy.HttpsPort}/Users/ForgotPassword/Pin"), pinBody);
+        Assert.Equal(HttpStatusCode.NotFound, pin.StatusCode);
+        using var resetBody = new StringContent("{\"EnteredUsername\":\"alice\"}");
+        using var reset = await client.PostAsync(new Uri($"https://{Host}:{proxy.HttpsPort}/Users/ForgotPassword"), resetBody);
+        Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+
+        Assert.Equal(2, recorder.TakeUnclaimed(TimeSpan.Zero).Count());
+    }
+
+    /// <summary>
+    /// Five Quick Connect starts from one address go through in ten minutes, and the sixth is refused with 429 and
+    /// when to try again.
+    /// True: nobody fills Jellyfin with Quick Connect codes.
+    /// False: Quick Connect can be started without limit.
+    /// </summary>
+    [Fact]
+    public async Task QuickConnect_StartsAreKeptToAHumanPace()
+    {
+        await using var proxy = await StartProxyAsync();
+        using var client = Client(proxy.HttpsPort);
+        var url = new Uri($"https://{Host}:{proxy.HttpsPort}/QuickConnect/Initiate");
+        for (var i = 0; i < 5; i++)
+        {
+            using var empty = new StringContent(string.Empty);
+            using var ok = await client.PostAsync(url, empty);
+            Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        }
+
+        using var last = new StringContent(string.Empty);
+        using var refused = await client.PostAsync(url, last);
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal(TimeSpan.FromMinutes(2), refused.Headers.RetryAfter?.Delta);
     }
 
     [Fact]
@@ -566,10 +666,10 @@ public sealed class ProxyHostTests : IAsyncLifetime
         return s;
     }
 
-    private ProxyRuntime Runtime(ProxySettings settings, bool loopbackIsLocal, Uri? backend = null)
+    private ProxyRuntime Runtime(ProxySettings settings, bool loopbackIsLocal, Uri? backend = null, bool setupComplete = true)
     {
         var view = new JellyfinNetworkView(backend ?? _jellyfinUri ?? new Uri("http://127.0.0.1:1/"), string.Empty, true, 8097, 0);
-        var runtime = ProxyRuntimeFactory.Build(settings, view, _ => false, httpsAvailable: true);
+        var runtime = ProxyRuntimeFactory.Build(settings, view, _ => false, httpsAvailable: true, setupComplete: setupComplete);
         var listener = runtime.Listener with { HttpPort = 0, HttpsPort = 0, LoopbackOnly = true };
         return new ProxyRuntime
         {
@@ -578,12 +678,13 @@ public sealed class ProxyHostTests : IAsyncLifetime
             JellyfinBackend = runtime.JellyfinBackend,
             BaseUrl = runtime.BaseUrl,
             JellyfinTrustsForwarding = runtime.JellyfinTrustsForwarding,
+            SetupComplete = runtime.SetupComplete,
             Options = runtime.Options,
-            Classifier = new NetworkClassifier(_ => false, Array.Empty<IPNetwork>(), loopbackIsLocal)
+            Classifier = new NetworkClassifier(_ => false, Array.Empty<IPNetwork>(), loopbackIsLocal, NetworkClassifier.ParseNetworks(runtime.Options.RelayAddresses))
         };
     }
 
-    private async Task<RunningProxy> StartProxyAsync(Action<ProxySettings>? edit = null, bool loopbackIsLocal = false, IAccessRecorder? recorder = null, IConnectionFilter? filter = null, Uri? backend = null)
+    private async Task<RunningProxy> StartProxyAsync(Action<ProxySettings>? edit = null, bool loopbackIsLocal = false, IAccessRecorder? recorder = null, IConnectionFilter? filter = null, Uri? backend = null, bool setupComplete = true)
     {
         var settings = Settings(edit);
         foreach (var route in settings.Routes)
@@ -591,7 +692,7 @@ public sealed class ProxyHostTests : IAsyncLifetime
             route.Certificate.Mode = CertificateMode.SelfSigned;
         }
 
-        var runtime = Runtime(settings, loopbackIsLocal, backend);
+        var runtime = Runtime(settings, loopbackIsLocal, backend, setupComplete);
         var certificates = new CertificateSet(new ProxyPaths(_dir), new SecretProtector("test", NullLogger.Instance), NullLoggerFactory.Instance);
         certificates.Configure(settings.Routes, r => new[] { r.Host });
         var host = await ProxyHost.StartAsync(

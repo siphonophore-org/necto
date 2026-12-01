@@ -35,7 +35,8 @@ export function advancedSpecs() {
         {
             title: 'LabelJellyfin', icon: 'lan', fields: [
                 { key: 'JellyfinLoopbackOnly', kind: 'bool', label: 'ProxyLabelLoopbackOnly', help: 'ProxyLoopbackOnlyHelp' },
-                { key: 'TrustedNetworks', kind: 'lines', label: 'ProxyLabelTrustedNetworks', help: 'ProxyTrustedNetworksHelp', placeholder: '100.64.0.0/10' }
+                { key: 'TrustedNetworks', kind: 'lines', label: 'ProxyLabelTrustedNetworks', help: 'ProxyTrustedNetworksHelp', placeholder: '100.64.0.0/10' },
+                { key: 'RelayAddresses', kind: 'lines', label: 'ProxyLabelRelayAddresses', help: 'ProxyRelayAddressesHelp', placeholder: '172.17.0.1' }
             ]
         },
         {
@@ -146,7 +147,7 @@ export function countryName(code) {
 }
 
 // The settings a reset keeps, since they are lists the administrator built rather than tuning.
-export var KEPT_ON_RESET = ['TrustedNetworks', 'BlockedAddresses', 'CountryMode', 'Countries'];
+export var KEPT_ON_RESET = ['TrustedNetworks', 'RelayAddresses', 'BlockedAddresses', 'CountryMode', 'Countries'];
 
 // withLoadedLists
 // Adds the block list and country list a save was edited from, so the server keeps every address blocked or country
@@ -505,6 +506,40 @@ export function limitItems(limits, t) {
     });
 }
 
+// relayItems
+// Lists the relay addresses and what cannot apply to the visitors behind them, as rows.
+//
+// Inputs
+// relays [string[]]: The RelayAddresses from Proxy/Status, or null.
+// t [object]: The strings.
+//
+// Output
+// [object[]]: The rows, none while no relay address is set.
+export function relayItems(relays, t) {
+    if (!relays || !relays.length) return [];
+    return [
+        { label: t.tr('ProxyLabelRelayAddresses'), value: relays.join(', ') },
+        { label: t.tr('ProxyLabelRelaySkips'), value: t.tr('ProxyRelaySkipsValue') }
+    ];
+}
+
+// addRelay
+// Gives the advanced settings with one more relay address, or null when it is already there.
+//
+// Inputs
+// advanced [object]: The stored advanced settings.
+// address [string]: The address to add.
+//
+// Output
+// [object]: The advanced settings to save, or null when nothing changes.
+export function addRelay(advanced, address) {
+    var list = ((advanced && advanced.RelayAddresses) || []).slice();
+    var wanted = String(address || '').trim();
+    if (!wanted || list.some(function (a) { return String(a).trim().toLowerCase() === wanted.toLowerCase(); })) return null;
+    list.push(wanted);
+    return Object.assign({}, advanced || {}, { RelayAddresses: list });
+}
+
 // detailRows
 // Lists what the proxy runs with, as the rows of the Details table: where it listens, the Jellyfin it forwards to,
 // the LAN address, the location database, the server's country, the memory defaults, who the country rules refused,
@@ -529,7 +564,7 @@ export function detailRows(s, d, visitors, shared) {
         { label: t.tr('ProxyLabelLocationDatabase'), value: visitors && visitors.Location ? locationText(visitors.Location, shared) : t.tr(s.CountryDatabaseLoaded ? 'ProxyLoaded' : 'ProxyNotLoaded') },
         { label: t.tr('ProxyLabelServerCountry'), value: s.ServerCountry || t.tr('Unknown') },
         { label: t.tr('ProxyLabelMemory'), value: d.MemoryMb ? shared.formatSize(d.MemoryMb * 1024 * 1024) : t.tr('Unknown') }
-    ].concat(limitItems(s.Limits, t));
+    ].concat(limitItems(s.Limits, t)).concat(relayItems(s.RelayAddresses, t));
     if (s.CountryRefused && Object.keys(s.CountryRefused).length) items.push({ label: t.tr('ProxyLabelRefusedByCountry'), value: refusedText(s.CountryRefused, t) });
     items = items.concat(nameItems(s.Name, t));
     var r = s.Reachability;
@@ -586,9 +621,9 @@ export function createProxyDetails(shared) {
 }
 
 // buildTroubleshooting
-// Fills the Proxy section of Troubleshooting: the tasks, then the repairs with the check from outside first and the
-// path of the file that turns the proxy off without the dashboard last. What the proxy runs with shows in Checks on
-// the Proxy page.
+// Fills the Proxy section of Troubleshooting: the tasks, then the repairs with the check from outside first, adding a
+// relay address while most visitors look local, and the path of the file that turns the proxy off without the
+// dashboard last. What the proxy runs with shows in Checks on the Proxy page.
 //
 // Inputs
 // content [HTMLElement]: The section's content.
@@ -607,6 +642,13 @@ function buildTroubleshooting(content, ctx) {
     var recoveryPath = h('code', { class: 'stolon-mono', 'data-role': 'recovery-path' });
     var recoveryHelp = recovery.element.querySelector('.fieldDescription');
     if (recoveryHelp) recoveryHelp.appendChild(h('div', {}, [recoveryPath]));
+    // Adding a relay address, shown only while most visitors look local, with the address they arrive from filled in.
+    var relay = nectoModule.createResetRow({ icon: 'alt_route', label: t.tr('ProxyRelayAdd'), help: t.tr('ProxyRelayAddressesHelp'), button: t.tr('Add'), action: 'add-relay' });
+    var relayInput = nectoModule.createInputField({ label: t.tr('ProxyLabelRelayAddress'), field: 'RelayAddress', placeholder: '172.17.0.1' });
+    var relayHelp = relay.element.querySelector('.fieldDescription');
+    relay.element.setAttribute('data-role', 'relay-row');
+    relay.element.classList.add('stolon-hidden');
+    relay.element.querySelector('.stolon-reset-info').appendChild(relayInput.element);
     [
         status,
         h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderScheduledTasks') }),
@@ -618,6 +660,7 @@ function buildTroubleshooting(content, ctx) {
         h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderRepairs') }),
         nectoModule.createResetGroup([
             nectoModule.createResetRow({ icon: 'travel_explore', label: t.tr('ProxyTestOutside'), help: t.tr('ProxyTestOutsideHelp'), button: t.tr('ProxyButtonTest'), action: 'reach' }),
+            relay,
             nectoModule.createResetRow({ icon: 'restart_alt', label: t.tr('ProxyRestart'), help: t.tr('ProxyRestartHelp'), button: t.tr('Restart'), action: 'restart' }),
             nectoModule.createResetRow({ icon: 'settings_backup_restore', label: t.tr('ProxyTitleResetDefaults'), help: t.tr('ProxyResetDefaultsHelp'), button: t.tr('Reset'), action: 'reset', destructive: true }),
             nectoModule.createResetRow({ icon: 'delete_sweep', label: t.tr('ProxyClearHistory'), help: t.tr('ProxyClearHistoryHelp'), button: t.tr('ButtonClear'), action: 'clear', destructive: true }),
@@ -697,6 +740,31 @@ function buildTroubleshooting(content, ctx) {
         });
     });
 
+    button('add-relay').addEventListener('click', function () {
+        var address = String(relayInput.input.value || '').trim();
+        if (!address) {
+            report(t.tr('ProxyErrorEnterRelay'), true);
+            return;
+        }
+        nectoModule.confirmDialog(t.tr('ProxyConfirmAddRelay'), { title: t.format('ProxyTitleAddRelay', address), confirmText: t.tr('Add') }).then(function (ok) {
+            if (!ok) return null;
+            return shared.request('Proxy/Settings').then(function (s) {
+                var advanced = addRelay(s.Advanced, address);
+                if (!advanced) {
+                    report(t.format('ProxyRelayAlreadyAdded', address), false);
+                    return null;
+                }
+                withLoadedLists(s, s.Advanced);
+                s.Advanced = advanced;
+                s.Routes = [];
+                return shared.request('Proxy/Settings', 'POST', s).then(function () {
+                    relay.element.classList.add('stolon-hidden');
+                    report(t.tr('ProxyToastRelayAdded'), false);
+                });
+            });
+        }).catch(fail('ProxyErrorSaveSettings'));
+    });
+
     button('copy-recovery').addEventListener('click', function () {
         shared.copyToClipboard(recoveryPath.textContent).then(function (ok) { report(t.tr(ok ? 'ProxyToastPathCopied' : 'ProxyErrorCopyPath'), !ok); });
     });
@@ -705,6 +773,11 @@ function buildTroubleshooting(content, ctx) {
         load: function () {
             return shared.request('Proxy/Status').then(function (s) {
                 recoveryPath.textContent = (s && s.DisableFlagPath) || 'DISABLE';
+                var suspected = !!(s && s.EveryoneLooksLocal && s.SuspectedRelay);
+                relay.element.classList.toggle('stolon-hidden', !suspected);
+                if (!suspected) return;
+                if (relayHelp) relayHelp.textContent = t.format('ProxyRelayAddHelp', s.SuspectedRelay);
+                relayInput.input.value = s.RelaySuggestion || s.SuspectedRelay;
             }).catch(function () { recoveryPath.textContent = 'DISABLE'; });
         },
         destroy: function () {

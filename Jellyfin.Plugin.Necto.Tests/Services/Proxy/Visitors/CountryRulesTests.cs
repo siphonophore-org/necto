@@ -52,6 +52,47 @@ public class CountryRulesTests
         Assert.False(CountryRules.Allows(o, true, "DE"));
     }
 
+    /// <summary>
+    /// Tunnelling and reserved addresses cannot be placed, while private ranges a home network or VPN hands out, and
+    /// 6to4 and NAT64 around a public address, can be judged as before.
+    /// True: Teredo and its kind are told apart from a Tailscale or LAN visitor.
+    /// False: a Teredo visitor slips past the country rule, or a VPN user is refused.
+    /// </summary>
+    [Theory]
+    [InlineData("2001:0:4136:e378::1", true)]
+    [InlineData("2002:0a00:0001::1", true)]
+    [InlineData("64:ff9b::10.0.0.1", true)]
+    [InlineData("64:ff9b:1::1", true)]
+    [InlineData("198.51.100.4", true)]
+    [InlineData("4000::1", true)]
+    [InlineData("2002:0808:0808::1", false)]
+    [InlineData("64:ff9b::8.8.8.8", false)]
+    [InlineData("8.8.8.8", false)]
+    [InlineData("100.100.1.2", false)]
+    [InlineData("10.1.2.3", false)]
+    [InlineData("fd7a:115c:a1e0::1", false)]
+    [InlineData("fe80::1", false)]
+    [InlineData("::ffff:192.168.1.4", false)]
+    public void CannotPlace_TunnelsAndReservedRanges(string address, bool expected)
+        => Assert.Equal(expected, CountryRules.CannotPlace(System.Net.IPAddress.Parse(address)));
+
+    /// <summary>
+    /// With a country rule on and the database loaded, an address that cannot be placed is refused, whatever
+    /// Refuse unknown places says. Until the server's country is known the default rule still refuses nobody.
+    /// True: a visitor over Teredo cannot pass a rule by hiding where it is.
+    /// False: tunnelling past the country rule works, or the default rule shuts everyone out before it knows the country.
+    /// </summary>
+    [Fact]
+    public void Unplaceable_IsRefusedWhileARuleIsOn()
+    {
+        Assert.False(CountryRules.Allows(Options(CountryRuleMode.ServerCountry), true, string.Empty, "US", unplaceable: true));
+        Assert.False(CountryRules.Allows(Options(CountryRuleMode.Block, countries: "RU"), true, string.Empty, "US", unplaceable: true));
+        Assert.True(CountryRules.Allows(Options(CountryRuleMode.Block, countries: "RU"), true, string.Empty, "US"));
+        Assert.True(CountryRules.Allows(Options(CountryRuleMode.ServerCountry), true, string.Empty, string.Empty, unplaceable: true));
+        Assert.True(CountryRules.Allows(Options(CountryRuleMode.Off), true, string.Empty, "US", unplaceable: true));
+        Assert.True(CountryRules.Allows(Options(CountryRuleMode.ServerCountry), false, string.Empty, "US", unplaceable: true));
+    }
+
     [Fact]
     public void UnknownAddresses_AllowedUnlessSet()
     {

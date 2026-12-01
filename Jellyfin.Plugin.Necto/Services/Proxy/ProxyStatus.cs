@@ -97,6 +97,21 @@ public sealed class ProxyStatus
     /// </summary>
     public bool EveryoneLooksLocal { get; set; }
 
+    /// <summary>Gets or sets the local address most visitors arrive from while they look local, empty otherwise.</summary>
+    public string SuspectedRelay { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the address Troubleshooting offers for Relay addresses while visitors look local: the container's
+    /// default gateway in a container, else <see cref="SuspectedRelay"/>. Empty otherwise.
+    /// </summary>
+    public string RelaySuggestion { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the relay addresses the proxy treats as the internet.</summary>
+    public List<string> RelayAddresses { get; set; } = new();
+
+    /// <summary>Gets or sets a value indicating whether Jellyfin's startup wizard is complete.</summary>
+    public bool SetupComplete { get; set; } = true;
+
     /// <summary>Gets or sets whether the first internet route's name points at this server.</summary>
     public NameStatus Name { get; set; } = new();
 

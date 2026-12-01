@@ -129,11 +129,18 @@ public sealed class ProxyManager : IAsyncDisposable
         _systemId = application.SystemId;
         _certificates.AvailabilityChanged += OnCertificateAvailabilityChanged;
         _configuration = configuration;
+        _configuration.ConfigurationUpdated += OnServerConfigurationUpdated;
         _jellyfin = JellyfinNetworkView.From(
             configuration.GetNetworkConfiguration(),
             application.HttpPort,
             application.ListenWithHttps ? application.HttpsPort : 0);
     }
+
+    /// <summary>
+    /// Gets a value indicating whether Jellyfin's startup wizard is complete. Until it is, the proxy refuses the
+    /// internet on every route to Jellyfin.
+    /// </summary>
+    public bool SetupComplete => _configuration.CommonConfiguration?.IsStartupWizardCompleted ?? true;
 
     /// <summary>Gets the root devices install to trust a self-signed certificate, or <c>null</c> while no route uses one.</summary>
     public RootCertificate? SelfSignedRoot => ReadSettings().Routes.Any(r => r.Enabled && r.Certificate.Mode == CertificateMode.SelfSigned) ? _certificates.Root : null;
@@ -186,6 +193,7 @@ public sealed class ProxyManager : IAsyncDisposable
 
         await _shutdown.CancelAsync().ConfigureAwait(false);
         _certificates.AvailabilityChanged -= OnCertificateAvailabilityChanged;
+        _configuration.ConfigurationUpdated -= OnServerConfigurationUpdated;
         await _acmeRetry.DisposeAsync().ConfigureAwait(false);
         await StopAsync().ConfigureAwait(false);
     }
@@ -682,6 +690,10 @@ public sealed class ProxyManager : IAsyncDisposable
             JellyfinExposedAt = ExposedAt(),
             FolderProblem = FolderAccess.Problem,
             EveryoneLooksLocal = _localTraffic.Suspected,
+            SuspectedRelay = _localTraffic.Source?.ToString() ?? string.Empty,
+            RelaySuggestion = RelaySuggestion(_localTraffic.Source),
+            RelayAddresses = options.RelayAddresses.ToList(),
+            SetupComplete = SetupComplete,
             CountryRule = DescribeCountryRule(options, _blocks.ServerCountry.Country),
             Name = name ?? _names.Cached(PublicHostname(settings)),
             Reachability = _reachability.Last,
@@ -788,7 +800,7 @@ public sealed class ProxyManager : IAsyncDisposable
     {
         // A route under another's wildcard certificate uses that one, so it keeps no store of its own.
         _certificates.Configure(settings.Routes.Where(r => RouteCertificates.CoveredBy(settings.Routes, r) is null).ToList(), CoveredHostnames);
-        return ProxyRuntimeFactory.Build(settings, _jellyfin, IsLan, _certificates.HasCertificate);
+        return ProxyRuntimeFactory.Build(settings, _jellyfin, IsLan, _certificates.HasCertificate, setupComplete: SetupComplete);
     }
 
     // A certificate file appeared, or became unreadable: rebuild so the HTTPS listener follows it.
@@ -810,6 +822,28 @@ public sealed class ProxyManager : IAsyncDisposable
             }
         });
 
+    // Jellyfin's own settings were saved. Finishing or restarting the startup wizard changes what the internet may reach.
+    private void OnServerConfigurationUpdated(object? sender, EventArgs e)
+    {
+        var holder = _holder;
+        if (holder is null || holder.Current.SetupComplete == SetupComplete || _shutdown.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await ApplyAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
+            {
+                _logger.LogWarning(ex, "Applying Jellyfin's finished setup failed");
+            }
+        });
+    }
+
     private bool IsLan(IPAddress address) => _network.IsInLocalNetwork(address);
 
     private ProxyHostOptions HostOptions(ProxyRuntimeHolder holder) => new()
@@ -824,6 +858,19 @@ public sealed class ProxyManager : IAsyncDisposable
         ConnectionFilters = new IConnectionFilter[] { _blocks },
         ContentRoot = EnsureDataDirectory()
     };
+
+    /// <summary>
+    /// Picks the address offered for Relay addresses while visitors look local: in a container its default gateway,
+    /// which is what hands visitors over there, and elsewhere the local address they arrive from.
+    /// </summary>
+    /// <param name="source">The local address most visitors arrive from, or null while they do not look local.</param>
+    /// <param name="gateway">The container's default gateway, or null outside a container.</param>
+    /// <returns>The address, empty while visitors do not look local.</returns>
+    internal static string RelaySuggestion(IPAddress? source, IPAddress? gateway)
+        => source is null ? string.Empty : (gateway ?? source).ToString();
+
+    private static string RelaySuggestion(IPAddress? source)
+        => source is null ? string.Empty : RelaySuggestion(source, ContainerGateway.Detect());
 
     private void ReportEveryoneLooksLocal()
     {

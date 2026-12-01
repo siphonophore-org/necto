@@ -418,12 +418,21 @@ public sealed class HardeningTests : IDisposable
         Assert.Equal("https://media.example.com", recorder.UrlFor("2001:db8:9:9::ffff"));
     }
 
-    [Fact]
-    public void QuickConnect_IsItsOwnSignInPath()
-    {
-        Assert.True(PathRules.IsQuickConnectSignIn("/Users/AuthenticateWithQuickConnect/"));
-        Assert.False(PathRules.IsQuickConnectSignIn("/Users/AuthenticateByName"));
-    }
+    /// <summary>
+    /// Quick Connect sign-in, its poll and the password reset PIN answer a wrong secret with 404, and a password
+    /// sign-in does not.
+    /// True: a 404 from one of them counts as a failed sign-in, and a 404 elsewhere does not.
+    /// False: guessing Quick Connect secrets or reset PINs is never counted, or a missing page counts as a guess.
+    /// </summary>
+    [Theory]
+    [InlineData("/Users/AuthenticateWithQuickConnect/", true)]
+    [InlineData("/QuickConnect/Connect", true)]
+    [InlineData("/quickconnect/connect/", true)]
+    [InlineData("/Users/ForgotPassword/Pin", true)]
+    [InlineData("/Users/ForgotPassword", false)]
+    [InlineData("/Users/AuthenticateByName", false)]
+    public void SignIn_WhichAnswerAWrongSecretWithNotFound(string path, bool expected)
+        => Assert.Equal(expected, PathRules.FailsAsNotFound(path));
 
     [Fact]
     public void PublicIPv6_IsGlobalUnicastOnly()

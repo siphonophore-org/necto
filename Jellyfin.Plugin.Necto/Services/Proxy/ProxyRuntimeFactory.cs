@@ -65,13 +65,15 @@ public static class ProxyRuntimeFactory
     /// <param name="isLan">Jellyfin's LAN test.</param>
     /// <param name="httpsAvailable">Whether a certificate is loaded, which decides whether the HTTPS listener runs.</param>
     /// <param name="probe">Whether to build a throwaway probe: HTTP only, on a free loopback port.</param>
+    /// <param name="setupComplete">Whether Jellyfin's startup wizard is complete.</param>
     /// <returns>The runtime.</returns>
     public static ProxyRuntime Build(
         ProxySettings settings,
         JellyfinNetworkView jellyfin,
         Func<IPAddress, bool> isLan,
         bool httpsAvailable,
-        bool probe = false)
+        bool probe = false,
+        bool setupComplete = true)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(jellyfin);
@@ -93,8 +95,11 @@ public static class ProxyRuntimeFactory
             JellyfinBackend = jellyfin.Backend,
             BaseUrl = jellyfin.BaseUrl,
             JellyfinTrustsForwarding = jellyfin.TrustsForwarding,
+            SetupComplete = setupComplete,
             Options = options,
-            Classifier = new NetworkClassifier(isLan, NetworkClassifier.ParseNetworks(options.TrustedNetworks)),
+
+            // The probe asks from this machine as a local client, so a relay on loopback must not turn it away.
+            Classifier = new NetworkClassifier(isLan, NetworkClassifier.ParseNetworks(options.TrustedNetworks), probe ? null : NetworkClassifier.ParseNetworks(options.RelayAddresses)),
             BlockedNetworks = NetworkClassifier.ParseNetworks(options.BlockedAddresses)
         };
     }

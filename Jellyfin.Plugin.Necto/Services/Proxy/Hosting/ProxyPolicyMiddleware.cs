@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.AspNetCore.Server.Kestrel.Core.Features;
 using Microsoft.Net.Http.Headers;
+using Yarp.ReverseProxy.Forwarder;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
 
@@ -28,9 +30,27 @@ public sealed class ProxyPolicyMiddleware
     /// <summary>The header Jellyfin adds to every response with how long the request took. Never passed on.</summary>
     public const string ResponseTimeHeader = "X-Response-Time-Ms";
 
+    /// <summary>How many Quick Connect requests one address group may start in <see cref="QuickConnectPeriod"/>.</summary>
+    public const int QuickConnectStarts = 5;
+
+    /// <summary>How many Quick Connect polls one address group may send in <see cref="QuickConnectPollPeriod"/>, about one a second.</summary>
+    public const int QuickConnectPolls = 5;
+
+    /// <summary>The seconds a client refused for want of a request slot is asked to wait before it tries again.</summary>
+    public const int RetryAfterSeconds = 5;
+
+    /// <summary>The period <see cref="QuickConnectStarts"/> counts over.</summary>
+    public static readonly TimeSpan QuickConnectPeriod = TimeSpan.FromMinutes(10);
+
+    /// <summary>The period <see cref="QuickConnectPolls"/> counts over.</summary>
+    public static readonly TimeSpan QuickConnectPollPeriod = TimeSpan.FromSeconds(5);
+
     // The most a sign-in request may send, and how long it may take to send it.
     private const int SignInBodyLimit = 16 * 1024;
     private static readonly TimeSpan _signInReadLimit = TimeSpan.FromSeconds(10);
+
+    // How much more an IPv6 /56 and /48 may do than one address group, as for sign-ins in flight.
+    private static readonly int[] _tierFactors = { 1, 2, 4 };
 
     private readonly RequestDelegate _next;
     private readonly ProxyRuntimeHolder _holder;
@@ -39,6 +59,8 @@ public sealed class ProxyPolicyMiddleware
     private readonly IFailureTracker _failures;
     private readonly ConnectionGate _gate;
     private readonly LocalTrafficWatch _localTraffic;
+    private readonly TimeProvider _time;
+    private readonly RequestRateLimiter _rates;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ProxyPolicyMiddleware"/> class.
@@ -50,7 +72,8 @@ public sealed class ProxyPolicyMiddleware
     /// <param name="failures">Where failed sign-ins from the internet are reported, for bans.</param>
     /// <param name="gate">The connection gate, whose block list, ban and country filters every request passes.</param>
     /// <param name="localTraffic">Notices when every visitor looks local.</param>
-    public ProxyPolicyMiddleware(RequestDelegate next, ProxyRuntimeHolder holder, Http01ChallengeStore challenges, IAccessRecorder recorder, IFailureTracker failures, ConnectionGate gate, LocalTrafficWatch localTraffic)
+    /// <param name="time">The clock for Quick Connect's limits and stalled writes.</param>
+    public ProxyPolicyMiddleware(RequestDelegate next, ProxyRuntimeHolder holder, Http01ChallengeStore challenges, IAccessRecorder recorder, IFailureTracker failures, ConnectionGate gate, LocalTrafficWatch localTraffic, TimeProvider time)
     {
         _localTraffic = localTraffic;
         _gate = gate;
@@ -59,6 +82,8 @@ public sealed class ProxyPolicyMiddleware
         _holder = holder;
         _challenges = challenges;
         _recorder = recorder;
+        _time = time;
+        _rates = new RequestRateLimiter(_time);
     }
 
     /// <summary>
@@ -80,6 +105,56 @@ public sealed class ProxyPolicyMiddleware
 
         var port = request.Host.Port is { } p and > 0 and <= 65535 ? ":" + p.ToString(CultureInfo.InvariantCulture) : string.Empty;
         return (request.Scheme + "://" + name + port).ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Whether Jellyfin's answer to a sign-in is a failed one. From the internet every answer that is not a success
+    /// counts, such as 403 for a disabled user. From the local network a wrong password's 401 or 403 does, and 404
+    /// where a wrong code or PIN answers with it. An answer the proxy gave itself, such as 502 while Jellyfin is
+    /// down, never counts.
+    /// </summary>
+    /// <param name="status">The response status.</param>
+    /// <param name="path">The base-relative path.</param>
+    /// <param name="internet">Whether the client is on the internet.</param>
+    /// <param name="proxyAnswered">Whether the proxy gave the answer rather than Jellyfin.</param>
+    /// <returns>True for a failed sign-in.</returns>
+    public static bool IsFailedSignIn(int status, PathString path, bool internet, bool proxyAnswered = false)
+    {
+        if (proxyAnswered)
+        {
+            return false;
+        }
+
+        if (internet)
+        {
+            return status is < 200 or >= 300;
+        }
+
+        return status is StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden
+            || (status == StatusCodes.Status404NotFound && PathRules.FailsAsNotFound(path));
+    }
+
+    /// <summary>
+    /// The buckets a Quick Connect request from the internet is counted in, per address group and, for IPv6, per /56
+    /// and /48, or none for any other path.
+    /// </summary>
+    /// <param name="path">The base-relative path.</param>
+    /// <param name="address">The normalized client address.</param>
+    /// <returns>The buckets, empty when the path is not limited.</returns>
+    public static IReadOnlyList<RateLimit> QuickConnectLimits(PathString path, IPAddress address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        var (kind, capacity, period) = PathRules.IsQuickConnectInitiate(path)
+            ? ("qc-start:", QuickConnectStarts, QuickConnectPeriod)
+            : PathRules.IsQuickConnectPoll(path)
+                ? ("qc-poll:", QuickConnectPolls, QuickConnectPollPeriod)
+                : (string.Empty, 0, TimeSpan.Zero);
+        if (capacity == 0)
+        {
+            return Array.Empty<RateLimit>();
+        }
+
+        return NetworkClassifier.TierKeys(address).Select((key, i) => new RateLimit(kind + key, capacity * _tierFactors[i], period)).ToList();
     }
 
     /// <summary>
@@ -117,6 +192,12 @@ public sealed class ProxyPolicyMiddleware
                 return;
             case RequestAction.Forbidden:
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                if (decision.Value.Length > 0)
+                {
+                    context.Response.ContentType = "text/plain; charset=utf-8";
+                    await context.Response.WriteAsync(decision.Value, context.RequestAborted).ConfigureAwait(false);
+                }
+
                 return;
             case RequestAction.Redirect:
                 context.Response.StatusCode = StatusCodes.Status308PermanentRedirect;
@@ -131,8 +212,9 @@ public sealed class ProxyPolicyMiddleware
 
         var route = decision.Route!;
         var path = route.IsJellyfin ? PathRules.StripBase(request.Path, runtime.BaseUrl) : request.Path;
+        var cluster = route.IsJellyfin && PathRules.IsMedia(path) ? route.Id + ProxyRuntime.MediaSuffix : route.Id;
         request.Headers.Remove(RouteHeader);
-        request.Headers[RouteHeader] = route.IsJellyfin && PathRules.IsMedia(path) ? route.Id + ProxyRuntime.MediaSuffix : route.Id;
+        request.Headers[RouteHeader] = cluster;
 
         // An upload that declares a size over the limit is refused before the backend hears about it. Without
         // a declared size the limit still stops the body mid-stream.
@@ -144,13 +226,23 @@ public sealed class ProxyPolicyMiddleware
         }
 
         // A route to another service may refuse WebSockets, for an app that should never hold one open.
-        if (route.Options is { WebSockets: false } && IsWebSocket(context))
+        var webSocket = IsWebSocket(context);
+        if (route.Options is { WebSockets: false } && webSocket)
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
         }
 
-        ApplyLimits(context, runtime, local, limitMb);
+        // Quick Connect hands out a code anyone signed in may approve, so starting and polling are kept to a human pace.
+        if (!local && clientAddress is not null && route.IsJellyfin
+            && QuickConnectLimits(path, clientAddress) is { Count: > 0 } quickConnect
+            && _rates.TryTake(quickConnect) is var wait && wait > TimeSpan.Zero)
+        {
+            Refuse(context, StatusCodes.Status429TooManyRequests, (int)Math.Ceiling(wait.TotalSeconds));
+            return;
+        }
+
+        ApplyLimits(context, runtime, local, limitMb, webSocket);
         context.Response.OnStarting(() =>
         {
             ApplySecurityHeaders(context, runtime);
@@ -163,15 +255,25 @@ public sealed class ProxyPolicyMiddleware
         }
 
         // HTTP/2 lets one connection carry many requests, and each is a connection to the backend, so internet
-        // clients are also capped on requests in flight per address group. The cap is several times the
-        // connection cap, so normal streaming never meets it. Local clients are never capped.
-        ConnectionGate.ClientKeys? slot = null;
+        // clients are capped on requests in flight per address group, and in all for each service so the local
+        // network keeps a quarter of its connections. Local clients are never capped.
+        ConnectionGate.RequestSlot? slot = null;
         if (!local && clientAddress is not null)
         {
-            slot = _gate.TryEnterRequest(clientAddress, context.Features.Get<ConnectionGate.ClientKeys>(), runtime.Options);
+            var limits = ConnectionGate.RequestLimits(runtime.Options, cluster, ProxyConfigProvider.ConnectionsOf(route), runtime.Classifier.IsRelay(clientAddress));
+            try
+            {
+                slot = await _gate.EnterRequestAsync(clientAddress, context.Features.Get<ConnectionGate.ClientKeys>(), limits, context.RequestAborted).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                // The client went away while it waited. Nothing is left to answer.
+                return;
+            }
+
             if (slot is null)
             {
-                context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                Refuse(context, StatusCodes.Status503ServiceUnavailable, RetryAfterSeconds);
                 return;
             }
         }
@@ -187,6 +289,13 @@ public sealed class ProxyPolicyMiddleware
                 _gate.ExitRequest(slot);
             }
         }
+    }
+
+    // A refusal the proxy answers itself, with when to try again.
+    private static void Refuse(HttpContext context, int status, int retryAfterSeconds)
+    {
+        context.Response.StatusCode = status;
+        context.Response.Headers.RetryAfter = Math.Max(1, retryAfterSeconds).ToString(CultureInfo.InvariantCulture);
     }
 
     private async Task ForwardAsync(HttpContext context, ProxyRuntime runtime, RuntimeRoute route, PathString path, IPAddress? clientAddress, bool local)
@@ -210,7 +319,7 @@ public sealed class ProxyPolicyMiddleware
 
         if (internetSignIn && !_gate.TryEnterSignIn(clientAddress!))
         {
-            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            Refuse(context, StatusCodes.Status429TooManyRequests, 1);
             return;
         }
 
@@ -226,7 +335,9 @@ public sealed class ProxyPolicyMiddleware
             }
         }
 
-        if (signIn && IsFailedSignIn(context.Response.StatusCode, path))
+        // YARP marks an answer it gave itself, such as 502 while Jellyfin restarts, or a client that went away.
+        var proxyAnswered = context.Features.Get<IForwarderErrorFeature>() is not null;
+        if (signIn && IsFailedSignIn(context.Response.StatusCode, path, internetSignIn, proxyAnswered))
         {
             _recorder.RecordSignInFailure(clientAddress!, AccessUrl(request), username);
 
@@ -294,11 +405,6 @@ public sealed class ProxyPolicyMiddleware
         }
     }
 
-    // Jellyfin answers a wrong password with 401, and a wrong Quick Connect secret with 404.
-    private static bool IsFailedSignIn(int status, PathString path)
-        => status == StatusCodes.Status401Unauthorized
-            || (status == StatusCodes.Status404NotFound && PathRules.IsQuickConnectSignIn(path));
-
     // A WebSocket opens as an HTTP/1.1 upgrade, or on HTTP/2 as an extended CONNECT for the websocket protocol.
     private static bool IsWebSocket(HttpContext context)
     {
@@ -312,7 +418,7 @@ public sealed class ProxyPolicyMiddleware
             && string.Equals(protocol, "websocket", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static void ApplyLimits(HttpContext context, ProxyRuntime runtime, bool local, int mb)
+    private void ApplyLimits(HttpContext context, ProxyRuntime runtime, bool local, int mb, bool webSocket)
     {
         var bodyFeature = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
         if (bodyFeature is { IsReadOnly: false })
@@ -320,9 +426,20 @@ public sealed class ProxyPolicyMiddleware
             bodyFeature.MaxRequestBodySize = mb <= 0 ? null : mb * 1024L * 1024L;
         }
 
+        var rate = EffectiveSettings.MinResponseBytesPerSecond(runtime, context.Request.Path);
+
+        // A slow reader from the internet holds a connection to the service, and HTTP/2 has no minimum send rate, so
+        // a response whose writes stall is given up on. Media is left alone, since a paused player stops reading,
+        // and a WebSocket writes past the response body.
+        if (!local && rate is not null && !webSocket)
+        {
+            var guard = new StallGuardStream(context.Response.Body, StallGuardStream.Limit, _time, context.Abort);
+            context.Response.Body = guard;
+            context.Response.RegisterForDisposeAsync(guard);
+        }
+
         // Kestrel only lets HTTP/1.1 requests set a response rate. HTTP/2 would take one server-wide value for every
-        // stream, media included, and a paused player stops reading, so HTTP/2 has none. The idle timers and the
-        // per-address connection cap bound a slow reader there instead.
+        // stream, media included, so HTTP/2 relies on the guard above.
         if (!HttpProtocol.IsHttp11(context.Request.Protocol))
         {
             return;
@@ -331,7 +448,6 @@ public sealed class ProxyPolicyMiddleware
         var rateFeature = context.Features.Get<IHttpMinResponseDataRateFeature>();
         if (rateFeature is not null)
         {
-            var rate = EffectiveSettings.MinResponseBytesPerSecond(runtime, context.Request.Path);
             rateFeature.MinDataRate = rate is { } bytes ? new MinDataRate(bytes, TimeSpan.FromSeconds(5)) : null;
         }
     }
