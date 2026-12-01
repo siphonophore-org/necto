@@ -9,6 +9,7 @@ using Jellyfin.Plugin.Necto.Api.CustomPages;
 using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Services.CustomPages;
 using Jellyfin.Plugin.Necto.Services.Groups;
+using MediaBrowser.Common.Net;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Net;
 using Microsoft.AspNetCore.Http;
@@ -40,10 +41,16 @@ public static class TestController
     {
         var (auth, stub) = InterfaceStub.Create<IAuthorizationContext>();
         stub.Answer("GetAuthorizationInfo", _ => failure is null
-            ? Task.FromResult(new AuthorizationInfo { User = user, IsApiKey = isApiKey })
+            ? Task.FromResult(new AuthorizationInfo { User = user, IsApiKey = isApiKey, IsAuthenticated = user is not null || isApiKey })
             : Task.FromException<AuthorizationInfo>(failure));
         return auth;
     }
+
+    /// <summary>
+    /// Builds a network stand-in that calls every address local, or none.
+    /// </summary>
+    public static INetworkManager Network(bool local)
+        => InterfaceStub.Of<INetworkManager>(("IsInLocalNetwork", _ => local));
 
     /// <summary>
     /// Builds the administrator controller over stores and a configuration, with an empty request and response.
@@ -68,7 +75,9 @@ public static class TestController
         IHttpClientFactory? http = null,
         IServerApplicationPaths? paths = null,
         PluginConfiguration? config = null,
-        SecretProtector? secrets = null)
+        SecretProtector? secrets = null,
+        INetworkManager? network = null,
+        PageCallLimiter? limiter = null)
     {
         var store = new FakeConfigurationStore(config ?? new PluginConfiguration());
         var users = new FakeUsers();
@@ -80,7 +89,9 @@ public static class TestController
             http ?? new StubHttpClientFactory(),
             serverPaths,
             new PermissionService(store, users.Manager),
-            secrets ?? new SecretProtector("Necto.Tests", NullLogger.Instance))
+            secrets ?? new SecretProtector("Necto.Tests", NullLogger.Instance),
+            network ?? Network(local: true),
+            limiter ?? new PageCallLimiter())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             RouteGuard = TestGuard.Offline

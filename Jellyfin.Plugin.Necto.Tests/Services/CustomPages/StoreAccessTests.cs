@@ -204,4 +204,23 @@ public class StoreAccessTests
     {
         Assert.Null(StoreAccess.OwnerFilter(StoreAccessLevel.All, User(Bob)));
     }
+
+    // MARK: Members and the pages that call a store
+
+    /// <summary>
+    /// A member clears the Signed in tier only through a page they may open that calls the store, and keeps their
+    /// identity either way.
+    /// True: the groups that gate pages gate their stores, and a member still owns their Anyone records.
+    /// False: any signed in user reads every Signed in store, or loses their own records when held back.
+    /// </summary>
+    [Theory]
+    [InlineData(true, PageVisibility.User)]
+    [InlineData(false, PageVisibility.Anonymous)]
+    public void ForMember_FollowsThePagesThatCallTheStore(bool opensAPage, PageVisibility tier)
+    {
+        var caller = StoreAccess.ForMember(Alice, opensAPage);
+
+        Assert.Equal(tier, caller.Tier);
+        Assert.Equal(Alice, caller.UserId);
+    }
 }

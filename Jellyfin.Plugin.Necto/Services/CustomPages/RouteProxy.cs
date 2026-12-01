@@ -29,8 +29,8 @@ public static class RouteProxy
     public const int MaxRequestBytes = 4 * 1024 * 1024;
 
     /// <summary>
-    /// The largest response body relayed back from a target. The response is buffered in memory before
-    /// it is returned, so a target answering with an endless stream cannot exhaust the server.
+    /// The largest response body relayed back from a target. The body is copied to the caller as it arrives and stops
+    /// at this size, so a target answering with an endless stream cannot hold the server.
     /// </summary>
     public const int MaxResponseBytes = 16 * 1024 * 1024;
 
@@ -78,9 +78,10 @@ public static class RouteProxy
     /// Forwards one request to a route's target and returns the target's response.
     /// </summary>
     /// <remarks>
-    /// A target that cannot be reached, answers too slowly, or answers with more than
-    /// <see cref="MaxResponseBytes"/> comes back as a result carrying <see cref="ForwardResult.Error"/>
-    /// rather than as an exception, so the caller can answer with a gateway status. Cancellation of
+    /// A target that cannot be reached, answers too slowly, or declares more than <see cref="MaxResponseBytes"/>
+    /// comes back as a result carrying <see cref="ForwardResult.Error"/> rather than as an exception, so the caller
+    /// can answer with a gateway status. A result that answered holds the body open for
+    /// <see cref="ForwardResult.CopyToAsync"/>, and the caller disposes it. Cancellation of
     /// <paramref name="cancellationToken"/> itself, which means the viewer went away, still propagates.
     /// </remarks>
     /// <param name="httpClientFactory">The HTTP client factory.</param>
@@ -156,45 +157,59 @@ public static class RouteProxy
         }
 
         // The client's own timeout stops covering the exchange once the headers arrive, because the body
-        // is read separately so it can be capped. One deadline spanning both keeps a target that trickles
-        // its body from holding the request open indefinitely.
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // is copied separately so it can be capped. One deadline spanning both keeps a target that trickles
+        // its body from holding the request open indefinitely. The result owns it from here.
+        var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (client.Timeout != Timeout.InfiniteTimeSpan)
         {
             deadline.CancelAfter(client.Timeout);
         }
 
+        HttpResponseMessage? response = null;
         try
         {
-            using var response = await client
+            response = await client
                 .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
                 .ConfigureAwait(false);
 
-            var bytes = await ReadCappedAsync(response.Content, deadline.Token).ConfigureAwait(false);
-            if (bytes is null)
+            // An honest oversized answer is refused before any of it is read.
+            if (response.Content.Headers.ContentLength is > MaxResponseBytes)
             {
+                response.Dispose();
+                deadline.Dispose();
                 return ForwardResult.Failed(ForwardError.ResponseTooLarge);
             }
 
+            var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
             var result = new ForwardResult
             {
                 StatusCode = (int)response.StatusCode,
-                Body = bytes,
                 ContentType = response.Content.Headers.ContentType?.ToString()
             };
 
             Relay(response.Headers, result.Headers);
             Relay(response.Content.Headers, result.Headers);
+            result.Hold(response, stream, deadline);
             return result;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             // The viewer is still waiting, so this was the deadline rather than the viewer leaving.
+            response?.Dispose();
+            deadline.Dispose();
             return ForwardResult.Failed(ForwardError.TimedOut);
         }
         catch (Exception ex) when ((ex is HttpRequestException or IOException) && !cancellationToken.IsCancellationRequested)
         {
+            response?.Dispose();
+            deadline.Dispose();
             return ForwardResult.Failed(ForwardError.Unreachable);
+        }
+        catch (OperationCanceledException)
+        {
+            response?.Dispose();
+            deadline.Dispose();
+            throw;
         }
     }
 
@@ -258,22 +273,6 @@ public static class RouteProxy
             || media.EndsWith("+xml", StringComparison.OrdinalIgnoreCase)
             || !media.Contains('/', StringComparison.Ordinal)
             || media.Contains('*', StringComparison.Ordinal);
-    }
-
-    // Reads a response body up to the cap. Returns null when the body is larger, checking the declared
-    // length first so an honest oversized response is refused without reading any of it.
-    private static async Task<byte[]?> ReadCappedAsync(HttpContent content, CancellationToken cancellationToken)
-    {
-        if (content.Headers.ContentLength is > MaxResponseBytes)
-        {
-            return null;
-        }
-
-        var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        await using (stream.ConfigureAwait(false))
-        {
-            return await StreamLimits.ReadCappedAsync(stream, MaxResponseBytes, cancellationToken).ConfigureAwait(false);
-        }
     }
 
     private static void Relay(HttpHeaders headers, Dictionary<string, string> into)

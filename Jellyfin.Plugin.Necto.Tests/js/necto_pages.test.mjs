@@ -58,8 +58,8 @@ test('the page rows lead with each page title over its address, end with its tie
     var pages = await loadScript('necto_pages.js');
     var list = [
         { Slug: 'rules', Title: 'House rules', Visibility: 'User' },
-        { Slug: 'tools', Title: 'Tools', Visibility: 'Admin', Enabled: false, ApiRoutes: [{ Name: 'rpc' }] },
-        { Slug: 'bare', Title: '', Visibility: 'Anonymous' }
+        { Slug: 'tools', Title: 'Tools', Visibility: 'Admin', Enabled: false, Unsandboxed: true, ApiRoutes: [{ Name: 'rpc' }] },
+        { Slug: 'bare', Title: '', Visibility: 'Anonymous', ApiRoutes: [{ Name: 'rpc' }] }
     ];
 
     var rows = pages.pageItems(list, t);
@@ -73,6 +73,7 @@ test('the page rows lead with each page title over its address, end with its tie
     assert.match(rows[0].aside.innerHTML, /Signed in/);
     assert.deepEqual(rows[1].state, { label: 'Unpublished', color: 'gray' });
     assert.deepEqual(rows[1].tags.map(function (g) { return g.label; }), ['System access']);
+    assert.deepEqual(rows[2].tags, []);
     assert.deepEqual(rows[2].state, { label: 'Anyone', color: 'green' });
     assert.deepEqual(pages.pageCounts(list.slice(0, 2).concat([{ Slug: 'x' }])), { anyone: 1, user: 1, admin: 0, unpublished: 1 });
 });
@@ -171,7 +172,7 @@ test('the page editor reads its fields, keeps each source pane, and keeps a stor
     assert.equal(visibilityHelp[0].textContent, 'Opens for administrators and the groups that give it in Groups.');
     assert.equal(root.querySelector('.stolon-info'), null);
     assert.equal(root.querySelector('[data-field="Source"]'), null);
-    assert.equal(root.querySelector('[data-field="Unsandboxed"]').checked, true);
+    assert.equal(root.querySelector('[data-field="Unsandboxed"]').checked, false);
     root.querySelector('[data-field="Slug"]').value = 'House Rules';
     var tabs = root.querySelectorAll('[data-role="source-tabs"] [role="tab"]');
     assert.deepEqual(Array.prototype.map.call(tabs, function (n) { return n.textContent; }), ['HTML', 'CSS', 'JavaScript']);
@@ -189,7 +190,7 @@ test('the page editor reads its fields, keeps each source pane, and keeps a stor
     editor.destroy();
 });
 
-test('the page editor drops the routes when system access is off and edits the document when single file is on', async function () {
+test('the page editor keeps the routes with system access off and edits the document when single file is on', async function () {
     installPage({});
     var pages = await loadScript('necto_pages.js');
     var editor = pages.createPageEditor({ Slug: 'p', Visibility: 'Anonymous', ApiRoutes: [{ Name: 'rpc', Url: 'http://x.example.com' }], Unsandboxed: true }, sharedBag());
@@ -204,11 +205,34 @@ test('the page editor drops the routes when system access is off and edits the d
     root.querySelector('[data-field="Code"]').value = '<!DOCTYPE html>';
 
     var value = editor.getValue();
-    assert.deepEqual(value.ApiRoutes, []);
+    assert.equal(value.Unsandboxed, false);
+    assert.deepEqual(value.ApiRoutes.map(function (r) { return r.Name; }), ['rpc']);
+    assert.equal(root.querySelector('[data-role="routes"]').className.indexOf('stolon-hidden'), -1);
     assert.equal(value.SingleFile, true);
     assert.equal(value.Document, '<!DOCTYPE html>');
     assert.equal(root.querySelector('[data-field="Visibility"]').parentNode.querySelector('.fieldDescription').textContent, 'Sets who may open the page.');
     assert.equal(root.querySelector('[data-role="source-tabs"]').className.indexOf('stolon-hidden') >= 0, true);
+    editor.destroy();
+});
+
+test('pageStoreNames reads a page list, or the stores its source calls while it has none', async function () {
+    installPage({});
+    var pages = await loadScript('necto_pages.js');
+
+    assert.deepEqual(pages.pageStoreNames({ Stores: ['Votes', 'votes', 'bad name'], Js: "pageStore.read('queue')" }), ['votes']);
+    assert.deepEqual(pages.pageStoreNames({ Html: 'pageStore.read("queue"); pageStore . readAll( `log` ); pageStore.read(name);' }), ['queue', 'log']);
+    assert.deepEqual(pages.pageStoreNames({ Stores: [] }), []);
+});
+
+test('the page editor lists the stores, picks the ones the source calls, and saves the picks', async function () {
+    installPage({});
+    var pages = await loadScript('necto_pages.js');
+    var editor = pages.createPageEditor({ Slug: 'p', Visibility: 'Anonymous', Js: "pageStore.write('queue', {});" }, sharedBag(), [{ Name: 'queue' }, { Name: 'votes' }]);
+    var root = editor.element;
+
+    await settle();
+    assert.ok(root.querySelector('[data-role="stores"]').textContent.indexOf('votes') >= 0);
+    assert.deepEqual(editor.getValue().Stores, ['queue']);
     editor.destroy();
 });
 

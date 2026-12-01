@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Security.Claims;
 using System.Text;
@@ -6,10 +7,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
+using Jellyfin.Data;
+using Jellyfin.Plugin.Necto.Api;
 using Jellyfin.Plugin.Necto.Api.CustomPages;
+using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.CustomPages;
 using Jellyfin.Plugin.Necto.Services.CustomPages;
 using MediaBrowser.Controller.Net;
+using Jellyfin.Plugin.Necto.Tests.Fakes;
 using Microsoft.AspNetCore.Mvc;
 using Jellyfin.Plugin.Necto.Tests.Fakes.CustomPages;
 using Xunit;
@@ -34,15 +39,33 @@ public class StoreEndpointTests
         Invalid
     }
 
-    private static (CustomPagesController Controller, RecordingStoreService Stores) Create(Credential credential)
+    private static (CustomPagesController Controller, RecordingStoreService Stores) Create(
+        Credential credential,
+        CustomPage? page = null,
+        User? user = null,
+        bool local = true,
+        PageCallLimiter? limiter = null,
+        PluginConfiguration? config = null)
     {
         var stores = new RecordingStoreService();
-        var user = credential is Credential.User or Credential.Admin ? TestController.User(Alice, credential == Credential.Admin) : null;
+        user ??= credential is Credential.User or Credential.Admin ? TestController.User(Alice, credential == Credential.Admin) : null;
         var authorization = credential == Credential.Invalid
             ? TestController.Authorization(null, failure: new SecurityException("bad token"))
             : TestController.Authorization(user, credential == Credential.ApiKey);
 
-        return (TestController.Create(stores: stores, authorization: authorization), stores);
+        // By default an Anyone page calls the store, so a member reaches its Signed in tier through it.
+        var pages = new StubPageService();
+        page ??= new CustomPage { Id = "form", Slug = "form", Visibility = PageVisibility.Anonymous, Stores = new List<string> { "downloads" } };
+        pages.Pages[page.Slug] = page;
+
+        var controller = TestController.Create(
+            pages: pages,
+            stores: stores,
+            authorization: authorization,
+            network: TestController.Network(local),
+            limiter: limiter,
+            config: config);
+        return (controller, stores);
     }
 
     private static PageStore Store(
@@ -375,5 +398,224 @@ public class StoreEndpointTests
         controller.StoreClear("downloads");
 
         Assert.Equal(new[] { (store, (string?)"Johnny") }, stores.Clears);
+    }
+
+    // MARK: Who counts as signed in
+
+    /// <summary>
+    /// A disabled user's token counts as no credential on a store, as it does everywhere else in Jellyfin.
+    /// True: disabling an account takes away its stores at once.
+    /// False: a disabled member keeps reading and writing Signed in stores with an old token.
+    /// </summary>
+    [Fact]
+    public async Task Read_DisabledUser_CountsAsNotSignedIn()
+    {
+        var user = TestController.User(Alice);
+        user.SetPermission(PermissionKind.IsDisabled, true);
+        var (controller, stores) = Create(Credential.User, user: user);
+        stores.Stores["downloads"] = Store(read: PageVisibility.User);
+
+        Assert.Equal(401, StatusOf(await controller.StoreRead("downloads", null)));
+        Assert.Empty(stores.Reads);
+    }
+
+    /// <summary>
+    /// A user without remote access who calls from outside the local network counts as not signed in.
+    /// True: Allow remote connections holds for stores as for the rest of Jellyfin.
+    /// False: a member kept to the local network reaches Signed in stores from anywhere.
+    /// </summary>
+    [Fact]
+    public async Task Read_RemoteUserWithoutRemoteAccess_CountsAsNotSignedIn()
+    {
+        var user = TestController.User(Alice);
+        user.SetPermission(PermissionKind.EnableRemoteAccess, false);
+        var (controller, stores) = Create(Credential.User, user: user, local: false);
+        stores.Stores["downloads"] = Store(read: PageVisibility.User);
+
+        Assert.Equal(401, StatusOf(await controller.StoreRead("downloads", null)));
+    }
+
+    /// <summary>
+    /// A user outside their access schedule counts as not signed in.
+    /// True: the parental schedule holds for stores as for the rest of Jellyfin.
+    /// False: a child reaches Signed in stores at hours their schedule forbids.
+    /// </summary>
+    [Fact]
+    public async Task Read_UserOutsideTheirSchedule_CountsAsNotSignedIn()
+    {
+        var user = TestController.User(Alice);
+        user.AccessSchedules.Add(new AccessSchedule(DynamicDayOfWeek.Everyday, 25, 25, Alice));
+        var (controller, stores) = Create(Credential.User, user: user);
+        stores.Stores["downloads"] = Store(read: PageVisibility.User);
+
+        Assert.Equal(401, StatusOf(await controller.StoreRead("downloads", null)));
+    }
+
+    // MARK: Pages gate Signed in stores
+
+    /// <summary>
+    /// A member reaches a Signed in store only through a page that calls it and that they may open.
+    /// True: the groups that gate the pages gate their stores too.
+    /// False: any signed in user reads every Signed in store, whatever their groups give.
+    /// </summary>
+    [Fact]
+    public async Task Read_MemberWithNoPageThatCallsTheStore_IsForbidden()
+    {
+        var page = new CustomPage { Id = "other", Slug = "other", Visibility = PageVisibility.Anonymous, Stores = new List<string> { "elsewhere" } };
+        var (controller, stores) = Create(Credential.User, page: page);
+        stores.Stores["downloads"] = Store(read: PageVisibility.User);
+
+        Assert.Equal(403, StatusOf(await controller.StoreRead("downloads", null)));
+        Assert.Empty(stores.Reads);
+    }
+
+    /// <summary>
+    /// A Signed in page that calls the store lets in only the members whose groups give the page.
+    /// True: a member outside the page's groups cannot reach the page's records through the store.
+    /// False: page groups are bypassed by calling the store address directly.
+    /// </summary>
+    [Theory]
+    [InlineData(true, 200)]
+    [InlineData(false, 403)]
+    public async Task Read_MemberThroughASignedInPage_FollowsThePageGroups(bool inGroup, int expected)
+    {
+        var page = new CustomPage { Id = "p1", Slug = "p", Visibility = PageVisibility.User, Stores = new List<string> { "downloads" } };
+        var config = TestGroups.Config(TestGroups.Make("Family", g => g.CustomPages.PageIds.Add("p1"), inGroup ? Alice : Guid.NewGuid()));
+        var (controller, stores) = Create(Credential.User, page: page, config: config);
+        stores.Stores["downloads"] = Store(read: PageVisibility.User);
+
+        Assert.Equal(expected, StatusOf(await controller.StoreRead("downloads", null)));
+    }
+
+    /// <summary>
+    /// A member with no page that calls the store still reaches it at the Anyone tier, with their own identity.
+    /// True: an Anyone store stays open to everyone.
+    /// False: signing in would lock a member out of a store open to visitors.
+    /// </summary>
+    [Fact]
+    public async Task Write_MemberWithNoPageOnAnAnyoneStore_IsAcceptedAsThemselves()
+    {
+        var page = new CustomPage { Id = "other", Slug = "other", Visibility = PageVisibility.Anonymous, Stores = new List<string>() };
+        var (controller, stores) = Create(Credential.User, page: page);
+        stores.Stores["downloads"] = Store(write: PageVisibility.Anonymous);
+        SetBody(controller, "{\"data\":{\"url\":\"x\"}}");
+
+        Assert.Equal(200, StatusOf(await controller.StoreWrite("downloads", CancellationToken.None)));
+        Assert.Equal(new[] { Alice }, stores.Creates);
+    }
+
+    /// <summary>
+    /// Administrators reach a store whether or not a page calls it.
+    /// True: an administrator's tools keep working on any store.
+    /// False: an administrator would need a page for every store they manage.
+    /// </summary>
+    [Fact]
+    public async Task Read_AdministratorWithNoPageThatCallsTheStore_IsAllowed()
+    {
+        var page = new CustomPage { Id = "other", Slug = "other", Visibility = PageVisibility.Anonymous, Stores = new List<string>() };
+        var (controller, stores) = Create(Credential.Admin, page: page);
+        stores.Stores["downloads"] = Store(read: PageVisibility.User);
+
+        Assert.Equal(200, StatusOf(await controller.StoreRead("downloads", null)));
+    }
+
+    // MARK: Limits for callers who are not signed in
+
+    /// <summary>
+    /// An address that is not signed in is refused with 429, a reason, and Retry-After once it passes its write budget.
+    /// True: one visitor cannot flood an Anyone store.
+    /// False: a script fills the store and the disk with no limit but the record cap.
+    /// </summary>
+    [Fact]
+    public async Task Write_AnonymousPastTheWriteBudget_IsTooManyRequests()
+    {
+        var limiter = new PageCallLimiter();
+        for (var i = 0; i < PageCallLimiter.MaxStoreWrites; i++)
+        {
+            Assert.True(limiter.TryAcquire(PageCallKind.StoreWrite, "0.0.0.0"));
+        }
+
+        var (controller, stores) = Create(Credential.None, limiter: limiter);
+        controller.HttpContext.Connection.RemoteIpAddress = System.Net.IPAddress.Any;
+        stores.Stores["downloads"] = Store(write: PageVisibility.Anonymous);
+        SetBody(controller, "{\"data\":{\"url\":\"x\"}}");
+
+        var result = await controller.StoreWrite("downloads", CancellationToken.None);
+
+        Assert.Equal(429, StatusOf(result));
+        Assert.Equal("Too many store writes came from this address. Try again later.", Assert.IsType<ApiError>(((ObjectResult)result).Value).Error);
+        Assert.True(controller.Response.Headers.ContainsKey("Retry-After"));
+        Assert.Empty(stores.Creates);
+    }
+
+    /// <summary>
+    /// A delete counts against the same write budget as a write.
+    /// True: an address cannot churn a store by deleting instead of writing.
+    /// False: deletes are an unlimited way to load the store's file.
+    /// </summary>
+    [Fact]
+    public async Task Delete_AnonymousPastTheWriteBudget_IsTooManyRequests()
+    {
+        var limiter = new PageCallLimiter();
+        for (var i = 0; i < PageCallLimiter.MaxStoreWrites; i++)
+        {
+            limiter.TryAcquire(PageCallKind.StoreWrite, "0.0.0.0");
+        }
+
+        var (controller, stores) = Create(Credential.None, limiter: limiter);
+        controller.HttpContext.Connection.RemoteIpAddress = System.Net.IPAddress.Any;
+        stores.Stores["downloads"] = Store(read: PageVisibility.Anonymous, write: PageVisibility.Anonymous);
+        SetBody(controller, "{\"id\":\"r1\"}");
+
+        Assert.Equal(429, StatusOf(await controller.StoreDelete("downloads", CancellationToken.None)));
+        Assert.Empty(stores.Deletes);
+    }
+
+    /// <summary>
+    /// An address that is not signed in adds at most its share of records to one store per window.
+    /// True: one visitor cannot take a store's whole record limit.
+    /// False: a single address fills the store and locks every other visitor out.
+    /// </summary>
+    [Fact]
+    public async Task Write_AnonymousPastTheRecordShare_IsTooManyRequests()
+    {
+        var limiter = new PageCallLimiter();
+        for (var i = 0; i < PageCallLimiter.MaxStoreRecords; i++)
+        {
+            limiter.TryAcquire(PageCallKind.StoreRecord, "0.0.0.0", "downloads");
+        }
+
+        var (controller, stores) = Create(Credential.None, limiter: limiter);
+        controller.HttpContext.Connection.RemoteIpAddress = System.Net.IPAddress.Any;
+        stores.Stores["downloads"] = Store(write: PageVisibility.Anonymous);
+        SetBody(controller, "{\"data\":{\"url\":\"x\"}}");
+
+        var result = await controller.StoreWrite("downloads", CancellationToken.None);
+
+        Assert.Equal(429, StatusOf(result));
+        Assert.Equal("This address added too many records to the store. Try again later.", Assert.IsType<ApiError>(((ObjectResult)result).Value).Error);
+        Assert.Empty(stores.Creates);
+    }
+
+    /// <summary>
+    /// A signed in caller is not held to the address budget.
+    /// True: members behind one address, such as a household, are not throttled together.
+    /// False: a busy household locks itself out of its own stores.
+    /// </summary>
+    [Fact]
+    public async Task Write_SignedInCaller_IsNotHeldToTheAddressBudget()
+    {
+        var limiter = new PageCallLimiter();
+        for (var i = 0; i < PageCallLimiter.MaxStoreWrites; i++)
+        {
+            limiter.TryAcquire(PageCallKind.StoreWrite, "0.0.0.0");
+        }
+
+        var (controller, stores) = Create(Credential.User, limiter: limiter);
+        controller.HttpContext.Connection.RemoteIpAddress = System.Net.IPAddress.Any;
+        stores.Stores["downloads"] = Store(write: PageVisibility.Anonymous);
+        SetBody(controller, "{\"data\":{\"url\":\"x\"}}");
+
+        Assert.Equal(200, StatusOf(await controller.StoreWrite("downloads", CancellationToken.None)));
     }
 }

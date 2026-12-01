@@ -48,8 +48,14 @@ public class CustomPage
     public bool Unsandboxed { get; set; }
 
     /// <summary>
-    /// Gets or sets the server side routes the page calls through <c>serverFetch</c>. A page with routes runs without
-    /// the sandbox, since the helper calls the route on the Jellyfin origin.
+    /// Gets or sets the server side routes the page calls through <c>serverFetch</c>.
     /// </summary>
     public List<PageApiRoute> ApiRoutes { get; set; } = new();
+
+    /// <summary>
+    /// Gets or sets the names of the stores the page calls through <c>pageStore</c>. A sandboxed page reaches only
+    /// these, and a signed in member reaches a Signed in store only through a page they may open that lists it.
+    /// While it is <c>null</c>, the stores the page's source names in <c>pageStore</c> calls stand in, and a save fills it.
+    /// </summary>
+    public List<string>? Stores { get; set; }
 }

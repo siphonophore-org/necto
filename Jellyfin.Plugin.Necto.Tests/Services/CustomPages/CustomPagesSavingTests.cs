@@ -121,4 +121,22 @@ public sealed class CustomPagesSavingTests : IDisposable
         Assert.Equal("hunter2", reader.Unprotect(stored));
         Assert.Equal(Path.Combine(_root, "Jellyfin.Plugin.Necto.Keys"), StableSecretProtection.KeyDirectory(paths, Plugin.SecretsName));
     }
+
+    /// <summary>
+    /// A save fills a page's store list from its source while it has none, and keeps a list it has.
+    /// True: a page with no list keeps reaching the stores it calls by name after the next save.
+    /// False: such a page loses its stores, or an author's own list is overwritten.
+    /// </summary>
+    [Fact]
+    public void Normalize_FillsAMissingStoreListAndKeepsAGivenOne()
+    {
+        var legacy = new CustomPage { Js = "pageStore.write('Queue', {});" };
+        var listed = new CustomPage { Js = "pageStore.write('queue', {});", Stores = new System.Collections.Generic.List<string> { "votes" } };
+        var settings = new CustomPagesSettings { Pages = { legacy, listed } };
+
+        CustomPagesSaving.Normalize(settings);
+
+        Assert.Equal(new[] { "queue" }, legacy.Stores);
+        Assert.Equal(new[] { "votes" }, listed.Stores);
+    }
 }
