@@ -42,7 +42,7 @@ Each card leads with one number and the word for what it counts, such as "1 pend
 
 ## Locations
 
-**Locations** is one world map with a country table under it. It shows while **Proxy** or **VPN** is on, and is hidden while both are off.
+**Locations** is one world map with a country table under it. It shows while **Proxy** or **VPN** is on, and is hidden while both are off. Its help line names visitors while only **Proxy** is on, WireGuard tunnels while only **VPN** is on, and both while both are on.
 
 | Layer | Shows | Tool |
 | :--- | :--- | :--- |

@@ -676,6 +676,22 @@ export function showsMap(config) {
     return !!((config && config.Proxy && config.Proxy.Enabled) || (config && config.WireGuard && config.WireGuard.Enabled));
 }
 
+// mapHelpKey
+// Picks the map's help line for the tools that are on: visitors come from the proxy and tunnels from WireGuard.
+//
+// Inputs
+// config [object]: The plugin configuration.
+//
+// Output
+// [string]: The key of the help line.
+export function mapHelpKey(config) {
+    var proxy = !!(config && config.Proxy && config.Proxy.Enabled);
+    var tunnels = !!(config && config.WireGuard && config.WireGuard.Enabled);
+    if (proxy && !tunnels) return 'DashboardMapHelpVisitors';
+    if (tunnels && !proxy) return 'DashboardMapHelpTunnels';
+    return 'DashboardMapHelp';
+}
+
 // CARD_READS
 // The route each card reads, by tool. Pages builds its card from the configuration, and WireGuard's card reads the
 // map.
@@ -917,6 +933,7 @@ export default function (view) {
     var mapHost = null;
     var tableHost = null;
     var mapNote = null;
+    var mapHelp = null;
     var relativeTime = null;
     var attribution = null;
     var layers = [];
@@ -984,7 +1001,8 @@ export default function (view) {
         mapHost = nectoModule.h('div');
         tableHost = nectoModule.h('div');
         attribution = nectoModule.h('a', { class: 'button-link', href: 'https://db-ip.com', target: '_blank', rel: 'noopener noreferrer' });
-        body.appendChild(nectoModule.h('div', { class: 'fieldDescription', text: t.tr('DashboardMapHelp') }));
+        mapHelp = nectoModule.h('div', { class: 'fieldDescription', text: t.tr('DashboardMapHelp') });
+        body.appendChild(mapHelp);
         body.appendChild(mapNote);
         body.appendChild(mapHost);
         body.appendChild(tableHost);
@@ -1038,6 +1056,7 @@ export default function (view) {
     // Shows the map's table with a dash in every column until the map is read.
     function prepareMap(shared, config) {
         relativeTime = shared.formatRelativeTime;
+        if (mapHelp) mapHelp.textContent = shared.t.tr(mapHelpKey(config));
         if (useLayers(shared.t, mapLayers(shared.t, config)) || !mapData) countries.setRows([placeholderRow(layers)]);
     }
 

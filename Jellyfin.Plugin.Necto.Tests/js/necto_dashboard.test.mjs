@@ -50,6 +50,15 @@ test('a card is drawn for each tool that is on, in sidebar order, and the map sh
     assert.equal(dashboard.showsMap({ WireGuard: { Enabled: true } }), true);
 });
 
+test('the map\'s help names only what the tools that are on show: visitors from the proxy and tunnels from WireGuard', async function () {
+    installPage({});
+    var dashboard = await loadScript('necto_dashboard.js');
+
+    assert.equal(dashboard.mapHelpKey({ Proxy: { Enabled: true } }), 'DashboardMapHelpVisitors');
+    assert.equal(dashboard.mapHelpKey({ WireGuard: { Enabled: true } }), 'DashboardMapHelpTunnels');
+    assert.equal(dashboard.mapHelpKey({ Proxy: { Enabled: true }, WireGuard: { Enabled: true } }), 'DashboardMapHelp');
+});
+
 // parts
 // Reads a card's bar as label and value pairs, for short asserts.
 function parts(card) {
