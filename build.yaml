@@ -35,6 +35,7 @@ changelog:
   - "Each proxy route hides from search engines unless Hide from search engines is turned off, with a no-index header, its own robots.txt, and search engine and AI crawlers refused"
   - "The looks-local notice on the Proxy page can be dismissed, and stays away while visitors keep arriving from the same address"
   - "Wildcard certificate notes that it keeps route names out of public certificate logs"
+  - "Connections the country rules refuse are summed once a day at midnight in Connections refused by country, and Connections refused stays hourly for the rest"
   fixed:
   - "With Only through the proxy on, every client was sent to the public name, so the web client broke at home and no one could sign in"
   - "A disabled user, or one outside their schedule or without remote access, could still use page stores and routes"

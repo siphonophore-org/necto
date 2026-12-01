@@ -470,6 +470,30 @@ public sealed class HardeningTests : IDisposable
     }
 
     [Fact]
+    public void CountryRefusals_AreKeptForTheDailyEntry_AndTakenOnce()
+    {
+        var geo = new GeoIpService(new ProxyPaths(_dir), Stubs.NoHttp(), NullLogger<GeoIpService>.Instance);
+        var server = new ServerLocation(
+            new IPDetectionService(Stubs.NoHttp(), NullLogger<IPDetectionService>.Instance),
+            new StatusStoreService(AppPaths(), NullLogger<StatusStoreService>.Instance),
+            geo,
+            NullLogger<ServerLocation>.Instance);
+        var filter = new BlockFilter(geo, server, _bans, NullLogger<BlockFilter>.Instance);
+        var runtime = Runtime(s =>
+        {
+            s.Advanced.CountryMode = CountryRuleMode.Block;
+            s.Advanced.Countries = new List<string> { "RU" };
+            s.Advanced.BlockWithoutDatabase = true;
+        });
+        Assert.False(filter.Allow(IPAddress.Parse("198.51.100.7"), runtime));
+        Assert.False(filter.Allow(IPAddress.Parse("198.51.100.8"), runtime));
+
+        Assert.Equal(2, filter.TakeTotals().Country);
+        Assert.Equal(new Dictionary<string, int> { [string.Empty] = 2 }, filter.TakeCountryRefusals());
+        Assert.Empty(filter.TakeCountryRefusals());
+    }
+
+    [Fact]
     public async Task LeftoverTxt_UnreadableCredentials_SkipThatOneAndCleanTheRest()
     {
         var paths = new ProxyPaths(_dir);

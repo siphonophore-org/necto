@@ -180,6 +180,8 @@ If you are already locked out:
 * Jellyfin's sign-ins are read for failed sign-ins: password and Quick Connect sign-in, the Quick Connect poll, and the password reset with its PIN. From the internet, every answer that is not a success counts as a failure, such as 401 for a wrong password, 403 for a disabled user, and 404 for a wrong Quick Connect secret or reset PIN. An answer the proxy gives itself, such as 502 while Jellyfin restarts, never counts.
 * Quick Connect is kept to a human pace from the internet. One address may start 5 Quick Connect requests in 10 minutes and poll about once a second, with bursts of 5. An IPv6 /56 gets twice that and a /48 four times. Past it the proxy answers 429 with `Retry-After`.
 
+Refused internet connections are summed in the activity log rather than written one by one. **Connections refused** comes once an hour with what bans, the block list, the limits, and hiding from search engines refused. **Connections refused by country** comes once a day at the server's midnight, with what the country rules refused, naming the ten countries with the most and counting the rest. Each is written only when something was refused, and a restart starts the counts again.
+
 Every response drops the `Server`, `X-Powered-By`, and timing headers, and gets `nosniff`, a referrer policy, **Same origin frames only**, and **HSTS** for a route's name over HTTPS. Forwarding headers a client sends are replaced, so no client can claim a local address. A save that would block the administrator's own address or country is refused.
 
 ### Search Engines

@@ -26,6 +26,7 @@ public sealed class BlockFilter : IConnectionFilter
     private readonly BanList _bans;
     private readonly ILogger<BlockFilter> _logger;
     private readonly ConcurrentDictionary<string, int> _refused = new(StringComparer.Ordinal);
+    private ConcurrentDictionary<string, int> _countryDay = new(StringComparer.Ordinal);
     private PendingBuffer _pending = new();
     private long _byAddress;
     private long _byBan;
@@ -75,6 +76,17 @@ public sealed class BlockFilter : IConnectionFilter
         }
 
         return totals;
+    }
+
+    /// <summary>
+    /// Takes the connections the country rules refused since the last call, by country name, empty for an unknown
+    /// place, for the daily summary.
+    /// </summary>
+    /// <returns>The counts.</returns>
+    public Dictionary<string, int> TakeCountryRefusals()
+    {
+        var taken = Interlocked.Exchange(ref _countryDay, new ConcurrentDictionary<string, int>(StringComparer.Ordinal));
+        return taken.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -132,6 +144,7 @@ public sealed class BlockFilter : IConnectionFilter
         if (record)
         {
             _refused.AddOrUpdate(country, 1, (_, n) => n + 1);
+            Volatile.Read(ref _countryDay).AddOrUpdate(location?.Country ?? string.Empty, 1, (_, n) => n + 1);
             Record(address, BlockReason.Country, location);
         }
 

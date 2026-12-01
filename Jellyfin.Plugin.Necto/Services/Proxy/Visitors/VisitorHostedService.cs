@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Siphonophore.Stolon;
@@ -79,6 +80,7 @@ public sealed class VisitorHostedService : BackgroundService
         var lastPrune = DateTime.MinValue;
         var refused = default(RefusalTotals);
         var refusedSince = DateTime.UtcNow;
+        var countryDay = DateTime.Now.Date;
         var lastServer = DateTime.MinValue;
         using var timer = new PeriodicTimer(_pollInterval);
         do
@@ -91,11 +93,23 @@ public sealed class VisitorHostedService : BackgroundService
                 _bans.FlushActivity();
 
                 // Refusals are routine once rules are on, so the activity log gets one summary an hour, not one entry
-                // per connection, and the server log keeps it at debug level.
+                // per connection, and the server log keeps it at debug level. Country rules refuse the most, so
+                // theirs come once a day, at the server's midnight.
                 refused += _blocks.TakeTotals();
+                if (DateTime.Now.Date != countryDay)
+                {
+                    countryDay = DateTime.Now.Date;
+                    var byCountry = _blocks.TakeCountryRefusals();
+                    if (byCountry.Values.Any(n => n > 0))
+                    {
+                        var (dayName, dayOverview) = ActivityEntries.RefusedByCountry(byCountry);
+                        _activity.Log(dayName, "Necto.Proxy.CountryRefused", dayOverview);
+                    }
+                }
+
                 if (DateTime.UtcNow - refusedSince >= TimeSpan.FromHours(1))
                 {
-                    if (refused.Total > 0)
+                    if ((refused with { Country = 0 }).Total > 0)
                     {
                         _logger.LogDebug("Refused {Count} internet connections in the last hour: {Detail}", refused.Total, refused.Describe());
                         var (name, overview) = ActivityEntries.Refused(refused);

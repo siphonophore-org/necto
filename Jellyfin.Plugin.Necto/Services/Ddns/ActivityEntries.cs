@@ -99,17 +99,18 @@ public static class ActivityEntries
         LogLevel.Warning);
 
     /// <summary>
-    /// The hourly entry for refused internet connections, in the server's display language, as "Connections
-    /// refused" over "Refused 12 internet connections in the last hour by the country rules (9), bans (3)".
+    /// The hourly entry for internet connections refused by the block list, bans, the limits and the search engine
+    /// rule, in the server's display language, as "Connections refused" over "Refused 12 internet connections in the
+    /// last hour by bans (9), the block list (3)". Country refusals are left out, since they have a daily entry.
     /// </summary>
     /// <param name="totals">The hour's refusals.</param>
     /// <returns>The name and overview.</returns>
     public static (string Name, string Overview) Refused(RefusalTotals totals)
     {
         var language = ServerText.Language;
+        totals = totals with { Country = 0 };
         var reasons = new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            [StolonTranslations.Get(TranslationKeys.DdnsActivityRefusedByCountryRules, language)] = Clamp(totals.Country),
             [StolonTranslations.Get(TranslationKeys.DdnsActivityRefusedByBans, language)] = Clamp(totals.Ban),
             [StolonTranslations.Get(TranslationKeys.DdnsActivityRefusedByBlockList, language)] = Clamp(totals.Address),
             [StolonTranslations.Get(TranslationKeys.DdnsActivityRefusedByLimits, language)] = Clamp(totals.Limit),
@@ -121,6 +122,40 @@ public static class ActivityEntries
             ? StolonTranslations.Format(TranslationKeys.DdnsActivityConnectionsRefusedOverviewOne, language, ListCounts(reasons))
             : StolonTranslations.Format(TranslationKeys.DdnsActivityConnectionsRefusedOverviewMany, language, total, ListCounts(reasons));
         return (name, ActivityText.Sentence(overview)!);
+    }
+
+    /// <summary>
+    /// The daily entry for internet connections the country rules refused, written at midnight, as "Connections
+    /// refused by country" over "Refused 52 internet connections by the country rules yesterday, from Russia (40),
+    /// China (12)". The ten countries with the most are named, and the rest are counted.
+    /// </summary>
+    /// <param name="byCountry">The day's refusals by country name, empty for an unknown place.</param>
+    /// <returns>The name and overview.</returns>
+    public static (string Name, string Overview) RefusedByCountry(IReadOnlyDictionary<string, int> byCountry)
+    {
+        ArgumentNullException.ThrowIfNull(byCountry);
+        var language = ServerText.Language;
+        var unknown = StolonTranslations.Get(TranslationKeys.DdnsActivityUnknownPlaces, language);
+        var named = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (country, count) in byCountry.Where(p => p.Value > 0))
+        {
+            var name = country.Length == 0 ? unknown : country;
+            named[name] = named.TryGetValue(name, out var had) ? had + count : count;
+        }
+
+        var total = Clamp(named.Values.Sum(v => (long)v));
+        var top = named.OrderByDescending(p => p.Value).ThenBy(p => p.Key, StringComparer.Ordinal).Take(MaxCountriesNamed).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+        var places = ListCounts(top);
+        if (named.Count > MaxCountriesNamed)
+        {
+            places += ", " + StolonTranslations.Format(TranslationKeys.DdnsActivityMorePlaces, language, named.Count - MaxCountriesNamed);
+        }
+
+        var name1 = StolonTranslations.Get(total == 1 ? TranslationKeys.DdnsActivityCountryRefusedOne : TranslationKeys.DdnsActivityCountryRefusedMany, language);
+        var overview = total == 1
+            ? StolonTranslations.Format(TranslationKeys.DdnsActivityCountryRefusedOverviewOne, language, places)
+            : StolonTranslations.Format(TranslationKeys.DdnsActivityCountryRefusedOverviewMany, language, total, places);
+        return (name1, ActivityText.Sentence(overview)!);
     }
 
     /// <summary>
@@ -163,6 +198,9 @@ public static class ActivityEntries
         => tally.Reasons.Count == 0
             ? StolonTranslations.Format(plain, language, user, ListCounts(tally.Sources))
             : StolonTranslations.Format(withReasons, language, user, ListCounts(tally.Sources), ListCounts(tally.Reasons));
+
+    // The most countries the daily country entry names. The rest are counted.
+    private const int MaxCountriesNamed = 10;
 
     private static int Clamp(long value) => (int)Math.Clamp(value, 0, int.MaxValue);
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Jellyfin.Database.Implementations.Entities;
 using Siphonophore.Stolon;
 using Microsoft.Extensions.Logging;
@@ -126,12 +127,41 @@ public sealed class ActivityEntriesTests
     }
 
     [Fact]
-    public void Refused_ListsTheRules_LargestFirst()
+    public void Refused_ListsTheRules_LargestFirst_LeavingCountriesToTheDailyEntry()
     {
         var (name, overview) = ActivityEntries.Refused(new RefusalTotals(Address: 1, Ban: 3, Country: 9));
 
         Assert.Equal("Connections refused", name);
-        Assert.Equal("Refused 13 internet connections in the last hour by the country rules (9), bans (3), the block list", overview);
+        Assert.Equal("Refused 4 internet connections in the last hour by bans (3), the block list", overview);
+    }
+
+    [Fact]
+    public void RefusedByCountry_NamesCountriesLargestFirst_WithUnknownPlaces()
+    {
+        var (name, overview) = ActivityEntries.RefusedByCountry(new Dictionary<string, int> { ["China"] = 12, ["Russia"] = 40, [string.Empty] = 2, ["Brazil"] = 0 });
+
+        Assert.Equal("Connections refused by country", name);
+        Assert.Equal("Refused 54 internet connections by the country rules yesterday, from Russia (40), China (12), unknown places (2)", overview);
+    }
+
+    [Fact]
+    public void RefusedByCountry_NamesTenCountries_AndCountsTheRest()
+    {
+        var counts = Enumerable.Range(1, 12).ToDictionary(i => "Country " + i.ToString("D2", System.Globalization.CultureInfo.InvariantCulture), i => i);
+
+        var (_, overview) = ActivityEntries.RefusedByCountry(counts);
+
+        Assert.StartsWith("Refused 78 internet connections by the country rules yesterday, from Country 12 (12), Country 11 (11)", overview, StringComparison.Ordinal);
+        Assert.EndsWith("Country 03 (3), 2 more places", overview, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RefusedByCountry_One()
+    {
+        var (name, overview) = ActivityEntries.RefusedByCountry(new Dictionary<string, int> { ["Russia"] = 1 });
+
+        Assert.Equal("Connection refused by country", name);
+        Assert.Equal("Refused 1 internet connection by the country rules yesterday, from Russia", overview);
     }
 
     [Fact]
