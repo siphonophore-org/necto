@@ -22,7 +22,7 @@ public class AccountTasksTests
     public void AccountRulesTask_RunsDaily()
     {
         var users = new FakeUsers();
-        var task = new AccountRulesTask(new AccountRuleService(new FakeConfigurationStore(), users.Manager, new FakeActivity().Logger, FakeServerConfig.Create(), NullLogger<AccountRuleService>.Instance), FakeServerConfig.Create());
+        var task = new AccountRulesTask(new AccountRuleService(new FakeConfigurationStore(), users.Manager, new FakeSessions().Manager, new FakeActivity().Logger, FakeServerConfig.Create(), NullLogger<AccountRuleService>.Instance), FakeServerConfig.Create());
 
         Assert.Equal("NectoAccountRules", task.Key);
         Assert.Equal("Apply account rules", task.Name);

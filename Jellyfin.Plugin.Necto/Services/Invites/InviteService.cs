@@ -722,10 +722,16 @@ public sealed class InviteService : IDisposable
             return RecordWrongPin(invite, settings.MaxPinAttempts, language);
         }
 
-        username = username?.Trim() ?? string.Empty;
+        username = InviteUsername.Normalize(username);
         if (username.Length == 0)
         {
             return InviteRedeemResult.Fail(StolonTranslations.Get(TranslationKeys.InvitesErrorChooseUsername, language));
+        }
+
+        // Taken and refused names share one answer, so sign-up never confirms a name exists.
+        if (!InviteUsername.IsAllowed(username))
+        {
+            return InviteRedeemResult.Fail(StolonTranslations.Get(TranslationKeys.InvitesErrorUsernameUnavailable, language));
         }
 
         if (string.IsNullOrEmpty(password))
@@ -753,9 +759,9 @@ public sealed class InviteService : IDisposable
             return InviteRedeemResult.Fail(string.Join(" ", errors));
         }
 
-        if (_userManager.GetUserByName(username) is not null)
+        if (_userManager.GetUserByName(username) is not null || InviteUsername.Collides(username, _userManager.GetUsers().Select(u => u.Username)))
         {
-            return InviteRedeemResult.Fail(StolonTranslations.Get(TranslationKeys.InvitesErrorSignupRefused, language));
+            return InviteRedeemResult.Fail(StolonTranslations.Get(TranslationKeys.InvitesErrorUsernameUnavailable, language));
         }
 
         Guid userId;
@@ -771,7 +777,7 @@ public sealed class InviteService : IDisposable
             catch (ArgumentException ex)
             {
                 _logger.LogDebug(ex, "An invite signup gave a user name Jellyfin refused");
-                return InviteRedeemResult.Fail(StolonTranslations.Get(TranslationKeys.InvitesErrorUsernameNotAllowed, language));
+                return InviteRedeemResult.Fail(StolonTranslations.Get(TranslationKeys.InvitesErrorUsernameUnavailable, language));
             }
 
             try

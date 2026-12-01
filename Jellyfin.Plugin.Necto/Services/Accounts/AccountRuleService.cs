@@ -9,6 +9,7 @@ using Jellyfin.Plugin.Necto.Services.Configuration;
 using Jellyfin.Plugin.Necto.Services.Groups;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Session;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Siphonophore.Stolon;
@@ -18,13 +19,14 @@ namespace Jellyfin.Plugin.Necto.Services.Accounts;
 /// <summary>
 /// Applies expiry and inactivity to every user who is not an administrator. A user whose groups have all expired is
 /// disabled or deleted, and a user inactive past the window every group sets is disabled. A user who never signed in
-/// is never disabled for inactivity.
+/// is never disabled for inactivity. A user it disables is signed out of every device.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton)]
 public sealed class AccountRuleService
 {
     private readonly IConfigurationStore _store;
     private readonly IUserManager _userManager;
+    private readonly ISessionManager _sessions;
     private readonly ActivityLogger _activity;
     private readonly IServerConfigurationManager _serverConfig;
     private readonly TimeProvider _time;
@@ -35,19 +37,22 @@ public sealed class AccountRuleService
     /// </summary>
     /// <param name="store">Reads the groups.</param>
     /// <param name="userManager">Lists, disables, and deletes users.</param>
+    /// <param name="sessions">Signs a disabled user out of every device.</param>
     /// <param name="activity">Writes one entry for each outcome of a run.</param>
     /// <param name="serverConfig">Gives the server's language for the entries.</param>
     /// <param name="logger">Writes the server log.</param>
     /// <param name="time">Gives today's date. Left out, it is the system clock.</param>
-    public AccountRuleService(IConfigurationStore store, IUserManager userManager, ActivityLogger activity, IServerConfigurationManager serverConfig, ILogger<AccountRuleService> logger, TimeProvider? time = null)
+    public AccountRuleService(IConfigurationStore store, IUserManager userManager, ISessionManager sessions, ActivityLogger activity, IServerConfigurationManager serverConfig, ILogger<AccountRuleService> logger, TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(userManager);
+        ArgumentNullException.ThrowIfNull(sessions);
         ArgumentNullException.ThrowIfNull(activity);
         ArgumentNullException.ThrowIfNull(serverConfig);
         ArgumentNullException.ThrowIfNull(logger);
         _store = store;
         _userManager = userManager;
+        _sessions = sessions;
         _activity = activity;
         _serverConfig = serverConfig;
         _logger = logger;
@@ -98,6 +103,7 @@ public sealed class AccountRuleService
                         {
                             dto.Policy.IsDisabled = true;
                             await _userManager.UpdatePolicyAsync(user.Id, dto.Policy).ConfigureAwait(false);
+                            await SignOutAsync(user.Id).ConfigureAwait(false);
                             expired.Add(names, user.Username, user.Id);
                             _logger.LogDebug("Disabled expired user {UserId}", user.Id);
                         }
@@ -109,6 +115,7 @@ public sealed class AccountRuleService
                     {
                         dto.Policy.IsDisabled = true;
                         await _userManager.UpdatePolicyAsync(user.Id, dto.Policy).ConfigureAwait(false);
+                        await SignOutAsync(user.Id).ConfigureAwait(false);
                         inactive.Add(StolonTranslations.Format(days == 1 ? TranslationKeys.ActivityInactiveSourceOne : TranslationKeys.ActivityInactiveSourceMany, language, names, days), user.Username, user.Id);
                         _logger.LogDebug("Disabled inactive user {UserId}", user.Id);
                     }
@@ -131,5 +138,11 @@ public sealed class AccountRuleService
 
         progress?.Report(100);
         return new AccountRuleRun(expired.Count + inactive.Count, deleted.Count);
+    }
+
+    private async Task SignOutAsync(Guid userId)
+    {
+        await _sessions.RevokeUserTokens(userId, null).ConfigureAwait(false);
+        _logger.LogInformation("Signed disabled user {UserId} out of every device", userId);
     }
 }

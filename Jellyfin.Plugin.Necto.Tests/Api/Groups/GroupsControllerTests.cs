@@ -43,7 +43,7 @@ public class GroupsControllerTests
             new ResetCodeService(paths, NullLogger<ResetCodeService>.Instance),
             _config,
             _users.Manager,
-            new PolicyTemplateService(_config, _users.Manager, NullLogger<PolicyTemplateService>.Instance));
+            new PolicyTemplateService(_config, _users.Manager, new FakeSessions().Manager, NullLogger<PolicyTemplateService>.Instance));
         controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
         return controller;
     }

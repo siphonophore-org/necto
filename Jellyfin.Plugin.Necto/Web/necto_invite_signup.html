@@ -29,7 +29,8 @@
     </div>
     <div class="inputContainer">
         <label class="inputLabel inputLabelUnfocused" for="username" data-str="InvitesLabelUsername">User name</label>
-        <input is="emby-input" class="emby-input" id="username" type="text" autocomplete="username" autocapitalize="off" required />
+        <input is="emby-input" class="emby-input" id="username" type="text" autocomplete="username" autocapitalize="off" aria-describedby="usernameHelp" required />
+        <div class="fieldDescription" id="usernameHelp" data-str="InvitesSignupUsernameHelp">Use 3 to 32 letters, digits, spaces, or the marks . - _ @ ' and +.</div>
     </div>
     <div class="inputContainer">
         <label class="inputLabel inputLabelUnfocused" for="password" data-str="LabelPassword">Password</label>

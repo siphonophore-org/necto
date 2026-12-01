@@ -19,7 +19,7 @@ public class UserConsumerTests
     private readonly FakeUsers _users = new();
     private readonly FakeConfigurationStore _config = new();
 
-    private UserCreatedConsumer Created() => new(_config, new PasswordEnrollment(_config, _users.Manager, new AccountActivity(new FakeActivity().Logger, FakeServerConfig.Create()), NullLogger<PasswordEnrollment>.Instance), new PolicyTemplateService(_config, _users.Manager, NullLogger<PolicyTemplateService>.Instance), _users.Manager, NullLogger<UserCreatedConsumer>.Instance);
+    private UserCreatedConsumer Created() => new(_config, new PasswordEnrollment(_config, _users.Manager, new AccountActivity(new FakeActivity().Logger, FakeServerConfig.Create()), NullLogger<PasswordEnrollment>.Instance), new PolicyTemplateService(_config, _users.Manager, new FakeSessions().Manager, NullLogger<PolicyTemplateService>.Instance), _users.Manager, NullLogger<UserCreatedConsumer>.Instance);
 
     /// <summary>
     /// A new user joins the group for new users and its password rules.

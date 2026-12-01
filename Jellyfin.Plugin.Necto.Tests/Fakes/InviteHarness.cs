@@ -22,7 +22,7 @@ public sealed class InviteHarness : IDisposable
         Time = new FixedTime(now ?? new DateTimeOffset(2026, 11, 26, 12, 0, 0, TimeSpan.Zero));
         var server = FakeServerConfig.Create();
         var enrollment = new PasswordEnrollment(Config, Users.Manager, new AccountActivity(Activity.Logger, server), NullLogger<PasswordEnrollment>.Instance);
-        Templates = new PolicyTemplateService(Config, Users.Manager, NullLogger<PolicyTemplateService>.Instance);
+        Templates = new PolicyTemplateService(Config, Users.Manager, Sessions.Manager, NullLogger<PolicyTemplateService>.Instance);
         Status = new InviteStatusStore(_folder.File("status.json"), null);
         Service = new InviteService(Config, Status, Users.Manager, new FakeCrypto(), enrollment, Templates, Activity.Logger, new InviteActivity(Activity.Logger, server), Notifier, server, NullLogger<InviteService>.Instance, Time);
         var created = new UserCreatedConsumer(Config, enrollment, Templates, Users.Manager, NullLogger<UserCreatedConsumer>.Instance);
@@ -35,6 +35,8 @@ public sealed class InviteHarness : IDisposable
     }
 
     public FakeUsers Users { get; } = new();
+
+    public FakeSessions Sessions { get; } = new();
 
     public FakeConfigurationStore Config { get; } = new();
 

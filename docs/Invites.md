@@ -52,7 +52,7 @@ A preset holds no PIN. A preset whose group is deleted takes **Group for new use
 
 ## The Sign-up Page
 
-An invite link opens `/invites/{token}`, drawn as the web client's sign in page with the server's logo and no user menu. The page shows the welcome message under **Create your account**, a **PIN** field when the invite has a PIN, and **User name**, **Password**, and **Confirm password**. **Create account** makes the account, then shows the invite's links under **Go to sign in**. A missing PIN, user name, or password, or passwords that differ, show their reason over the button before anything is sent. A link that does not work shows **Invite unavailable** and never says why.
+An invite link opens `/invites/{token}`, drawn as the web client's sign in page with the server's logo and no user menu. The page shows the welcome message under **Create your account**, a **PIN** field when the invite has a PIN, and **User name**, **Password**, and **Confirm password**. **Create account** makes the account, then shows the invite's links under **Go to sign in**. **User name** says under it that a name holds 3 to 32 letters, digits, spaces, or the marks . - _ @ ' and +. A missing PIN, user name, or password, or passwords that differ, show their reason over the button before anything is sent. A link that does not work shows **Invite unavailable** and never says why.
 
 | Sign-up | Sign-up on a phone |
 | :---: | :---: |
@@ -81,7 +81,7 @@ A member removes only their own invites, and **Remove** asks first. A viewer who
 * **Wrong PINs before a lock** locks an invite after that many wrong PINs in a row, from anyone, until an administrator enables it.
 * **Sign-ups before a pause** and **Pause window (minutes)** pause an invite once it has made that many accounts in the window. 0 in either is no limit.
 * Each network address may open 60 invite pages and make 10 sign-up attempts every 15 minutes, across all invites. Every attempt counts. Past that the server answers "Too many attempts from your network. Wait a few minutes and try again." IPv6 visitors are counted per /64. These limits reset when the server restarts.
-* A taken user name gets "Could not create the account. Check the details and try again.", so the page cannot be used to find out who has an account.
+* The user name is read in its NFKC form, so full width letters become plain ones. A name that breaks the length or character rule, is taken in any case, or looks like a taken one through a Cyrillic or Greek look-alike, an accent, or 0 for O and 1 for l, gets "That user name cannot be used. Try another." The answer is the same for each, so the page cannot be used to find out who has an account.
 
 ## Settings
 

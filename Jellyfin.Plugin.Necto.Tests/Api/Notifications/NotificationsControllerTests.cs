@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Security.Claims;
 using Jellyfin.Plugin.Necto.Api;
@@ -30,6 +31,8 @@ public sealed class NotificationsControllerTests : IDisposable
     private readonly SecretProtector _secrets = TestSecrets.Create();
     private JsonWebPushStore? _push;
     private NotificationSecretStore? _kept;
+    private readonly FixedTime _clock = new(new DateTimeOffset(2026, 11, 26, 12, 0, 0, TimeSpan.Zero));
+    private PushSubscriptionLimits? _limits;
 
     public void Dispose() => _folder.Dispose();
 
@@ -61,7 +64,8 @@ public sealed class NotificationsControllerTests : IDisposable
         var (http, _) = InterfaceStub.Create<IHttpClientFactory>();
         var held = new JsonNotifyHeldStore(_folder.File("held.json"), time: TimeProvider.System);
         var stolon = new StolonNotifier(http, sessions, NullLogger<StolonNotifier>.Instance, _secrets, held, _push);
-        var controller = new PushController(stolon, _config);
+        _limits ??= new PushSubscriptionLimits(_clock);
+        var controller = new PushController(stolon, _config, _push!, _limits);
         var context = new DefaultHttpContext
         {
             User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(Caller.UserIdClaim, user.ToString()) }, "test"))
@@ -103,6 +107,76 @@ public sealed class NotificationsControllerTests : IDisposable
     {
         Assert.IsType<BadRequestResult>(Push(Guid.NewGuid()).Subscribe(Browser("http://push.example.com/1")));
         Assert.IsType<BadRequestResult>(Push(Guid.NewGuid()).Subscribe(new PushSubscriptionBody { Endpoint = "https://push.example.com/1" }));
+    }
+
+    /// <summary>
+    /// A user who has the most browsers keeps them when one of them subscribes again, and a new browser replaces the
+    /// oldest, while another user's browsers stay.
+    /// True: one user can never fill the subscription file.
+    /// False: a user could add browsers without end, and every notification would post to each of them.
+    /// </summary>
+    [Fact]
+    public void Subscribe_PastTheMostBrowsers_ReplacesTheOldest()
+    {
+        var viewer = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        Assert.IsType<NoContentResult>(Push(other).Subscribe(Browser("https://push.example.com/other")));
+        for (var i = 0; i < PushSubscriptionLimits.MaxPerUser; i++)
+        {
+            Assert.IsType<NoContentResult>(Push(viewer).Subscribe(Browser("https://push.example.com/" + i)));
+        }
+
+        Assert.IsType<NoContentResult>(Push(viewer).Subscribe(Browser("https://push.example.com/3")));
+        Assert.Equal(PushSubscriptionLimits.MaxPerUser, _push!.GetSubscriptions(viewer).Count);
+        Assert.IsType<NoContentResult>(Push(viewer).Subscribe(Browser("https://push.example.com/new")));
+
+        var kept = _push.GetSubscriptions(viewer).Select(s => s.Endpoint).ToList();
+        Assert.Equal(PushSubscriptionLimits.MaxPerUser, kept.Count);
+        Assert.Contains("https://push.example.com/new", kept);
+        Assert.DoesNotContain("https://push.example.com/0", kept);
+        Assert.Single(_push.GetSubscriptions(other));
+    }
+
+    /// <summary>
+    /// A user past the hourly limit is refused with 429 and a translated reason, and another user is not.
+    /// True: a page cannot flood the server with subscriptions.
+    /// False: a user could rewrite the subscription file without end.
+    /// </summary>
+    [Fact]
+    public void Subscribe_PastTheHourlyLimit_Answers429()
+    {
+        var viewer = Guid.NewGuid();
+        for (var i = 0; i < PushSubscriptionLimits.MaxSubscribesPerWindow; i++)
+        {
+            Assert.IsType<NoContentResult>(Push(viewer).Subscribe(Browser("https://push.example.com/1")));
+        }
+
+        var controller = Push(viewer);
+        var refused = Assert.IsType<ObjectResult>(controller.Subscribe(Browser("https://push.example.com/1")));
+
+        Assert.Equal(StatusCodes.Status429TooManyRequests, refused.StatusCode);
+        Assert.Equal("Too many tries to turn on notifications. Try again later.", Assert.IsType<ApiError>(refused.Value).Error);
+        Assert.Equal("3600", controller.Response.Headers.RetryAfter.ToString());
+        Assert.IsType<NoContentResult>(Push(Guid.NewGuid()).Subscribe(Browser("https://push.example.com/2")));
+    }
+
+    /// <summary>
+    /// A subscription that is not valid leaves the browsers a user at the most already has.
+    /// True: a bad call never costs a user a working browser.
+    /// False: a page could push out a user's browsers with subscriptions that are never kept.
+    /// </summary>
+    [Fact]
+    public void Subscribe_BadSubscriptionAtTheMost_KeepsEveryBrowser()
+    {
+        var viewer = Guid.NewGuid();
+        for (var i = 0; i < PushSubscriptionLimits.MaxPerUser; i++)
+        {
+            Push(viewer).Subscribe(Browser("https://push.example.com/" + i));
+        }
+
+        Assert.IsType<BadRequestResult>(Push(viewer).Subscribe(Browser("http://push.example.com/bad")));
+
+        Assert.Equal(PushSubscriptionLimits.MaxPerUser, _push!.GetSubscriptions(viewer).Count);
     }
 
     /// <summary>
