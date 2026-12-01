@@ -22,9 +22,10 @@ public class AccountRuleServiceTests
     private readonly FakeUsers _users = new();
     private readonly FakeConfigurationStore _config = new();
     private readonly FakeActivity _activity = new();
+    private readonly FakeSessions _sessions = new();
 
     private Task<AccountRuleRun> Run()
-        => new AccountRuleService(_config, _users.Manager, _activity.Logger, FakeServerConfig.Create(), NullLogger<AccountRuleService>.Instance, new FixedTime(Now))
+        => new AccountRuleService(_config, _users.Manager, _sessions.Manager, _activity.Logger, FakeServerConfig.Create(), NullLogger<AccountRuleService>.Instance, new FixedTime(Now))
             .ProcessAsync(null, CancellationToken.None);
 
     private void Inactive(int days, params Guid[] members)
@@ -125,6 +126,26 @@ public class AccountRuleServiceTests
         Assert.True(_users.IsDisabled(viewer.Id));
         Assert.False(_users.IsDisabled(admin.Id));
         Assert.Empty(_users.Deleted);
+    }
+
+    /// <summary>
+    /// A member the expiry or inactivity rule disables is signed out of every device, and one already disabled is not.
+    /// True: a disabled account loses the sign-ins it already holds.
+    /// False: a disabled user's devices would keep playing on their old tokens.
+    /// </summary>
+    [Fact]
+    public async Task Process_NewlyDisabled_IsSignedOutOfEveryDevice()
+    {
+        var expired = _users.Add("expired");
+        var quiet = _users.Add("quiet", lastActivity: Now.UtcDateTime.AddDays(-40));
+        var already = _users.Add("already");
+        _users.Policies[already.Id].IsDisabled = true;
+        Expires(0, ExpiryAction.Disable, expired.Id, already.Id);
+        Inactive(30, quiet.Id);
+
+        await Run();
+
+        Assert.Equal(new[] { expired.Id, quiet.Id }, _sessions.SignedOut);
     }
 
     /// <summary>

@@ -23,6 +23,7 @@ public class PolicyTemplateServiceTests
 {
     private readonly FakeUsers _users = new();
     private readonly FakeConfigurationStore _config = new();
+    private readonly FakeSessions _sessions = new();
 
     private static Group WithTemplate(string name, Action<Jellyfin.Plugin.Necto.Configuration.Policies.PolicyTemplate> set, params Guid[] members)
     {
@@ -31,7 +32,7 @@ public class PolicyTemplateServiceTests
         return group;
     }
 
-    private PolicyTemplateService Service(IDisplayPreferencesManager? prefs = null) => new(_config, _users.Manager, NullLogger<PolicyTemplateService>.Instance, prefs);
+    private PolicyTemplateService Service(IDisplayPreferencesManager? prefs = null) => new(_config, _users.Manager, _sessions.Manager, NullLogger<PolicyTemplateService>.Instance, prefs);
 
     /// <summary>
     /// A user takes the rows of their one group, and a stored second group that lists them adds nothing.
@@ -279,6 +280,42 @@ public class PolicyTemplateServiceTests
         await Service().ApplyAsync(viewer);
 
         Assert.True(_users.Policies[viewer.Id].IsDisabled);
+    }
+
+    /// <summary>
+    /// A template that disables a member signs them out of every device, and a second apply does not sign them out again.
+    /// True: a member the template turns off loses the sign-ins they already hold.
+    /// False: a disabled member's devices would keep playing on their old tokens.
+    /// </summary>
+    [Fact]
+    public async Task ApplyAsync_TemplateDisables_SignsOutOnce()
+    {
+        var viewer = _users.Add("viewer");
+        _config.Configuration.Groups.Add(WithTemplate("Paused", t => { t.Access.ManageIsDisabled = true; t.Access.IsDisabled = true; }, viewer.Id));
+
+        await Service().ApplyAsync(viewer);
+        await Service().ApplyAsync(viewer);
+
+        Assert.True(_users.IsDisabled(viewer.Id));
+        Assert.Equal(new[] { viewer.Id }, _sessions.SignedOut);
+    }
+
+    /// <summary>
+    /// A template that turns accounts on, over a member whose group expired, signs the member out as it holds them off.
+    /// True: an account the expiry hold turns off loses its sign-ins.
+    /// False: the hold would leave the member's devices signed in.
+    /// </summary>
+    [Fact]
+    public async Task ApplyAsync_ExpiryHoldDisables_SignsOut()
+    {
+        var viewer = _users.Add("viewer");
+        var group = WithTemplate("Trial", t => { t.Access.ManageIsDisabled = true; t.Access.IsDisabled = false; }, viewer.Id);
+        group.Permissions.Accounts.Expiry.ExpiresOn = DateTime.UtcNow.Date.AddDays(-1);
+        _config.Configuration.Groups.Add(group);
+
+        await Service().ApplyAsync(viewer);
+
+        Assert.Equal(new[] { viewer.Id }, _sessions.SignedOut);
     }
 
     /// <summary>

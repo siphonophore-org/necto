@@ -11,6 +11,7 @@ using Jellyfin.Plugin.Necto.Services.Configuration;
 using Jellyfin.Plugin.Necto.Services.Groups;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Dto;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -20,7 +21,7 @@ namespace Jellyfin.Plugin.Necto.Services.Policies;
 /// <summary>
 /// Writes the template a user takes onto their Jellyfin policy, settings, and web client home sections.
 /// Administrators are never changed. A template that turns accounts on never turns on one that expiry or inactivity
-/// turned off.
+/// turned off. A user the template disables is signed out of every device.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton)]
 public sealed class PolicyTemplateService
@@ -31,6 +32,7 @@ public sealed class PolicyTemplateService
 
     private readonly IConfigurationStore _store;
     private readonly IUserManager _userManager;
+    private readonly ISessionManager _sessions;
     private readonly IDisplayPreferencesManager? _displayPreferences;
     private readonly ILogger<PolicyTemplateService> _logger;
     private readonly TimeProvider _time;
@@ -40,13 +42,15 @@ public sealed class PolicyTemplateService
     /// </summary>
     /// <param name="store">Reads the groups.</param>
     /// <param name="userManager">Reads and writes the users' policies and settings.</param>
+    /// <param name="sessions">Signs a disabled user out of every device.</param>
     /// <param name="logger">Writes the server log.</param>
     /// <param name="displayPreferences">Writes the web client's home sections, or <c>null</c> to leave them.</param>
     /// <param name="time">The clock, or <c>null</c> for the system's.</param>
-    public PolicyTemplateService(IConfigurationStore store, IUserManager userManager, ILogger<PolicyTemplateService> logger, IDisplayPreferencesManager? displayPreferences = null, TimeProvider? time = null)
+    public PolicyTemplateService(IConfigurationStore store, IUserManager userManager, ISessionManager sessions, ILogger<PolicyTemplateService> logger, IDisplayPreferencesManager? displayPreferences = null, TimeProvider? time = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _userManager = userManager ?? throw new ArgumentNullException(nameof(userManager));
+        _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _displayPreferences = displayPreferences;
         _time = time ?? TimeProvider.System;
@@ -74,6 +78,7 @@ public sealed class PolicyTemplateService
 
         var dto = _userManager.GetUserDto(user, string.Empty);
         var policy = dto.Policy;
+        var wasDisabled = policy.IsDisabled;
         template.Access.ApplyTo(policy, user.Id);
         policy.IsAdministrator = false;
         if (template.Access.ManageIsDisabled && !template.Access.IsDisabled && HeldByAccountRules(dto, accounts, _time.GetUtcNow().UtcDateTime))
@@ -82,6 +87,11 @@ public sealed class PolicyTemplateService
         }
 
         await _userManager.UpdatePolicyAsync(user.Id, policy).ConfigureAwait(false);
+        if (!wasDisabled && policy.IsDisabled)
+        {
+            await _sessions.RevokeUserTokens(user.Id, null).ConfigureAwait(false);
+            _logger.LogInformation("Signed disabled user {UserId} out of every device", user.Id);
+        }
 
         // A group that writes preferences on join only leaves a member's own choices alone after that.
         var writePreferences = joined || template.PreferencesMode == PreferencesMode.Maintain;

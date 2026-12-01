@@ -317,6 +317,65 @@ public sealed class InviteRedemptionTests : IDisposable
     }
 
     /// <summary>
+    /// A name that is taken ignoring case, looks like a taken one, or breaks the length or character rule, gets one
+    /// reply and makes no account.
+    /// True: the signup page cannot tell a taken name from a refused one, and no one can pass for another user.
+    /// False: a stranger could list the server's users, or make a Cyrillic look-alike of "viewer".
+    /// </summary>
+    /// <param name="username">The name typed.</param>
+    [Theory]
+    [InlineData("VIEWER")]
+    [InlineData("vi\u0435wer")]
+    [InlineData("v\u0456ewer")]
+    [InlineData("\uFF56\uFF49\uFF45\uFF57\uFF45\uFF52")]
+    [InlineData("ab")]
+    [InlineData("abcdefghijklmnopqrstuvwxyz0123456")]
+    [InlineData("view<er")]
+    [InlineData("view\u200Ber")]
+    public async Task Redeem_TakenOrRefusedName_GetsOneReply(string username)
+    {
+        _h.Users.Add("viewer");
+
+        var result = await _h.RedeemAsync(Make().Token, username: username);
+
+        Assert.False(result.Success);
+        Assert.Equal("That user name cannot be used. Try another.", result.Message);
+        Assert.Single(_h.Users.Users);
+    }
+
+    /// <summary>
+    /// A name Jellyfin refuses gets the same reply as a taken one.
+    /// True: the reply never says which rule refused the name.
+    /// False: a stranger could tell a taken name from one Jellyfin refuses.
+    /// </summary>
+    [Fact]
+    public async Task Redeem_NameJellyfinRefuses_GetsTheSameReply()
+    {
+        _h.Users.Stub.Answer("CreateUserAsync", _ => throw new ArgumentException("refused"));
+
+        var result = await _h.RedeemAsync(Make().Token, username: "newcomer");
+
+        Assert.False(result.Success);
+        Assert.Equal("That user name cannot be used. Try another.", result.Message);
+    }
+
+    /// <summary>
+    /// A name typed in full width letters is made in its NFKC form, and a 32 character name is allowed.
+    /// True: the account takes the name everyone reads, not a look-alike encoding of it.
+    /// False: two accounts could hold names that read the same.
+    /// </summary>
+    [Fact]
+    public async Task Redeem_FullWidthName_IsMadeInItsNormalForm()
+    {
+        var invite = Make(new InviteRequest { MaxUses = 2 });
+
+        Assert.True((await _h.RedeemAsync(invite.Token, username: "\uFF4A\uFF4F\uFF4E \uFF44\uFF4F\uFF45")).Success);
+        Assert.True((await _h.RedeemAsync(invite.Token, username: "abcdefghijklmnopqrstuvwxyz012345")).Success);
+
+        Assert.Contains(_h.Users.Users.Values, u => u.Username == "jon doe");
+    }
+
+    /// <summary>
     /// The last use writes the used up entry and event.
     /// True: an administrator knows when a link has made all its accounts.
     /// False: a used up invite would go quiet.
