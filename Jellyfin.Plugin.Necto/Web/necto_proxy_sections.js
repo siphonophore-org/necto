@@ -778,7 +778,7 @@ function buildTroubleshooting(content, ctx) {
                 relay.element.classList.toggle('stolon-hidden', !suspected);
                 if (!suspected) return;
                 if (relayHelp) relayHelp.textContent = t.format('ProxyRelayAddHelp', s.SuspectedRelay);
-                relayInput.input.value = s.RelaySuggestion || s.SuspectedRelay;
+                relayInput.input.value = s.SuspectedRelay;
             }).catch(function () { recoveryPath.textContent = 'DISABLE'; });
         },
         destroy: function () {

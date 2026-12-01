@@ -215,7 +215,7 @@ When something hides the real addresses, visitors seem to come from one local ad
 
 The proxy page shows a notice, and the `proxy.visitors_hidden` event sends once, when an hour brings 100 or more requests for your public names from one local address, with none from anywhere else or with that address carrying more than half of them. The best fix is to let the real addresses reach the proxy, for example with host networking.
 
-When that cannot be done, add the address they arrive from to **Relay addresses**, in **Settings > Proxy** under **Jellyfin**, or with **Add relay address** in **Troubleshooting > Proxy**. That row shows while the notice does, filled with the address visitors arrive from, or in a container with the container's default gateway. Relay addresses is empty by default. A connection from a relay address is never local:
+When that cannot be done, add the address they arrive from to **Relay addresses**, in **Settings > Proxy** under **Jellyfin**, or with **Add relay address** in **Troubleshooting > Proxy**. That row shows while the notice does, filled with the address visitors arrive from. Relay addresses is empty by default. A connection from a relay address is never local:
 
 * the startup wizard, the API docs, and **Local network only** routes and local addresses are refused, as for the internet,
 * failed sign-ins count toward a ban of the relay address, which shuts out everyone behind it at once,
@@ -319,7 +319,7 @@ Every route needs an administrator.
 | `POST /Proxy/Routes/{id}/Certificate` | Uploads a certificate, as `multipart/form-data` with `certificate`, `key`, and `password`. |
 | `POST /Proxy/Routes/{id}/Certificate/Request` | Orders a Let's Encrypt certificate at once. |
 | `POST /Proxy/Routes/{id}/Test` | Tests a route through the running proxy. |
-| `GET /Proxy/Status` | Describes the proxy, with `Limits`, the connection, upload, and timeout limits it runs with, `RelayAddresses`, `SetupComplete`, and while visitors look local `SuspectedRelay` and `RelaySuggestion`. |
+| `GET /Proxy/Status` | Describes the proxy, with `Limits`, the connection, upload, and timeout limits it runs with, `RelayAddresses`, `SetupComplete`, and while visitors look local `SuspectedRelay`, the address they arrive from. |
 | `POST /Proxy/Reachability` | Runs the check from outside. |
 | `POST /Proxy/Trust` and `POST /Proxy/Trust/Undo` | Trust the proxy in Jellyfin, and undo it. |
 | `POST /Proxy/Restart` | Restarts the proxy. |

@@ -691,7 +691,6 @@ public sealed class ProxyManager : IAsyncDisposable
             FolderProblem = FolderAccess.Problem,
             EveryoneLooksLocal = _localTraffic.Suspected,
             SuspectedRelay = _localTraffic.Source?.ToString() ?? string.Empty,
-            RelaySuggestion = RelaySuggestion(_localTraffic.Source),
             RelayAddresses = options.RelayAddresses.ToList(),
             SetupComplete = SetupComplete,
             CountryRule = DescribeCountryRule(options, _blocks.ServerCountry.Country),
@@ -863,19 +862,6 @@ public sealed class ProxyManager : IAsyncDisposable
         ConnectionFilters = new IConnectionFilter[] { _blocks },
         ContentRoot = EnsureDataDirectory()
     };
-
-    /// <summary>
-    /// Picks the address offered for Relay addresses while visitors look local: in a container its default gateway,
-    /// which is what hands visitors over there, and elsewhere the local address they arrive from.
-    /// </summary>
-    /// <param name="source">The local address most visitors arrive from, or null while they do not look local.</param>
-    /// <param name="gateway">The container's default gateway, or null outside a container.</param>
-    /// <returns>The address, empty while visitors do not look local.</returns>
-    internal static string RelaySuggestion(IPAddress? source, IPAddress? gateway)
-        => source is null ? string.Empty : (gateway ?? source).ToString();
-
-    private static string RelaySuggestion(IPAddress? source)
-        => source is null ? string.Empty : RelaySuggestion(source, ContainerGateway.Detect());
 
     /// <summary>Gets a value indicating whether most visitors reach the proxy from one local address, such as a relay in front of it.</summary>
     public bool EveryoneLooksLocal => _localTraffic.Suspected;

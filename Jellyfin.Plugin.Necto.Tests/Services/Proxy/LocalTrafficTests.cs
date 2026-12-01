@@ -120,42 +120,4 @@ public class LocalTrafficTests
         Feed(watch, 1, _router, _start.AddMinutes(123));
         Assert.Null(watch.Source);
     }
-
-    /// <summary>
-    /// The address offered for Relay addresses is the container's default gateway when there is one, else the
-    /// address visitors arrive from, and nothing while they do not look local.
-    /// True: Docker users get the gateway that hands their visitors over.
-    /// False: an address is offered while nothing hides the visitors.
-    /// </summary>
-    [Fact]
-    public void RelaySuggestion_PrefersTheContainerGateway()
-    {
-        var gateway = IPAddress.Parse("172.18.0.1");
-        Assert.Equal("172.18.0.1", ProxyManager.RelaySuggestion(_router, gateway));
-        Assert.Equal("172.17.0.1", ProxyManager.RelaySuggestion(_router, null));
-        Assert.Equal(string.Empty, ProxyManager.RelaySuggestion(null, gateway));
-    }
-
-    /// <summary>
-    /// The default gateway is read from /proc/net/route, whose addresses are hexadecimal in the machine's byte order,
-    /// and a container is told by Docker's and Podman's marker files or .NET's container variable.
-    /// True: the gateway of a Docker bridge is found.
-    /// False: no address is offered, or a wrong one.
-    /// </summary>
-    [Fact]
-    public void ContainerGateway_ReadsTheDefaultRoute()
-    {
-        var table = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n"
-            + "eth0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n"
-            + "eth0\t00000000\t010011AC\t0003\t0\t0\t0\t00000000\t0\t0\t0\n";
-        var expected = BitConverter.IsLittleEndian ? "172.17.0.1" : "1.0.17.172";
-        Assert.Equal(expected, ContainerGateway.ParseDefaultGateway(table)?.ToString());
-        Assert.Null(ContainerGateway.ParseDefaultGateway("Iface\tDestination\n"));
-        Assert.Null(ContainerGateway.ParseDefaultGateway(null));
-
-        Assert.True(ContainerGateway.InContainer(p => p == "/.dockerenv", _ => null));
-        Assert.True(ContainerGateway.InContainer(p => p == "/run/.containerenv", _ => null));
-        Assert.True(ContainerGateway.InContainer(_ => false, v => v == "DOTNET_RUNNING_IN_CONTAINER" ? "true" : null));
-        Assert.False(ContainerGateway.InContainer(_ => false, _ => null));
-    }
 }

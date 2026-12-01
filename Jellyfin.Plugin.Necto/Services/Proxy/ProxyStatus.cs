@@ -100,12 +100,6 @@ public sealed class ProxyStatus
     /// <summary>Gets or sets the local address most visitors arrive from while they look local, empty otherwise.</summary>
     public string SuspectedRelay { get; set; } = string.Empty;
 
-    /// <summary>
-    /// Gets or sets the address Troubleshooting offers for Relay addresses while visitors look local: the container's
-    /// default gateway in a container, else <see cref="SuspectedRelay"/>. Empty otherwise.
-    /// </summary>
-    public string RelaySuggestion { get; set; } = string.Empty;
-
     /// <summary>Gets or sets the relay addresses the proxy treats as the internet.</summary>
     public List<string> RelayAddresses { get; set; } = new();
 

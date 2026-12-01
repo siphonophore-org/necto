@@ -396,20 +396,20 @@ async function openTroubleshooting(status, settings) {
     return { page: page, dom: dom, section: view.querySelector('[data-tool="proxy"]') };
 }
 
-test('Troubleshooting offers a relay address only while most visitors look local, filled with the suggestion', async function () {
+test('Troubleshooting offers a relay address only while most visitors look local, filled with the address they arrive from', async function () {
     var quiet = await openTroubleshooting({ EveryoneLooksLocal: false });
     assert.ok(quiet.section.querySelector('[data-role="relay-row"]').classList.contains('stolon-hidden'));
 
-    var hidden = await openTroubleshooting({ EveryoneLooksLocal: true, SuspectedRelay: '172.17.0.1', RelaySuggestion: '172.18.0.1' });
+    var hidden = await openTroubleshooting({ EveryoneLooksLocal: true, SuspectedRelay: '10.192.1.1' });
     var row = hidden.section.querySelector('[data-role="relay-row"]');
     assert.ok(!row.classList.contains('stolon-hidden'));
-    assert.equal(row.querySelector('input').value, '172.18.0.1');
-    assert.match(row.querySelector('.fieldDescription').textContent, /Most visitors arrive from 172\.17\.0\.1\./);
+    assert.equal(row.querySelector('input').value, '10.192.1.1');
+    assert.match(row.querySelector('.fieldDescription').textContent, /Most visitors arrive from 10\.192\.1\.1\./);
 });
 
 test('Add relay address asks first, then adds the address to the relay addresses and keeps the lists', async function () {
     var opened = await openTroubleshooting(
-        { EveryoneLooksLocal: true, SuspectedRelay: '127.0.0.1', RelaySuggestion: '127.0.0.1' },
+        { EveryoneLooksLocal: true, SuspectedRelay: '127.0.0.1' },
         { Enabled: true, Advanced: { RelayAddresses: ['10.0.0.9'], BlockedAddresses: ['203.0.113.0/24'], Countries: ['CN'] } });
     opened.section.querySelector('[data-action="add-relay"]').click();
     await settle(50);
