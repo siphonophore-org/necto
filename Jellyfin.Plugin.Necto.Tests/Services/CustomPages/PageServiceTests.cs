@@ -15,6 +15,37 @@ public class PageServiceTests
     private static PageService CreateService(CustomPagesSettings configuration)
         => new PageService(() => configuration);
 
+    /// <summary>
+    /// A page's own store list wins, and while it has none the stores its source names in pageStore calls stand in.
+    /// True: a page reaches the stores its author listed, and an unlisted page keeps the ones it calls by name.
+    /// False: a page reaches stores it never named, or loses the ones it calls.
+    /// </summary>
+    [Fact]
+    public void StoresOf_UsesTheListOrElseTheSource()
+    {
+        var listed = new CustomPage { Stores = new System.Collections.Generic.List<string> { "Votes", "votes", "bad name" }, Js = "pageStore.read('queue')" };
+        var legacy = new CustomPage { Html = "<script>pageStore.read(\"queue\"); pageStore . readAll( `log` ); pageStore.read(name);</script>" };
+
+        Assert.Equal(new[] { "votes" }, PageService.StoresOf(listed));
+        Assert.Equal(new[] { "queue", "log" }, PageService.StoresOf(legacy));
+    }
+
+    /// <summary>
+    /// The pages that use a store are the published ones that call it.
+    /// True: an unpublished page never opens a store for anybody.
+    /// False: a page taken down still lets members reach its store.
+    /// </summary>
+    [Fact]
+    public void UsingStore_ListsThePublishedPagesThatCallIt()
+    {
+        var on = new CustomPage { Slug = "on", Stores = new System.Collections.Generic.List<string> { "queue" } };
+        var off = new CustomPage { Slug = "off", Enabled = false, Stores = new System.Collections.Generic.List<string> { "queue" } };
+        var other = new CustomPage { Slug = "other", Stores = new System.Collections.Generic.List<string> { "votes" } };
+        var service = CreateService(new CustomPagesSettings { Pages = { on, off, other } });
+
+        Assert.Equal(new[] { on }, service.UsingStore("Queue"));
+    }
+
     private static CustomPagesSettings ConfigWith(params object[] items)
     {
         var config = new CustomPagesSettings();

@@ -212,6 +212,27 @@ test('the page editor drops the routes when system access is off and edits the d
     editor.destroy();
 });
 
+test('pageStoreNames reads a page list, or the stores its source calls while it has none', async function () {
+    installPage({});
+    var pages = await loadScript('necto_pages.js');
+
+    assert.deepEqual(pages.pageStoreNames({ Stores: ['Votes', 'votes', 'bad name'], Js: "pageStore.read('queue')" }), ['votes']);
+    assert.deepEqual(pages.pageStoreNames({ Html: 'pageStore.read("queue"); pageStore . readAll( `log` ); pageStore.read(name);' }), ['queue', 'log']);
+    assert.deepEqual(pages.pageStoreNames({ Stores: [] }), []);
+});
+
+test('the page editor lists the stores, picks the ones the source calls, and saves the picks', async function () {
+    installPage({});
+    var pages = await loadScript('necto_pages.js');
+    var editor = pages.createPageEditor({ Slug: 'p', Visibility: 'Anonymous', Js: "pageStore.write('queue', {});" }, sharedBag(), [{ Name: 'queue' }, { Name: 'votes' }]);
+    var root = editor.element;
+
+    await settle();
+    assert.ok(root.querySelector('[data-role="stores"]').textContent.indexOf('votes') >= 0);
+    assert.deepEqual(editor.getValue().Stores, ['queue']);
+    editor.destroy();
+});
+
 test('the store editor keeps All for an Administrators store and reads a custom retention', async function () {
     installPage({});
     var pages = await loadScript('necto_pages.js');

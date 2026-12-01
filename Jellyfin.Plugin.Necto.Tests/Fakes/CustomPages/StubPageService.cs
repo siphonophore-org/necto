@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Jellyfin.Plugin.Necto.Configuration.CustomPages;
 using Jellyfin.Plugin.Necto.Services.CustomPages;
 
@@ -28,6 +29,9 @@ public sealed class StubPageService : IPageService
     public string? LastContentStyle { get; private set; }
 
     public CustomPage? Find(string slug) => Pages.GetValueOrDefault(slug);
+
+    public IReadOnlyList<CustomPage> UsingStore(string storeName)
+        => Pages.Values.Where(p => PageService.StoresOf(p).Contains(storeName, StringComparer.OrdinalIgnoreCase)).ToList();
 
     public string Render(CustomPage page, string contentStyle = "")
     {

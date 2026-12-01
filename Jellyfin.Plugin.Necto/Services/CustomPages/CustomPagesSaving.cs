@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.CustomPages;
 using MediaBrowser.Common.Configuration;
@@ -52,7 +53,8 @@ public static class CustomPagesSaving
     }
 
     /// <summary>
-    /// Fills in what a save may leave out: the lists, an id for every page, and new store values in range.
+    /// Fills in what a save may leave out: the lists, an id for every page, each page's stores, and new store values in
+    /// range.
     /// </summary>
     /// <param name="settings">The settings to normalize in place.</param>
     public static void Normalize(CustomPagesSettings settings)
@@ -65,6 +67,7 @@ public static class CustomPagesSaving
         foreach (var page in settings.Pages)
         {
             page.ApiRoutes ??= new List<PageApiRoute>();
+            page.Stores = PageService.StoresOf(page).ToList();
             if (string.IsNullOrWhiteSpace(page.Id))
             {
                 page.Id = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);

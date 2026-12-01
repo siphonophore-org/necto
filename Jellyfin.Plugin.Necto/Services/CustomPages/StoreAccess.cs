@@ -96,6 +96,16 @@ public static class StoreAccess
     }
 
     /// <summary>
+    /// Builds the caller for a signed in member who is not an administrator. They clear the Signed in tier only when
+    /// they may open a page that calls the store, and are held to the Anyone tier otherwise.
+    /// </summary>
+    /// <param name="userId">The member's user ID, which they keep either way so they still own their records.</param>
+    /// <param name="opensAPageThatUsesIt">Whether the member may open at least one page that calls the store.</param>
+    /// <returns>The caller.</returns>
+    public static StoreCaller ForMember(Guid userId, bool opensAPageThatUsesIt)
+        => new(opensAPageThatUsesIt ? PageVisibility.User : PageVisibility.Anonymous, userId);
+
+    /// <summary>
     /// Returns the owner a query must be narrowed to for an access level, or <c>null</c> for no filter.
     /// </summary>
     /// <param name="level">The resolved access level.</param>

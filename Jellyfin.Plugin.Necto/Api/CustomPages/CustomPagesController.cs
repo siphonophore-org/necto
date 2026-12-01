@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net.Http;
-using System.Security.Authentication;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -13,6 +13,8 @@ using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.CustomPages;
 using Jellyfin.Plugin.Necto.Services.CustomPages;
 using Jellyfin.Plugin.Necto.Services.Groups;
+using Jellyfin.Plugin.Necto.Services.Invites;
+using MediaBrowser.Common.Net;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Net;
 using Microsoft.AspNetCore.Authorization;
@@ -74,6 +76,8 @@ public class CustomPagesController : ControllerBase, IActionFilter
     private readonly IServerApplicationPaths _paths;
     private readonly PermissionService _permissions;
     private readonly SecretProtector _secrets;
+    private readonly INetworkManager _network;
+    private readonly PageCallLimiter _limiter;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CustomPagesController"/> class.
@@ -85,6 +89,8 @@ public class CustomPagesController : ControllerBase, IActionFilter
     /// <param name="paths">Locates the web client's favicon.</param>
     /// <param name="permissions">Gives what the calling user's groups allow.</param>
     /// <param name="secrets">Reads route passwords back.</param>
+    /// <param name="network">Tells whether a caller is on the local network, for the remote access check.</param>
+    /// <param name="limiter">Throttles callers who are not signed in.</param>
     public CustomPagesController(
         IPageService pages,
         IStoreService stores,
@@ -92,7 +98,9 @@ public class CustomPagesController : ControllerBase, IActionFilter
         IHttpClientFactory httpClientFactory,
         IServerApplicationPaths paths,
         PermissionService permissions,
-        SecretProtector secrets)
+        SecretProtector secrets,
+        INetworkManager network,
+        PageCallLimiter limiter)
     {
         _pages = pages ?? throw new ArgumentNullException(nameof(pages));
         _stores = stores ?? throw new ArgumentNullException(nameof(stores));
@@ -101,6 +109,8 @@ public class CustomPagesController : ControllerBase, IActionFilter
         _paths = paths;
         _permissions = permissions ?? throw new ArgumentNullException(nameof(permissions));
         _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
+        _network = network ?? throw new ArgumentNullException(nameof(network));
+        _limiter = limiter ?? throw new ArgumentNullException(nameof(limiter));
     }
 
     /// <summary>
@@ -288,33 +298,27 @@ public class CustomPagesController : ControllerBase, IActionFilter
     /// </summary>
     /// <remarks>
     /// Both the tier and this run before <see cref="IPageService.Render"/>, so a refused viewer is never sent the
-    /// page. A caller that cannot be found counts as no user. An API key carries no user and is in no group, so it is
-    /// refused too.
+    /// page. A caller that does not count as signed in counts as no user. An API key carries no user and is in no
+    /// group, so it is refused too.
     /// </remarks>
     /// <param name="page">The page asked for.</param>
     /// <returns><c>true</c> when the caller may open the page.</returns>
     private async Task<bool> AllowsCallerAsync(CustomPage page)
-    {
-        AuthorizationInfo info;
-        try
-        {
-            info = await _authorization.GetAuthorizationInfo(Request).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is AuthenticationException or SecurityException)
-        {
-            return false;
-        }
+        => PageAccess.MayOpen(page, CallerPermissions(await SignedInAsync().ConfigureAwait(false)));
 
-        return PageAccess.MayOpen(page, CallerPermissions(info));
-    }
+    /// <summary>
+    /// Finds the caller behind the request when it counts as signed in, by <see cref="SignedInCaller"/>.
+    /// </summary>
+    /// <returns>The caller's authorization, or <c>null</c> for a caller who is not signed in.</returns>
+    private Task<AuthorizationInfo?> SignedInAsync() => SignedInCaller.ResolveAsync(_authorization, _network, Request);
 
     /// <summary>
     /// Works out what a caller's groups allow, or nothing for a caller with no user, such as an API key.
     /// </summary>
-    /// <param name="info">The caller's authorization.</param>
+    /// <param name="info">The caller's authorization, or <c>null</c> for a caller who is not signed in.</param>
     /// <returns>The caller's permissions, or <c>null</c>.</returns>
-    private EffectivePermissions? CallerPermissions(AuthorizationInfo info)
-        => info.IsApiKey || info.User is null || info.UserId == Guid.Empty ? null : _permissions.For(info.User);
+    private EffectivePermissions? CallerPermissions(AuthorizationInfo? info)
+        => info is null || info.IsApiKey || info.User is null || info.UserId == Guid.Empty ? null : _permissions.For(info.User);
 
     /// <summary>
     /// Forwards a page's named server side route to its configured target. The page calls this through the
@@ -329,8 +333,9 @@ public class CustomPagesController : ControllerBase, IActionFilter
     /// <param name="slug">The page slug.</param>
     /// <param name="name">The route name.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The target's response, 403/404 when the caller or route is not permitted, 413 for an
-    /// oversized body, or 502/504 when the target could not answer.</returns>
+    /// <returns>The target's response, 401/403/404 when the caller or route is not permitted, 413 for an
+    /// oversized body, 429 or 503 when a caller who is not signed in is over its share, or 502/504 when the target
+    /// could not answer.</returns>
     [HttpGet("{slug}/api/{name}")]
     [HttpPost("{slug}/api/{name}")]
     [AllowAnonymous]
@@ -338,7 +343,9 @@ public class CustomPagesController : ControllerBase, IActionFilter
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(StatusCodes.Status502BadGateway)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     [ProducesResponseType(StatusCodes.Status504GatewayTimeout)]
     public async Task<IActionResult> ApiRoute(string slug, string name, CancellationToken cancellationToken)
     {
@@ -350,12 +357,50 @@ public class CustomPagesController : ControllerBase, IActionFilter
             return NotFound();
         }
 
-        var access = await CheckPageAccessAsync(page).ConfigureAwait(false);
+        var caller = await SignedInAsync().ConfigureAwait(false);
+        var access = PageAccessStatus(page, caller);
         if (access != StatusCodes.Status200OK)
         {
             return StatusCode(access);
         }
 
+        // A caller who is not signed in is held to an address budget and a share of the route slots.
+        var client = ClientAddress.Key(HttpContext.Connection.RemoteIpAddress);
+        if (caller is null)
+        {
+            if (!_limiter.TryAcquire(PageCallKind.Route, client))
+            {
+                return TooManyCalls(PageCallKind.Route, client, null, TranslationKeys.PagesErrorTooManyRouteCalls);
+            }
+
+            if (!_limiter.TryEnterRoute())
+            {
+                Response.Headers.RetryAfter = "5";
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new ApiError(Text(TranslationKeys.PagesErrorRoutesBusy)));
+            }
+        }
+
+        try
+        {
+            return await ForwardRouteAsync(route, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (caller is null)
+            {
+                _limiter.ReleaseRouteSlot();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Forwards a route call the caller may make and copies the target's answer to the response as it arrives.
+    /// </summary>
+    /// <param name="route">The route.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The status refusing the call, or an empty result once the answer is written.</returns>
+    private async Task<IActionResult> ForwardRouteAsync(PageApiRoute route, CancellationToken cancellationToken)
+    {
         byte[]? body = null;
         if (Request.ContentLength is > 0 || HttpMethods.IsPost(Request.Method))
         {
@@ -389,39 +434,51 @@ public class CustomPagesController : ControllerBase, IActionFilter
             return StatusCode(StatusCodes.Status502BadGateway);
         }
 
-        // A target that could not answer becomes a gateway status rather than an unhandled exception.
-        if (forwarded.Error != ForwardError.None)
+        await using (forwarded.ConfigureAwait(false))
         {
+            // A target that could not answer becomes a gateway status rather than an unhandled exception.
+            if (forwarded.Error != ForwardError.None)
+            {
+                Response.Headers["Cache-Control"] = "no-store";
+                return forwarded.Error == ForwardError.AddressRefused
+                    ? StatusCode(forwarded.StatusCode, new ApiError(Text(TranslationKeys.PagesErrorRouteAddressRefused)))
+                    : StatusCode(forwarded.StatusCode);
+            }
+
+            // The relay is an allow list, so the target cannot set cookies, CORS, or framing policy on the
+            // Jellyfin origin. The headers this endpoint sets itself are applied after it regardless, so they
+            // win even if the allow list ever grows to include one of them.
+            foreach (var header in forwarded.Headers)
+            {
+                Response.Headers[header.Key] = header.Value;
+            }
+
             Response.Headers["Cache-Control"] = "no-store";
-            return forwarded.Error == ForwardError.AddressRefused
-                ? StatusCode(forwarded.StatusCode, new ApiError(StolonTranslations.Get(TranslationKeys.PagesErrorRouteAddressRefused, StolonTranslations.RequestLanguage(Request))))
-                : StatusCode(forwarded.StatusCode);
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+            // The response is served from the Jellyfin origin, so a target answering with HTML would run
+            // script there if somebody navigated to the route directly. The sandbox directive puts such a
+            // document on an opaque origin with scripts off. It is applied only to types a browser renders
+            // as a scriptable document, since a sandboxed PDF cannot open in the browser's viewer. A page
+            // reading the route through fetch is unaffected either way, since a response's policy only
+            // applies when it is rendered as a document.
+            if (RouteProxy.NeedsSandbox(forwarded.ContentType))
+            {
+                Response.Headers["Content-Security-Policy"] = "sandbox";
+            }
+
+            Response.StatusCode = forwarded.StatusCode;
+            Response.ContentType = forwarded.ContentType ?? "application/octet-stream";
+
+            // The status is already sent, so a body that runs past the cap or the deadline ends the connection,
+            // and the caller never takes a cut off answer for a whole one.
+            if (await forwarded.CopyToAsync(Response.Body, cancellationToken).ConfigureAwait(false) != ForwardError.None)
+            {
+                HttpContext.Abort();
+            }
+
+            return new EmptyResult();
         }
-
-        // The relay is an allow list, so the target cannot set cookies, CORS, or framing policy on the
-        // Jellyfin origin. The headers this endpoint sets itself are applied after it regardless, so they
-        // win even if the allow list ever grows to include one of them.
-        foreach (var header in forwarded.Headers)
-        {
-            Response.Headers[header.Key] = header.Value;
-        }
-
-        Response.Headers["Cache-Control"] = "no-store";
-        Response.Headers["X-Content-Type-Options"] = "nosniff";
-
-        // The response is served from the Jellyfin origin, so a target answering with HTML would run
-        // script there if somebody navigated to the route directly. The sandbox directive puts such a
-        // document on an opaque origin with scripts off. It is applied only to types a browser renders
-        // as a scriptable document, since a sandboxed PDF cannot open in the browser's viewer. A page
-        // reading the route through fetch is unaffected either way, since a response's policy only
-        // applies when it is rendered as a document.
-        if (RouteProxy.NeedsSandbox(forwarded.ContentType))
-        {
-            Response.Headers["Content-Security-Policy"] = "sandbox";
-        }
-
-        Response.StatusCode = forwarded.StatusCode;
-        return File(forwarded.Body, forwarded.ContentType ?? "application/octet-stream");
     }
 
     /// <summary>
@@ -450,7 +507,7 @@ public class CustomPagesController : ControllerBase, IActionFilter
             return NotFound();
         }
 
-        var caller = await ResolveStoreCallerAsync().ConfigureAwait(false);
+        var caller = await ResolveStoreCallerAsync(store).ConfigureAwait(false);
         var level = StoreAccess.ResolveRead(store, caller);
         if (level == StoreAccessLevel.None)
         {
@@ -497,6 +554,7 @@ public class CustomPagesController : ControllerBase, IActionFilter
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(StatusCodes.Status507InsufficientStorage)]
     public async Task<IActionResult> StoreWrite(string name, CancellationToken cancellationToken)
     {
@@ -506,10 +564,16 @@ public class CustomPagesController : ControllerBase, IActionFilter
             return NotFound();
         }
 
-        var caller = await ResolveStoreCallerAsync().ConfigureAwait(false);
+        var caller = await ResolveStoreCallerAsync(store).ConfigureAwait(false);
         if (!StoreAccess.CanCreate(store, caller))
         {
             return Refuse(caller);
+        }
+
+        var client = ClientAddress.Key(HttpContext.Connection.RemoteIpAddress);
+        if (IsNotSignedIn(caller) && !_limiter.TryAcquire(PageCallKind.StoreWrite, client))
+        {
+            return TooManyCalls(PageCallKind.StoreWrite, client, null, TranslationKeys.PagesErrorTooManyStoreWrites);
         }
 
         var (body, tooLarge) = await ReadBodyAsync(StoreBodyLimit, cancellationToken).ConfigureAwait(false);
@@ -539,6 +603,12 @@ public class CustomPagesController : ControllerBase, IActionFilter
 
         if (string.IsNullOrEmpty(recordId))
         {
+            // A caller who is not signed in owns no record, so the records it may add are counted by its address.
+            if (IsNotSignedIn(caller) && !_limiter.TryAcquire(PageCallKind.StoreRecord, client, store.Name.ToLowerInvariant()))
+            {
+                return TooManyCalls(PageCallKind.StoreRecord, client, store.Name.ToLowerInvariant(), TranslationKeys.PagesErrorTooManyStoreRecords);
+            }
+
             var created = _stores.Create(store, data, label, caller.UserId);
             return StoreResult(created);
         }
@@ -568,6 +638,7 @@ public class CustomPagesController : ControllerBase, IActionFilter
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> StoreDelete(string name, CancellationToken cancellationToken)
     {
         var store = _stores.Find(name);
@@ -576,11 +647,17 @@ public class CustomPagesController : ControllerBase, IActionFilter
             return NotFound();
         }
 
-        var caller = await ResolveStoreCallerAsync().ConfigureAwait(false);
+        var caller = await ResolveStoreCallerAsync(store).ConfigureAwait(false);
         var modify = StoreAccess.ResolveModify(store, caller);
         if (modify == StoreAccessLevel.None)
         {
             return Refuse(caller);
+        }
+
+        var client = ClientAddress.Key(HttpContext.Connection.RemoteIpAddress);
+        if (IsNotSignedIn(caller) && !_limiter.TryAcquire(PageCallKind.StoreWrite, client))
+        {
+            return TooManyCalls(PageCallKind.StoreWrite, client, null, TranslationKeys.PagesErrorTooManyStoreWrites);
         }
 
         var (body, tooLarge) = await ReadBodyAsync(StoreBodyLimit, cancellationToken).ConfigureAwait(false);
@@ -622,19 +699,20 @@ public class CustomPagesController : ControllerBase, IActionFilter
     /// can never own a record, so the Own read scope and the edit-own grant never apply to it. An API
     /// key therefore sees a store exactly as an administrator does, and nothing narrower is silently
     /// widened for it.
+    ///
+    /// A member who is not an administrator clears the Signed in tier only through a page they may open that calls
+    /// the store, so the groups that gate the pages gate their stores too. Otherwise they are held to the Anyone tier,
+    /// and keep their identity for the records they own there.
     /// </remarks>
+    /// <param name="store">The store asked for.</param>
     /// <returns>The resolved caller.</returns>
-    private async Task<StoreCaller> ResolveStoreCallerAsync()
+    private async Task<StoreCaller> ResolveStoreCallerAsync(PageStore store)
     {
-        AuthorizationInfo info;
-        try
+        // A token that does not count as signed in is not a credential, so the caller falls back to the anonymous
+        // tier rather than failing the request outright. An anonymous store still answers it.
+        var info = await SignedInAsync().ConfigureAwait(false);
+        if (info is null)
         {
-            info = await _authorization.GetAuthorizationInfo(Request).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is AuthenticationException or SecurityException)
-        {
-            // A malformed or revoked token is not a credential, so fall back to the anonymous tier
-            // rather than failing the request outright. An anonymous store still answers it.
             return StoreCaller.Anonymous;
         }
 
@@ -648,11 +726,14 @@ public class CustomPagesController : ControllerBase, IActionFilter
             return StoreCaller.Anonymous;
         }
 
-        var tier = info.User.HasPermission(PermissionKind.IsAdministrator)
-            ? PageVisibility.Admin
-            : PageVisibility.User;
+        if (info.User.HasPermission(PermissionKind.IsAdministrator))
+        {
+            return new StoreCaller(PageVisibility.Admin, info.UserId);
+        }
 
-        return new StoreCaller(tier, info.UserId);
+        var permissions = _permissions.For(info.User);
+        var opensAPage = _pages.UsingStore(store.Name).Any(page => PageAccess.MayOpen(page, permissions));
+        return StoreAccess.ForMember(info.UserId, opensAPage);
     }
 
     /// <summary>
@@ -696,9 +777,38 @@ public class CustomPagesController : ControllerBase, IActionFilter
     /// <param name="caller">The resolved caller.</param>
     /// <returns>401 or 403.</returns>
     private StatusCodeResult Refuse(StoreCaller caller) => StatusCode(
-        caller.Tier == PageVisibility.Anonymous
+        IsNotSignedIn(caller)
             ? StatusCodes.Status401Unauthorized
             : StatusCodes.Status403Forbidden);
+
+    /// <summary>
+    /// Works out whether a store caller came with no credentials that count, rather than as a member held to the
+    /// Anyone tier.
+    /// </summary>
+    /// <param name="caller">The resolved caller.</param>
+    /// <returns><c>true</c> for a caller who is not signed in.</returns>
+    private static bool IsNotSignedIn(StoreCaller caller) => caller.Tier == PageVisibility.Anonymous && !caller.HasIdentity;
+
+    /// <summary>
+    /// Answers 429 for a caller past its share, with the seconds to wait and a reason in the visitor's language.
+    /// </summary>
+    /// <param name="kind">What was refused.</param>
+    /// <param name="client">The caller's address key.</param>
+    /// <param name="scope">What the count is kept for, or <c>null</c>.</param>
+    /// <param name="reason">The reason's translation key.</param>
+    /// <returns>The refusal.</returns>
+    private ObjectResult TooManyCalls(PageCallKind kind, string? client, string? scope, string reason)
+    {
+        Response.Headers.RetryAfter = _limiter.RetryAfterSeconds(kind, client, scope).ToString(CultureInfo.InvariantCulture);
+        return StatusCode(StatusCodes.Status429TooManyRequests, new ApiError(Text(reason)));
+    }
+
+    /// <summary>
+    /// Gives a string in the visitor's language.
+    /// </summary>
+    /// <param name="key">The translation key.</param>
+    /// <returns>The string.</returns>
+    private string Text(string key) => StolonTranslations.Get(key, StolonTranslations.RequestLanguage(Request));
 
     private static JsonNode? ReadProperty(JsonNode? envelope, string name)
     {
@@ -724,34 +834,25 @@ public class CustomPagesController : ControllerBase, IActionFilter
             : null;
 
     /// <summary>
-    /// Works out whether the caller may reach a page's audience, by the same rule the content routes use.
+    /// Works out whether a caller may reach a page's audience, by the same rule the content routes use.
     /// </summary>
     /// <param name="page">The page whose audience gates the route.</param>
+    /// <param name="caller">The caller, or <c>null</c> for one who is not signed in.</param>
     /// <returns>200 when allowed, 401 when a signed in user is needed, or 403 when refused.</returns>
-    private async Task<int> CheckPageAccessAsync(CustomPage page)
+    private int PageAccessStatus(CustomPage page, AuthorizationInfo? caller)
     {
         if (!page.Visibility.RequiresAuth())
         {
             return StatusCodes.Status200OK;
         }
 
-        AuthorizationInfo info;
-        try
-        {
-            info = await _authorization.GetAuthorizationInfo(Request).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is AuthenticationException or SecurityException)
-        {
-            // A malformed or revoked token is no credential, so the caller is told to sign in again.
-            return StatusCodes.Status401Unauthorized;
-        }
-
-        if (info.IsApiKey || info.User is null || info.UserId == Guid.Empty)
+        var permissions = CallerPermissions(caller);
+        if (permissions is null)
         {
             return StatusCodes.Status401Unauthorized;
         }
 
-        return PageAccess.MayOpen(page, _permissions.For(info.User))
+        return PageAccess.MayOpen(page, permissions)
             ? StatusCodes.Status200OK
             : StatusCodes.Status403Forbidden;
     }

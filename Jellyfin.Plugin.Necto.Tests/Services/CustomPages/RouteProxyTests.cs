@@ -59,7 +59,7 @@ public class RouteProxyTests
 
         Assert.NotNull(result);
         Assert.Equal(409, result!.StatusCode);
-        Assert.Equal("payload", System.Text.Encoding.UTF8.GetString(result.Body));
+        Assert.Equal("payload", System.Text.Encoding.UTF8.GetString(await BodyOf(result)));
         Assert.True(result.Headers.ContainsKey("X-Session-Token"));
         Assert.Equal("SID-9", result.Headers["X-Session-Token"]);
 
@@ -270,6 +270,14 @@ public class RouteProxyTests
         });
     }
 
+    // Copies a result's body out, as the route endpoint copies it to the response.
+    private static async Task<byte[]> BodyOf(ForwardResult result)
+    {
+        using var copy = new MemoryStream();
+        Assert.Equal(ForwardError.None, await result.CopyToAsync(copy, CancellationToken.None));
+        return copy.ToArray();
+    }
+
     private static Task<ForwardResult?> Get(IHttpClientFactory factory, CancellationToken cancellationToken = default)
         => RouteProxy.ForwardAsync(
             factory, new PageApiRoute { Name = "r", Url = "http://x.test/y" }, "GET", null, null, null, string.Empty, cancellationToken, TestGuard.Offline);
@@ -383,18 +391,27 @@ public class RouteProxyTests
         Assert.Equal(504, result.StatusCode);
     }
 
+    /// <summary>
+    /// A target that sends its headers and then stalls its body is stopped by the route's deadline while the body is
+    /// copied.
+    /// True: a trickling target cannot hold a route call open.
+    /// False: each stalled call holds a connection and a route slot forever.
+    /// </summary>
     [Fact]
-    public async Task ForwardAsync_TargetThatStallsItsBody_StillTimesOut()
+    public async Task CopyToAsync_TargetThatStallsItsBody_StillTimesOut()
     {
-        // The client's own timeout stops at the headers, so the body read needs a deadline of its own.
+        // The client's own timeout stops at the headers, so the body copy needs a deadline of its own.
         var handler = new DelegateHandler((_, _) => Task.FromResult(
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StallingStream()) }));
+        var result = await Get(FactoryFor(handler, TimeSpan.FromMilliseconds(200)));
+        await using var held = result!;
+        using var copy = new MemoryStream();
 
-        var forward = Get(FactoryFor(handler, TimeSpan.FromMilliseconds(200)));
-        var finished = await Task.WhenAny(forward, Task.Delay(TimeSpan.FromSeconds(10)));
+        var copying = held.CopyToAsync(copy, CancellationToken.None);
+        var finished = await Task.WhenAny(copying, Task.Delay(TimeSpan.FromSeconds(10)));
 
-        Assert.Same(forward, finished);
-        Assert.Equal(ForwardError.TimedOut, (await forward)!.Error);
+        Assert.Same(copying, finished);
+        Assert.Equal(ForwardError.TimedOut, await copying);
     }
 
     [Fact]
@@ -425,20 +442,30 @@ public class RouteProxyTests
 
         Assert.Equal(ForwardError.ResponseTooLarge, result!.Error);
         Assert.Equal(502, result.StatusCode);
-        Assert.Empty(result.Body);
     }
 
+    /// <summary>
+    /// A target that sends more than the cap without declaring its length is cut off at the cap while its body is
+    /// copied.
+    /// True: an endless answer costs the server at most the cap.
+    /// False: a target could stream to the caller forever through the Jellyfin origin.
+    /// </summary>
     [Fact]
-    public async Task ForwardAsync_UndeclaredOversizedResponse_IsCappedWhileReading()
+    public async Task CopyToAsync_UndeclaredOversizedResponse_IsCappedWhileCopying()
     {
         var handler = new CapturingHandler(new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StreamContent(new UnsizedStream(RouteProxy.MaxResponseBytes + 1L))
         });
-
         var result = await Get(FactoryFor(handler));
+        await using var held = result!;
+        using var copy = new MemoryStream();
 
-        Assert.Equal(ForwardError.ResponseTooLarge, result!.Error);
+        var copied = await held.CopyToAsync(copy, CancellationToken.None);
+
+        Assert.Equal(ForwardError.None, held.Error);
+        Assert.Equal(ForwardError.ResponseTooLarge, copied);
+        Assert.True(copy.Length <= RouteProxy.MaxResponseBytes);
     }
 
     [Fact]
@@ -452,7 +479,7 @@ public class RouteProxyTests
         var result = await Get(FactoryFor(handler));
 
         Assert.Equal(ForwardError.None, result!.Error);
-        Assert.Equal(RouteProxy.MaxResponseBytes, result.Body.Length);
+        Assert.Equal(RouteProxy.MaxResponseBytes, (await BodyOf(result)).Length);
     }
 
     // MARK: Which responses are sandboxed

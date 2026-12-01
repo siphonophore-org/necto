@@ -80,6 +80,41 @@ public sealed partial class PageService : IPageService
             p.Enabled && string.Equals(p.Slug, slug, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <inheritdoc />
+    public IReadOnlyList<CustomPage> UsingStore(string storeName)
+    {
+        if (string.IsNullOrEmpty(storeName))
+        {
+            return Array.Empty<CustomPage>();
+        }
+
+        return (_settings()?.Pages ?? new List<CustomPage>())
+            .Where(p => p.Enabled && StoresOf(p).Contains(storeName, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Gives the names of the stores a page calls: its own list, or while it has none, the stores its source names in
+    /// <c>pageStore</c> calls.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <returns>The store names, each once, in lower case.</returns>
+    public static IReadOnlyList<string> StoresOf(CustomPage page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+
+        IEnumerable<string> names = page.Stores
+            ?? new[] { page.Html, page.Js, page.Document }
+                .SelectMany(text => StoreCall().Matches(text ?? string.Empty))
+                .Select(match => match.Groups["name"].Value);
+
+        return names
+            .Select(n => (n ?? string.Empty).Trim().ToLowerInvariant())
+            .Where(IsValidSlug)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
     /// <summary>
     /// Renders a page in a sandboxed frame on an opaque origin, so its script cannot read the viewer's token, cookies,
     /// or storage, unless the page opts out.
@@ -368,6 +403,9 @@ public sealed partial class PageService : IPageService
 
     [GeneratedRegex("^[a-z0-9._-]+$", RegexOptions.IgnoreCase)]
     private static partial Regex AssetNamePattern();
+
+    [GeneratedRegex(@"pageStore\s*\.\s*(?:read|readAll|write|remove)\s*\(\s*(?<q>['""`])(?<name>[a-z0-9_-]+)\k<q>", RegexOptions.IgnoreCase)]
+    private static partial Regex StoreCall();
 
     [GeneratedRegex(@"<head\b[^>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex HeadTag();

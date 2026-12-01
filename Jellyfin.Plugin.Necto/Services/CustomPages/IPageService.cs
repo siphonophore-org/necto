@@ -17,6 +17,13 @@ public interface IPageService
     CustomPage? Find(string slug);
 
     /// <summary>
+    /// Lists the published pages that call a store, by <see cref="PageService.StoresOf"/>.
+    /// </summary>
+    /// <param name="storeName">The store's name, compared ignoring case.</param>
+    /// <returns>The pages.</returns>
+    IReadOnlyList<CustomPage> UsingStore(string storeName);
+
+    /// <summary>
     /// Renders a page in the frame that keeps the author's content apart from the viewer's session.
     /// </summary>
     /// <param name="page">The page.</param>

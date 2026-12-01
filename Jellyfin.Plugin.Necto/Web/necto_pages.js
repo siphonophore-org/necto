@@ -131,7 +131,7 @@ export function base64Bytes(b64) {
 // Output
 // [object]: The page, published, for Anyone, with empty sources.
 export function newPage() {
-    return { Id: '', Slug: '', Title: '', Visibility: 'Anonymous', Html: '', Css: '', Js: '', Document: '', SingleFile: false, Unsandboxed: false, ApiRoutes: [], Enabled: true };
+    return { Id: '', Slug: '', Title: '', Visibility: 'Anonymous', Html: '', Css: '', Js: '', Document: '', SingleFile: false, Unsandboxed: false, ApiRoutes: [], Stores: [], Enabled: true };
 }
 
 // newStore
@@ -416,17 +416,47 @@ function setHidden(node, hidden) {
     node.classList.toggle('stolon-hidden', !!hidden);
 }
 
+// pageStoreNames
+// Gives the stores a page calls: its own list, or while it has none, the stores its source names in pageStore calls,
+// as the server reads them.
+//
+// Inputs
+// page [object]: The page.
+//
+// Output
+// [string[]]: The store names, each once, in lower case.
+export function pageStoreNames(page) {
+    var names = [];
+    if (page && Array.isArray(page.Stores)) {
+        names = page.Stores;
+    } else if (page) {
+        var pattern = /pageStore\s*\.\s*(?:read|readAll|write|remove)\s*\(\s*(['"`])([a-z0-9_-]+)\1/gi;
+        [page.Html, page.Js, page.Document].forEach(function (text) {
+            var match;
+            pattern.lastIndex = 0;
+            while ((match = pattern.exec(String(text || ''))) !== null) names.push(match[2]);
+        });
+    }
+    var out = [];
+    names.forEach(function (name) {
+        var clean = String(name || '').trim().toLowerCase();
+        if (/^[a-z0-9_-]+$/.test(clean) && out.indexOf(clean) < 0) out.push(clean);
+    });
+    return out;
+}
+
 // createPageEditor
 // Builds the body of a page's sidecar: its slug and address, title, tier, publishing, mode, system access and server
-// side routes, and its source.
+// side routes, the stores it calls, and its source.
 //
 // Inputs
 // page [object]: The page to edit, or a new one.
 // shared [object]: The Necto helper bag.
+// stores [object[]]: The stores in the settings, which the page may pick from.
 //
 // Output
 // [object]: A handle with element, getValue, setStatus, and destroy. getValue returns the page with the editor's values.
-export function createPageEditor(page, shared) {
+export function createPageEditor(page, shared, stores) {
     var t = shared.t;
     var draft = JSON.parse(JSON.stringify(page || newPage()));
     var currentPane = 'html';
@@ -474,6 +504,25 @@ export function createPageEditor(page, shared) {
         routes.element
     ]);
 
+    // A store the page names that is not in the settings stays listed, so a save never drops it unseen.
+    var storeNames = (stores || []).map(function (s) { return String(s.Name || '').toLowerCase(); }).filter(Boolean);
+    var picked = pageStoreNames(draft);
+    picked.forEach(function (name) { if (storeNames.indexOf(name) < 0) storeNames.push(name); });
+    var storeList = nectoModule.createCheckboxList({
+        items: storeNames.map(function (name) { return { Name: name }; }),
+        idKey: 'Name',
+        value: picked,
+        renderRow: function (s) { return { label: s.Name }; },
+        emptyMessage: t.tr('PagesEmptyPageStores')
+    });
+    var storesHelp = h('div', { class: 'fieldDescription' });
+    fillWithCode(storesHelp, t.tr('PagesStoresHelp'), ["pageStore"]);
+    var storesRow = h('div', { 'data-role': 'stores', 'data-field': 'Stores' }, [
+        h('h3', { class: 'stolon-subsection-title', text: t.tr('PagesHeaderPageStores') }),
+        storesHelp,
+        storeList.element
+    ]);
+
     var code = h('textarea', { class: 'stolon-code', spellcheck: 'false', 'data-field': 'Code', 'aria-label': t.tr('PagesLabelPageSource'), rows: '16' });
     var hint = h('div', { class: 'fieldDescription', 'data-role': 'hint' });
     var codeRow = h('div', { class: 'inputContainer' }, [code, hint]);
@@ -491,7 +540,7 @@ export function createPageEditor(page, shared) {
     source.element.setAttribute('data-role', 'source-tabs');
     var codeHolder = h('div', { 'data-role': 'single-source' });
 
-    [slug.row, urlRow, title.row, visibility.row, published.row, singleFile.row, system.row, routesRow, source.element, codeHolder]
+    [slug.row, urlRow, title.row, visibility.row, published.row, singleFile.row, system.row, routesRow, storesRow, source.element, codeHolder]
         .forEach(function (node) { root.appendChild(node); });
 
     // placeSource
@@ -566,10 +615,11 @@ export function createPageEditor(page, shared) {
             out.ApiRoutes = system.control.checked ? routes.getValue().map(function (r) {
                 return { Name: String(r.Name || '').trim(), Url: String(r.Url || '').trim(), Username: r.Username || '', Password: r.Password || '' };
             }).filter(function (r) { return r.Name || r.Url; }) : [];
+            out.Stores = storeList.getValue();
             return out;
         },
         setStatus: function (message, isError) { shared.setStatus(status, message, !!isError); },
-        destroy: function () { routes.destroy(); url.destroy(); source.destroy(); }
+        destroy: function () { routes.destroy(); storeList.destroy(); url.destroy(); source.destroy(); }
     };
 }
 
@@ -1007,7 +1057,7 @@ export default function (view) {
         var t = shared.t;
         var isNew = index < 0;
         var original = isNew ? newPage() : settings.Pages[index];
-        var editor = createPageEditor(original, shared);
+        var editor = createPageEditor(original, shared, settings.Stores);
         nectoModule.openEditorSidecar({
             title: isNew ? t.tr('PagesTitleNewPage') : ((original.Title || '').trim() || '/pages/' + (original.Slug || '')),
             badge: badge || null,
