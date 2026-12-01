@@ -169,16 +169,59 @@ public class PageServiceTests
         Assert.Contains("&lt;b&gt;body&lt;/b&gt;", html, System.StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A page with routes or stores stays sandboxed unless Allow system access is on.
+    /// True: store records and route answers a page shows cannot run script on the Jellyfin origin.
+    /// False: one stored record with markup in it runs with every viewer's session.
+    /// </summary>
     [Fact]
-    public void Render_APageWithRoutesIsServedUnsandboxedWithoutAskingForSystemAccess()
+    public void Render_APageWithRoutesAndStoresStaysSandboxed()
     {
-        // The helper cannot read the token or call the route from an opaque origin, so a sandboxed page
-        // with routes could only fail silently. Defining a route is the opt in.
-        var page = new CustomPage { Title = "t", Html = "<p>hi</p>", Unsandboxed = false };
+        var page = new CustomPage { Title = "t", Html = "<p>hi</p>", Stores = new System.Collections.Generic.List<string> { "queue" } };
         page.ApiRoutes.Add(new PageApiRoute { Name = "backend", Url = "http://x/y" });
 
-        Assert.True(PageService.RunsUnsandboxed(page));
-        Assert.DoesNotContain("sandbox=", CreateService().Render(page), System.StringComparison.Ordinal);
+        Assert.False(PageService.RunsUnsandboxed(page));
+        Assert.Contains("<iframe sandbox=", CreateService().Render(page), System.StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A sandboxed page with routes or stores gets the frame half of the bridge inside its frame and the host half,
+    /// holding only its own stores and routes, in the document around it.
+    /// True: the page keeps pageStore and serverFetch, and the host reaches nothing the page does not name.
+    /// False: the page loses its helpers, or the host would call any store for any frame.
+    /// </summary>
+    [Fact]
+    public void Render_SandboxedPageWithStores_GetsTheBridge()
+    {
+        var page = new CustomPage { Slug = "form", SingleFile = true, Document = "<html><head></head><body></body></html>", Stores = new System.Collections.Generic.List<string> { "queue" } };
+        page.ApiRoutes.Add(new PageApiRoute { Name = "grabber", Url = "http://localhost:1/" });
+
+        var html = CreateService().Render(page);
+        var frameStart = html.IndexOf("srcdoc=", System.StringComparison.Ordinal);
+        var frameEnd = html.IndexOf("</iframe>", System.StringComparison.Ordinal);
+        var frame = html[frameStart..frameEnd];
+        var host = html[frameEnd..];
+
+        Assert.Contains("nectoPagesFrame(window)", frame, System.StringComparison.Ordinal);
+        Assert.DoesNotContain("window.pageStore={", frame, System.StringComparison.Ordinal);
+        Assert.Contains("nectoPagesHost(window,document.querySelector(\"iframe\"),{\"slug\":\"form\",\"stores\":[\"queue\"],\"routes\":[\"grabber\"]})", host, System.StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A value the host config carries cannot close its script element.
+    /// True: a route name or slug never breaks out into the document around the frame.
+    /// False: a crafted name runs markup on the Jellyfin origin.
+    /// </summary>
+    [Fact]
+    public void BridgeHost_EscapesMarkupInItsConfig()
+    {
+        var page = new CustomPage { Slug = "form", Stores = new System.Collections.Generic.List<string>() };
+        page.ApiRoutes.Add(new PageApiRoute { Name = "</script><b>", Url = "http://localhost:1/" });
+
+        var script = PageService.BridgeHost(page);
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(script, "</script"));
+        Assert.EndsWith("</script>", script, System.StringComparison.Ordinal);
     }
 
     [Fact]
@@ -667,10 +710,9 @@ public class PageServiceTests
     }
 
     [Fact]
-    public void Render_PageWithRoutes_GetsBothHelpers()
+    public void Render_UnsandboxedPageWithRoutes_GetsBothHelpers()
     {
-        // Routes already imply the page runs unsandboxed, so the store helper rides along with them.
-        var page = new CustomPage { SingleFile = true, Document = "<html><head></head><body></body></html>" };
+        var page = new CustomPage { SingleFile = true, Unsandboxed = true, Document = "<html><head></head><body></body></html>" };
         page.ApiRoutes.Add(new PageApiRoute { Name = "grabber", Url = "http://localhost:1/" });
 
         var html = CreateService().Render(page);

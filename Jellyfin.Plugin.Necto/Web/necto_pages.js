@@ -193,7 +193,7 @@ export function pageItems(pages, t) {
             ? { label: t.tr('PagesStatusUnpublished'), color: 'gray' }
             : { label: tierLabel(p.Visibility, t), color: normalizeVisibility(p.Visibility) === 'Anonymous' ? 'green' : (normalizeVisibility(p.Visibility) === 'User' ? 'blue' : 'purple') };
         var tags = [];
-        if (p.Unsandboxed || (p.ApiRoutes || []).length) tags.push({ label: t.tr('PagesTagSystemAccess'), color: 'orange' });
+        if (p.Unsandboxed) tags.push({ label: t.tr('PagesTagSystemAccess'), color: 'orange' });
         var address = '/pages/' + (p.Slug || '');
         var title = (p.Title || '').trim();
         var tier = p.Enabled === false ? 'Unpublished' : normalizeVisibility(p.Visibility);
@@ -446,7 +446,7 @@ export function pageStoreNames(page) {
 }
 
 // createPageEditor
-// Builds the body of a page's sidecar: its slug and address, title, tier, publishing, mode, system access and server
+// Builds the body of a page's sidecar: its slug and address, title, tier, publishing, mode, system access, server
 // side routes, the stores it calls, and its source.
 //
 // Inputs
@@ -479,7 +479,7 @@ export function createPageEditor(page, shared, stores) {
     var singleFile = checkRow(t.tr('PagesLabelSingleFile'), t.tr('PagesSingleFileHelp'), 'SingleFile');
     singleFile.control.checked = single;
     var system = checkRow(t.tr('PagesLabelAllowSystemAccess'), t.tr('PagesAllowSystemAccessHelp'), 'Unsandboxed');
-    system.control.checked = !!draft.Unsandboxed || (draft.ApiRoutes || []).length > 0;
+    system.control.checked = !!draft.Unsandboxed;
 
     // The stored password never comes to the browser. A stored one shows as SECRET_KEPT, which the server keeps.
     var routes = nectoModule.createRepeater({
@@ -577,13 +577,12 @@ export function createPageEditor(page, shared, stores) {
     }
 
     // reflect
-    // Shows the address, the Visibility help, the routes, and the source tabs for the editor's choices.
+    // Shows the address, the Visibility help, and the source tabs for the editor's choices.
     function reflect() {
         var s = slugify(slug.control.value);
         url.setValue(s ? serverOrigin() + '/pages/' + s : '');
         setHidden(urlRow, !s);
         visibilityHelp.textContent = t.tr(visibility.control.value === 'User' ? 'PagesGroupsNote' : 'PagesVisibilityHelp');
-        setHidden(routesRow, !system.control.checked);
         setHidden(source.element, single);
         setHidden(codeHolder, !single);
         placeSource();
@@ -591,7 +590,6 @@ export function createPageEditor(page, shared, stores) {
 
     slug.control.addEventListener('input', reflect);
     visibility.control.addEventListener('change', reflect);
-    system.control.addEventListener('change', reflect);
     singleFile.control.addEventListener('change', function () {
         flushSource();
         single = singleFile.control.checked;
@@ -612,9 +610,9 @@ export function createPageEditor(page, shared, stores) {
             out.Enabled = !!published.control.checked;
             out.SingleFile = single;
             out.Unsandboxed = !!system.control.checked;
-            out.ApiRoutes = system.control.checked ? routes.getValue().map(function (r) {
+            out.ApiRoutes = routes.getValue().map(function (r) {
                 return { Name: String(r.Name || '').trim(), Url: String(r.Url || '').trim(), Username: r.Username || '', Password: r.Password || '' };
-            }).filter(function (r) { return r.Name || r.Url; }) : [];
+            }).filter(function (r) { return r.Name || r.Url; });
             out.Stores = storeList.getValue();
             return out;
         },

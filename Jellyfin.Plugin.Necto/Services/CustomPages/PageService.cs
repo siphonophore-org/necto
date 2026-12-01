@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Jellyfin.Plugin.Necto.Configuration.CustomPages;
 using Jellyfin.Plugin.Necto.Services.Configuration;
@@ -42,6 +43,9 @@ public sealed partial class PageService : IPageService
         + "var a=[v.ManualAddress,v.LocalAddress,v.RemoteAddress];"
         + "for(var j=0;j<a.length;j++){try{if(a[j]&&new URL(String(a[j])).origin.toLowerCase()===here){return v.AccessToken;}}catch(e){}}}"
         + "return null;});}return window.__nectoPagesToken;}";
+
+    // The bridge a sandboxed page's frame and the document around it share, read once from the embedded file.
+    private static readonly Lazy<string> BridgeScript = new(ReadBridgeScript);
 
     private readonly Func<CustomPagesSettings?> _settings;
 
@@ -123,7 +127,9 @@ public sealed partial class PageService : IPageService
     /// The author's markup only ever appears HTML encoded inside the frame's srcdoc, for every page. The loading screen
     /// writes this output into a document on the Jellyfin origin, so live author markup there would run with the
     /// viewer's session. An unsandboxed page drops the sandbox attribute outright, since a frame with both
-    /// allow-same-origin and allow-scripts can remove its own sandbox anyway.
+    /// allow-same-origin and allow-scripts can remove its own sandbox anyway. A sandboxed page that calls stores or
+    /// routes reaches them through the bridge in <c>necto_pages_bridge.js</c>, whose host half runs in the document
+    /// around the frame with the viewer's sign-in.
     /// </remarks>
     /// <param name="page">The page.</param>
     /// <param name="contentStyle">A style block that goes first in the page's head, so the author's own styles win.</param>
@@ -138,15 +144,22 @@ public sealed partial class PageService : IPageService
             inner = InsertPrelude(inner, contentStyle);
         }
 
-        if (page.ApiRoutes is { Count: > 0 })
+        var unsandboxed = RunsUnsandboxed(page);
+        var bridge = string.Empty;
+        if (unsandboxed)
         {
-            inner = InjectServerFetch(inner, page.Slug);
-        }
+            if (page.ApiRoutes is { Count: > 0 })
+            {
+                inner = InjectServerFetch(inner, page.Slug);
+            }
 
-        // The store helper needs the Jellyfin origin and the viewer's token, which an opaque frame lacks.
-        if (RunsUnsandboxed(page))
-        {
             inner = InjectPageStore(inner);
+        }
+        else if (page.ApiRoutes is { Count: > 0 } || StoresOf(page).Count > 0)
+        {
+            // An opaque frame has neither the Jellyfin origin nor the viewer's token, so the page around it calls for it.
+            inner = InsertPrelude(inner, "<script>(function(){" + BridgeScript.Value + "\nnectoPagesFrame(window);})();</script>");
+            bridge = BridgeHost(page);
         }
 
         var assets = _settings()?.Assets;
@@ -158,9 +171,32 @@ public sealed partial class PageService : IPageService
         return TemplateLoader.Fill("necto_pages_wrapper", new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["TITLE"] = WebUtility.HtmlEncode(page.Title),
-            ["SANDBOX"] = RunsUnsandboxed(page) ? string.Empty : SandboxAttribute,
-            ["SRCDOC"] = WebUtility.HtmlEncode(inner)
+            ["SANDBOX"] = unsandboxed ? string.Empty : SandboxAttribute,
+            ["SRCDOC"] = WebUtility.HtmlEncode(inner),
+            ["BRIDGE"] = bridge
         });
+    }
+
+    /// <summary>
+    /// Builds the script that answers a sandboxed page's store and route calls from the document around its frame. It
+    /// reaches only the stores the page names and the routes the page has.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <returns>The script element.</returns>
+    public static string BridgeHost(CustomPage page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+
+        // The default encoder escapes angle brackets and ampersands, so the values cannot close the script element.
+        var config = JsonSerializer.Serialize(new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["slug"] = page.Slug ?? string.Empty,
+            ["stores"] = StoresOf(page),
+            ["routes"] = (page.ApiRoutes ?? new List<PageApiRoute>()).Select(r => r.Name ?? string.Empty).ToList()
+        });
+
+        return "<script>(function(){" + BridgeScript.Value
+            + "\nnectoPagesHost(window,document.querySelector(\"iframe\")," + config + ");})();</script>";
     }
 
     /// <summary>
@@ -291,18 +327,15 @@ public sealed partial class PageService : IPageService
         => !string.IsNullOrEmpty(name) && name != "." && name != ".." && AssetNamePattern().IsMatch(name);
 
     /// <summary>
-    /// Works out whether a page runs without the sandbox, because it asked for system access or has server side routes.
+    /// Works out whether a page runs without the sandbox, which only Allow system access turns on. A page with stores or
+    /// routes stays sandboxed and reaches them through the bridge.
     /// </summary>
-    /// <remarks>
-    /// Routes imply it, since the injected helper reads the viewer's token and calls the route on the Jellyfin origin,
-    /// and a sandboxed page with routes could only fail.
-    /// </remarks>
     /// <param name="page">The page.</param>
     /// <returns><c>true</c> when the sandbox is left off.</returns>
     public static bool RunsUnsandboxed(CustomPage page)
     {
         ArgumentNullException.ThrowIfNull(page);
-        return page.Unsandboxed || page.ApiRoutes is { Count: > 0 };
+        return page.Unsandboxed;
     }
 
     /// <summary>
@@ -329,7 +362,7 @@ public sealed partial class PageService : IPageService
     }
 
     /// <summary>
-    /// Injects the <c>pageStore</c> helper into an unsandboxed page, so its script reads and writes a store without
+    /// Injects the <c>pageStore</c> helper into an unsandboxed page, so its script reads and writes any store without
     /// building addresses or handling the token. Every call is checked on the server against the store's own tiers.
     /// <c>write</c> takes a record id or an object with <c>id</c> and <c>label</c> as its third argument.
     /// </summary>
@@ -380,6 +413,19 @@ public sealed partial class PageService : IPageService
         }
 
         return prelude + document;
+    }
+
+    /// <summary>
+    /// Reads the bridge script embedded from <c>Web/Templates/necto_pages_bridge.js</c>.
+    /// </summary>
+    private static string ReadBridgeScript()
+    {
+        var assembly = typeof(PageService).Assembly;
+        var name = Array.Find(assembly.GetManifestResourceNames(), n => n.EndsWith(".necto_pages_bridge.js", StringComparison.Ordinal))
+            ?? throw new InvalidOperationException("Embedded bridge not found.");
+        using var stream = assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException("Embedded bridge not found.");
+        using var reader = new System.IO.StreamReader(stream);
+        return reader.ReadToEnd();
     }
 
     private static string BuildInnerDocument(CustomPage page)

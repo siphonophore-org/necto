@@ -34,6 +34,7 @@ The page sidecar holds:
 * **Published** serves the page at its address. An unpublished page answers as not found.
 * **Use a single webpage file** serves one complete HTML document as written, in place of separate HTML, CSS, and JavaScript.
 * **Allow system access** runs the page without the sandbox. See [System Access](#system-access).
+* **Server routes** lists the page's routes. See [Server Routes](#server-routes).
 * **Page stores** names the stores the page calls. It lists every store, with the ones the page's source calls picked for a page that has no list yet. See [Stores](#stores).
 * **HTML**, **CSS**, and **JavaScript** are tabs over the source box, each showing its own part of the page. The tabs hide and the box holds the whole document while **Use a single webpage file** is on.
 
@@ -42,6 +43,8 @@ The slugs `asset`, `store`, `stores`, and `configuration` are kept for the pages
 ### How a Page Is Served
 
 The page is built into one document and embedded in a small host page as a sandboxed frame on an opaque origin, with no `allow-same-origin`. Its scripts run, its forms submit, and its links open in new tabs, but it cannot read the viewer's token, cookies, or storage. The Jellyfin origin may frame a page, and other sites cannot.
+
+A page with stores or routes stays in the sandbox too. Its `pageStore` and `serverFetch` helpers pass each call to the host page, which makes it with the viewer's sign-in and hands back the answer. The host page answers only its own frame, and only for the stores under **Page stores** and the page's own routes. A store the page does not name rejects with status `403`, and a route it does not have answers `404`. Records and answers the page shows stay inside the sandbox, so markup in them cannot reach the viewer's session.
 
 The page takes the web client's look before its own CSS: the web client's Noto Sans font, light text on its dark background, and its links, headings, tables, fields, and buttons. A page with no CSS reads like the web client, and any CSS the page sets wins. The browser tab shows the page's **Title**.
 
@@ -90,9 +93,11 @@ Pages reuse the server's own favicon, served at `/pages/favicon.ico`.
 
 **Allow system access** serves a page without the sandbox, so it runs on the Jellyfin origin with the reach of the web client. Its scripts can call the server as the viewer, so turn it on only for pages you wrote, and host any outside library yourself.
 
-### Server Routes
+A page needs it only to reach what the sandbox keeps out: Jellyfin's own API as the viewer, the viewer's session and the web client's storage, or a store not under **Page stores**. Stores and server routes work without it. With it on, `pageStore` reaches any store the viewer may use, and `serverFetch` calls the page's routes directly. Anything a store or route hands such a page runs with the viewer's session, so escape it before placing it in the page.
 
-A page with system access can have **Server routes**. Select **Add route** and give it a **Name**, a **Target URL**, and optionally a **Username** and **Password**. The page calls it through an injected helper:
+## Server Routes
+
+Any page can have **Server routes**. Select **Add route** and give it a **Name**, a **Target URL**, and optionally a **Username** and **Password**. The page calls it through an injected helper:
 
 ```js
 serverFetch('name', { method: 'POST', body: '...' })
@@ -112,7 +117,7 @@ The call reaches `/pages/{slug}/api/{name}`, and the server forwards it to the t
 
 ## Stores
 
-A store keeps records that pages with system access read and write:
+A store keeps records that pages read and write:
 
 ![Pages stores](screenshots/Pages%20Stores.png)
 
@@ -222,7 +227,8 @@ A read or write drops a store's expired records too, so the task is for stores n
 ## Security
 
 * Only administrators write pages, images, and stores.
-* A page runs in a sandboxed frame on an opaque origin unless it has system access. Its markup only ever reaches the viewer HTML encoded inside that frame.
+* A page runs in a sandboxed frame on an opaque origin unless it has system access, stores and routes included. Its markup only ever reaches the viewer HTML encoded inside that frame.
+* The host page answers a sandboxed page's store and route calls only from that page's frame, and only for its own stores and routes.
 * A page runs under one `Content-Security-Policy` on every tier, with `object-src 'none'`, `base-uri 'none'`, and `frame-ancestors 'self'`. The loading and not found screens leave out `base-uri`, since they set their own base address, and the page they write in brings `object-src 'none'` and `base-uri 'none'` in its own policy. Every response sets `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, and `X-Robots-Tag: noindex`.
 * A page may load images, fonts, styles, scripts, and media from anywhere, run inline script, submit forms, and open popups. It may not use `object` or `embed` content, set a `base` tag, or be framed by another site.
 * `allow-popups-to-escape-sandbox` lets a link to another site open as a normal page, and it is the widest hole in the sandbox, since a script can open and drive that window.
