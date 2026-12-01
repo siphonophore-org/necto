@@ -439,7 +439,7 @@ function buildSettings(content, ctx) {
     scanGuard.element.setAttribute('data-field', 'ScanGuard');
     var remount = checkboxOf('Remount', t.tr('StorageLabelRemount'), t.tr('StorageHelpRemount'));
     var mute = checkboxOf('MuteMonitoring', t.tr('StorageLabelMuteMonitoring'), t.tr('StorageHelpMuteMonitoring'));
-    var enabled = nectoModule.createCheckboxField({ label: t.tr('StorageLabelEnable'), help: t.tr('StorageHelpEnabled'), field: 'Enabled' });
+    var enabled = nectoModule.createSectionSwitch({ label: t.tr('StorageLabelEnable'), help: t.tr('StorageHelpEnabled'), field: 'Enabled' });
 
     [
         enabled.element,

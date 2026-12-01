@@ -217,7 +217,7 @@ test('the tile of a tool turns green as its switch is turned on, and gray as it 
     assert.ok(tile.classList.contains('stolon-gray'));
 });
 
-test('each tool with a switch has Enable and its name as its first checkbox, and its tile is green while on and gray while off', async function () {
+test('each tool with a switch has Enable and its name as its first checkbox, a large card with its help, and its tile is green while on and gray while off', async function () {
     var config = allToolsOn();
     config.Storage.Enabled = false;
     var opened = await openTool('settings', { config: config, answers: { 'GET Ddns/Settings': { Enabled: true }, 'GET Proxy/Defaults': {}, 'GET Proxy/Settings': { Enabled: true } } });
@@ -225,7 +225,11 @@ test('each tool with a switch has Enable and its name as its first checkbox, and
     Object.keys(labels).forEach(function (key) {
         var section = opened.section(key);
         var box = section.querySelector('input[type="checkbox"]');
-        assert.equal(box.closest('label').textContent.trim(), labels[key], key);
+        assert.equal(box.closest('label').querySelector('.stolon-check-label').textContent.trim(), labels[key], key);
+        // The switch is the large checkbox card, as Zooid's sync switches are, with its help inside it.
+        assert.ok(box.closest('.stolon-check-tiles'), key);
+        assert.ok(box.closest('label').querySelector('.stolon-check-sub'), key);
+        assert.equal(box.closest('label').classList.contains('stolon-checked'), key !== 'storage', key);
         var tile = section.querySelector('.stolon-collapsible-tile');
         assert.ok(tile.classList.contains(key === 'storage' ? 'stolon-gray' : 'stolon-green'), key);
     });

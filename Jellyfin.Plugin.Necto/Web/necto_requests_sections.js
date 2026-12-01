@@ -560,11 +560,9 @@ function buildRequestSettings(content, ctx) {
     }
 
     // The switch, first, with where users request.
-    inputs.Enabled = checkbox(fieldId('requests-enabled'), 'Requests.Enabled');
-    body.appendChild(h('div', { class: 'checkboxContainer checkboxContainer-withDescription' }, [
-        h('label', {}, [inputs.Enabled, h('span', { text: t.tr('RequestsLabelEnable') })]),
-        linkSentence(t.tr('RequestsHelpEnabled'), pageUrl('requests'), 'fieldDescription checkboxFieldDescription')
-    ]));
+    var requestsSwitch = nectoModule.createSectionSwitch({ label: t.tr('RequestsLabelEnable'), help: linkSentence(t.tr('RequestsHelpEnabled'), pageUrl('requests'), 'fieldDescription checkboxFieldDescription'), id: fieldId('requests-enabled'), field: 'Requests.Enabled' });
+    inputs.Enabled = requestsSwitch.input;
+    body.appendChild(requestsSwitch.element);
 
     // Rules
     sub('RequestsHeaderRules', 'gavel');
@@ -1345,7 +1343,8 @@ function buildRequestSettings(content, ctx) {
 // [object]: A handle with load(config) and apply(config).
 function buildIssueSettings(content, ctx) {
     var t = ctx.shared.t;
-    var enabled = checkbox(fieldId('issues-enabled'), 'Issues.Enabled');
+    var issuesSwitch = nectoModule.createSectionSwitch({ label: t.tr('IssuesLabelEnable'), help: linkSentence(t.tr('IssuesHelpEnable'), pageUrl('issues'), 'fieldDescription checkboxFieldDescription'), id: fieldId('issues-enabled'), field: 'Issues.Enabled' });
+    var enabled = issuesSwitch.input;
     var keepId = fieldId('issues-keep');
     var windowId = fieldId('issues-window');
     var keep = numberInput(keepId, 'Issues.RetentionDays', 0);
@@ -1354,11 +1353,7 @@ function buildIssueSettings(content, ctx) {
         field(keepId, t.tr('RequestsLabelKeepClosedIssuesDays'), keep, t.tr('RequestsHelpKeepClosedIssues')),
         field(windowId, t.tr('RequestsLabelIssueQuotaDays'), limitWindow, t.tr('IssuesHelpLimitWindow'))
     ]);
-    var help = linkSentence(t.tr('IssuesHelpEnable'), pageUrl('issues'), 'fieldDescription checkboxFieldDescription');
-    content.appendChild(h('div', { class: 'checkboxContainer checkboxContainer-withDescription' }, [
-        h('label', {}, [enabled, h('span', { text: t.tr('IssuesLabelEnable') })]),
-        help
-    ]));
+    content.appendChild(issuesSwitch.element);
     content.appendChild(options);
 
     // reflect

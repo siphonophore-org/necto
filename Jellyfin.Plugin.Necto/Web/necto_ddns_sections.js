@@ -83,7 +83,7 @@ function buildSettings(content, ctx) {
     var shared = ctx.shared;
     var t = shared.t;
     var f = {
-        enabled: nectoModule.createCheckboxField({ label: t.tr('DdnsLabelEnable'), help: t.tr('DdnsHelpEnabled'), field: 'Enabled' }),
+        enabled: nectoModule.createSectionSwitch({ label: t.tr('DdnsLabelEnable'), help: t.tr('DdnsHelpEnabled'), field: 'Enabled' }),
         ipv4: nectoModule.createTextareaField({ label: t.tr('DdnsLabelIpv4Urls'), help: t.tr('DdnsIpv4UrlsHelp'), field: 'IPv4DetectionUrl', placeholder: 'https://api.ipify.org' }),
         ipv6: nectoModule.createTextareaField({ label: t.tr('DdnsLabelIpv6Urls'), help: t.tr('DdnsIpv6UrlsHelp'), field: 'IPv6DetectionUrl', placeholder: 'https://api6.ipify.org' }),
         skip: nectoModule.createCheckboxField({ label: t.tr('DdnsLabelSkipInternal'), help: t.tr('DdnsSkipInternalHelp'), field: 'SkipInternalAddresses' }),

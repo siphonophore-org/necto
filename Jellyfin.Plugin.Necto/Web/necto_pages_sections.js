@@ -62,7 +62,7 @@ function buildSettings(content, ctx) {
     var retention = h('input', { is: 'emby-input', type: 'number', id: retentionId, min: '0', max: String(RETENTION_CEILING), 'data-field': 'NewStoreRetentionDays' });
     var notify = h('input', { type: 'checkbox', is: 'emby-checkbox', id: fieldId('notify'), 'data-field': 'NewStoreNotifyOnWrite' });
 
-    var enabled = nectoModule.createCheckboxField({ label: t.tr('PagesLabelEnable'), help: t.tr('PagesHelpEnabled'), field: 'Enabled' });
+    var enabled = nectoModule.createSectionSwitch({ label: t.tr('PagesLabelEnable'), help: t.tr('PagesHelpEnabled'), field: 'Enabled' });
     content.appendChild(enabled.element);
     content.appendChild(nectoModule.createPart(t, 'PagesHeaderNewStores', 'inventory_2', [
         h('div', { class: 'inputContainer' }, [

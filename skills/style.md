@@ -362,6 +362,7 @@ Every section on a Settings or Troubleshooting page leads with an icon tile, and
 * Give every top level group on one page the same header. A chart or a summary takes the `fixed` section, never a bare `stolon-subsection-title`.
 * Hide a whole section while its feature is off or it has nothing to show. Never show an empty section.
 * Put anything that depends on a picker under that picker, and redraw it when the pick changes.
+* A tool's on or off switch at the top of its Settings section is `createSectionSwitch`: Stolon's large checkbox card, with its help inside it, as Zooid's sync switches are. Never a plain checkbox field.
 * A section inside another section's body is indented by Stolon. Never add an indent of your own, and put no `stolon-indent` around it.
 * A banner takes its kind's tint and icon color from Stolon. Never add callout classes or icon colors to one.
 

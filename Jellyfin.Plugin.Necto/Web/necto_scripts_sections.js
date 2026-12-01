@@ -44,7 +44,7 @@ export function buildSettings(content, ctx) {
     var concurrent = createSliderField({ min: 1, max: 32, label: t.tr('ScriptsLabelRunsAtOnce') });
     var timeout = createDurationField({ units: ['m', 's'], min: 1, max: 3600, required: true });
     var history = createSliderField({ min: 0, max: 5000, label: t.tr('ScriptsLabelHistorySize') });
-    var enabled = nectoModule.createCheckboxField({ label: t.tr('ScriptsLabelEnable'), help: t.tr('ScriptsHelpEnabled'), field: 'Enabled' });
+    var enabled = nectoModule.createSectionSwitch({ label: t.tr('ScriptsLabelEnable'), help: t.tr('ScriptsHelpEnabled'), field: 'Enabled' });
     content.appendChild(enabled.element);
     content.appendChild(nectoModule.createPart(t, 'ScriptsLabelRuns', 'play_circle', [
         field(t.tr('ScriptsLabelRunsAtOnce'), t.tr('ScriptsHelpRunsAtOnce'), concurrent),

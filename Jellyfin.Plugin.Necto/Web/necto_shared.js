@@ -13,6 +13,7 @@
 // a base URL still loads the bundle.
 import {
     h,
+    createCheckbox,
     createShared as baseCreateShared,
     createConfigPage,
     createToolApp,
@@ -810,6 +811,52 @@ export function createRowsTable(shared, options) {
 }
 
 var rowsTableSeq = 0;
+
+// createSectionSwitch
+// Builds the switch that turns a tool on or off at the top of its Settings section: a large checkbox card with
+// its help inside it, as Zooid's sync switches are. The card takes the accent while the switch is on, also when a
+// script sets its checked state.
+//
+// Inputs
+// o [object]: label, the switch's text, help, its help as text or a node such as a sentence with a link, field, the
+// data-field of its input, and id, the input's id. [help, field, and id optional]
+//
+// Output
+// [object]: { element, input, getValue, setValue, destroy }, as a checkbox field gives.
+export function createSectionSwitch(o) {
+    var box = createCheckbox({ size: 'large', label: o.label, description: typeof o.help === 'string' ? o.help : '' });
+    if (o.help && typeof o.help !== 'string') {
+        var text = box.element.querySelector('.stolon-check-text');
+        if (text) {
+            o.help.classList.add('stolon-check-sub');
+            o.help.classList.remove('fieldDescription', 'checkboxFieldDescription');
+            text.appendChild(o.help);
+        }
+    }
+    if (o.field) box.input.setAttribute('data-field', o.field);
+    if (o.id) box.input.id = o.id;
+    // The card repaints on a click. A script that sets checked repaints it too, through the browser's own accessor
+    // when there is one, else through a plain value.
+    var proto = typeof HTMLInputElement !== 'undefined' ? HTMLInputElement.prototype : Object.getPrototypeOf(box.input);
+    var native = proto && Object.getOwnPropertyDescriptor(proto, 'checked');
+    var plain = !!box.input.checked;
+    Object.defineProperty(box.input, 'checked', {
+        configurable: true,
+        get: function () { return native && native.get ? native.get.call(this) : plain; },
+        set: function (value) {
+            if (native && native.set) native.set.call(this, value);
+            else plain = !!value;
+            box.element.classList.toggle('stolon-checked', !!value);
+        }
+    });
+    return {
+        element: h('div', { class: 'stolon-check-tiles' }, [box.element]),
+        input: box.input,
+        getValue: box.getValue,
+        setValue: box.setValue,
+        destroy: box.destroy
+    };
+}
 
 // createPart
 // Builds one part of a Settings section: a closed fold led by its icon tile, indented under the section, holding the

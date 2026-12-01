@@ -68,7 +68,7 @@ export function buildSettings(content, ctx) {
     var shared = ctx.shared;
     var t = shared.t;
     var status = h('div', { class: 'stolon-status-text', role: 'status', 'data-role': 'status' });
-    var enabled = nectoModule.createCheckboxField({ label: t.tr('WireGuardLabelEnable'), help: t.tr('WireGuardEnabledHelp') });
+    var enabled = nectoModule.createSectionSwitch({ label: t.tr('WireGuardLabelEnable'), help: t.tr('WireGuardEnabledHelp') });
     var info = null;
 
     var host = nectoModule.createCheckboxField({ label: t.tr('WireGuardLabelHostEnabled'), help: t.tr('WireGuardHostEnabledHelp') });

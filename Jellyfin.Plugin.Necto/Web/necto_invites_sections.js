@@ -88,7 +88,7 @@ function buildSettings(content, ctx) {
         linkHelp.classList.toggle('stolon-hidden', insecure);
     };
     link.addEventListener('input', checkHttps);
-    var enabled = nectoModule.createCheckboxField({ label: t.tr('InvitesLabelEnable'), help: t.tr('InvitesHelpEnabled'), field: 'Enabled' });
+    var enabled = nectoModule.createSectionSwitch({ label: t.tr('InvitesLabelEnable'), help: t.tr('InvitesHelpEnabled'), field: 'Enabled' });
 
     [
         enabled.element,

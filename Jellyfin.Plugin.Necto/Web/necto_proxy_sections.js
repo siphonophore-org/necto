@@ -340,7 +340,7 @@ function buildSettings(content, ctx) {
     var inputs = {};
     var countries = null;
     var status = h('div', { class: 'stolon-status-text', role: 'status' });
-    var enabled = nectoModule.createCheckboxField({ label: t.tr('ProxyLabelEnableProxy'), help: t.tr('ProxyEnableHelp'), field: 'Enabled' });
+    var enabled = nectoModule.createSectionSwitch({ label: t.tr('ProxyLabelEnableProxy'), help: t.tr('ProxyEnableHelp'), field: 'Enabled' });
     var terms = nectoModule.createCheckboxField({ label: t.tr('ProxyLabelAcceptTerms'), help: t.tr('ProxyAcceptTermsHelp'), field: 'AcceptTerms' });
     var history = nectoModule.createCheckboxField({ label: t.tr('ProxyLabelRecordHistory'), help: t.tr('ProxyRecordHistoryHelp'), field: 'Visitors.Enabled' });
     var days = nectoModule.createInputField({ label: t.tr('ProxyLabelHistoryDays'), help: t.tr('ProxyHistoryDaysHelp'), field: 'Visitors.HistoryDays', type: 'number', min: 1, max: 3650 });
