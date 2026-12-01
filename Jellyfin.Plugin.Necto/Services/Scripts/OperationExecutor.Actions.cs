@@ -148,6 +148,13 @@ public partial class OperationExecutor
 
         user.SetPermission(PermissionKind.IsDisabled, op.Disable);
         await _userManager.UpdateUserAsync(user).ConfigureAwait(false);
+
+        // A disabled user's devices stay signed in until their sign-ins are revoked.
+        if (op.Disable)
+        {
+            await _sessionManager.RevokeUserTokens(user.Id, null).ConfigureAwait(false);
+        }
+
         return Result(OperationStatus.Succeeded, op.Disable ? Text(TranslationKeys.ScriptsStepUserDisabled, user.Username) : Text(TranslationKeys.ScriptsStepUserEnabled, user.Username));
     }
 
