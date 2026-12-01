@@ -278,7 +278,7 @@ public sealed class AuditCertificateTests : IDisposable
         renamed.Routes = TestRoutes.Of("watch.example.com");
         Assert.True(orchestrator.UpdatePublishedAddresses(renamed));
         Assert.Equal(
-            new[] { "0.0.0.0/0=https://watch.example.com", "::/0=https://watch.example.com", "external=https://watch.example.com" },
+            new[] { "external=https://watch.example.com", "0.0.0.0/0=https://watch.example.com", "::/0=https://watch.example.com" },
             network.PublishedServerUriBySubnet);
         Assert.Equal(new[] { "0.0.0.0/0=https://watch.example.com", "::/0=https://watch.example.com" }, orchestrator.State.Snapshot!.WrittenLocal);
     }

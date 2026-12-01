@@ -279,6 +279,9 @@ public sealed class JellyfinNetworkOrchestrator : IDisposable
             state.Snapshot.BoundToLoopback = loopbackOnly;
             state.Snapshot.WrittenInternal = string.Empty;
             state.Snapshot.WrittenLocal = loopbackOnly ? NetworkTakeover.LocalEntries(settings).ToList() : new List<string>();
+            state.Snapshot.WrittenSubnets = loopbackOnly && !network.LocalNetworkSubnets.Any(s => !string.IsNullOrWhiteSpace(s))
+                ? NetworkTakeover.DetectLanSubnets(network).ToList()
+                : loopbackOnly ? state.Snapshot.WrittenSubnets : new List<string>();
         }
 
         state.Phase = TakeoverPhase.PendingRestart;
@@ -294,6 +297,7 @@ public sealed class JellyfinNetworkOrchestrator : IDisposable
             state.Snapshot.BoundToLoopback = false;
             state.Snapshot.WrittenInternal = string.Empty;
             state.Snapshot.WrittenLocal = new List<string>();
+            state.Snapshot.WrittenSubnets = new List<string>();
             _store.Save(state);
         }
 
@@ -358,7 +362,7 @@ public sealed class JellyfinNetworkOrchestrator : IDisposable
 
             // The record first, as for every change, so Undo knows which entries are the plugin's.
             _store.Save(state);
-            network.PublishedServerUriBySubnet = entries.ToArray();
+            network.PublishedServerUriBySubnet = NetworkTakeover.ExternalFirst(entries);
             _configuration.SaveConfiguration(NetworkKey, network);
             _logger.LogInformation("Updated the addresses Jellyfin gives its clients to follow the proxy's hostnames");
             _activity?.Log(

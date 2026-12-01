@@ -19,6 +19,9 @@ public static class NetworkTakeover
 {
     private static readonly string[] _loopback = { "127.0.0.1", "::1" };
 
+    // Interface names that belong to containers, VMs and VPNs rather than the LAN.
+    private static readonly string[] _virtualPrefixes = { "docker", "br-", "veth", "virbr", "vmnet", "utun", "tun", "tap", "wg", "zt", "tailscale" };
+
     /// <summary>
     /// Captures the settings trusting the proxy changes.
     /// </summary>
@@ -60,8 +63,15 @@ public static class NetworkTakeover
         var loopbackOnly = ProxyOptions.From(settings.Advanced).JellyfinLoopbackOnly;
         if (loopbackOnly)
         {
+            // Jellyfin works out its LAN from the networks it listens on, which are then this machine's alone. Its LAN
+            // networks are set to the ones it listened on before, so it and the proxy still treat the LAN as local.
+            if (!network.LocalNetworkSubnets.Any(s => !string.IsNullOrWhiteSpace(s)) && snapshot is not null)
+            {
+                network.LocalNetworkSubnets = snapshot.WrittenSubnets.ToArray();
+            }
+
             network.LocalNetworkAddresses = LoopbackBinds(network);
-            network.PublishedServerUriBySubnet = PublishedUris(network.PublishedServerUriBySubnet, settings, forLocalToo: true).ToArray();
+            network.PublishedServerUriBySubnet = ExternalFirst(PublishedUris(network.PublishedServerUriBySubnet, settings, forLocalToo: true));
             return;
         }
 
@@ -72,6 +82,8 @@ public static class NetworkTakeover
             {
                 network.LocalNetworkAddresses = snapshot.LocalNetworkAddresses.ToArray();
             }
+
+            network.LocalNetworkSubnets = WithoutWrittenSubnets(network.LocalNetworkSubnets, snapshot);
 
             network.PublishedServerUriBySubnet = PutBackLocal(network.PublishedServerUriBySubnet, snapshot, writtenLocal);
         }
@@ -106,6 +118,7 @@ public static class NetworkTakeover
         network.LocalNetworkAddresses = snapshot.BoundToLoopback && IsLoopbackOnly(network.LocalNetworkAddresses)
             ? snapshot.LocalNetworkAddresses.ToArray()
             : WithoutAdded(network.LocalNetworkAddresses, snapshot.LocalNetworkAddresses, _loopback);
+        network.LocalNetworkSubnets = WithoutWrittenSubnets(network.LocalNetworkSubnets, snapshot);
         network.PublishedServerUriBySubnet = PutBackLocal(network.PublishedServerUriBySubnet, snapshot, snapshot.AllWrittenLocal);
 
         // The external entry trusting wrote is removed and any the administrator had before comes back. When the
@@ -149,18 +162,128 @@ public static class NetworkTakeover
             .ToArray();
 
     /// <summary>
-    /// The URL entries written while Jellyfin listens on this machine only: every client, by address range, is
-    /// given the public address. Jellyfin works out which clients are internal from the networks it listens on,
-    /// which are then this machine's alone, so an <c>internal</c> entry would miss the LAN.
+    /// The URL entries written while Jellyfin listens on this machine only, for clients on the LAN. Jellyfin then
+    /// listens on no LAN interface, so it ignores an entry for a LAN subnet and only a catch-all range applies. The
+    /// catch-all names the route's local name when it has one, such as home.example.com, and the public name
+    /// otherwise. The <c>external</c> entry comes before it, so internet clients still get the public name.
     /// </summary>
     /// <param name="settings">The proxy settings.</param>
     /// <returns>The entries, or none when no exact hostname is set.</returns>
     public static IReadOnlyList<string> LocalEntries(ProxySettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return PublicName(settings) is { } name
-            ? new[] { "0.0.0.0/0=https://" + name, "::/0=https://" + name }
+        return LocalUrl(settings) is { } url
+            ? new[] { "0.0.0.0/0=" + url, "::/0=" + url }
             : Array.Empty<string>();
+    }
+
+    /// <summary>
+    /// The address LAN clients reach Jellyfin at through the proxy: the local name of a Jellyfin route, over HTTPS
+    /// when its route has a certificate and over HTTP otherwise, or the public name when there is no local one.
+    /// </summary>
+    /// <param name="settings">The proxy settings.</param>
+    /// <returns>The URL, or null when no exact hostname is set.</returns>
+    public static string? LocalUrl(ProxySettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var options = ProxyOptions.From(settings.Advanced);
+        var routes = settings.Routes.Where(r => r.Enabled && r.IsJellyfin).ToList();
+        var local = routes
+            .Where(r => r.LocalOnly)
+            .Select(r => (Route: r, Name: HostnameMatcher.Normalize(r.Host)))
+            .Concat(routes.Select(r => (Route: r, Name: HostnameMatcher.Normalize(r.LocalHost))))
+            .FirstOrDefault(c => c.Name.Length > 0 && !c.Name.StartsWith('*'));
+        if (local.Route is null)
+        {
+            return PublicName(settings) is { } name ? "https://" + name : null;
+        }
+
+        var https = local.Route.Certificate.Mode != CertificateMode.None;
+        var port = https ? options.HttpsPort : options.HttpPort;
+        var standard = https ? ProxyOptions.PublicHttpsPort : ProxyOptions.PublicHttpPort;
+        return (https ? "https://" : "http://") + local.Name + (port == standard ? string.Empty : ":" + port.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// Puts the <c>external</c> entry ahead of the catch-all entries written for LAN clients. Jellyfin weighs
+    /// entries of the same range by their order, so an internet client then gets the public name.
+    /// </summary>
+    /// <param name="entries">The published server URL entries.</param>
+    /// <returns>The entries, reordered.</returns>
+    public static string[] ExternalFirst(IEnumerable<string> entries)
+    {
+        var list = (entries ?? Enumerable.Empty<string>()).ToList();
+        return list.Where(IsExternal).Concat(list.Where(e => !IsExternal(e))).ToArray();
+    }
+
+    /// <summary>
+    /// The LAN subnets of this machine's network interfaces, IPv4 and unique local IPv6, leaving out loopback,
+    /// link-local, and the virtual interfaces Jellyfin is told to ignore, such as Docker's.
+    /// </summary>
+    /// <param name="network">Jellyfin's network configuration, for its virtual interface names.</param>
+    /// <returns>The subnets in CIDR form.</returns>
+    public static IReadOnlyList<string> DetectLanSubnets(NetworkConfiguration network)
+    {
+        ArgumentNullException.ThrowIfNull(network);
+        var skip = network.VirtualInterfaceNames.Concat(_virtualPrefixes)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .ToList();
+        var subnets = new List<string>();
+        NetworkInterface[] interfaces;
+        try
+        {
+            interfaces = NetworkInterface.GetAllNetworkInterfaces();
+        }
+        catch (NetworkInformationException)
+        {
+            return subnets;
+        }
+
+        foreach (var nic in interfaces.Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback))
+        {
+            if (skip.Any(s => nic.Name.StartsWith(s, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            foreach (var unicast in nic.GetIPProperties().UnicastAddresses)
+            {
+                if (LanSubnet(unicast.Address, unicast.PrefixLength) is { } subnet && !subnets.Contains(subnet, StringComparer.OrdinalIgnoreCase))
+                {
+                    subnets.Add(subnet);
+                }
+            }
+        }
+
+        return subnets;
+    }
+
+    /// <summary>
+    /// The subnet an address is on when it is a LAN address: private IPv4, or unique local IPv6.
+    /// </summary>
+    /// <param name="address">The interface address.</param>
+    /// <param name="prefixLength">Its prefix length.</param>
+    /// <returns>The subnet in CIDR form, or null for any other address.</returns>
+    public static string? LanSubnet(IPAddress address, int prefixLength)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        var bytes = address.GetAddressBytes();
+        var lan = address.AddressFamily == AddressFamily.InterNetwork
+            ? bytes[0] == 10 || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) || (bytes[0] == 192 && bytes[1] == 168)
+            : address.AddressFamily == AddressFamily.InterNetworkV6 && (bytes[0] & 0xFE) == 0xFC;
+        var max = bytes.Length * 8;
+        if (!lan || prefixLength <= 0 || prefixLength > max)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            var keep = Math.Clamp(prefixLength - (i * 8), 0, 8);
+            bytes[i] &= (byte)(0xFF << (8 - keep));
+        }
+
+        return new IPAddress(bytes) + "/" + prefixLength.ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -204,6 +327,16 @@ public static class NetworkTakeover
 
         entries.AddRange(snapshot.PublishedServerUriBySubnet.Where(e => !IsExternal(e) && !entries.Contains(e, StringComparer.OrdinalIgnoreCase)));
         return entries.ToArray();
+    }
+
+    // The LAN networks without the ones binding to this machine wrote. When they are no longer exactly those, the
+    // administrator changed them since, and theirs stay.
+    private static string[] WithoutWrittenSubnets(IEnumerable<string> current, NetworkSnapshot snapshot)
+    {
+        var list = current.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+        return snapshot.WrittenSubnets.Count > 0 && list.SequenceEqual(snapshot.WrittenSubnets, StringComparer.OrdinalIgnoreCase)
+            ? Array.Empty<string>()
+            : list.ToArray();
     }
 
     private static bool IsExternal(string entry) => entry.StartsWith("external=", StringComparison.OrdinalIgnoreCase);

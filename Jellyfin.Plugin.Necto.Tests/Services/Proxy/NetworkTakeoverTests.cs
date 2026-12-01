@@ -53,6 +53,85 @@ public class NetworkTakeoverTests
         return settings;
     }
 
+    /// <summary>
+    /// While Jellyfin listens on this machine only, LAN clients are given the route's local name and internet
+    /// clients the public one, with the public entry first so Jellyfin picks it for an internet client.
+    /// True: a phone at home is sent to home.example.com and one away to media.example.com.
+    /// False: every client is sent to the public name, which a home network often cannot reach, so the web client
+    /// breaks and no one can sign in.
+    /// </summary>
+    [Fact]
+    public void OnlyThroughTheProxy_GivesLanClientsTheLocalName()
+    {
+        var settings = LoopbackOnly();
+        settings.Routes.Single(r => r.Host == "media.example.com").LocalHost = "home.example.com";
+        settings.Routes.Single(r => r.Host == "media.example.com").Certificate.Mode = CertificateMode.Automatic;
+        var network = Original();
+        var snapshot = NetworkTakeover.Capture(network);
+        snapshot.WrittenSubnets = new List<string> { "192.168.1.0/24" };
+
+        NetworkTakeover.ApplyManaged(network, settings, snapshot);
+
+        Assert.Equal(new[] { "external=https://media.example.com", "0.0.0.0/0=https://home.example.com", "::/0=https://home.example.com" }, network.PublishedServerUriBySubnet);
+        Assert.Equal(new[] { "192.168.1.0/24" }, network.LocalNetworkSubnets);
+    }
+
+    /// <summary>
+    /// A local-only route with no certificate is given over plain HTTP, on the proxy's HTTP port.
+    /// True: LAN clients reach http://jf.lan.
+    /// False: they are sent to HTTPS, which the route does not serve.
+    /// </summary>
+    [Fact]
+    public void LocalUrl_LocalOnlyRouteWithoutCertificate_IsHttp()
+    {
+        var settings = LoopbackOnly();
+        settings.Routes.Add(new ProxyRoute { Host = "jf.lan", LocalOnly = true, Certificate = new ProxyCertificateSettings { Mode = CertificateMode.None } });
+
+        Assert.Equal("http://jf.lan", NetworkTakeover.LocalUrl(settings));
+        settings.Advanced.HttpPort = 8080;
+        Assert.Equal("http://jf.lan:8080", NetworkTakeover.LocalUrl(settings));
+    }
+
+    /// <summary>
+    /// Turning the option off and undoing trust both take out the LAN networks it wrote, and keep ones the
+    /// administrator set since.
+    /// True: Jellyfin works its LAN out from its interfaces again.
+    /// False: a written list stays behind and goes stale.
+    /// </summary>
+    [Fact]
+    public void Undo_RemovesTheWrittenLanNetworks_AndKeepsTheAdministrators()
+    {
+        var network = Original();
+        var snapshot = NetworkTakeover.Capture(network);
+        snapshot.BoundToLoopback = true;
+        snapshot.WrittenSubnets = new List<string> { "192.168.1.0/24" };
+        network.LocalNetworkSubnets = new[] { "192.168.1.0/24" };
+        NetworkTakeover.Restore(network, snapshot);
+        Assert.Empty(network.LocalNetworkSubnets);
+
+        network.LocalNetworkSubnets = new[] { "10.0.0.0/8" };
+        NetworkTakeover.Restore(network, snapshot);
+        Assert.Equal(new[] { "10.0.0.0/8" }, network.LocalNetworkSubnets);
+    }
+
+    /// <summary>
+    /// Only LAN addresses count as LAN subnets, cut to their prefix.
+    /// True: 192.168.1.20/24 gives 192.168.1.0/24 and a unique local IPv6 address gives its /64.
+    /// False: a public or link-local address would be called local.
+    /// </summary>
+    [Theory]
+    [InlineData("192.168.1.20", 24, "192.168.1.0/24")]
+    [InlineData("10.4.5.6", 8, "10.0.0.0/8")]
+    [InlineData("172.20.1.9", 16, "172.20.0.0/16")]
+    [InlineData("fd12:3456:789a:1::5", 64, "fd12:3456:789a:1::/64")]
+    [InlineData("203.0.113.5", 24, null)]
+    [InlineData("fe80::1", 64, null)]
+    [InlineData("100.64.0.1", 10, null)]
+    public void LanSubnet_KeepsOnlyLanAddresses(string address, int prefix, string? expected)
+    {
+        Assert.Equal(expected, NetworkTakeover.LanSubnet(IPAddress.Parse(address), prefix));
+    }
+
     [Fact]
     public void OnlyThroughTheProxy_BindsToThisMachine_AndUndoPutsItBack()
     {

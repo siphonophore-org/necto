@@ -45,6 +45,12 @@ public sealed class NetworkSnapshot
     /// </summary>
     public List<string> WrittenLocal { get; set; } = new();
 
+    /// <summary>
+    /// Gets or sets the LAN networks written into Jellyfin's settings while it is bound to this machine only, so it
+    /// keeps treating the LAN as local. Empty when the administrator had set their own or none were found.
+    /// </summary>
+    public List<string> WrittenSubnets { get; set; } = new();
+
     /// <summary>Gets every local entry an apply wrote.</summary>
     public IEnumerable<string> AllWrittenLocal
         => string.IsNullOrEmpty(WrittenInternal) ? WrittenLocal : WrittenLocal.Append(WrittenInternal);
