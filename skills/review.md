@@ -66,7 +66,6 @@ The check to run on your own changes before you call them done.
 * [ ] Every page the change affects describes the current release only.
 * [ ] Labels in the docs match the page exactly.
 * [ ] Screenshots of anything that changed are retaken.
-* [ ] The [Plan](../docs/Plan.md) still matches what is built.
 * [ ] `build.yaml` has a changelog entry for any change a user would notice.
 * [ ] `mkdocs build --strict` passes.
 

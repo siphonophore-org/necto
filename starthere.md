@@ -19,8 +19,6 @@ Each guide in [skills](skills/) covers one kind of work. Read the guide that mat
 
 A task that touches several areas needs every matching guide. A new setting, for example, needs the style, code, testing, documentation, and review guides.
 
-Read the [Plan](docs/Plan.md) before you add a tool or change what one holds.
-
 ## Ground Rules
 
 * **Stolon comes first.** Anything reusable lives in [Siphonophore.Stolon](https://github.com/siphonophore-org/stolon). Search it before you build anything, use what it has, and never copy or override it locally.

@@ -47,5 +47,3 @@ Necto's scheduled tasks sit in Jellyfin's own groups under **Dashboard > Schedul
 | Settings | Troubleshooting |
 | :---: | :---: |
 | ![Settings](screenshots/Settings.png) | ![Troubleshooting](screenshots/Troubleshooting.png) |
-
-The [Plan](Plan.md) lists what each tool holds.

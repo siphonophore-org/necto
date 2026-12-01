@@ -8,7 +8,7 @@ A [nectophore](https://en.wikipedia.org/wiki/Siphonophore#Nectophores) is one of
 
 ## Documentation
 
-Installation, getting started, and every tool are covered in the **[Necto documentation](https://necto.siphonophore.org)**. [docs/Plan.md](docs/Plan.md) records how each tool is built.
+Installation, getting started, and every tool are covered in the **[Necto documentation](https://necto.siphonophore.org)**.
 
 Plugin repository URL for Jellyfin, from [Siphonophore](https://github.com/siphonophore-org/siphonophore), which also has an unstable channel:
 

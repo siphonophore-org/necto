@@ -69,7 +69,6 @@ Keep the nav in this order.
 2. **Getting Started**. Installation and setup.
 3. **Tools**. One page per tool, in sidebar order.
 4. **Reference**. Groups and permissions, and the API.
-5. **Development**. The [Plan](../docs/Plan.md), then building and testing.
 
 Name page files in PascalCase with no spaces, such as `CustomPages.md`.
 
@@ -151,7 +150,7 @@ Give every admonition a short title.
 
 ### Links
 
-* Link pages relatively with their `.md` name, such as `[Plan](Plan.md#groups)`.
+* Link pages relatively with their `.md` name, such as `[Groups](Groups.md#tool-permissions)`.
 * End a Getting Started page with one "Next" line, such as `Next: [Setup](Setup.md).`
 * Link to Stolon's README for a shared component instead of describing it again.
 
@@ -271,6 +270,5 @@ changelog:
 * [ ] Every heading is Title Case.
 * [ ] No em dashes, semicolons, or contractions.
 * [ ] Every screenshot matches the current UI.
-* [ ] The [Plan](../docs/Plan.md) matches what is built.
 * [ ] `mkdocs build --strict` passes.
 * [ ] `build.yaml` has a changelog entry for any change a user would notice.

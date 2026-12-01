@@ -15,7 +15,7 @@
 
 The **Check storage** scheduled task checks every disk every 30 minutes and at startup. Opening **Storage** or selecting **Refresh** checks them at once. Each check finds where every library folder and Jellyfin folder lives, reads each disk's space and SMART data, compares the result with the last check, and records what changed.
 
-Pooling disks and RAID are not part of **Storage**. See the [Plan](Plan.md#storage).
+Pooling disks and RAID are not part of **Storage**.
 
 ### Platform Support
 
