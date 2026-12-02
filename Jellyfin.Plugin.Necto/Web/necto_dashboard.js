@@ -1,6 +1,6 @@
 // necto_dashboard.js
-// The Dashboard tool: a status card for each tool that is on, one world map of the proxy's visitors and the WireGuard
-// tunnel ends, the share card, and Necto's recent activity. A card opens the tool it sums up. The page only reads.
+// The Dashboard tool: the share card, a status card for each tool that is on, one world map of the proxy's visitors and
+// the WireGuard tunnel ends, and Necto's recent activity. A card opens the tool it sums up. The page only reads.
 
 import * as nectoModule from './configurationpage?name=necto_shared.js';
 import { stateOf as diskState } from './configurationpage?name=necto_storage.js';

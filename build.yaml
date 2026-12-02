@@ -23,6 +23,7 @@ changelog:
   - "A browser notification shows the title over a short line, such as Requested by Jane or In the library"
   - "The password rules provider is named Necto in a user's Authentication provider list"
   - "The send cards, Send log, and Browsers are in Troubleshooting under Notifications, where the Dashboard card opens. Keep sends for (days) stays in Settings"
+  - "Share your server is at the top of the Dashboard, above the cards, while the proxy has an address to share"
   - "The Dashboard's Notifications card shows its sends by status, in the Send log's colors"
   - "The Send log, its filter, and its cards show Sent, Skipped, Waiting, and Failed, and a Jellyfin message that waits for an app shows as Waiting in the table"
   fixed:

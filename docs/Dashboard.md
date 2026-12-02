@@ -1,14 +1,18 @@
 # Dashboard
 
-**Dashboard** is Necto's home. It sums up each tool that is on, shows where the proxy's visitors and the WireGuard tunnels connect from, the address to share, and what Necto's tools did last.
+**Dashboard** is Necto's home. It shows the address to share, sums up each tool that is on, and shows where the proxy's visitors and the WireGuard tunnels connect from and what Necto's tools did last.
 
 | Dashboard | Dashboard on a phone |
 | :---: | :---: |
 | ![Dashboard](screenshots/Dashboard.png) | ![Dashboard on a phone](screenshots/Dashboard%20Phone.png) |
 
+## Share Your Server
+
+**Share your server** sits above the cards and shows the address people use from the internet as a QR code to scan into the Jellyfin apps, with **Copy image**, **Download**, and **Share** where the browser can share. It shows once the proxy is on with a route to this Jellyfin. **Public** marks a public name. **Home only** marks a name only the home network knows, such as `jellyfin.lan`, and says to add a route with a public name in **Proxy**.
+
 ## Cards
 
-A status card sums up each tool that is on, in sidebar order, with **Notifications** last, at most two to a row, every card the same width and every card in a row the same height. On a phone they stack one to a row. Select a card to open its tool, or for **Notifications** its section of **Settings**. A tool that is off has no card. A card whose tool could not be read shows a dash, **Error**, and "Could not read this tool".
+A status card sums up each tool that is on, in sidebar order, with **Notifications** last, at most two to a row, every card the same width and every card in a row the same height. On a phone they stack one to a row. Select a card to open its tool, or for **Notifications** its section of **Troubleshooting**. A tool that is off has no card. A card whose tool could not be read shows a dash, **Error**, and "Could not read this tool".
 
 Each card leads with one number and the word for what it counts, such as "1 pending". Under it, one bar split into parts shows the states that hold anything, in the colors the tool's own page uses, each part in a color of its own, and a legend names each of those parts with a dot in its color and its count. A state at 0 is left out. A bar of one part that says what the number already says, such as **Published** under "2 published", takes no legend. **Scripts** draws a column per day instead, for the last 14 days, and so does **Requests** while any request was made in that time. **Scripts** counts that day's runs and **Requests** the requests made, each red on a day with a failure and green otherwise. The line under the title counts the failures. With no runs **Scripts** shows the 14 empty columns and "No runs in 14 days". While nothing holds anything, the card shows no bar, only a line that says the tool has nothing yet, such as "No requests yet". The pill uses the same words and colors across Necto.
 
@@ -56,10 +60,6 @@ Each card leads with one number and the word for what it counts, such as "1 pend
 A tool that is off takes its layers with it. A layer button turns its layer on or off, and the table shows a column for each layer that is on but **This server**, which only marks the map. While **Proxy** is on, a **Last seen** column at the end says how long ago the proxy last saw a visitor, a failed sign-in, or a refused connection from the country, with a dash for a country only the tunnels place. On a narrow screen each column heading shows as an icon. The country column takes twice a count column's width. The table shows a dash in each column until the map is read and while the location database loads, and "No locations yet." when no country has anything to show. Select a country on the map to select its row, or a row to mark its country.
 
 Places come from the location database the proxy uses, DB-IP's free database, kept on this server. WireGuard's tunnel ends are placed on the server, and no address leaves it. While WireGuard is on, the database stays loaded at country detail even when **Record visitors** is off. "The location database is loading. Places show once it is ready." shows until it is. The host is placed at this server's country, which Necto looks up from its public address.
-
-## Share Your Server
-
-**Share your server** shows the address people use from the internet as a QR code to scan into the Jellyfin apps, with **Copy image**, **Download**, and **Share** where the browser can share. It shows once the proxy is on with a route to this Jellyfin. **Public** marks a public name. **Home only** marks a name only the home network knows, such as `jellyfin.lan`, and says to add a route with a public name in **Proxy**.
 
 ## Recent Activity
 

@@ -1,6 +1,6 @@
 <!-- necto_dashboard.html -->
-<!-- The Dashboard tool. A status card for each tool that is on, one world map of the proxy's visitors and the
-     WireGuard tunnels, the share card, and Necto's recent activity. -->
+<!-- The Dashboard tool. The share card, a status card for each tool that is on, one world map of the proxy's visitors
+     and the WireGuard tunnels, and Necto's recent activity. -->
 
 <div id="NectoDashboardPage" data-role="page" class="page type-interior pluginConfigurationPage"
      data-require="emby-button"
@@ -11,6 +11,10 @@
                 <div class="fieldDescription" data-str="DashboardHelp">Sums up each tool that is on, and opens one when you select its card.</div>
                 <div id="dashboardStatus" class="stolon-status-text stolon-hidden" role="status"></div>
 
+                <!-- Share -->
+                <!-- The server's public address as a QR code, shown once the proxy has one. -->
+                <div id="dashboardShare" class="stolon-stack stolon-hidden"></div>
+
                 <!-- Cards -->
                 <!-- One status card per tool that is on, in sidebar order. -->
                 <div id="dashboardCards"></div>
@@ -18,10 +22,6 @@
                 <!-- Locations -->
                 <!-- The world map and its country table, shown while the proxy or WireGuard is on. -->
                 <div id="dashboardMap" class="stolon-stack stolon-hidden"></div>
-
-                <!-- Share -->
-                <!-- The server's public address as a QR code, shown once the proxy has one. -->
-                <div id="dashboardShare" class="stolon-stack stolon-hidden"></div>
 
                 <!-- Recent activity -->
                 <!-- Necto's newest activity log entries. -->

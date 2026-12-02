@@ -4,6 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { installPage, loadScript, pageView, settle, routeApi, texts, strings, allToolsOn } from './support.mjs';
 
 globalThis.setTimeout = function () { return 1; };
@@ -423,4 +424,10 @@ test('with the proxy on the page shows the map, the country table, and the share
     assert.equal(shareHost.classList.contains('stolon-hidden'), false);
     assert.match(shareHost.textContent, /Public/);
     assert.ok(texts(opened.view, '#dashboardCards .stolon-status-card-title').indexOf('Proxy') >= 0);
+});
+
+test('the share card sits above the cards, with the map and the activity under them', function () {
+    var html = readFileSync(new URL('../../Jellyfin.Plugin.Necto/Web/necto_dashboard.html', import.meta.url), 'utf8');
+
+    assert.deepEqual(html.match(/id="dashboard\w+"/g).map(function (id) { return id.slice(4, -1); }), ['dashboardStatus', 'dashboardShare', 'dashboardCards', 'dashboardMap', 'dashboardActivity']);
 });
