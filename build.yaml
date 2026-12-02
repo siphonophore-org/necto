@@ -2,7 +2,7 @@
 name: "Necto"
 guid: "a8b5ecb0-fc00-428b-85e8-74b85820166d"
 imageUrl: "https://raw.githubusercontent.com/siphonophore-org/siphonophore/main/brand/necto/catalog.svg"
-version: "12.4.1.0"
+version: "12.4.1.1"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Tools to keep your Jellyfin server reachable, secure and healthy."
@@ -20,13 +20,11 @@ artifacts:
 - "BouncyCastle.Cryptography.dll"
 changelog:
   changed:
-  - "Necto is the official release that replaces the original plugins: Requests, User Management, Remote Access, WireGuard, Scripts, Custom Pages and Storage Manager. Each of those is retired"
-  - "Each proxy route hides from search engines unless Hide from search engines is turned off, with a no-index header, its own robots.txt, and search engine and AI crawlers refused"
-  - "Connections the country rules refuse are summed once a day at midnight in Connections refused by country. Connections refused stays hourly for the rest"
-  - "The looks-local notice on the Proxy page can be dismissed, and stays away while visitors keep arriving from the same address"
-  - "Add relay address in Troubleshooting is filled with the address visitors arrive from"
-  - "Wildcard certificate notes that it keeps route names out of public certificate logs"
-  - "Each tool's switch in Settings is a large card that shows when the tool is on"
+  - "A browser notification shows the title over a short line, such as Requested by Jane or In the library"
+  - "The password rules provider is named Necto in a user's Authentication provider list"
+  fixed:
+  - "Tapping a browser notification in the installed Requests or Issues app opened an empty file. It opens the title's page"
+  - "The Authentication provider list showed Necto password rules twice. It shows one provider"
   developer:
-  - "GET /Proxy/Status gives LocalNoticeDismissed, and POST /Proxy/LocalNotice/Dismiss hides the looks-local notice"
-  - "Uses Siphonophore.Stolon 12.4.33"
+  - "NectoEvent has PushTitle and PushBody, the words a browser notification shows in place of the title and text"
+  - "The provider that answered for the User Management plugin is removed. Apply password rules moves a user left on its id to Jellyfin's own provider"
