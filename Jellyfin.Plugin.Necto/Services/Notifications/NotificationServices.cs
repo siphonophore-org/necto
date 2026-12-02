@@ -22,7 +22,8 @@ public static class NotificationServices
     public const string HeldFileName = "Jellyfin.Plugin.Necto.Held.json";
 
     /// <summary>
-    /// Adds the web push and held message stores to the container, each as its own type and as Stolon's interface.
+    /// Adds the web push and held message stores to the container, each as its own type and as Stolon's interface. Held
+    /// messages reach Stolon through <see cref="HeldMessages"/>, which keeps the send log right.
     /// </summary>
     /// <param name="services">The container.</param>
     public static void Register(IServiceCollection services)
@@ -32,7 +33,12 @@ public static class NotificationServices
         services.AddSingleton(sp => new JsonNotifyHeldStore(
             Path.Join(sp.GetRequiredService<IApplicationPaths>().PluginConfigurationsPath, HeldFileName),
             logger: sp.GetService<ILogger<JsonNotifyHeldStore>>()));
-        services.AddSingleton<INotifyHeldStore>(sp => sp.GetRequiredService<JsonNotifyHeldStore>());
+        services.AddSingleton(sp => new HeldMessages(
+            sp.GetRequiredService<JsonNotifyHeldStore>(),
+            Path.Join(sp.GetRequiredService<IApplicationPaths>().PluginConfigurationsPath, HeldFileName),
+            sp.GetRequiredService<NotificationLog>(),
+            sp.GetService<ILogger<HeldMessages>>()));
+        services.AddSingleton<INotifyHeldStore>(sp => sp.GetRequiredService<HeldMessages>());
         services.AddSingleton(sp => CreatePushStore(
             sp.GetRequiredService<IConfigurationStore>(),
             sp.GetRequiredService<SecretProtector>(),

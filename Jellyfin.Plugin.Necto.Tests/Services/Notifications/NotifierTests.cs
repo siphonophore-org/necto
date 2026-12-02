@@ -27,6 +27,7 @@ public sealed class NotifierTests : IDisposable
     private readonly NotificationLog _log = new();
     private readonly SecretProtector _secrets = TestSecrets.Create();
     private JsonNotifyHeldStore? _held;
+    private HeldMessages? _messages;
     private NotificationSecretStore? _kept;
 
     private NotificationSecretStore Kept => _kept ??= new NotificationSecretStore(_folder.File("secrets.json"), _secrets, null);
@@ -39,8 +40,9 @@ public sealed class NotifierTests : IDisposable
         stub.Answer("get_Sessions", _ => new List<SessionInfo>());
         var (http, _) = InterfaceStub.Create<IHttpClientFactory>();
         _held = new JsonNotifyHeldStore(_folder.File("held.json"), time: TimeProvider.System);
+        _messages = new HeldMessages(_held, _folder.File("held.json"), _log);
         var push = NotificationServices.CreatePushStore(_config, _secrets, Kept, _folder.File("push.json"), NullLogger.Instance);
-        var stolon = new StolonNotifier(http, sessions, NullLogger<StolonNotifier>.Instance, _secrets, _held, push);
+        var stolon = new StolonNotifier(http, sessions, NullLogger<StolonNotifier>.Instance, _secrets, _messages, push);
         return new Notifier(stolon, _config, _users.Manager, _email, _activity.Logger, _secrets, Kept, _log, FakeServerConfig.Create(), NullLogger<Notifier>.Instance, push);
     }
 
@@ -130,6 +132,75 @@ public sealed class NotifierTests : IDisposable
     }
 
     /// <summary>
+    /// An event for a user with no browser and no app online skips their browsers and waits for an app.
+    /// True: the send log holds no failure for someone who never turned browser notifications on.
+    /// False: every event about them would show as Failed, or their message would be lost.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_UserWithNoBrowserOrApp_IsSkippedAndWaits()
+    {
+        Channels();
+        var viewer = _users.Add("viewer");
+        _config.Configuration.Groups.Add(TestGroups.Make("Family", p => p.Notifications.EventKeys.Add(InvitesEvents.Used), viewer.Id));
+
+        await Notifier().SendAsync(new NectoEvent(InvitesEvents.Used, "Invite used", "viewer joined") { UserId = viewer.Id });
+
+        var entries = _log.List(_messages!.List());
+        Assert.Equal(NotificationSendStatus.Skipped, Assert.Single(entries, e => e.Channel == "Browser notifications").Status);
+        Assert.Equal(NotificationSendStatus.Waiting, Assert.Single(entries, e => e.Channel == "Jellyfin messages").Status);
+        Assert.All(entries, e => Assert.True(e.Ok));
+    }
+
+    /// <summary>
+    /// A waiting send turns sent once an app takes its message, and skipped once the message is dropped.
+    /// True: the send log says what became of each waiting message.
+    /// False: a message would wait forever, or a dropped one would show as sent.
+    /// </summary>
+    [Theory]
+    [InlineData(true, NotificationSendStatus.Sent)]
+    [InlineData(false, NotificationSendStatus.Skipped)]
+    public async Task SendAsync_WaitingSend_FollowsItsMessage(bool shown, NotificationSendStatus expected)
+    {
+        Channels();
+        var viewer = _users.Add("viewer");
+        _config.Configuration.Groups.Add(TestGroups.Make("Family", p => p.Notifications.EventKeys.Add(InvitesEvents.Used), viewer.Id));
+        await Notifier().SendAsync(new NectoEvent(InvitesEvents.Used, "Invite used", "viewer joined") { UserId = viewer.Id });
+
+        if (shown)
+        {
+            Assert.Single(_messages!.Take(viewer.Id));
+        }
+        else
+        {
+            Assert.Equal(1, _messages!.Clear());
+        }
+
+        Assert.Equal(expected, Assert.Single(_log.List(_messages.List()), e => e.Channel == "Jellyfin messages").Status);
+    }
+
+    /// <summary>
+    /// A message held again after an app could not show it waits again.
+    /// True: the send log never says Sent for a message still in the store.
+    /// False: a message that never showed would count as sent.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_MessageHeldAgain_WaitsAgain()
+    {
+        Channels();
+        var viewer = _users.Add("viewer");
+        _config.Configuration.Groups.Add(TestGroups.Make("Family", p => p.Notifications.EventKeys.Add(InvitesEvents.Used), viewer.Id));
+        await Notifier().SendAsync(new NectoEvent(InvitesEvents.Used, "Invite used", "viewer joined") { UserId = viewer.Id });
+
+        _messages!.Hold(Assert.Single(_messages.Take(viewer.Id)));
+
+        var entry = Assert.Single(_log.List(_messages.List()), e => e.Channel == "Jellyfin messages");
+        Assert.Equal(NotificationSendStatus.Waiting, entry.Status);
+        Assert.Equal("1 message waits for an app.", entry.Message);
+        _messages.Clear();
+        Assert.Equal(NotificationSendStatus.Skipped, Assert.Single(_log.List(_messages.List()), e => e.Channel == "Jellyfin messages").Status);
+    }
+
+    /// <summary>
     /// A test sends the test event to one channel, and an unknown channel is not found.
     /// True: each channel's test button reports what happened to that channel only.
     /// False: a test would go everywhere, or a bad id would throw.
@@ -163,6 +234,7 @@ public sealed class NotifierTests : IDisposable
         var result = await Notifier().TestAsync(NotificationRouter.BrowsersId, admin.Id, null, default);
 
         Assert.False(result!.Ok);
+        Assert.Equal(NotificationSendStatus.Failed, Assert.Single(_log.List()).Status);
         Assert.Contains("browser", result.Message, StringComparison.OrdinalIgnoreCase);
     }
 

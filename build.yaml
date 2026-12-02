@@ -22,9 +22,14 @@ changelog:
   changed:
   - "A browser notification shows the title over a short line, such as Requested by Jane or In the library"
   - "The password rules provider is named Necto in a user's Authentication provider list"
+  - "The send cards, Send log, and Browsers are in Troubleshooting under Notifications, where the Dashboard card opens. Keep sends for (days) stays in Settings"
+  - "The Dashboard's Notifications card shows its sends by status, in the Send log's colors"
+  - "The Send log, its filter, and its cards show Sent, Skipped, Waiting, and Failed, and a Jellyfin message that waits for an app shows as Waiting in the table"
   fixed:
   - "Tapping a browser notification in the installed Requests or Issues app opened an empty file. It opens the title's page"
   - "The Authentication provider list showed Necto password rules twice. It shows one provider"
+  - "An event for a user with no browser turned on was written to the Send log as Failed. It shows as Skipped, and Test still says so"
   developer:
+  - "GET /Notifications/Log gives each send a Status, which is Sent, Skipped, Waiting, or Failed"
   - "NectoEvent has PushTitle and PushBody, the words a browser notification shows in place of the title and text"
   - "The provider that answered for the User Management plugin is removed. Apply password rules moves a user left on its id to Jellyfin's own provider"

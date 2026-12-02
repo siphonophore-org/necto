@@ -33,7 +33,7 @@ public class NotificationsController : ControllerBase
     private readonly IConfigurationStore _store;
     private readonly IUserManager _userManager;
     private readonly JsonWebPushStore? _push;
-    private readonly JsonNotifyHeldStore? _held;
+    private readonly HeldMessages _held;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="NotificationsController"/> class.
@@ -47,7 +47,7 @@ public class NotificationsController : ControllerBase
     /// <param name="userManager">Names the users with browsers.</param>
     /// <param name="push">The browsers users turned notifications on in.</param>
     /// <param name="held">The held Jellyfin messages.</param>
-    public NotificationsController(INotifier notifier, StolonNotifier stolon, NotificationSettingsService settings, NotificationSecretStore kept, NotificationLog log, IConfigurationStore store, IUserManager userManager, IWebPushStore push, INotifyHeldStore held)
+    public NotificationsController(INotifier notifier, StolonNotifier stolon, NotificationSettingsService settings, NotificationSecretStore kept, NotificationLog log, IConfigurationStore store, IUserManager userManager, IWebPushStore push, HeldMessages held)
     {
         _notifier = notifier as Notifier ?? throw new ArgumentException("Notifications needs its own notifier.", nameof(notifier));
         _stolon = stolon ?? throw new ArgumentNullException(nameof(stolon));
@@ -57,7 +57,7 @@ public class NotificationsController : ControllerBase
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _userManager = userManager ?? throw new ArgumentNullException(nameof(userManager));
         _push = push as JsonWebPushStore;
-        _held = held as JsonNotifyHeldStore;
+        _held = held ?? throw new ArgumentNullException(nameof(held));
     }
 
     /// <summary>
@@ -158,12 +158,12 @@ public class NotificationsController : ControllerBase
     }
 
     /// <summary>
-    /// Gives the send log, newest first.
+    /// Gives the send log, newest first, each with what became of it.
     /// </summary>
     /// <returns>The entries.</returns>
     [HttpGet("Log")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public ActionResult<IReadOnlyList<NotificationLogEntry>> Log() => Ok(_log.List());
+    public ActionResult<IReadOnlyList<NotificationLogEntry>> Log() => Ok(_log.List(_held.List()));
 
     /// <summary>
     /// Clears the send log.
@@ -184,7 +184,7 @@ public class NotificationsController : ControllerBase
         var subscriptions = (_push?.All() ?? Array.Empty<WebPushSubscription>())
             .Select(s => new PushBrowserView(_userManager.GetUserById(s.UserId)?.Username ?? string.Empty, s.Label, s.CreatedUtc))
             .ToList();
-        return Ok(new PushStatusView(_stolon.GetPublicKey() is { Length: > 0 }, subscriptions, _held?.Counts().Values.Sum() ?? 0));
+        return Ok(new PushStatusView(_stolon.GetPublicKey() is { Length: > 0 }, subscriptions, _held.List().Count));
     }
 
     /// <summary>
@@ -201,7 +201,7 @@ public class NotificationsController : ControllerBase
     /// <returns>How many were dropped.</returns>
     [HttpDelete("Held")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public ActionResult<CountResult> ClearHeld() => Ok(new CountResult(_held?.Clear() ?? 0));
+    public ActionResult<CountResult> ClearHeld() => Ok(new CountResult(_held.Clear()));
 
     /// <summary>
     /// Serves the service worker every user page shares. It may control the whole server's address, so one browser

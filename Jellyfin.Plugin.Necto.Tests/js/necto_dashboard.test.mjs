@@ -296,16 +296,12 @@ test('the Scripts, Storage, and Notifications cards show failures first', async 
     assert.equal(dashboard.storageCard(t, [{ Name: 'media', State: 'Available', InUse: true }]).status, 'Active');
     assert.equal(dashboard.storageCard(t, [{ Name: 'spare', State: 'Available', InUse: false }]).detail, 'No disks in use');
 
-    var at = function (daysAgo) { return new Date(NOW.getTime() - daysAgo * 86400000).toISOString(); };
-    var sends = dashboard.notificationsCard(t, [{ Ok: true, Time: at(0) }, { Ok: false, Time: at(0) }, { Ok: true, Time: at(3) }, { Ok: true, Time: at(30) }], NOW);
-    assert.deepEqual([sends.value, sends.valueLabel, sends.segments, sends.legend], [3, 'sent', null, false]);
-    assert.equal(sends.bars.length, 14);
-    assert.deepEqual([sends.bars[13].value, sends.bars[13].color, sends.bars[10].value, sends.bars[10].color], [2, 'red', 1, 'green']);
-    assert.match(sends.bars[13].label, /: 1 sent, 1 failed$/);
-    assert.equal(sends.detail, t.format('ScheduledTaskFailedWithName', 1));
+    var sends = dashboard.notificationsCard(t, ['Sent', 'Failed', 'Skipped', 'Waiting', 'Sent', 'Sent'].map(function (status) { return { Status: status }; }));
+    assert.deepEqual([sends.value, sends.valueLabel, sends.bars, sends.legend], [3, 'sent', undefined, true]);
+    assert.deepEqual(sends.segments.map(function (p) { return [p.label, p.value, p.color]; }), [['Sent', 3, 'green'], ['Skipped', 1, 'gray'], ['Waiting', 1, 'orange'], ['Failed', 1, 'red']]);
     assert.equal(sends.statusColor, 'orange');
-    assert.equal(dashboard.notificationsCard(t, [{ Ok: false }]).status, 'Failed');
-    assert.deepEqual([sends.tool, sends.open, sends.icon], ['notifications', ['settings', 'notifications'], 'notifications']);
+    assert.equal(dashboard.notificationsCard(t, [{ Status: 'Failed' }]).status, 'Failed');
+    assert.deepEqual([sends.tool, sends.open, sends.icon], ['notifications', ['troubleshooting', 'notifications'], 'notifications']);
     assert.deepEqual(dashboard.cardFor('proxy', t, shared, {}, null, null, NOW).open, ['proxy']);
     assert.equal(dashboard.notificationsCard(t, []).detail, 'No sends yet');
 });

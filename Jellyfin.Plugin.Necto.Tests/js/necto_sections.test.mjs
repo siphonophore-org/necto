@@ -267,7 +267,7 @@ test('no two sections or rows on Settings or Troubleshooting share an icon', asy
     assert.deepEqual(icons.filter(function (icon, i) { return icons.indexOf(icon) !== i; }), []);
 });
 
-test('Troubleshooting holds only reset rows, with nothing a tool page or Settings shows', async function () {
+test('Troubleshooting holds only reset rows, but for Notifications, which has no page for its sends', async function () {
     var answers = { 'GET Ddns/Records': { Records: [{ Record: { Id: 'r1', Name: 'home.example.com' } }] }, 'GET Groups/ResetCodes': { Enabled: true, Codes: [] } };
     var opened = await openTool('troubleshooting', { config: allToolsOn(), answers: answers });
     var contents = opened.view.querySelectorAll('[data-role="section-content"]');
@@ -275,6 +275,7 @@ test('Troubleshooting holds only reset rows, with nothing a tool page or Setting
     assert.ok(contents.length > 8);
     Array.prototype.forEach.call(contents, function (content) {
         var tool = content.closest('[data-tool]').getAttribute('data-tool');
+        if (tool === 'notifications') return;
         Array.prototype.forEach.call(content.children, function (node) {
             var cls = node.className || '';
             var allowed = /stolon-status-text|stolon-subsection-title|stolon-reset-group/.test(cls);

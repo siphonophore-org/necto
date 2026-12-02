@@ -2,11 +2,9 @@
 
 Notifications sends every event a Necto tool reports to the people and channels it goes to.
 
-Notifications has no page of its own. Everything about it lives in **Settings > Notifications**, in the **System** group, and the Dashboard's **Notifications** card opens that section.
+Notifications has no page of its own. Its settings live in **Settings > Notifications**, and its sends and browsers in **Troubleshooting > Notifications**, both in the **System** group. The Dashboard's **Notifications** card opens the second.
 
 ## Channels
-
-Cards at the top of **Settings > Notifications** count the sends in the send log that went, as **Sent**, and those that **Failed**. They show a dash until the log is read.
 
 **Test browser notifications** and **Test Jellyfin messages**, under the user channels, and **Test** on each administrators' channel send the test event to that channel. The section's status line shows what happened. A channel added since the last **Save** asks to be saved first.
 
@@ -22,11 +20,20 @@ Cards at the top of **Settings > Notifications** count the sends in the send log
 | Webhook | Any address that takes a POST, as JSON or a custom body | The events the channel picks |
 | Email | The addresses the channel lists, through the SMTP server | The events the channel picks |
 
-A test of **Browser notifications**, **Jellyfin messages**, or **Administrators** goes to the administrator who selected it. A channel that fails never stops the others, and every send is written to the send log.
+A test of **Browser notifications**, **Jellyfin messages**, or **Administrators** goes to the administrator who selected it. A channel that fails never stops the others, and every send is written to the send log. An event for a user with no browser turned on skips **Browser notifications**.
 
 ## Send Log
 
-**Send log**, a part near the end of **Settings > Notifications**, holds **Keep sends for (days)**, 30 by default, over a table of the sends in that time, newest first. Each row holds the event, its time, its channel, **Test** for a test, what happened, and **Sent** or **Failed**. **Search sends** finds sends, and the status filter shows **Sent** or **Failed**. With none the table says "No sends yet.", and "No sends match." while a search or filter finds none. It is kept in a file beside the plugin's settings, so it lasts across restarts. **Browsers**, the last part, lists the browsers with notifications on, by user, or says "No browser has notifications on." Under it is the count of Jellyfin messages waiting for an app while any wait.
+Cards at the top of **Troubleshooting > Notifications** count the sends in the send log by status. They show a dash until the log is read.
+
+**Send log**, a part under the repairs there, is a table of the sends, newest first. **Keep sends for (days)** in **Settings > Notifications**, 30 by default, says how long each is kept. Each row holds the event, its time, its channel, **Test** for a test, what happened, and its status. **Search sends** finds sends, and the status filter shows one status. With none the table says "No sends yet.", and "No sends match." while a search or filter finds none. It is kept in a file beside the plugin's settings, so it lasts across restarts. **Browsers**, the last part, lists the browsers with notifications on, by user, or says "No browser has notifications on."
+
+| Status | Means |
+| :--- | :--- |
+| **Sent** | It reached the channel, or an app showed it after it waited |
+| **Skipped** | No user it went to has a browser turned on, or its message was dropped before an app came online |
+| **Waiting** | A Jellyfin message waits for an app to come online. A send that reached someone says how many of its messages wait |
+| **Failed** | It did not reach the channel |
 
 ## Who Gets an Event
 
@@ -39,7 +46,7 @@ A test of **Browser notifications**, **Jellyfin messages**, or **Administrators*
 
 ## Settings
 
-**Settings > Notifications** holds the settings, under the send cards, in parts that each fold and lead with an icon tile. They are **User channels**, **Links**, **Email server**, **Admin channels**, **Send log**, and **Browsers**. It saves through its own route, so no stored address, header, or password reaches the page.
+**Settings > Notifications** holds the settings in parts that each fold and lead with an icon tile. They are **User channels**, **Links**, **Email server**, **Admin channels**, and **Send log**. It saves through its own route, so no stored address, header, or password reaches the page.
 
 The SMTP password, the VAPID private key, and each channel's address, headers, and email addresses live encrypted in their own file, `Jellyfin.Plugin.Necto.Notifications.Secrets.json`, beside the configuration and readable by Jellyfin's account alone. The plugin configuration Jellyfin hands out holds none of them, and saving another page never changes them.
 
@@ -198,7 +205,7 @@ A test checks that every key a tool sends is in a list, so no event is left out 
 
 ## Troubleshooting
 
-**Troubleshooting > Notifications** holds three rows under **Repairs**. The send log, the browsers, and the tests are in **Settings > Notifications**.
+**Troubleshooting > Notifications** holds the send cards, three rows under **Repairs**, the [send log](#send-log), and the browsers. The tests are in **Settings > Notifications**.
 
 ![Notifications troubleshooting](screenshots/troubleshooting/Notifications.png)
 
@@ -208,7 +215,7 @@ A test checks that every key a tool sends is in a list, so no event is left out 
 
 | Reason | What to do |
 | :--- | :--- |
-| "No browser has notifications on. Turn them on from a user page first." | Open a user page, such as `/invites`, in that browser, select **Notifications** in its user menu, and turn on **Notify me in this browser** |
+| A test says "No browser has notifications on. Turn them on from a user page first." | Open a user page, such as `/invites`, in that browser, select **Notifications** in its user menu, and turn on **Notify me in this browser** |
 | "Set the SMTP server in Settings first." | Fill **SMTP host** and **From address** in **Settings > Notifications** |
 | "Add an address to the channel first." | Add an address to the email channel |
 | "Could not send the email. Check the SMTP settings." | Check the host, port, STARTTLS, and sign in, then select **Test** |
@@ -228,7 +235,7 @@ A test checks that every key a tool sends is in a list, so no event is left out 
 | `POST /Notifications/Preview` | Administrators | Shows what a channel would get for the test |
 | `GET /Notifications/Settings` | Administrators | Gives the settings, every secret hidden |
 | `PUT /Notifications/Settings` | Administrators | Saves the settings, keeping secrets sent back as kept |
-| `GET /Notifications/Log`, `DELETE /Notifications/Log` | Administrators | Gives or clears the send log |
+| `GET /Notifications/Log`, `DELETE /Notifications/Log` | Administrators | Gives the send log, each send with its `Status`, or clears it |
 | `GET /Notifications/Push` | Administrators | Lists the browsers and the held count |
 | `POST /Notifications/Push/Keys` | Administrators | Makes a new VAPID key pair |
 | `DELETE /Notifications/Held` | Administrators | Drops every held Jellyfin message |

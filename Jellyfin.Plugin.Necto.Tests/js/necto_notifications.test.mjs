@@ -1,7 +1,7 @@
 // necto_notifications.test.mjs
-// Tests for Notifications: the Settings section with its send counts, a test for each channel, the send log, and the
-// browsers, which saves through its own route, the Troubleshooting section's repairs, and the browser notification
-// helper for user pages.
+// Tests for Notifications: the Settings section with a test for each channel, which saves through its own route, the
+// Troubleshooting section with its send counts, repairs, send log, and browsers, and the browser notification helper
+// for user pages.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,7 +50,7 @@ async function openTool(name, answers) {
     routeApi(page, Object.assign({
         'GET Notifications/Settings': settings(),
         'GET Notifications/Events': [{ Key: 'invites.used', Name: 'Invite used', ForUsers: true }],
-        'GET Notifications/Log': [{ Time: '2026-11-26T12:00:00Z', EventKey: 'invites.used', Title: 'Invite used', Channel: 'Home Assistant', Ok: false, Message: 'Could not send.', Test: false }],
+        'GET Notifications/Log': [{ Time: '2026-11-26T12:00:00Z', EventKey: 'invites.used', Title: 'Invite used', Channel: 'Home Assistant', Ok: false, Status: 'Failed', Message: 'Could not send.', Test: false }],
         'GET Notifications/Push': { HasKeys: true, Browsers: [{ UserName: 'viewer', Label: 'Safari · iPhone', CreatedUtc: '2026-11-26T12:00:00Z' }], Held: 2 },
         'GET Groups/ResetCodes': { Enabled: false }
     }, answers || {}));
@@ -61,18 +61,14 @@ async function openTool(name, answers) {
     return { page: page, view: view, dom: dom, section: view.querySelector('[data-tool="notifications"]') };
 }
 
-test('the Settings section counts the sends that went and failed, and tests the user channels and each administrators channel', async function () {
+test('the Settings section tests the user channels and each administrators channel', async function () {
     var opened = await openTool('settings', {
         'GET Notifications/Channels': channels(),
-        'GET Notifications/Log': [{ Ok: true }, { Ok: false }, { Ok: true }],
         'POST Notifications/Channels/hook/Test': { Ok: false, Message: 'Add an address to the channel first.' },
         'POST Notifications/Channels/browsers/Test': { Ok: true, Message: 'Sent to 1 browser.' }
     });
     var section = opened.section;
 
-    var cards = section.querySelector('[data-role="send-cards"]').textContent;
-    assert.match(cards, /2\s*Sent/);
-    assert.match(cards, /1\s*Failed/);
     assert.deepEqual(texts(section.querySelector('[data-role="user-tests"]'), 'button'), ['Test browser notifications', 'Test Jellyfin messages']);
 
     section.querySelector('[data-role="user-tests"] [data-action="test"]').click();
@@ -91,20 +87,20 @@ test('the Settings section counts the sends that went and failed, and tests the 
     assert.match(section.textContent, /Home Assistant: Add an address to the channel first\./);
 });
 
-test('sendCards shows dashes until the log is read, then the sends that went and failed', async function () {
+test('sendCards shows dashes until the log is read, then the sends by status', async function () {
     installPage({});
     var mod = await loadScript('necto_notifications_sections.js');
     var t = { tr: function (k) { return k; } };
 
-    assert.deepEqual(mod.sendCards(null, t).map(function (c) { return c.count; }), ['–', '–']);
-    assert.deepEqual(mod.sendCards([{ Ok: true }, { Ok: false }], t).map(function (c) { return c.count; }), [1, 1]);
+    assert.deepEqual(mod.sendCards(null, t).map(function (c) { return c.count; }), ['–', '–', '–', '–']);
+    assert.deepEqual(mod.sendCards([{ Status: 'Sent' }, { Status: 'Waiting' }, { Status: 'Failed' }, { Status: 'Sent' }], t).map(function (c) { return c.count; }), [2, 0, 1, 1]);
 });
 
 test('the Settings section fills from its route and saves back through it, keeping hidden secrets as kept', async function () {
     var opened = await openTool('settings', { 'PUT Notifications/Settings': function (o) { return JSON.parse(o.data); } });
     var section = opened.section;
 
-    assert.deepEqual(texts(section, '[data-part] .stolon-collapsible-title'), ['User channels', 'Links', 'Email server', 'Admin channels', 'Send log', 'Browsers']);
+    assert.deepEqual(texts(section, '[data-part] .stolon-collapsible-title'), ['User channels', 'Links', 'Email server', 'Admin channels', 'Send log']);
     assert.equal(section.querySelector('[data-field="ServerUrl"]').value, 'https://media.example.com');
     assert.equal(section.querySelector('[data-field="Smtp.Host"]').value, 'smtp.example.com');
     assert.equal(section.querySelectorAll('[data-role="channels"] .stolon-table-row').length, 3);
@@ -179,24 +175,28 @@ test('the channel editor offers what posts carry, the requester off on a new cha
     assert.deepEqual(mod.postFields('Administrators'), []);
 });
 
-test('Settings ends with the send log and the browsers in tables, and Troubleshooting holds only its repairs', async function () {
+test('Troubleshooting holds the send counts, the repairs, the send log, and the browsers, and Settings holds none of them', async function () {
     var settings = await openTool('settings');
-    var cells = function (role) {
-        return Array.prototype.map.call(settings.section.querySelectorAll('[data-role="' + role + '"] .stolon-table-cell'), function (c) { return c.innerHTML; }).join(' ');
-    };
-    assert.match(cells('log'), /Invite used[\s\S]*Could not send\.[\s\S]*Failed/);
-    assert.match(cells('browsers'), /viewer[\s\S]*Safari/);
-    assert.equal(settings.section.querySelector('[data-role="held"]').textContent, '2 Jellyfin messages wait for an app to come online.');
-    var titles = texts(settings.section, '[data-part] .stolon-collapsible-title');
-    assert.deepEqual(titles.slice(-2), ['Send log', 'Browsers']);
+    ['send-cards', 'log', 'browsers', 'held'].forEach(function (role) { assert.equal(settings.section.querySelector('[data-role="' + role + '"]'), null); });
+    assert.ok(settings.section.querySelector('[data-field="LogDays"]'));
+    assert.ok(!settings.page.requests.some(function (r) { return r.url === 'Notifications/Log'; }));
 
-    var opened = await openTool('troubleshooting', { 'POST Notifications/Push/Keys': { Count: 1 } });
+    var log = ['Sent', 'Failed', 'Sent', 'Skipped', 'Waiting'].map(function (s) { return { Time: '2026-11-26T12:00:00Z', EventKey: 'invites.used', Title: 'Invite used', Channel: 'Home Assistant', Status: s, Message: 'Said so.' }; });
+    var opened = await openTool('troubleshooting', { 'POST Notifications/Push/Keys': { Count: 1 }, 'GET Notifications/Log': log });
     var section = opened.section;
-    // The tests live beside their channels in Settings, and the log and browsers show there too.
+    var cells = function (role) {
+        return Array.prototype.map.call(section.querySelectorAll('[data-role="' + role + '"] .stolon-table-cell'), function (c) { return c.innerHTML; }).join(' ');
+    };
+    var cards = section.querySelector('[data-role="send-cards"]').textContent;
+    [/2\s*Sent/, /1\s*Skipped/, /1\s*Waiting/, /1\s*Failed/].forEach(function (card) { assert.match(cards, card); });
+    assert.match(cells('log'), /Invite used[\s\S]*Said so\.[\s\S]*Failed/);
+    assert.match(cells('log'), /Waiting/);
+    assert.match(cells('browsers'), /viewer[\s\S]*Safari/);
+    assert.deepEqual(texts(section, '[data-part] .stolon-collapsible-title'), ['Send log', 'Browsers']);
+    // The tests live beside their channels in Settings.
     assert.equal(section.querySelector('[data-action="test-me"]'), null);
-    assert.equal(section.querySelector('[data-role="log"]'), null);
     assert.deepEqual(texts(section, '.stolon-subsection-title'), ['Repairs']);
-    assert.deepEqual(Array.prototype.map.call(section.querySelectorAll('[data-action]'), function (b) { return b.getAttribute('data-action'); }), ['clear-log', 'clear-held', 'reset-keys']);
+    assert.deepEqual(['clear-log', 'clear-held', 'reset-keys'].filter(function (a) { return section.querySelector('[data-action="' + a + '"]'); }), ['clear-log', 'clear-held', 'reset-keys']);
 
     section.querySelector('[data-action="reset-keys"]').click();
     await settle(50);
@@ -240,4 +240,18 @@ test('the Settings section hides browser notifications and their test on a page 
     } finally {
         delete globalThis.isSecureContext;
     }
+});
+
+test('logItems gives each send its status badge, gray when skipped and orange while waiting', async function () {
+    installPage({});
+    var mod = await loadScript('necto_notifications_sections.js');
+    var shared = { t: { tr: function (k) { return k; } } };
+    var rows = mod.logItems(['Sent', 'Skipped', 'Waiting', 'Failed'].map(function (s) { return { Title: 'A', Status: s }; }), shared);
+
+    assert.deepEqual(rows.map(function (r) { return [r.state, r.tags[0].label, r.tags[0].color]; }), [
+        ['Sent', 'StateSent', 'green'],
+        ['Skipped', 'StateSkipped', 'gray'],
+        ['Waiting', 'StateWaiting', 'orange'],
+        ['Failed', 'LabelFailed', 'red']
+    ]);
 });

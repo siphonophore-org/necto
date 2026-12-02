@@ -106,23 +106,28 @@ function clearButton(wrap, t) {
     return button;
 }
 
+// SEND_STATES
+// Each status a send may have, in the order the cards and the filter list them, with its word and color.
+var SEND_STATES = [
+    { status: 'Sent', key: 'StateSent', color: 'green' },
+    { status: 'Skipped', key: 'StateSkipped', color: 'gray' },
+    { status: 'Waiting', key: 'StateWaiting', color: 'orange' },
+    { status: 'Failed', key: 'LabelFailed', color: 'red' }
+];
+
 // sendCards
-// Counts the sends in the log that went and those that failed, as the cards over the section. A log not read yet shows
-// dashes.
+// Counts the sends in the log by status, as the cards over the Troubleshooting section. A log not read yet shows dashes.
 //
 // Inputs
 // log [object[]]: What Notifications/Log answered, or null while it is not read.
 // t [object]: The strings.
 //
 // Output
-// [object[]]: The Sent and Failed cards.
+// [object[]]: The Sent, Skipped, Waiting, and Failed cards.
 export function sendCards(log, t) {
-    var failed = Array.isArray(log) ? log.filter(function (e) { return !e.Ok; }).length : '–';
-    var sent = Array.isArray(log) ? log.length - failed : '–';
-    return [
-        { count: sent, label: t.tr('StateSent'), color: 'green' },
-        { count: failed, label: t.tr('LabelFailed'), color: 'red' }
-    ];
+    return SEND_STATES.map(function (s) {
+        return { count: Array.isArray(log) ? log.filter(function (e) { return e.Status === s.status; }).length : '–', label: t.tr(s.key), color: s.color };
+    });
 }
 
 // testButton
@@ -170,10 +175,9 @@ export function sendTest(shared, id, name, report, button) {
 }
 
 // buildSettings
-// Fills the Notifications section of Settings: the sends that went and failed, the user channels with a test for
-// each, the server's address and push contact, the email server, and the administrators' channels, each edited in a
-// sidecar and tested from its row, then the send log and the browsers. It saves through Notifications/Settings, so no
-// secret reaches the page.
+// Fills the Notifications section of Settings: the user channels with a test for each, the server's address and push
+// contact, the email server, the administrators' channels, each edited in a sidecar and tested from its row, and how
+// long the send log keeps a send. It saves through Notifications/Settings, so no secret reaches the page.
 //
 // Inputs
 // content [HTMLElement]: The section's content.
@@ -188,9 +192,7 @@ function buildSettings(content, ctx) {
     var events = [];
     var list = null;
     var status = h('div', { class: 'stolon-status-text', role: 'status' });
-    var cards = h('div', { class: 'stolon-cards stolon-even', 'data-role': 'send-cards' });
     var builtIn = {};
-    var sendLog = createSendLog(shared);
     // report
     // Shows a test's result on the section's status line.
     var report = function (message, isError) { shared.setStatus(status, message, !!isError, { timeout: 10000 }); };
@@ -212,7 +214,6 @@ function buildSettings(content, ctx) {
     var smtpFields = h('div', { class: 'stolon-stack stolon-indent', 'data-role': 'smtp-fields' }, [host.element, port.element, tls.element, user.element, password.element, from.element, fromName.element]);
     smtpOn.input.addEventListener('change', function () { shared.setVisible(smtpFields, smtpOn.input.checked); });
     var logDays = nectoModule.createInputField({ label: t.tr('NotificationsLabelLogDays'), type: 'number', min: '1', max: '365', field: 'LogDays', help: t.tr('NotificationsLogDaysHelp') });
-    sendLog.place(logDays.element);
     var listBox = h('div', { id: 'notificationChannels', 'data-role': 'channels' });
     var rows = [];
 
@@ -226,12 +227,12 @@ function buildSettings(content, ctx) {
 
     [
         status,
-        cards,
         nectoModule.createPart(t, 'NotificationsHeaderUsers', 'people', [h('div', { class: 'fieldDescription', text: t.tr('NotificationsUsersHelp') }), browsers.element, apps.element, userTests]),
         nectoModule.createPart(t, 'HeaderLinks', 'link', [server.element, contact.element]),
         nectoModule.createPart(t, 'NotificationsHeaderEmail', 'alternate_email', [smtpOn.element, smtpFields]),
-        nectoModule.createPart(t, 'NotificationsHeaderChannels', 'campaign', [h('div', { class: 'fieldDescription', text: t.tr('NotificationsChannelsHelp') }), listBox])
-    ].concat(sendLog.elements).forEach(function (node) { content.appendChild(node); });
+        nectoModule.createPart(t, 'NotificationsHeaderChannels', 'campaign', [h('div', { class: 'fieldDescription', text: t.tr('NotificationsChannelsHelp') }), listBox]),
+        nectoModule.createPart(t, 'NotificationsHeaderLog', 'receipt_long', [logDays.element])
+    ].forEach(function (node) { content.appendChild(node); });
 
     // changed
     // Tells the section's Save Bar that something changed outside its fields.
@@ -374,11 +375,6 @@ function buildSettings(content, ctx) {
 
     return {
         load: function () {
-            shared.renderCards(cards, sendCards(null, t));
-            shared.request('Notifications/Log').then(function (log) {
-                shared.renderCards(cards, sendCards(Array.isArray(log) ? log : [], t));
-            }).catch(function () { /* the dashes stay */ });
-            sendLog.load();
             shared.request('Notifications/Channels').then(function (channels) {
                 (Array.isArray(channels) ? channels : []).forEach(function (c) { if (c.Kind === 'Browsers' || c.Kind === 'Apps') builtIn[c.Kind] = c.Id; });
             }).catch(function () { /* the user tests say the channel is not saved */ });
@@ -403,7 +399,6 @@ function buildSettings(content, ctx) {
         },
         destroy: function () {
             if (list) { list.destroy(); list = null; }
-            sendLog.destroy();
         }
     };
 }
@@ -603,14 +598,15 @@ export function createChannelEditor(channel, ctx) {
 export function logItems(entries, shared) {
     var t = shared.t;
     return (entries || []).map(function (e, i) {
-        var tags = [{ label: e.Ok ? t.tr('StateSent') : t.tr('LabelFailed'), color: e.Ok ? 'green' : 'red' }];
+        var state = SEND_STATES.find(function (s) { return s.status === e.Status; }) || SEND_STATES[3];
+        var tags = [{ label: t.tr(state.key), color: state.color }];
         if (e.Test) tags.push({ label: t.tr('ButtonTest'), color: 'blue' });
         return {
             id: String(i),
             title: e.Title || e.EventKey,
             secondary: [shared.formatDate ? shared.formatDate(e.Time) : e.Time, e.Channel, e.Test ? t.tr('ButtonTest') : '', e.Message].filter(Boolean).join(' · '),
             tags: tags,
-            state: e.Ok ? 'sent' : 'failed'
+            state: state.status
         };
     });
 }
@@ -631,19 +627,17 @@ export function browserItems(browsers, shared) {
 }
 
 // createSendLog
-// Builds the Send log and Browsers sections at the end of Settings > Notifications: the latest sends in a table with
-// a Sent or Failed badge each, the browsers with notifications on, and how many Jellyfin messages wait for an app.
+// Builds the Send log and Browsers parts of Troubleshooting > Notifications: the sends in a table with a status badge
+// each, and the browsers with notifications on.
 //
 // Inputs
 // shared [object]: The Necto helper bag.
 //
 // Output
-// [object]: elements, load(), and destroy().
+// [object]: elements, showLog(entries), showBrowsers(push), and destroy().
 export function createSendLog(shared) {
     var t = shared.t;
     var esc = nectoModule.escapeHtml;
-    var status = h('div', { class: 'stolon-status-text', role: 'status' });
-    var held = h('div', { class: 'fieldDescription stolon-hidden', 'data-role': 'held' });
     var info = function (row) {
         return '<div class="stolon-table-item-info"><div class="stolon-table-item-title">' + esc(row.title) + '</div>'
             + '<div class="stolon-table-item-sub">' + esc(row.secondary) + '</div></div>';
@@ -652,7 +646,7 @@ export function createSendLog(shared) {
         search: { enabled: true, placeholder: t.tr('NotificationsSearchLog') },
         text: function (row) { return row.title + ' ' + row.secondary; },
         keep: function (row, query) { return !query.filter || query.filter === row.state; },
-        filters: { name: 'filter', label: t.tr('LabelStatus'), options: [{ value: 'sent', label: t.tr('StateSent') }, { value: 'failed', label: t.tr('LabelFailed') }] },
+        filters: { name: 'filter', label: t.tr('LabelStatus'), options: SEND_STATES.map(function (s) { return { value: s.status, label: t.tr(s.key) }; }) },
         emptyState: { message: t.tr('NotificationsEmptyLog'), filteredMessage: t.tr('NotificationsEmptyLogMatch') },
         columns: [
             { key: 'title', type: 'custom', label: t.tr('LabelName'), render: info },
@@ -664,36 +658,15 @@ export function createSendLog(shared) {
         emptyState: { message: t.tr('NotificationsEmptyBrowsers') },
         columns: [{ key: 'title', type: 'custom', label: t.tr('LabelUser'), render: info }]
     });
-    // Each is a part of the section, as every other part of the Settings sections is.
-    var logPart = nectoModule.createPart(t, 'NotificationsHeaderLog', 'receipt_long', [h('div', { class: 'fieldDescription', text: t.tr('NotificationsLogHelp') }), log.element, status]);
+    var logPart = nectoModule.createPart(t, 'NotificationsHeaderLog', 'receipt_long', [h('div', { class: 'fieldDescription', text: t.tr('NotificationsLogHelp') }), log.element]);
     logPart.setAttribute('data-role', 'log');
-    var browserPart = nectoModule.createPart(t, 'NotificationsHeaderBrowsers', 'notifications_active', [browsers.element, held]);
+    var browserPart = nectoModule.createPart(t, 'NotificationsHeaderBrowsers', 'notifications_active', [browsers.element]);
     browserPart.setAttribute('data-role', 'browsers');
-
-    // fail
-    // Shows why a read failed on the Send log's line.
-    function fail(key) {
-        return function (err) { return shared.errorText(err, t.tr(key)).then(function (text) { shared.setStatus(status, text, true); }); };
-    }
 
     return {
         elements: [logPart, browserPart],
-        // place
-        // Puts a field under the send log's help line, such as how many days it keeps.
-        place: function (node) { log.element.parentNode.insertBefore(node, log.element); },
-        load: function () {
-            return Promise.all([
-                shared.request('Notifications/Log').then(function (entries) {
-                    return log.setRows(logItems(Array.isArray(entries) ? entries : [], shared));
-                }).catch(fail('NotificationsErrorLoadLog')),
-                shared.request('Notifications/Push').then(function (push) {
-                    var count = (push && push.Held) || 0;
-                    held.textContent = count ? t.plural(count, 'NotificationsHeldOne', 'NotificationsHeldMany') : '';
-                    shared.setVisible(held, count > 0);
-                    return browsers.setRows(browserItems(push && Array.isArray(push.Browsers) ? push.Browsers : [], shared));
-                }).catch(fail('NotificationsErrorLoadPush'))
-            ]);
-        },
+        showLog: function (entries) { return log.setRows(logItems(entries, shared)); },
+        showBrowsers: function (push) { return browsers.setRows(browserItems(push && push.Browsers, shared)); },
         destroy: function () {
             log.destroy();
             browsers.destroy();
@@ -702,28 +675,30 @@ export function createSendLog(shared) {
 }
 
 // buildTroubleshooting
-// Fills the Notifications section of Troubleshooting: clearing the send log and the waiting messages, and new push
-// keys. The send log and the browsers show in Settings, and the tests beside their channels there.
+// Fills the Notifications section of Troubleshooting: the sends by status, the repairs, the send log, and the browsers.
 //
 // Inputs
 // content [HTMLElement]: The section's content.
 // ctx [object]: shared is the Necto helper bag.
 //
 // Output
-// [object]: A handle with load.
+// [object]: A handle with load and destroy.
 function buildTroubleshooting(content, ctx) {
     var shared = ctx.shared;
     var t = shared.t;
     var status = h('div', { class: 'stolon-status-text', role: 'status', 'data-role': 'status' });
+    var cards = h('div', { class: 'stolon-cards stolon-even', 'data-role': 'send-cards' });
+    var sendLog = createSendLog(shared);
     var clearLogRow = nectoModule.createResetRow({ icon: 'delete_forever', label: t.tr('NotificationsClearLog'), help: t.tr('NotificationsClearLogHelp'), button: t.tr('ButtonClear'), action: 'clear-log', destructive: true });
     var clearHeldRow = nectoModule.createResetRow({ icon: 'speaker_notes_off', label: t.tr('NotificationsClearHeld'), help: t.tr('NotificationsClearHeldHelp'), button: t.tr('ButtonClear'), action: 'clear-held', destructive: true });
     var keysRow = nectoModule.createResetRow({ icon: 'vpn_key', label: t.tr('NotificationsResetKeys'), help: t.tr('NotificationsResetKeysHelp'), button: t.tr('WireGuardButtonReplace'), action: 'reset-keys', destructive: true });
 
     [
         status,
+        cards,
         h('h3', { class: 'stolon-subsection-title', text: t.tr('HeaderRepairs') }),
         nectoModule.createResetGroup([clearLogRow, clearHeldRow, keysRow]).element
-    ].forEach(function (node) { content.appendChild(node); });
+    ].concat(sendLog.elements).forEach(function (node) { content.appendChild(node); });
 
     // report
     // Shows a result on the section's status line.
@@ -738,11 +713,20 @@ function buildTroubleshooting(content, ctx) {
     }
 
     // load
-    // Reads whether the log and the waiting messages hold anything, so their rows turn gray while they are empty.
+    // Reads the log and the browsers into the cards and the tables, and turns a row gray while it has nothing to clear.
     function load() {
+        shared.renderCards(cards, sendCards(null, t));
         return Promise.all([
-            shared.request('Notifications/Log').then(function (entries) { clearLogRow.setEmpty(!(Array.isArray(entries) && entries.length)); }).catch(fail('NotificationsErrorLoadLog')),
-            shared.request('Notifications/Push').then(function (push) { clearHeldRow.setEmpty(!((push && push.Held) || 0)); }).catch(fail('NotificationsErrorLoadPush'))
+            shared.request('Notifications/Log').then(function (answer) {
+                var entries = Array.isArray(answer) ? answer : [];
+                shared.renderCards(cards, sendCards(entries, t));
+                clearLogRow.setEmpty(!entries.length);
+                return sendLog.showLog(entries);
+            }).catch(fail('NotificationsErrorLoadLog')),
+            shared.request('Notifications/Push').then(function (push) {
+                clearHeldRow.setEmpty(!((push && push.Held) || 0));
+                return sendLog.showBrowsers(push);
+            }).catch(fail('NotificationsErrorLoadPush'))
         ]);
     }
 
@@ -769,11 +753,12 @@ function buildTroubleshooting(content, ctx) {
         confirmThen(t.tr('NotificationsConfirmResetKeys'), t.tr('NotificationsResetKeys'), t.tr('WireGuardButtonReplace'), function () {
             return shared.request('Notifications/Push/Keys', 'POST').then(function () {
                 report(t.tr('NotificationsKeysReset'), false);
+                load();
             }).catch(fail('NotificationsErrorResetKeys'));
         });
     });
 
-    return { load: load };
+    return { load: load, destroy: function () { sendLog.destroy(); } };
 }
 
 var section = { name: function () { return nectoModule.toolName('TabNotifications', 'Notifications'); }, icon: 'notifications' };

@@ -312,7 +312,7 @@ export function checkCommandPath(shared, path, isCurrent, show) {
 export function renderRunSteps(shared, run) {
     var timeline = createTimeline({
         emptyText: t.tr('ScriptsEmptyRunSteps'),
-        statusLabels: { green: t.tr('ScriptsStatusSucceeded'), gray: t.tr('ScriptsStatusSkipped') },
+        statusLabels: { green: t.tr('ScriptsStatusSucceeded'), gray: t.tr('StateSkipped') },
         items: (run.Operations || []).map(function (step) {
             var types = operationTypes();
             return {

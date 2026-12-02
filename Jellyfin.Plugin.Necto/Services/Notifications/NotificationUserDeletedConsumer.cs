@@ -24,10 +24,10 @@ public sealed class NotificationUserDeletedConsumer : IEventConsumer<UserDeleted
     /// <param name="push">The browsers users turned notifications on in.</param>
     /// <param name="held">The held Jellyfin messages.</param>
     /// <param name="logger">Writes the server log.</param>
-    public NotificationUserDeletedConsumer(IWebPushStore push, INotifyHeldStore held, ILogger<NotificationUserDeletedConsumer> logger)
+    public NotificationUserDeletedConsumer(IWebPushStore push, JsonNotifyHeldStore held, ILogger<NotificationUserDeletedConsumer> logger)
     {
         _push = push as JsonWebPushStore;
-        _held = held as JsonNotifyHeldStore;
+        _held = held;
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 

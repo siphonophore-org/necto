@@ -176,16 +176,20 @@ public sealed class Notifier : INotifier
             .ToList();
 
     /// <summary>
-    /// Sends one planned send and writes it to the send log.
+    /// Sends one planned send and writes it to the send log. An event for browsers is skipped when its users have none.
     /// </summary>
     private async Task<NotificationResult> DeliverAsync(PluginConfiguration config, NectoEvent nectoEvent, NotificationSend send, bool test, string? language, CancellationToken cancellationToken)
     {
         var settings = config.Notifications;
         var channel = settings.Channels.FirstOrDefault(c => string.Equals(c.Id, send.ChannelId, StringComparison.Ordinal));
+        var held = HeldMessages.Collect();
         NotificationResult result;
         try
         {
-            result = await DeliverCoreAsync(settings, channel, nectoEvent, send, language, cancellationToken).ConfigureAwait(false);
+            // Having no browser is not a failure, so only a test reports it.
+            result = !test && send.Target == NotificationTarget.UserBrowsers && !send.Recipients.Any(HasBrowsers)
+                ? new NotificationResult(NotificationSendStatus.Skipped, StolonTranslations.Get(TranslationKeys.NotificationsEmptyBrowsers, language))
+                : await DeliverCoreAsync(settings, channel, nectoEvent, send, language, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -194,10 +198,10 @@ public sealed class Notifier : INotifier
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Could not send event {Key} to {Channel}", FormatUtilities.SanitizeForLog(nectoEvent.Key), send.ChannelId);
-            result = new NotificationResult(false, StolonTranslations.Get(TranslationKeys.NotificationsResultNotSent, language));
+            result = new NotificationResult(NotificationSendStatus.Failed, StolonTranslations.Get(TranslationKeys.NotificationsResultNotSent, language));
         }
 
-        _log.Add(new NotificationLogEntry(_time.GetUtcNow().UtcDateTime, nectoEvent.Key, nectoEvent.Title ?? string.Empty, ChannelName(send, channel, language), result.Ok, result.Message, test));
+        _log.Add(new NotificationLogEntry(_time.GetUtcNow().UtcDateTime, nectoEvent.Key, nectoEvent.Title ?? string.Empty, ChannelName(send, channel, language), result.Ok, result.Message, test, result.Status, held.Count > 0 ? held : null));
         return result;
     }
 
@@ -223,16 +227,16 @@ public sealed class Notifier : INotifier
                 }
 
                 var pushed = await PushAsync(settings, nectoEvent, name, now, browsers, language, cancellationToken).ConfigureAwait(false);
-                return new NotificationResult(apps.Ok || pushed.Ok, apps.Message + " " + pushed.Message);
+                return new NotificationResult(pushed.Ok ? pushed.Status : apps.Status, apps.Message + " " + pushed.Message);
             case NotificationTarget.Discord:
             case NotificationTarget.Webhook:
                 if (channel is null)
                 {
-                    return new NotificationResult(false, StolonTranslations.Get(TranslationKeys.NotificationsResultNotSent, language));
+                    return new NotificationResult(NotificationSendStatus.Failed, StolonTranslations.Get(TranslationKeys.NotificationsResultNotSent, language));
                 }
 
                 var posted = await _stolon.SendAsync(channel, NotificationMessages.Post(nectoEvent, channel, settings, name, now, serverLanguage), cancellationToken).ConfigureAwait(false);
-                return new NotificationResult(posted.Ok, posted.Message);
+                return new NotificationResult(StatusOf(posted), posted.Message);
             case NotificationTarget.Email:
                 return await EmailAsync(settings, channel, nectoEvent, language, cancellationToken).ConfigureAwait(false);
             default:
@@ -247,7 +251,7 @@ public sealed class Notifier : INotifier
                         _ => LogLevel.Information
                     },
                     nectoEvent.UserId ?? Guid.Empty);
-                return new NotificationResult(true, StolonTranslations.Get(TranslationKeys.NotificationsResultLogged, language));
+                return new NotificationResult(NotificationSendStatus.Sent, StolonTranslations.Get(TranslationKeys.NotificationsResultLogged, language));
         }
     }
 
@@ -255,7 +259,7 @@ public sealed class Notifier : INotifier
     {
         if (!recipients.Any(HasBrowsers))
         {
-            return new NotificationResult(false, StolonTranslations.Get(TranslationKeys.NotificationsResultNoBrowsers, language));
+            return new NotificationResult(NotificationSendStatus.Failed, StolonTranslations.Get(TranslationKeys.NotificationsResultNoBrowsers, language));
         }
 
         var message = NotificationMessages.Build(nectoEvent, settings, name, now, StolonTranslations.ServerLanguage(_serverConfig));
@@ -270,7 +274,7 @@ public sealed class Notifier : INotifier
         }
 
         var result = await _stolon.SendAsync(new NotifyDestination { Id = NotificationRouter.BrowsersId, Channel = NotifyChannel.WebPush }, message, cancellationToken).ConfigureAwait(false);
-        return new NotificationResult(result.Ok, result.Message);
+        return new NotificationResult(StatusOf(result), result.Message);
     }
 
     private async Task<NotificationResult> AppsAsync(NotificationSettings settings, NectoEvent nectoEvent, string name, DateTimeOffset now, IReadOnlyList<Guid> recipients, CancellationToken cancellationToken)
@@ -283,20 +287,20 @@ public sealed class Notifier : INotifier
         }
 
         var result = await _stolon.SendAsync(new NotifyDestination { Id = NotificationRouter.AppsId, Channel = NotifyChannel.Jellyfin }, message, cancellationToken).ConfigureAwait(false);
-        return new NotificationResult(result.Ok, result.Message);
+        return new NotificationResult(StatusOf(result), result.Message);
     }
 
     private async Task<NotificationResult> EmailAsync(NotificationSettings settings, NotificationChannel? channel, NectoEvent nectoEvent, string? language, CancellationToken cancellationToken)
     {
         if (!settings.Smtp.IsSet)
         {
-            return new NotificationResult(false, StolonTranslations.Get(TranslationKeys.NotificationsResultNoSmtp, language));
+            return new NotificationResult(NotificationSendStatus.Failed, StolonTranslations.Get(TranslationKeys.NotificationsResultNoSmtp, language));
         }
 
         var to = NotificationNormalizer.Addresses(channel?.Recipients);
         if (to.Count == 0)
         {
-            return new NotificationResult(false, StolonTranslations.Get(TranslationKeys.NotificationsResultNoAddresses, language));
+            return new NotificationResult(NotificationSendStatus.Failed, StolonTranslations.Get(TranslationKeys.NotificationsResultNoAddresses, language));
         }
 
         var (subject, body) = NotificationMessages.Email(NotificationMessages.For(nectoEvent, channel), settings);
@@ -311,10 +315,21 @@ public sealed class Notifier : INotifier
         catch (Exception ex) when (ex is System.Net.Mail.SmtpException or FormatException or InvalidOperationException or System.Net.Sockets.SocketException or System.IO.IOException or System.Security.Authentication.AuthenticationException)
         {
             _logger.LogWarning(ex, "Could not send email for event {Key}", FormatUtilities.SanitizeForLog(nectoEvent.Key));
-            return new NotificationResult(false, StolonTranslations.Get(TranslationKeys.NotificationsResultEmailFailed, language));
+            return new NotificationResult(NotificationSendStatus.Failed, StolonTranslations.Get(TranslationKeys.NotificationsResultEmailFailed, language));
         }
 
-        return new NotificationResult(true, StolonTranslations.Get(TranslationKeys.NotificationsResultEmailSent, language));
+        return new NotificationResult(NotificationSendStatus.Sent, StolonTranslations.Get(TranslationKeys.NotificationsResultEmailSent, language));
+    }
+
+    // A message held for an app waits only while no app has shown it.
+    private static NotificationSendStatus StatusOf(NotifyResult result)
+    {
+        if (!result.Ok)
+        {
+            return NotificationSendStatus.Failed;
+        }
+
+        return result is { Held: > 0, Delivered: 0 } ? NotificationSendStatus.Waiting : NotificationSendStatus.Sent;
     }
 
     private bool HasBrowsers(Guid userId) => _push is not null && userId != Guid.Empty && _push.GetSubscriptions(userId).Count > 0;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using MediaBrowser.Common.Configuration;
@@ -10,7 +11,7 @@ using Siphonophore.Stolon;
 namespace Jellyfin.Plugin.Necto.Services.Notifications;
 
 /// <summary>
-/// Keeps the sends for the send log in Settings, newest first, in a file beside the plugin's settings, so they last
+/// Keeps the sends for the send log in Troubleshooting, newest first, in a file beside the plugin's settings, so they last
 /// across restarts. Each send is kept for the days the Notifications settings give, and at most
 /// <see cref="Capacity"/> sends are kept.
 /// </summary>
@@ -78,6 +79,55 @@ public sealed class NotificationLog
     }
 
     /// <summary>
+    /// Marks the sends whose held messages an app shows as sent.
+    /// </summary>
+    /// <param name="ids">The messages' ids.</param>
+    public void MarkShown(IReadOnlySet<Guid> ids)
+        => Mark(ids, NotificationSendStatus.Sent, StolonTranslations.Get(TranslationKeys.NotificationsResultShown, null));
+
+    /// <summary>
+    /// Marks the send of a message that is held again, such as one an app could not show, as waiting.
+    /// </summary>
+    /// <param name="id">The message's id.</param>
+    public void MarkWaiting(Guid id)
+        => Mark(new HashSet<Guid> { id }, NotificationSendStatus.Waiting, Left(1));
+
+    private void Mark(IReadOnlySet<Guid> ids, NotificationSendStatus status, string message)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        lock (_lock)
+        {
+            var entries = Entries();
+            var changed = false;
+            for (var i = 0; i < entries.Count; i++)
+            {
+                if (entries[i].Held is { } held && held.Any(ids.Contains))
+                {
+                    entries[i] = entries[i] with { Status = status, Message = message };
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                _file?.Save(entries);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lists the entries kept, newest first, each with what became of it.
+    /// </summary>
+    /// <param name="waiting">The messages that wait for an app.</param>
+    /// <returns>The entries, each with a status.</returns>
+    public IReadOnlyList<NotificationLogEntry> List(IReadOnlyList<NotifyHeldMessage> waiting)
+    {
+        ArgumentNullException.ThrowIfNull(waiting);
+        var ids = waiting.Select(m => m.Id).ToHashSet();
+        return List().Select(e => Resolve(e, waiting, ids)).ToList();
+    }
+
+    /// <summary>
     /// Lists the entries kept, newest first.
     /// </summary>
     /// <returns>A copy of the entries.</returns>
@@ -110,6 +160,42 @@ public sealed class NotificationLog
             return count;
         }
     }
+
+    // Says what became of a send now. A held message is waiting while it is in the store, and one that left it without
+    // being shown was dropped.
+    private static NotificationLogEntry Resolve(NotificationLogEntry entry, IReadOnlyList<NotifyHeldMessage> waiting, HashSet<Guid> ids)
+    {
+        var left = entry.Status is null && entry.Ok ? waiting.Count(m => Matches(entry, m)) : (entry.Held ?? Array.Empty<Guid>()).Count(ids.Contains);
+        if (left > 0)
+        {
+            // A send that reached someone says how many of its messages still wait.
+            return entry with
+            {
+                Status = NotificationSendStatus.Waiting,
+                Message = entry.Status == NotificationSendStatus.Waiting ? entry.Message : (entry.Message + " " + Left(left)).Trim()
+            };
+        }
+
+        return entry.Status switch
+        {
+            null => entry with { Status = entry.Ok ? NotificationSendStatus.Sent : NotificationSendStatus.Failed },
+            NotificationSendStatus.Waiting => entry with { Status = NotificationSendStatus.Skipped, Message = StolonTranslations.Get(TranslationKeys.NotificationsResultDropped, null) },
+            _ => entry
+        };
+    }
+
+    // Says how many messages wait for an app.
+    private static string Left(int count)
+        => count == 1
+            ? StolonTranslations.Get(TranslationKeys.NotificationsResultWaitingOne, null)
+            : string.Format(CultureInfo.InvariantCulture, StolonTranslations.Get(TranslationKeys.NotificationsResultWaitingMany, null), count);
+
+    // Finds a held message's send by its channel, its title, and its time, for an entry that holds no ids.
+    private static bool Matches(NotificationLogEntry entry, NotifyHeldMessage message)
+        => (entry.Channel == StolonTranslations.Get(TranslationKeys.NotificationsChannelApps, null) || entry.Channel == StolonTranslations.Get(TranslationKeys.LabelAdministrators, null))
+            && string.Equals(entry.Title, message.Header, StringComparison.Ordinal)
+            && entry.Time >= message.CreatedUtc
+            && entry.Time - message.CreatedUtc < TimeSpan.FromMinutes(1);
 
     // The entries, read from the file the first time.
     private List<NotificationLogEntry> Entries()

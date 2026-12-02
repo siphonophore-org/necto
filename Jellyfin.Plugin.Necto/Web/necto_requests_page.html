@@ -1577,7 +1577,7 @@
             // Only administrators see this: some of a show is in Sonarr already.
             if (r.ArrHasFiles) return { cls: 'downloaded', icon: 'file_download', tag: str('RequestsRequestStatusPartlyDownloaded') };
             // In Radarr or Sonarr already, so it can't be requested. Requesters aren't told which.
-            if (r.InArr) return { cls: 'approved', icon: 'event', tag: str(me.IsAdministrator ? 'RequestsRequestStatusMonitored' : 'RequestsRequestStatusWaiting') };
+            if (r.InArr) return { cls: 'approved', icon: 'event', tag: str(me.IsAdministrator ? 'RequestsRequestStatusMonitored' : 'StateWaiting') };
             return null;
         }
 
@@ -3277,7 +3277,7 @@
             } else if (downloaded(r)) {
                 b += statusIcon('download_done', str('RequestsRequestStatusAwaitingScan'));
             } else if (r.InArr) {
-                b += statusIcon('event', str(me.IsAdministrator ? 'RequestsRequestStatusMonitored' : 'RequestsRequestStatusWaiting'));
+                b += statusIcon('event', str(me.IsAdministrator ? 'RequestsRequestStatusMonitored' : 'StateWaiting'));
             } else if (r.Blocked) {
                 b += statusIcon('block', str('RequestsRequestStatusNotRequestable'));
             }
@@ -3441,7 +3441,7 @@
         function seasonState(s, req) {
             if ((req.AvailableSeasons || []).indexOf(s.Season) >= 0) return str('RequestsRequestStatusInLibrary');
             if (s.Episodes > 0 && s.Files >= s.Episodes) return str('RequestsRequestStatusAwaitingScan');
-            var have = s.Files > 0 || s.Downloading > 0 ? str('RequestsSeasonEpisodes', s.Files, s.Episodes) : str('RequestsRequestStatusWaiting');
+            var have = s.Files > 0 || s.Downloading > 0 ? str('RequestsSeasonEpisodes', s.Files, s.Episodes) : str('StateWaiting');
             return s.Downloading > 0 ? have + ', ' + str('RequestsSeasonDownloading', s.Downloading) : have;
         }
 

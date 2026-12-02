@@ -50,7 +50,7 @@ public sealed partial class RequestNotifier
     /// <param name="serverConfig">The server's settings, for the display language events are written in.</param>
     /// <param name="userManager">Finds the administrator who decided, and whether a joiner may see requesters, or <c>null</c>.</param>
     /// <param name="held">Holds Jellyfin messages for users away, so a removed request's can be dropped, or <c>null</c>.</param>
-    public RequestNotifier(INotifier notifier, ILogger<RequestNotifier> logger, IServerConfigurationManager? serverConfig = null, IUserManager? userManager = null, INotifyHeldStore? held = null)
+    public RequestNotifier(INotifier notifier, ILogger<RequestNotifier> logger, IServerConfigurationManager? serverConfig = null, IUserManager? userManager = null, JsonNotifyHeldStore? held = null)
     {
         if (serverConfig is not null)
         {
@@ -60,7 +60,7 @@ public sealed partial class RequestNotifier
         _notifier = notifier ?? throw new ArgumentNullException(nameof(notifier));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _userManager = userManager;
-        _held = held as JsonNotifyHeldStore;
+        _held = held;
     }
 
     /// <summary>Gets the name a request shows for a requester with none.</summary>

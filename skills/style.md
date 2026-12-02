@@ -329,7 +329,7 @@ Each control, status, action, list, and setting lives in exactly one place. This
 | **Troubleshooting** | Only reset rows a user reaches for when something is wrong: running a scheduled task now, repairs and re-applies, and clearing or resetting data. No information, no lists, and no pickers. A tool's diagnostics, such as what the proxy runs with, sit on a sub-tab of its own page. |
 
 * Nothing in Troubleshooting repeats what the tool page or Settings already shows or does. A tool page's **Refresh** or **Update now** leaves no matching Troubleshooting row, and a state the page shows in a card, badge, or banner leaves no matching line in Troubleshooting.
-* Notifications has no tool page, so its send log and browsers sit as tables at the end of **Settings > Notifications**.
+* Notifications has no tool page, so its send counts, send log, and browsers sit in **Troubleshooting > Notifications**. It is the one section there with cards and lists.
 * A test sits beside the channel or record it tests, so it lives where that is set, never again in Troubleshooting.
 * The Dashboard sums up each tool with its card, and a table it shows, such as **Locations**, is not repeated on a tool page.
 * When something turns up in two places, keep it where this table puts it and remove the other copy with its strings, code, docs, and tests. A Troubleshooting section left with nothing leaves the page.

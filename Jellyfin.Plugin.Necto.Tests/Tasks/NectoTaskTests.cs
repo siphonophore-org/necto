@@ -94,6 +94,7 @@ public sealed class NectoTaskTests : IDisposable
     [InlineData(typeof(JsonWebPushStore))]
     [InlineData(typeof(INotifyHeldStore))]
     [InlineData(typeof(JsonNotifyHeldStore))]
+    [InlineData(typeof(HeldMessages))]
     public void StolonStores_AreRegisteredOnce(Type service)
     {
         var services = new ServiceCollection();

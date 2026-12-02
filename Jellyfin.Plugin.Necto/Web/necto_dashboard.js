@@ -9,6 +9,7 @@ import { statCards as requestCards } from './configurationpage?name=necto_reques
 import { statCards as issueCards, stateOf as issueState } from './configurationpage?name=necto_issues.js';
 import { stateCards as inviteCards } from './configurationpage?name=necto_invites.js';
 import { stateTag as tunnelTag } from './configurationpage?name=necto_wireguard_common.js';
+import { sendCards } from './configurationpage?name=necto_notifications_sections.js';
 import { EVERYONE_ID, sameId } from './configurationpage?name=necto_groups.js';
 
 // DASH
@@ -206,7 +207,7 @@ function failedCard(t, card) {
 // [object]: The card's icon, title, tool, and open, the tool and the section a click opens.
 function toolCard(key) {
     // Notifications has no page of its own, so its card opens its section of Settings.
-    if (key === 'notifications') return { icon: 'notifications', title: nectoModule.toolName('TabNotifications', 'Notifications'), tool: key, open: ['settings', 'notifications'] };
+    if (key === 'notifications') return { icon: 'notifications', title: nectoModule.toolName('TabNotifications', 'Notifications'), tool: key, open: ['troubleshooting', 'notifications'] };
     var tool = nectoModule.nectoTools().filter(function (x) { return x.key === key; })[0];
     return { icon: tool.icon, title: tool.name, tool: key, open: [key] };
 }
@@ -509,7 +510,7 @@ export function scriptsCard(t, days) {
 }
 
 // RUN_DAYS
-// How many days the Scripts, Requests, and Notifications cards chart.
+// How many days the Scripts and Requests cards chart.
 var RUN_DAYS = 14;
 
 // dayBars
@@ -537,37 +538,6 @@ export function dayBars(labels, good, bad, label) {
     }
     while (bars.length < RUN_DAYS) bars.unshift({ label: '', value: 0, color: 'green' });
     return bars;
-}
-
-// sendDays
-// Counts the send log by the viewer's local day over the last 14 days, the sends that went and those that failed.
-//
-// Inputs
-// log [object[]]: The send log entries, each with Time in UTC and Ok.
-// now [Date]: The time now.
-//
-// Output
-// [object]: Days as yyyy-MM-dd, Sent, and Failed, oldest first, 14 entries each.
-export function sendDays(log, now) {
-    var out = { Days: [], Sent: [], Failed: [] };
-    var start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (RUN_DAYS - 1));
-    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
-    for (var i = 0; i < RUN_DAYS; i++) {
-        var day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-        out.Days.push(day.getFullYear() + '-' + pad(day.getMonth() + 1) + '-' + pad(day.getDate()));
-        out.Sent.push(0);
-        out.Failed.push(0);
-    }
-    (log || []).forEach(function (entry) {
-        var time = new Date(entry.Time);
-        if (isNaN(time.getTime())) return;
-        var local = new Date(time.getFullYear(), time.getMonth(), time.getDate());
-        var index = Math.round((local - start) / 86400000);
-        if (index < 0 || index >= RUN_DAYS) return;
-        if (entry.Ok) out.Sent[index]++;
-        else out.Failed[index]++;
-    });
-    return out;
 }
 
 // pagesCard
@@ -621,30 +591,23 @@ export function storageCard(t, disks) {
 }
 
 // notificationsCard
-// Sums up the send log: the sends that went as the number, and a column per day of the last 14 as tall as its sends,
-// red on a day with a failed send. The line under the title counts the failed sends.
+// Sums up the send log: the sends that went as the number, and a part per status in the send log's own colors.
 //
 // Inputs
 // t [object]: The strings.
 // log [object[]]: What Notifications/Log answered, newest first, or null when it could not be read.
-// now [Date]: The time now. [optional]
 //
 // Output
 // [object]: The status card's options, with tool for the tool it opens.
-export function notificationsCard(t, log, now) {
+export function notificationsCard(t, log) {
     var card = toolCard('notifications');
     if (!Array.isArray(log)) return failedCard(t, card);
-    var failed = log.filter(function (e) { return !e.Ok; }).length;
-    var sent = log.length - failed;
-    var days = sendDays(log, now || new Date());
-    card.value = sent;
+    var counts = sendCards(log, t);
+    card.value = counts[0].count;
     card.valueLabel = t.tr('StateSent').toLowerCase();
-    card.bars = log.length ? dayBars(days.Days, days.Sent, days.Failed, function (day, total, bad) { return t.format('DashboardSendsOnDay', day, total - bad, bad); }) : null;
-    card.segments = null;
-    card.legend = false;
-    card.detail = failed > 0 ? t.format('ScheduledTaskFailedWithName', failed) : (log.length ? '' : t.tr('DashboardEmptySends'));
-    if (log.length && !log[0].Ok) return setState(card, t, 'failed');
-    if (failed > 0) return setState(card, t, 'attention');
+    withBar(card, t, fromCountCards(counts), 'DashboardEmptySends');
+    if (log.length && log[0].Status === 'Failed') return setState(card, t, 'failed');
+    if (counts[3].count > 0) return setState(card, t, 'attention');
     return setState(card, t, log.length ? 'active' : 'idle');
 }
 
@@ -756,7 +719,7 @@ function buildCard(key, t, shared, config, answer, map, now) {
         case 'scripts': return scriptsCard(t, answer);
         case 'pages': return pagesCard(t, config);
         case 'storage': return storageCard(t, answer);
-        default: return notificationsCard(t, answer, now);
+        default: return notificationsCard(t, answer);
     }
 }
 
