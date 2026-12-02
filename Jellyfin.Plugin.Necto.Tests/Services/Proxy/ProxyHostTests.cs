@@ -334,7 +334,7 @@ public sealed class ProxyHostTests : IAsyncLifetime
     [Fact]
     public async Task QuickConnect_StartsAreKeptToAHumanPace()
     {
-        await using var proxy = await StartProxyAsync();
+        await using var proxy = await StartProxyAsync(time: new ManualClock(DateTimeOffset.UtcNow));
         using var client = Client(proxy.HttpsPort);
         var url = new Uri($"https://{Host}:{proxy.HttpsPort}/QuickConnect/Initiate");
         for (var i = 0; i < 5; i++)
@@ -684,7 +684,7 @@ public sealed class ProxyHostTests : IAsyncLifetime
         };
     }
 
-    private async Task<RunningProxy> StartProxyAsync(Action<ProxySettings>? edit = null, bool loopbackIsLocal = false, IAccessRecorder? recorder = null, IConnectionFilter? filter = null, Uri? backend = null, bool setupComplete = true)
+    private async Task<RunningProxy> StartProxyAsync(Action<ProxySettings>? edit = null, bool loopbackIsLocal = false, IAccessRecorder? recorder = null, IConnectionFilter? filter = null, Uri? backend = null, bool setupComplete = true, TimeProvider? time = null)
     {
         var settings = Settings(edit);
         foreach (var route in settings.Routes)
@@ -704,7 +704,8 @@ public sealed class ProxyHostTests : IAsyncLifetime
                 LoggerFactory = _logs,
                 AccessRecorder = recorder,
                 ConnectionFilters = filter is null ? Array.Empty<IConnectionFilter>() : new[] { filter },
-                ContentRoot = _dir
+                ContentRoot = _dir,
+                Time = time ?? TimeProvider.System
             },
             CancellationToken.None).ConfigureAwait(false);
         return new RunningProxy(host, certificates);
