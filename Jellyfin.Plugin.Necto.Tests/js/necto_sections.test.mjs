@@ -66,14 +66,14 @@ test('Settings draws a collapsible section per tool, with the Groups section fil
     assert.equal(groups.querySelector('[data-field="ShowResetCodes"]'), null);
 });
 
-test('Settings opens and keeps open the section another tool asked for', async function () {
+for (const name of ['settings', 'troubleshooting']) test(name + ' opens and keeps open the section another tool asked for', async function () {
     var page = installPage({ config: {} });
     var dom = page.dom;
-    var view = pageView(dom, [dom.el('div', { id: 'settingsStatus' }), dom.el('div', { id: 'settingsSections' })]);
+    var view = pageView(dom, [dom.el('div', { id: name + 'Status' }), dom.el('div', { id: name + 'Sections' })]);
     view.setAttribute('data-stolon-tool-param', 'notifications');
     dom.document.documentElement.appendChild(view);
     routeApi(page, {});
-    var mod = await loadScript('necto_settings.js');
+    var mod = await loadScript('necto_' + name + '.js');
     mod.default(view);
     view.dispatchEvent(new globalThis.CustomEvent('viewshow'));
     await settle();

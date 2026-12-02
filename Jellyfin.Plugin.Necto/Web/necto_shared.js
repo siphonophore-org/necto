@@ -280,6 +280,26 @@ var SECTION_GROUPS = {
     services: { title: 'HeaderServices', settings: 'HelpSettingsServices', troubleshooting: 'HelpTroubleshootingServices' }
 };
 
+// openAskedSection
+// Opens and scrolls to the section another tool asked for, such as the Dashboard's Notifications card, once.
+//
+// Inputs
+// view [HTMLElement]: The page that holds the sections.
+// entries [object[]]: The sections from drawSections.
+export function openAskedSection(view, entries) {
+    var key = view.getAttribute('data-stolon-tool-param');
+    if (!key) return;
+    view.removeAttribute('data-stolon-tool-param');
+    var entry = entries.find(function (e) { return e.key === key; });
+    if (!entry) return;
+    entry.collapsible.setValue(true);
+    if (!entry.collapsible.element.scrollIntoView) return;
+    entry.collapsible.element.scrollIntoView({ block: 'start' });
+    // The dashboard's fixed header would cover the section's title, so the page moves down by its height.
+    var header = document.querySelector('.skinHeader');
+    if (header && typeof window !== 'undefined' && window.scrollBy) window.scrollBy(0, -(header.offsetHeight + 16));
+}
+
 // drawSections
 // Draws a collapsible section per tool into a container, under the heading of its group, System or Services, with the
 // content each tool's section fills.

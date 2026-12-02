@@ -37,6 +37,7 @@ export default function (view) {
     // [Promise]: Settles once the configuration is read.
     function loadPage(shared, page) {
         if (!entries.length) entries = nectoModule.drawSections(view.querySelector('#troubleshootingSections'), 'troubleshooting', shared, page);
+        nectoModule.openAskedSection(view, entries);
         return shared.getConfig().then(function (config) {
             entries.forEach(function (entry) {
                 var on = nectoModule.toolIsOn(config, entry.key);
