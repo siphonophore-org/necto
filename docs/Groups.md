@@ -42,7 +42,7 @@ A configuration stored with a user in several groups keeps them in the first, in
 
 ### Password Requirements
 
-* **Enforce password requirements** holds members' passwords to the rules below. Members on Jellyfin's own sign in move onto Necto's password rule provider, which signs them in as Jellyfin does. A member signed in elsewhere, such as LDAP, stays where they are.
+* **Enforce password requirements** holds members' passwords to the rules below. Members on Jellyfin's own sign in move onto Necto's password rule provider, which signs them in as Jellyfin does. A user's **Authentication provider** list names it **Necto**. A member signed in elsewhere, such as LDAP, stays where they are.
 * **Disallow empty passwords** refuses an empty password. While off, an empty password always passes, since it means the account has no password.
 * **Minimum length** sets the shortest password allowed.
 * **Password changes** sets whether members may set or change their own password.

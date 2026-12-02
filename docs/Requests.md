@@ -187,7 +187,7 @@ Requests sends these events through **Notifications**, which picks the channels 
 | `requests.aging` | A request waits longer than **Remind administrators after (days)**. Sent once |
 | `requests.expiring` | A waiting request is rejected within three days. Sent once a day |
 
-A notification opens the title in the library once it is there, and the title on the request page before then. It shows the poster when **Settings > Notifications > Server address** is set, and a newer update about one request replaces the older one on a device. A Jellyfin message held for someone away is dropped when the request is removed.
+A notification opens the title in the library once it is there, and the title on the request page before then. A browser notification shows the title over a short line, such as "Requested by Jane." or "In the library." It shows the poster when **Settings > Notifications > Server address** is set, and a newer update about one request replaces the older one on a device. A Jellyfin message held for someone away is dropped when the request is removed.
 
 A webhook gets the request's id, status, type, and its TMDb, TVDB, IMDb, and library item ids. Each Discord or webhook channel sets what else its posts carry. See [Notifications](Notifications.md#what-posts-carry).
 

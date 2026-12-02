@@ -24,6 +24,9 @@ public sealed class PasswordEnrollment
     /// <summary>The provider Jellyfin gives every account it creates.</summary>
     public const string DefaultProviderId = "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider";
 
+    /// <summary>The provider id the User Management plugin Necto replaced wrote on each user it moved.</summary>
+    public const string ReplacedProviderId = "Jellyfin.Plugin.UserManagement.Services.PasswordRuleAuthenticationProvider";
+
     private readonly IConfigurationStore _store;
     private readonly IUserManager _userManager;
     private readonly AccountActivity _activity;
@@ -84,9 +87,9 @@ public sealed class PasswordEnrollment
         try
         {
             // A user the replaced User Management plugin moved onto its provider goes back to Jellyfin's own first, so
-            // the pass below treats them as any other user.
+            // the pass below treats them as any other user. Jellyfin has no provider under that id.
             var moved = false;
-            if (string.Equals(user.AuthenticationProviderId, UserManagement.Services.PasswordRuleAuthenticationProvider.Id, StringComparison.Ordinal))
+            if (string.Equals(user.AuthenticationProviderId, ReplacedProviderId, StringComparison.Ordinal))
             {
                 await SetProviderAsync(user, DefaultProviderId).ConfigureAwait(false);
                 user = _userManager.GetUserById(user.Id) ?? user;

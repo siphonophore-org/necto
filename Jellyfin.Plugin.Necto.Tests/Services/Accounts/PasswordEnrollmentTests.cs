@@ -31,14 +31,14 @@ public class PasswordEnrollmentTests
     /// <summary>
     /// A user the replaced User Management plugin left on its provider moves to Jellyfin's own provider, and onto
     /// Necto's when password rules hold for them.
-    /// True: they keep signing in after the older plugin is gone.
-    /// False: Jellyfin cannot find their provider and refuses every sign-in.
+    /// True: they sign in again, since Jellyfin has no provider under the older plugin's id.
+    /// False: Jellyfin refuses their every sign-in.
     /// </summary>
     [Fact]
     public async Task Reconcile_UserOnTheReplacedPluginsProvider_MovesOff()
     {
         const string Legacy = "Jellyfin.Plugin.UserManagement.Services.PasswordRuleAuthenticationProvider";
-        Assert.Equal(Legacy, Jellyfin.Plugin.UserManagement.Services.PasswordRuleAuthenticationProvider.Id);
+        Assert.Equal(Legacy, PasswordEnrollment.ReplacedProviderId);
         var plain = _users.Add("plain", provider: Legacy);
         var ruled = _users.Add("ruled", provider: Legacy);
         Enforce(ruled.Id);

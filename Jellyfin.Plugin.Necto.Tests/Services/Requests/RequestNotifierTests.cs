@@ -49,6 +49,27 @@ public class RequestNotifierTests
     }
 
     /// <summary>
+    /// A request's browser notification is the title alone over a few words that do not repeat it.
+    /// True: a phone shows Dune (2021) over Requested by viewer.
+    /// False: it would show the title twice, cut off before who asked.
+    /// </summary>
+    [Theory]
+    [InlineData(NotificationEvent.Created, "Requested by viewer.")]
+    [InlineData(NotificationEvent.Approved, "Approved.")]
+    [InlineData(NotificationEvent.Available, "In the library.")]
+    [InlineData(NotificationEvent.Declined, "Rejected.")]
+    public void RequestEvent_PushWords_AreTheTitleOverAShortLine(NotificationEvent what, string body)
+    {
+        var request = Dune();
+        request.UserName = "viewer";
+
+        var made = RequestNotifier.RequestEvent(what, request, Plain());
+
+        Assert.Equal("Dune (2021)", made.PushTitle);
+        Assert.Equal(body, made.PushBody);
+    }
+
+    /// <summary>
     /// A request's event opens the title in the library when it is there, and the title on the request page when not.
     /// True: a notification about a new request opens that title, not the request page's home.
     /// False: a notification would open a page that does not show the title.

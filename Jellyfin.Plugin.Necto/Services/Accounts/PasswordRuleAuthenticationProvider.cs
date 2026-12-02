@@ -64,7 +64,7 @@ public sealed class PasswordRuleAuthenticationProvider : IAuthenticationProvider
     }
 
     /// <inheritdoc />
-    public string Name => "Necto password rules";
+    public string Name => "Necto";
 
     /// <inheritdoc />
     public bool IsEnabled => true;

@@ -86,6 +86,26 @@ public static class NotificationMessages
     }
 
     /// <summary>
+    /// Gets the address a browser notification opens, from the server's root. A service worker reads a relative address
+    /// against its own scope, and an installed user page's scope is that page's folder, so the address leads with the
+    /// server's base URL.
+    /// </summary>
+    /// <param name="url">The event's address, relative to the server or absolute, or <c>null</c> for the web client.</param>
+    /// <param name="baseUrl">Jellyfin's base URL, empty or like <c>/jellyfin</c>.</param>
+    /// <returns>The address, such as <c>/requests/#/details?tmdb=603</c>, or the absolute one as given.</returns>
+    public static string PushLink(string? url, string? baseUrl)
+    {
+        var text = string.IsNullOrWhiteSpace(url) ? "web/" : url.Trim();
+        if (!text.StartsWith('/') && Uri.TryCreate(text, UriKind.Absolute, out _))
+        {
+            return text;
+        }
+
+        var root = (baseUrl ?? string.Empty).Trim().Trim('/');
+        return (root.Length == 0 ? "/" : "/" + root + "/") + text.TrimStart('/');
+    }
+
+    /// <summary>
     /// Writes an event as a Stolon message, with its placeholders, its color, its link, and its data.
     /// </summary>
     /// <param name="nectoEvent">The event.</param>
