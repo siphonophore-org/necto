@@ -205,6 +205,8 @@ public sealed partial class RequestNotifier
         {
             UserId = request.UserId == Guid.Empty ? null : request.UserId,
             Url = RequestLink(request),
+            PushTitle = values["title"],
+            PushBody = Fill(PushWording(what), values),
             Level = what switch
             {
                 NotificationEvent.Failed => NectoEventLevel.Error,
@@ -268,6 +270,22 @@ public sealed partial class RequestNotifier
         };
         return (ServerWording.Get(title), ServerWording.Get(message));
     }
+
+    /// <summary>Gets the template of an event's browser notification text, which sits under the title alone.</summary>
+    /// <param name="what">The event.</param>
+    /// <returns>The template, with <c>{name}</c> tokens.</returns>
+    internal static string PushWording(NotificationEvent what) => ServerWording.Get(what switch
+    {
+        NotificationEvent.Created => TranslationKeys.RequestsUpdateCreatedShort,
+        NotificationEvent.Approved => TranslationKeys.RequestsToastApproved,
+        NotificationEvent.Declined => TranslationKeys.RequestsUpdateDeclinedShort,
+        NotificationEvent.Available => TranslationKeys.RequestsUpdateAvailableShort,
+        NotificationEvent.Aging => TranslationKeys.RequestsUpdateAgingShort,
+        NotificationEvent.Expiring => TranslationKeys.RequestsUpdateExpiringShort,
+        NotificationEvent.IssueReported => TranslationKeys.RequestsUpdateIssueReportedShort,
+        NotificationEvent.IssueResolved => TranslationKeys.RequestsUpdateIssueResolvedShort,
+        _ => TranslationKeys.RequestsUpdateFailedShort
+    });
 
     /// <summary>
     /// Fills a template's <c>{name}</c> tokens, leaving unknown ones out, and tidies the spaces an empty value leaves.
@@ -475,6 +493,8 @@ public sealed partial class RequestNotifier
         {
             UserId = first is { } reporterId && reporterId != Guid.Empty ? reporterId : null,
             Url = "issues/#/item?id=" + issue.ItemId.ToString("N", CultureInfo.InvariantCulture),
+            PushTitle = values["title"],
+            PushBody = Fill(PushWording(what), values),
             Level = what == NotificationEvent.IssueReported ? NectoEventLevel.Warning : NectoEventLevel.Info,
             Data = data,
             Values = values,

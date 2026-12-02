@@ -36,6 +36,21 @@ public class NotificationMessagesTests
     }
 
     /// <summary>
+    /// A browser notification opens its page from the server's root, behind Jellyfin's base URL.
+    /// True: the request page installed as an app opens /requests/#/details, not /requests/requests/#/details.
+    /// False: a tap opens an address under the app's own folder, which is no page.
+    /// </summary>
+    [Theory]
+    [InlineData("requests/#/details?tmdb=603", "", "/requests/#/details?tmdb=603")]
+    [InlineData("requests/#/details?name=Dune:+Part+Two", "", "/requests/#/details?name=Dune:+Part+Two")]
+    [InlineData("web/#/details?id=1", "/jellyfin", "/jellyfin/web/#/details?id=1")]
+    [InlineData("/issues/#/item?id=1", "jellyfin/", "/jellyfin/issues/#/item?id=1")]
+    [InlineData(null, "", "/web/")]
+    [InlineData("https://example.com/a", "/jellyfin", "https://example.com/a")]
+    public void PushLink_StartsAtTheServersRoot(string? url, string baseUrl, string expected)
+        => Assert.Equal(expected, NotificationMessages.PushLink(url, baseUrl));
+
+    /// <summary>
     /// The message carries the event's words as placeholders, its level's color, its key, and its data.
     /// True: Discord escapes the event's text, and a webhook gets the event's key and data.
     /// False: an event's text could break a post, or a webhook could not tell events apart.

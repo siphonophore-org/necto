@@ -8,6 +8,7 @@ using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.Notifications;
 using Jellyfin.Plugin.Necto.Services.Configuration;
+using MediaBrowser.Common.Net;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.DependencyInjection;
@@ -252,18 +253,20 @@ public sealed class Notifier : INotifier
 
     private async Task<NotificationResult> PushAsync(NotificationSettings settings, NectoEvent nectoEvent, string name, DateTimeOffset now, IReadOnlyList<Guid> recipients, string? language, CancellationToken cancellationToken)
     {
-        var message = NotificationMessages.Build(nectoEvent, settings, name, now, StolonTranslations.ServerLanguage(_serverConfig));
-
-        // A browser opens a relative address against the worker's scope, which is the server's root.
-        message.LinkUrl = nectoEvent.Url ?? message.LinkUrl;
-        foreach (var id in recipients)
-        {
-            message.Recipients.Add(id);
-        }
-
         if (!recipients.Any(HasBrowsers))
         {
             return new NotificationResult(false, StolonTranslations.Get(TranslationKeys.NotificationsResultNoBrowsers, language));
+        }
+
+        var message = NotificationMessages.Build(nectoEvent, settings, name, now, StolonTranslations.ServerLanguage(_serverConfig));
+
+        // A browser opens the address on the server it got the notification from, whatever public address is set.
+        message.LinkUrl = NotificationMessages.PushLink(nectoEvent.Url, _serverConfig.GetNetworkConfiguration().BaseUrl);
+        message.Values["title"] = string.IsNullOrWhiteSpace(nectoEvent.PushTitle) ? message.Values["title"] : nectoEvent.PushTitle;
+        message.Values["body"] = nectoEvent.PushBody ?? message.Values["body"];
+        foreach (var id in recipients)
+        {
+            message.Recipients.Add(id);
         }
 
         var result = await _stolon.SendAsync(new NotifyDestination { Id = NotificationRouter.BrowsersId, Channel = NotifyChannel.WebPush }, message, cancellationToken).ConfigureAwait(false);

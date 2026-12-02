@@ -53,6 +53,12 @@ public sealed record NectoEvent(string Key, string Title, string Body)
     /// <summary>Gets the tag a browser notification replaces an older one with, such as one request's, or <c>null</c> for the event's key.</summary>
     public string? Tag { get; init; }
 
+    /// <summary>Gets the title a browser notification shows in place of <see cref="Title"/>, such as the requested title alone, or <c>null</c>.</summary>
+    public string? PushTitle { get; init; }
+
+    /// <summary>Gets the text a browser notification shows in place of <see cref="Body"/>, a few words that do not repeat its title, or <c>null</c>.</summary>
+    public string? PushBody { get; init; }
+
     /// <summary>Gets what the event is about, such as one request, so held Jellyfin messages about it can be dropped once it is gone.</summary>
     public string? Subject { get; init; }
 }

@@ -125,7 +125,7 @@ Each request and issue event has its own embed color. Every other event takes it
 
 ## Browser Notifications
 
-Necto makes its VAPID key pair the first time a page needs it, and keeps the private key encrypted in the Notifications secrets file. In a browser, every user page registers one service worker, `Notifications/Push/Worker.js`, at the server's root, so a browser keeps one subscription for all of them. The request page installed as an app keeps its own worker, since a phone ties notifications to the installed app. A user page shows **Turn on notifications** while the browser can take them, and **Turn off notifications** once it has. Each user keeps up to 10 browsers, and a new one replaces their oldest. A user may turn notifications on 20 times an hour, and past that the server answers `429` with "Too many tries to turn on notifications. Try again later."
+Necto makes its VAPID key pair the first time a page needs it, and keeps the private key encrypted in the Notifications secrets file. In a browser, every user page registers one service worker, `Notifications/Push/Worker.js`, at the server's root, so a browser keeps one subscription for all of them. The request page installed as an app keeps its own worker, since a phone ties notifications to the installed app. A notification opens its page from the server's root, behind Jellyfin's base URL, whichever worker shows it. A user page shows **Turn on notifications** while the browser can take them, and **Turn off notifications** once it has. Each user keeps up to 10 browsers, and a new one replaces their oldest. A user may turn notifications on 20 times an hour, and past that the server answers `429` with "Too many tries to turn on notifications. Try again later."
 
 A request's or an issue's notification shows its poster, and a newer one about the same request or issue replaces the older one on a device. Other events replace the last one of the same kind.
 
@@ -142,6 +142,7 @@ A tool sends each event through `INotifier.SendAsync` as a `NectoEvent`: its key
 * `Values` holds placeholders only a custom body reads, which a built webhook post leaves out.
 * `Fields` holds what a post carries, each shown as the channel's switches allow.
 * `Anonymous` is the event told without naming its user, which a channel with **Requester or reporter** off sends.
+* `PushTitle` and `PushBody` are the words a browser notification shows in place of the title and text, such as a request's title over "Requested by Jane."
 * `Tag` replaces an older browser notification with the same tag, and `Subject` lets held Jellyfin messages about one thing be dropped once it is gone.
 
 A test checks that every key a tool sends is in a list, so no event is left out of the pickers.

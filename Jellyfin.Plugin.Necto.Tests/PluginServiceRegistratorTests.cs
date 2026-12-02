@@ -123,18 +123,14 @@ public class PluginServiceRegistratorTests
     }
 
     /// <summary>
-    /// The provider that answers for the replaced User Management plugin is registered beside Necto's own.
-    /// True: Jellyfin finds a provider for users the older plugin left on its provider.
-    /// False: it refuses their every sign-in.
+    /// Necto registers one authentication provider, its own.
+    /// True: Jellyfin's provider list shows Necto once.
+    /// False: the list shows the same name twice.
     /// </summary>
     [Fact]
-    public void RegisterServices_AddsTheReplacedPluginsProvider()
+    public void RegisterServices_AddsOneAuthenticationProvider()
     {
-        var providers = Registered()
-            .Where(d => d.ServiceType == typeof(MediaBrowser.Controller.Authentication.IAuthenticationProvider))
-            .Select(d => d.ImplementationType?.FullName)
-            .ToList();
-        Assert.Contains("Jellyfin.Plugin.UserManagement.Services.PasswordRuleAuthenticationProvider", providers);
-        Assert.Contains(typeof(Jellyfin.Plugin.Necto.Services.Accounts.PasswordRuleAuthenticationProvider).FullName, providers);
+        var provider = Assert.Single(Registered(), d => d.ServiceType == typeof(MediaBrowser.Controller.Authentication.IAuthenticationProvider));
+        Assert.Equal(typeof(Jellyfin.Plugin.Necto.Services.Accounts.PasswordRuleAuthenticationProvider), provider.ImplementationType);
     }
 }
