@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Services.CustomPages;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Model.Tasks;
@@ -48,6 +49,9 @@ public sealed class StoreRetentionTask : PluginScheduledTask
 
     /// <inheritdoc />
     public override string Category => TaskGroups.Maintenance;
+
+    /// <inheritdoc />
+    public override bool IsHidden => !ToolSwitches.IsOn(ToolSwitches.Pages);
 
     /// <inheritdoc />
     public override Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)

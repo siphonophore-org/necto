@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Siphonophore.Stolon;
 using MediaBrowser.Model.Tasks;
+using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Services.Requests;
 
 namespace Jellyfin.Plugin.Necto.Tasks.Requests;
@@ -36,6 +37,9 @@ public class SweepRequestsTask : PluginScheduledTask
 
     /// <inheritdoc />
     public override string Category => TaskGroups.Library;
+
+    /// <inheritdoc />
+    public override bool IsHidden => !ToolSwitches.IsOn(ToolSwitches.Requests);
 
     /// <inheritdoc />
     public override async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)

@@ -60,6 +60,9 @@ public sealed class CertificateRenewalTask : PluginScheduledTask
     public override string Category => TaskGroups.Application;
 
     /// <inheritdoc />
+    public override bool IsHidden => !ToolSwitches.IsOn(ToolSwitches.Proxy);
+
+    /// <inheritdoc />
     public override async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(progress);

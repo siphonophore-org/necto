@@ -302,7 +302,7 @@ The description under **Country rule** says what the picked rule does and, for *
 | :--- | :--- | :--- |
 | **Renew certificates** | Daily at 03:00 | Asks Let's Encrypt for certificates that are missing or within 30 days of expiry, reloads files, and warns two weeks before a certificate expires. |
 | **Check outside access** | Every hour | Runs the outside check and logs when access is lost and when it returns. |
-| **Update location database** | Weekly | Downloads the newest location database. |
+| **Update location database** | Weekly | Downloads the newest location database. It is listed while **Proxy** or **VPN** is on. |
 
 ## Notifications
 

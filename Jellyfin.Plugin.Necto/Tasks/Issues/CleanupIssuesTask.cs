@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Services.Issues;
 using Jellyfin.Plugin.Necto.Services.Requests;
 using MediaBrowser.Model.Tasks;
@@ -37,6 +38,9 @@ public class CleanupIssuesTask : PluginScheduledTask
 
     /// <inheritdoc />
     public override string Category => TaskGroups.Maintenance;
+
+    /// <inheritdoc />
+    public override bool IsHidden => !ToolSwitches.IsOn(ToolSwitches.Issues);
 
     /// <inheritdoc />
     public override Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)

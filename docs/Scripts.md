@@ -131,6 +131,7 @@ Every playback trigger carries the user, session, and item, plus `ACTIVE_STREAMS
 * A new script's task starts with no triggers. Add one under **Scheduled Tasks**.
 * An imported script with a schedule of its own starts its task on that schedule: every so many minutes, daily, or on the chosen days at the chosen time. Jellyfin has no monthly trigger, so a script that runs monthly starts with no trigger and needs one set.
 * Removing the script, or picking another kind of trigger for it, hides and disables the task at once and removes the files Jellyfin kept for it. Jellyfin only drops the task itself when the server restarts.
+* Turning **Scripts** off hides every script's task until it is on again.
 
 The script's conditions still apply to each run, and its steps and the history see the event as **On a schedule**. A webhook's runs show as **Webhook received**.
 

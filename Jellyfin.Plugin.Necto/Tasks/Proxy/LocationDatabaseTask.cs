@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Siphonophore.Stolon;
 using MediaBrowser.Model.Tasks;
+using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.Ddns;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
@@ -44,6 +45,9 @@ public sealed class LocationDatabaseTask : PluginScheduledTask
 
     /// <inheritdoc />
     public override string Category => TaskGroups.Application;
+
+    /// <inheritdoc />
+    public override bool IsHidden => !ToolSwitches.IsOn(ToolSwitches.Proxy) && !ToolSwitches.IsOn(ToolSwitches.WireGuard);
 
     /// <inheritdoc />
     public override async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)

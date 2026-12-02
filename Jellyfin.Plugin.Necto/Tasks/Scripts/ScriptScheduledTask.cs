@@ -40,9 +40,9 @@ public abstract class ScriptScheduledTask : IScheduledTask, IConfigurableSchedul
 
     /// <summary>
     /// Gets a value indicating whether the task is left out of the dashboard: its script was deleted or is no
-    /// longer scheduled. The server cannot drop a task until it restarts, so until then it is hidden.
+    /// longer scheduled, or Scripts is off. The server cannot drop a task until it restarts, so until then it is hidden.
     /// </summary>
-    public bool IsHidden => Scheduled() is null;
+    public bool IsHidden => Scheduled() is null || !ToolSwitches.IsOn(ToolSwitches.Scripts);
 
     /// <summary>Gets a value indicating whether the task's own triggers may start it: only while its script is enabled.</summary>
     public bool IsEnabled => Scheduled() is { Enabled: true };

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Services.Storage;
 using Siphonophore.Stolon;
 using MediaBrowser.Controller.Configuration;
@@ -43,6 +44,9 @@ public sealed class CheckStorageTask : PluginScheduledTask
 
     /// <inheritdoc />
     public override string Category => TaskGroups.Application;
+
+    /// <inheritdoc />
+    public override bool IsHidden => !ToolSwitches.IsOn(ToolSwitches.Storage);
 
     /// <inheritdoc />
     public override async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)

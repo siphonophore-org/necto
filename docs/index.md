@@ -17,7 +17,7 @@ Dashboard, Groups, Notifications, Settings, and Troubleshooting are always on. E
 
 While a tool is off, it leaves the sidebar, its card leaves the Dashboard, and its section leaves the group editor and Troubleshooting. Its user pages show Jellyfin's not found page, which goes back to Jellyfin after a few seconds, and its routes, scheduled tasks, and background work do nothing. Turning it off deletes nothing, so turning it on again finds everything as it was.
 
-Necto's scheduled tasks sit in Jellyfin's own groups under **Dashboard > Scheduled Tasks**. **Application** holds **Update DDNS**, **Renew certificates**, **Check outside access**, **Update location database**, and **Check storage**. **Library** holds the request tasks that follow titles into the library, and **Maintenance** holds the tasks that clean up, expire, and apply rules. A script's own task sits under **Scripts**.
+Necto's scheduled tasks sit in Jellyfin's own groups under **Dashboard > Scheduled Tasks**. **Application** holds **Update DDNS**, **Renew certificates**, **Check outside access**, **Update location database**, and **Check storage**. **Library** holds the request tasks that follow titles into the library, and **Maintenance** holds the tasks that clean up, expire, and apply rules. A script's own task sits under **Scripts**. A tool's tasks are listed only while the tool is on, and come and go with it without a restart.
 
 | Tool | While it is off |
 | :--- | :--- |
