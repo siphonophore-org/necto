@@ -39,10 +39,12 @@ public class StorageController : ControllerBase
     /// <summary>
     /// Gets what formatting offers on this server: the file systems and where a new disk is mounted.
     /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The options.</returns>
     [HttpGet("Format")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public ActionResult<FormatOptions> GetFormatOptions() => Ok(_formatting.Options);
+    public async Task<ActionResult<FormatOptions>> GetFormatOptions(CancellationToken cancellationToken)
+        => Ok(await _formatting.OptionsAsync(cancellationToken).ConfigureAwait(false));
 
     /// <summary>
     /// Formats an unformatted disk, mounts it, and adds it to a library when one is named. Erases the disk.

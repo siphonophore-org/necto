@@ -97,7 +97,23 @@ public sealed class ScanGuard : IHostedService
         return blockers;
     }
 
-    private void OnTaskExecuting(object? sender, GenericEventArgs<IScheduledTaskWorker> e) => Guard(e.Argument);
+    private void OnTaskExecuting(object? sender, GenericEventArgs<IScheduledTaskWorker> e)
+    {
+        if (e?.Argument is not { } worker)
+        {
+            return;
+        }
+
+        // The task manager raises this on its own thread, so a failure here is logged and the task left to run.
+        try
+        {
+            Guard(worker);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not check the disks before {Task} started", worker.ScheduledTask?.Key);
+        }
+    }
 
     // The task manager waits for this handler before the scan begins, so the check runs to completion here.
     private IReadOnlyList<DiskInfo> CurrentDisks()

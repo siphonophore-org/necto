@@ -12,16 +12,16 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
 /// <summary>
-/// Keeps the request page's home rows ready. On start it reads the stored rows, and Radarr's and Sonarr's libraries as
-/// last read, from the cache folder. A few seconds later it reads the library into memory and, while the stored rows
-/// are current, the rows once as an administrator would see them, so the first visit doesn't pay for a first read.
-/// About 30 seconds after start it stores the rows and libraries afresh when they're missing, over a day old or (the
-/// rows) in another language. The daily task stores them afresh after that. Then, while the page is in
-/// use (within SearchService.InUseFor of its last use), every eight minutes it reads Radarr's and Sonarr's whole
-/// libraries and the rows (from the stored copy while it's current), before what was read last time goes stale. So
-/// opening the page never waits on TMDb or on Radarr and Sonarr. Nobody using the page, their libraries are read only
-/// by the daily task. The first use after that is marked from the copy kept, and has them read again straight away,
-/// without waiting for it.
+/// Keeps the request page's home rows ready. Nothing runs while Requests is off. A few seconds after start, or once
+/// Requests is turned on, it reads the stored rows, and Radarr's and Sonarr's libraries as last read, from the cache
+/// folder, then reads the library into memory and, while the stored rows are current, the rows once as an
+/// administrator would see them, so the first visit doesn't pay for a first read. About 30 seconds after that it
+/// stores the rows and libraries afresh when they're missing, over a day old or (the rows) in another language. The
+/// daily task stores them afresh after that. Then, while the page is in use (within SearchService.InUseFor of its last
+/// use), every eight minutes it reads Radarr's and Sonarr's whole libraries and the rows (from the stored copy while
+/// it's current), before what was read last time goes stale. So opening the page never waits on TMDb or on Radarr and
+/// Sonarr. Nobody using the page, their libraries are read only by the daily task. The first use after that is marked
+/// from the copy kept, and has them read again straight away, without waiting for it.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton, ServiceType = typeof(IHostedService))]
 public sealed class DiscoveryWarmer : IHostedService, IDisposable
@@ -73,9 +73,6 @@ public sealed class DiscoveryWarmer : IHostedService, IDisposable
     /// <inheritdoc />
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        // The stored rows, at once, so the page has them from the first visit after a restart.
-        _tmdb.LoadStore();
-        _arr.LoadLibraries();
         _loop = RunAsync(_stopping.Token);
         return Task.CompletedTask;
     }
@@ -98,6 +95,11 @@ public sealed class DiscoveryWarmer : IHostedService, IDisposable
         try
         {
             await Task.Delay(_primeAfter, stopping).ConfigureAwait(false);
+            await WaitForRequestsAsync(stopping).ConfigureAwait(false);
+
+            // The stored rows, so the page has them from the first visit after a restart.
+            _tmdb.LoadStore();
+            _arr.LoadLibraries();
 
             // The library, read into memory ahead of the first visit, which would otherwise match every title it lists
             // through the database while this is read.
@@ -155,6 +157,27 @@ public sealed class DiscoveryWarmer : IHostedService, IDisposable
         catch (OperationCanceledException)
         {
             // Stopping.
+        }
+    }
+
+    /// <summary>
+    /// Waits until Requests is on, checking again every round and at the request page's first use after a quiet spell.
+    /// </summary>
+    /// <param name="stopping">Ends the wait when the server stops.</param>
+    /// <returns>A task that completes once Requests is on.</returns>
+    internal async Task WaitForRequestsAsync(CancellationToken stopping)
+    {
+        while (true)
+        {
+            // Taken before looking at the switch, so a use in between still wakes the wait below.
+            var woken = _search.Woken;
+            if (RequestService.Enabled)
+            {
+                return;
+            }
+
+            await Task.WhenAny(Task.Delay(_every, stopping), woken).ConfigureAwait(false);
+            stopping.ThrowIfCancellationRequested();
         }
     }
 

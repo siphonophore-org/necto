@@ -34,6 +34,18 @@ public partial class LibraryMatcher
     /// <summary>Gets a value indicating whether the library has been read into memory.</summary>
     internal bool Indexed => Volatile.Read(ref _indexState) == 2;
 
+    /// <summary>Gets how many movies, shows, artists and albums are kept in memory.</summary>
+    internal int IndexCount
+    {
+        get
+        {
+            lock (_indexLock)
+            {
+                return _index.Count;
+            }
+        }
+    }
+
     // What a match or who may see an item depends on: its names, year, ids, ratings, tags and where it is. An update
     // that changes none of it (as scans, image and metadata refreshes mostly are) changes nothing kept.
     private static string Shape(BaseItem item)
@@ -83,6 +95,13 @@ public partial class LibraryMatcher
         // Read under the lock, so two updates to one item at once can't keep the older.
         lock (_indexLock)
         {
+            // Nothing is kept before the library is first read, which reads every item as it is then. So a server that
+            // never uses Requests keeps nothing as its library changes.
+            if (_indexState == 0)
+            {
+                return true;
+            }
+
             var shape = Shape(item);
             if (_index.TryGetValue(item.Id, out var was) && string.Equals(was.Shape, shape, StringComparison.Ordinal))
             {
@@ -202,6 +221,9 @@ public partial class LibraryMatcher
             Interlocked.Exchange(ref _indexFailedTicks, DateTime.UtcNow.Ticks);
             lock (_indexLock)
             {
+                // Read again whole next time, since nothing is kept up to date until then.
+                _index.Clear();
+                _byKey.Clear();
                 _goneWhileReading.Clear();
                 _indexState = 0;
             }

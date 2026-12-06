@@ -88,6 +88,27 @@ public class ScanGuardTests
         Assert.Equal(0, Count(harness.TaskCalls, "Cancel"));
     }
 
+    /// <summary>
+    /// A failure while guarding a scan never escapes into the task manager's own event.
+    /// True: the scan guard logs the failure and Jellyfin starts the task as it would anyway.
+    /// False: the exception surfaces inside Jellyfin's task start and can break the scan or the server's task runner.
+    /// </summary>
+    [Fact]
+    public async Task OnTaskExecuting_GuardThrows_ReturnsWithoutThrowing()
+    {
+        using var harness = new Harness();
+        harness.Mounts.Mounted = false;
+        await harness.Storage.CheckAsync(default);
+        harness.TaskCalls.Answer("Cancel", _ => throw new IOException("task manager failed"));
+        await harness.Guard.StartAsync(default);
+        var handler = (EventHandler<Jellyfin.Data.Events.GenericEventArgs<IScheduledTaskWorker>>)harness.TaskCalls.Calls.Single(c => c.Name == "add_TaskExecuting").Args[0]!;
+
+        var raised = Record.Exception(() => handler(harness.Tasks, new Jellyfin.Data.Events.GenericEventArgs<IScheduledTaskWorker>(Worker(ScanGuard.LibraryScanKey))));
+
+        Assert.Null(raised);
+        await harness.Guard.StopAsync(default);
+    }
+
     private static IScheduledTaskWorker Worker(string key)
     {
         var (task, taskStub) = InterfaceStub.Create<IScheduledTask>();

@@ -186,6 +186,26 @@ public sealed class FormatTests : IDisposable
         Assert.True(erased.Formatted);
     }
 
+    /// <summary>
+    /// Asking which file systems can be made never holds the caller's thread while the system answers.
+    /// True: the page's request waits without a thread blocked, and gets the file systems once they come.
+    /// False: a slow disk service would hold one of Jellyfin's request threads for as long as it took.
+    /// </summary>
+    [Fact]
+    public async Task OptionsAsync_SlowSystem_DoesNotBlockTheCaller()
+    {
+        using var answering = new ManualResetEventSlim(false);
+        _formatter.Answering = answering;
+        using var formatting = Build(out _);
+
+        var options = formatting.OptionsAsync(CancellationToken.None);
+        var waited = options.IsCompleted;
+        answering.Set();
+
+        Assert.False(waited);
+        Assert.Equal(new[] { "ext4", "xfs" }, (await options.WaitAsync(TimeSpan.FromSeconds(30))).FileSystems);
+    }
+
     private DiskFormatting Build(out FakeActivity log)
     {
         var activity = TestServices.Activity(out log);

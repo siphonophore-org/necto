@@ -15,6 +15,9 @@ namespace Jellyfin.Plugin.Necto.Services.Scripts;
 /// </summary>
 public class ForEachExpander
 {
+    // How many items are read from the library at once.
+    private const int PageSize = 500;
+
     private readonly ILibraryManager _libraryManager;
     private readonly IUserManager _userManager;
     private readonly IUserDataManager _userDataManager;
@@ -65,12 +68,7 @@ public class ForEachExpander
             return matches;
         }
 
-        var items = _libraryManager.GetItemList(new InternalItemsQuery
-        {
-            IncludeItemTypes = script.ItemKinds.ToArray(),
-            Recursive = true,
-            IsVirtualItem = false
-        });
+        var items = ItemsOf(script);
 
         // Play state is read from every user, so it is looked up before matching only when a condition needs it,
         // and otherwise just for the items that matched.
@@ -102,6 +100,35 @@ public class ForEachExpander
         }
 
         return matches;
+    }
+
+    // The script's items, in the library's order, read a page at a time as the caller goes through them. Only the ids
+    // are read whole, so a script that finds its items early never reads the rest of the library.
+    private IEnumerable<BaseItem> ItemsOf(ScriptDefinition script)
+    {
+        var ids = _libraryManager.GetItemIds(new InternalItemsQuery
+        {
+            IncludeItemTypes = script.ItemKinds.ToArray(),
+            Recursive = true,
+            IsVirtualItem = false
+        });
+
+        foreach (var page in ids.Chunk(PageSize))
+        {
+            var read = new Dictionary<Guid, BaseItem>();
+            foreach (var item in _libraryManager.GetItemList(new InternalItemsQuery { ItemIds = page }))
+            {
+                read.TryAdd(item.Id, item);
+            }
+
+            foreach (var id in page)
+            {
+                if (read.TryGetValue(id, out var item))
+                {
+                    yield return item;
+                }
+            }
+        }
     }
 
     private List<EventContext> Users(ScriptDefinition script, EventContext context, int limit)

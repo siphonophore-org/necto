@@ -65,7 +65,10 @@ public sealed class DiskFormatting : IDisposable
     /// <summary>
     /// Gets what formatting offers on this server.
     /// </summary>
-    public FormatOptions Options => new() { FileSystems = _formatter.FileSystems, MountRoot = _formatter.MountRoot, DashesForSpaces = _formatter.DashesForSpaces };
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The file systems, none when the system did not answer in time, and where a new disk is mounted.</returns>
+    public async Task<FormatOptions> OptionsAsync(CancellationToken cancellationToken)
+        => new() { FileSystems = await FileSystemsAsync(cancellationToken).ConfigureAwait(false), MountRoot = _formatter.MountRoot, DashesForSpaces = _formatter.DashesForSpaces };
 
     /// <summary>
     /// Formats a disk and mounts it, then adds it to a library when one is named.
@@ -83,7 +86,7 @@ public sealed class DiskFormatting : IDisposable
             return new FormatOutcome(false, ErrorKey: "ErrorFormatName");
         }
 
-        if (!_formatter.FileSystems.Contains(request.FileSystem, StringComparer.Ordinal))
+        if (!(await FileSystemsAsync(cancellationToken).ConfigureAwait(false)).Contains(request.FileSystem, StringComparer.Ordinal))
         {
             return new FormatOutcome(false, ErrorKey: "ErrorFormatFileSystem");
         }
@@ -168,6 +171,14 @@ public sealed class DiskFormatting : IDisposable
 
     /// <inheritdoc />
     public void Dispose() => _gate.Dispose();
+
+    // Asking may wait on the system's disk service, so it runs off the caller's thread and stops waiting after the
+    // probe's time limit.
+    private async Task<IReadOnlyList<string>> FileSystemsAsync(CancellationToken cancellationToken)
+    {
+        var asked = await _probe.RunAsync("filesystems", () => _formatter.FileSystems, StorageService.ProbeTimeout, cancellationToken).ConfigureAwait(false);
+        return asked.Value ?? Array.Empty<string>();
+    }
 
     // The mount points of the disks the libraries use, from the last check, missing ones included.
     private HashSet<string> LibraryMountPoints()

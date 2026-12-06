@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using Jellyfin.Data;
 using Jellyfin.Data.Enums;
+using Jellyfin.Data.Events;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
 using MediaBrowser.Controller.Entities;
@@ -14,6 +15,7 @@ using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
@@ -21,9 +23,10 @@ namespace Jellyfin.Plugin.Necto.Services.Requests;
 /// Finds the library movie or show a set of provider ids belongs to.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton)]
-public partial class LibraryMatcher
+public sealed partial class LibraryMatcher : IDisposable
 {
     private readonly ILibraryManager _libraryManager;
+    private readonly IUserManager _userManager;
     private readonly Microsoft.Extensions.Logging.ILogger<LibraryMatcher>? _logger;
 
     /// <summary>
@@ -38,20 +41,28 @@ public partial class LibraryMatcher
         ArgumentNullException.ThrowIfNull(userManager);
         _logger = logger;
         _libraryManager = libraryManager;
+        _userManager = userManager;
 
         // A user's library access or parental rating changing changes what they may see, so what was kept per viewer
         // is forgotten.
-        userManager.OnUserUpdated += (_, _) =>
-        {
-            _seenPeople.Clear();
-            _visible.Clear();
-        };
+        _userManager.OnUserUpdated += OnUserUpdated;
 
         // What's kept is forgotten as the library changes, only as far as the change can matter: scans, image and
         // trickplay tasks update items constantly, and most of them can't change a match.
-        _libraryManager.ItemAdded += (_, e) => OnLibraryChanged(e.Item, comeOrGone: true);
-        _libraryManager.ItemRemoved += (_, e) => OnLibraryChanged(e.Item, comeOrGone: true, gone: true);
-        _libraryManager.ItemUpdated += (_, e) => OnLibraryChanged(e.Item, comeOrGone: false);
+        _libraryManager.ItemAdded += OnItemAdded;
+        _libraryManager.ItemRemoved += OnItemRemoved;
+        _libraryManager.ItemUpdated += OnItemUpdated;
+    }
+
+    /// <summary>
+    /// Stops following the users and the library.
+    /// </summary>
+    public void Dispose()
+    {
+        _userManager.OnUserUpdated -= OnUserUpdated;
+        _libraryManager.ItemAdded -= OnItemAdded;
+        _libraryManager.ItemRemoved -= OnItemRemoved;
+        _libraryManager.ItemUpdated -= OnItemUpdated;
     }
 
     // Each show's episodes by season, as last counted.
@@ -63,6 +74,36 @@ public partial class LibraryMatcher
 
     // Who may see what, as last decided, shared by every item the answer can't differ for (see VisibilityKey).
     private static readonly ConcurrentDictionary<string, (DateTime AtUtc, bool Visible)> _visible = new(StringComparer.Ordinal);
+
+    private void OnUserUpdated(object? sender, GenericEventArgs<User> e)
+    {
+        _seenPeople.Clear();
+        _visible.Clear();
+    }
+
+    private void OnItemAdded(object? sender, ItemChangeEventArgs e) => OnLibraryEvent(e, comeOrGone: true, gone: false);
+
+    private void OnItemRemoved(object? sender, ItemChangeEventArgs e) => OnLibraryEvent(e, comeOrGone: true, gone: true);
+
+    private void OnItemUpdated(object? sender, ItemChangeEventArgs e) => OnLibraryEvent(e, comeOrGone: false, gone: false);
+
+    // Jellyfin raises these on its own thread for every item a scan touches, so a failure is logged and contained.
+    private void OnLibraryEvent(ItemChangeEventArgs e, bool comeOrGone, bool gone)
+    {
+        if (e?.Item is not { } item)
+        {
+            return;
+        }
+
+        try
+        {
+            OnLibraryChanged(item, comeOrGone, gone);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Could not follow a library change to {Item} for request matching", item.Id);
+        }
+    }
 
     // A movie or show changing may change a match. A show, season or episode changing changes that show's counts.
     // Any of them may change who appears in what a viewer may see.

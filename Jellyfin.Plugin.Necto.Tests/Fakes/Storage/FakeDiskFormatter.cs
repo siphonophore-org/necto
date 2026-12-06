@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Jellyfin.Plugin.Necto.Services.Storage;
 
 namespace Jellyfin.Plugin.Necto.Tests.Fakes.Storage;
@@ -9,8 +10,22 @@ namespace Jellyfin.Plugin.Necto.Tests.Fakes.Storage;
 /// </summary>
 public sealed class FakeDiskFormatter : IDiskFormatter
 {
+    private IReadOnlyList<string> _fileSystems = Array.Empty<string>();
+
     /// <inheritdoc />
-    public IReadOnlyList<string> FileSystems { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<string> FileSystems
+    {
+        get
+        {
+            Answering?.Wait();
+            return _fileSystems;
+        }
+
+        set => _fileSystems = value;
+    }
+
+    /// <summary>Gets or sets a signal the file systems wait for before they answer, as a system disk service slow to answer.</summary>
+    public ManualResetEventSlim? Answering { get; set; }
 
     /// <inheritdoc />
     public string? MountRoot { get; set; }

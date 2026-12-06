@@ -253,6 +253,84 @@ public class LibraryMatcherTests
         Assert.DoesNotContain(_queries, q => q.IsFavorite == true);
     }
 
+    /// <summary>
+    /// Library changes keep nothing in memory before the library is first read.
+    /// True: a server that never uses Requests holds nothing for it however often its library changes.
+    /// False: every movie and show a scan touches would be kept in memory, Requests on or not.
+    /// </summary>
+    [Fact]
+    public void OnItemUpdated_BeforeTheFirstRead_KeepsNothing()
+    {
+        var (library, stub) = Library();
+        using var matcher = new LibraryMatcher(library, InterfaceStub.Of<IUserDataManager>(), InterfaceStub.Of<IUserManager>());
+        var movie = AddMovie("Dune");
+
+        Raise(stub, "add_ItemUpdated", new ItemChangeEventArgs { Item = movie });
+        Raise(stub, "add_ItemAdded", new ItemChangeEventArgs { Item = AddMovie("Arrival") });
+
+        Assert.Equal(0, matcher.IndexCount);
+        matcher.WarmIndex();
+        Assert.True(SpinWait.SpinUntil(() => matcher.Indexed, TimeSpan.FromSeconds(30)));
+        Assert.Equal(2, matcher.IndexCount);
+    }
+
+    /// <summary>
+    /// A library change the matcher cannot follow never escapes into Jellyfin's own event.
+    /// True: a scan carries on, and the change is logged.
+    /// False: an exception would surface inside Jellyfin's library update for every such item.
+    /// </summary>
+    [Fact]
+    public void OnItemUpdated_ItemThatCannotBeRead_DoesNotThrow()
+    {
+        var (library, stub) = Library();
+        using var matcher = new LibraryMatcher(library, InterfaceStub.Of<IUserDataManager>(), InterfaceStub.Of<IUserManager>());
+        matcher.WarmIndex();
+        Assert.True(SpinWait.SpinUntil(() => matcher.Indexed, TimeSpan.FromSeconds(30)));
+        var broken = new Movie { Id = Guid.NewGuid(), Name = "Broken", ProviderIds = null! };
+
+        var raised = Record.Exception(() => Raise(stub, "add_ItemUpdated", new ItemChangeEventArgs { Item = broken }));
+
+        Assert.Null(raised);
+    }
+
+    /// <summary>
+    /// Disposing stops following the users and the library.
+    /// True: nothing of the matcher runs on Jellyfin's events after the server stops it.
+    /// False: its handlers would keep it alive and run after it stopped.
+    /// </summary>
+    [Fact]
+    public void Dispose_Always_Unsubscribes()
+    {
+        var (library, stub) = Library();
+        var (users, userStub) = InterfaceStub.Create<IUserManager>();
+        var matcher = new LibraryMatcher(library, InterfaceStub.Of<IUserDataManager>(), users);
+
+        matcher.Dispose();
+
+        foreach (var name in new[] { "ItemAdded", "ItemRemoved", "ItemUpdated" })
+        {
+            Assert.Equal(Handler(stub, "add_" + name), Handler(stub, "remove_" + name));
+        }
+
+        Assert.Equal(Handler(userStub, "add_OnUserUpdated"), Handler(userStub, "remove_OnUserUpdated"));
+    }
+
+    // A library that answers as the shared one, recording each subscription.
+    private (ILibraryManager Library, InterfaceStub Stub) Library()
+    {
+        var (library, stub) = InterfaceStub.Create<ILibraryManager>();
+        stub.AnswersEmpty = true;
+        stub.Answer("GetItemById", a => a[0] is Guid id ? _items.FirstOrDefault(i => i.Id == id) : null);
+        stub.Answer("GetItemList", a => Answer((InternalItemsQuery)a[0]!));
+        return (library, stub);
+    }
+
+    private static Delegate Handler(InterfaceStub stub, string member)
+        => (Delegate)stub.Calls.Single(c => c.Name == member).Args[0]!;
+
+    private static void Raise(InterfaceStub stub, string member, ItemChangeEventArgs e)
+        => ((EventHandler<ItemChangeEventArgs>)Handler(stub, member))(null, e);
+
     // The library as Jellyfin's database would answer each read the rows make, already in the order asked for.
     private List<BaseItem> Answer(InternalItemsQuery query)
     {

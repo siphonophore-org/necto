@@ -21,7 +21,7 @@ namespace Jellyfin.Plugin.Necto.Services.Requests;
 /// knows. Anything else is looked up on TMDb (see <see cref="TmdbDiscovery"/>). Lookups are cached for a few hours.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton)]
-public partial class DetailsService
+public sealed partial class DetailsService : IDisposable
 {
     private const int MaxCast = 24;
     private const int MaxCached = 500;
@@ -53,8 +53,25 @@ public partial class DetailsService
         _tmdb = tmdb;
         _library = library;
         _matcher = matcher;
-        _library.ItemUpdated += (_, e) => _fromLibrary.TryRemove(e.Item.Id, out var _);
-        _library.ItemRemoved += (_, e) => _fromLibrary.TryRemove(e.Item.Id, out var _);
+        _library.ItemUpdated += OnItemChanged;
+        _library.ItemRemoved += OnItemChanged;
+    }
+
+    /// <summary>
+    /// Stops following the library.
+    /// </summary>
+    public void Dispose()
+    {
+        _library.ItemUpdated -= OnItemChanged;
+        _library.ItemRemoved -= OnItemChanged;
+    }
+
+    private void OnItemChanged(object? sender, ItemChangeEventArgs e)
+    {
+        if (e?.Item is { } item)
+        {
+            _fromLibrary.TryRemove(item.Id, out _);
+        }
     }
 
     /// <summary>
