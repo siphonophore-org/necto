@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Necto.Configuration.WireGuard;
 using Jellyfin.Plugin.Necto.Services.WireGuard;
@@ -67,6 +68,23 @@ public sealed class TunnelSupervisorTests : IDisposable
         await _h.Supervisor.WhileStoppedAsync(() => { });
 
         Assert.Equal(new[] { kept.Id }, _h.Usage.All().Keys.ToArray());
+    }
+
+    /// <summary>
+    /// The host stops the tunnels even when its time to stop already ran out, and an apply after that starts nothing.
+    /// True: a server restart that waited on a slow connection still stops every sidecar.
+    /// False: the stop throws on the canceled token, the server logs a failure, and the sidecars keep running.
+    /// </summary>
+    [Fact]
+    public async Task StopAsync_ACanceledHostToken_StillStops()
+    {
+        var host = new TunnelHost(_h.Supervisor);
+
+        var thrown = await Record.ExceptionAsync(() => host.StopAsync(new CancellationToken(true)));
+        await _h.Supervisor.RestartAsync();
+
+        Assert.Null(thrown);
+        Assert.Empty(_h.Supervisor.Status());
     }
 
     public void Dispose() => _h.Dispose();

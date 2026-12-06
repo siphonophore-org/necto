@@ -30,6 +30,11 @@ public sealed class TunnelHost : IHostedService
         return Task.CompletedTask;
     }
 
-    /// <inheritdoc />
-    public Task StopAsync(CancellationToken cancellationToken) => _supervisor.StopAsync(cancellationToken);
+    /// <summary>
+    /// Stops the tunnels. The host's token is not passed on, since it is often already canceled when an earlier
+    /// service used up the host's time to stop, and the sidecars must stop all the same.
+    /// </summary>
+    /// <param name="cancellationToken">The host's time to stop, which the tunnels stop regardless of.</param>
+    /// <returns>A task that completes once every sidecar stopped.</returns>
+    public Task StopAsync(CancellationToken cancellationToken) => _supervisor.StopAsync();
 }

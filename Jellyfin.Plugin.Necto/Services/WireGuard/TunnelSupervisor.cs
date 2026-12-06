@@ -26,6 +26,12 @@ namespace Jellyfin.Plugin.Necto.Services.WireGuard;
 [PluginService(ServiceLifetime.Singleton)]
 public sealed class TunnelSupervisor : IDisposable
 {
+    /// <summary>
+    /// The longest a stop waits for an apply in progress. Applies only start, stop, and update processes, so one takes
+    /// well under this.
+    /// </summary>
+    internal static readonly TimeSpan ApplyWait = TimeSpan.FromSeconds(5);
+
     private readonly IServerConfigurationManager _serverConfig;
     private readonly TunnelActivity _activity;
     private readonly UsageTracker _usage;
@@ -101,12 +107,18 @@ public sealed class TunnelSupervisor : IDisposable
     }
 
     /// <summary>
-    /// Stops every tunnel and saves the usage counts.
+    /// Stops every tunnel and saves the usage counts. An apply in progress is waited for up to
+    /// <see cref="ApplyWait"/>, and the tunnels stop after that wait either way, so no sidecar outlives the server.
     /// </summary>
-    /// <param name="cancellationToken">Stops waiting for an apply in progress.</param>
     /// <returns>A task that completes once every sidecar stopped.</returns>
-    public async Task StopAsync(CancellationToken cancellationToken)
+    public async Task StopAsync()
     {
+        // Set before the wait, so an apply still running starts no tunnel after the ones running are stopped.
+        lock (_running)
+        {
+            _stopped = true;
+        }
+
         if (Plugin.Instance is { } plugin)
         {
             plugin.ConfigurationChanged -= OnConfigurationChanged;
@@ -119,16 +131,23 @@ public sealed class TunnelSupervisor : IDisposable
             await _limitCheck.DisposeAsync().ConfigureAwait(false);
         }
 
-        await _applyGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var entered = await _applyGate.WaitAsync(ApplyWait).ConfigureAwait(false);
+        if (!entered)
+        {
+            _logger.LogWarning("A WireGuard apply was still running after {Seconds} seconds, so the tunnels stop without it", ApplyWait.TotalSeconds);
+        }
+
         try
         {
-            _stopped = true;
             await StopAllAsync().ConfigureAwait(false);
             _usage.Dispose();
         }
         finally
         {
-            _applyGate.Release();
+            if (entered)
+            {
+                _applyGate.Release();
+            }
         }
     }
 
@@ -473,7 +492,7 @@ public sealed class TunnelSupervisor : IDisposable
             {
                 lock (_running)
                 {
-                    if (_running.ContainsKey(key))
+                    if (_stopped || _running.ContainsKey(key))
                     {
                         continue;
                     }
