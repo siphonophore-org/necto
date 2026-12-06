@@ -8,22 +8,27 @@ Each guide in [skills](skills/) covers one kind of work. Read the guide that mat
 
 | Guide | Read it before you |
 | :--- | :--- |
+| [skills/glossary.md](skills/glossary.md) | Name anything, in the UI, the docs, or code. |
 | [skills/style.md](skills/style.md) | Write or change anything a user reads or sees, including labels, messages, and layout. |
 | [skills/code.md](skills/code.md) | Write or change code or comments in any language. |
 | [skills/testing.md](skills/testing.md) | Write or run tests. |
+| [skills/profiling.md](skills/profiling.md) | Find or fix slow C#, or change code on a hot path. Profile only for a reported symptom, a hot path change, or a number that grew. |
 | [skills/documentation.md](skills/documentation.md) | Write or change the README, the docs site, screenshots, or release notes. |
 | [skills/review.md](skills/review.md) | Call any change done. |
 | [skills/providers.md](skills/providers.md) | Add or change a DDNS provider. |
 | [skills/release.md](skills/release.md) | Cut a release. |
 | [skills/branches.md](skills/branches.md) | Pick a branch, sync the two, and promote unstable. |
+| [skills/translations.md](skills/translations.md) | Add or change a string a person reads. |
+| [skills/logging.md](skills/logging.md) | Write an activity log entry or a server log line. |
 
-A task that touches several areas needs every matching guide. A new setting, for example, needs the style, code, testing, documentation, and review guides.
+A task that touches several areas needs every matching guide. A new setting, for example, needs the glossary, style, code, testing, documentation, and review guides.
 
 ## Ground Rules
 
 * **Stolon comes first.** Anything reusable lives in [Siphonophore.Stolon](https://github.com/siphonophore-org/stolon). Search it before you build anything, use what it has, and never copy or override it locally.
 * **Describe the current release only.** Docs, labels, and comments say what the plugin does today. Release notes are the only place for what changed.
 * **Keep it short.** Every label, message, and comment is as brief as it can be while staying clear.
+* **One word per concept.** Use the term in the glossary, everywhere.
 * **Permissions live on groups.** A tool's page sets how the tool works, never who may use it.
 * **Prove it with a test.** A change is not done until a test shows that its inputs give the right output.
 

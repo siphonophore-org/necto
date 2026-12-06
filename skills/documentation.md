@@ -270,5 +270,6 @@ changelog:
 * [ ] Every heading is Title Case.
 * [ ] No em dashes, semicolons, or contractions.
 * [ ] Every screenshot matches the current UI.
+* [ ] Every term matches [glossary.md](glossary.md).
 * [ ] `mkdocs build --strict` passes.
 * [ ] `build.yaml` has a changelog entry for any change a user would notice.

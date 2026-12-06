@@ -53,7 +53,7 @@ Every string is in sentence case, mirroring Jellyfin, such as "Allow media playb
 | Activity log name | Invite used |
 | Description, message, placeholder sentence | Sends each event to the group's channels. |
 
-* Write product names, services, formats, and acronyms as they are written, such as "Necto", "DDNS", and "WireGuard". Each one the plugin uses goes in `Localization/casing.json`, per [Translations](#translations).
+* Write product names, services, formats, and acronyms as they are written, such as "Necto", "DDNS", and "WireGuard". Each one the plugin uses goes in `Localization/casing.json`, per [translations.md](translations.md#casing).
 * Write a choice by its own label inside a sentence, such as "Select Test connection" or "With Allow requests on". A one word choice such as **Blank** keeps its capital.
 * Leave a Jellyfin string as Jellyfin writes it, unless it reads wrong beside its neighbors. Then give it `Case="sentence"`.
 
@@ -180,7 +180,7 @@ Use `shared.emptySection(text)` for a region and `shared.emptySection(text, { in
 
 ### Activity Log
 
-Use `ActivitySummary` and `ActivityText` from Stolon.
+Use `ActivitySummary` and `ActivityText` from Stolon, per [logging.md](logging.md#activity-log).
 
 * The name is generic and in sentence case, with keys for one and many and no count. "Invites used".
 * The overview is one sentence with no closing period, as Stolon writes it. "viewer joined with an invite to Family".
@@ -557,7 +557,7 @@ A dialog is only for a confirmation. It never scrolls and has no close button. E
 
 ## Translations
 
-Every word a person reads comes from a key. Stolon builds the strings in and checks them on every build. Its [Translations](https://siphonophore-org.github.io/stolon/Translations/) guide is the full reference.
+Every word a person reads comes from a key. Stolon builds the strings in and checks them on every build. [translations.md](translations.md) covers how this plugin does it.
 
 * Use a Jellyfin string whenever Jellyfin has the words, declared as `<JellyfinString Include="Key" />` in `Jellyfin.Plugin.Necto/Jellyfin.Plugin.Necto.csproj`.
 * Add a local key to `Localization/en-us.json` only when Jellyfin has no string for it. A key is PascalCase and says what the text is, such as `TabProxy` or `DashboardErrorLoad`. A key that more than one tool uses takes a neutral name with no tool prefix, such as `ButtonClear`.
