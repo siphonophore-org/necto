@@ -82,6 +82,7 @@ public class ConfigurationValidatorTests
     [InlineData(OperationType.RunCommand)]
     [InlineData(OperationType.HttpRequest)]
     [InlineData(OperationType.SendMessage)]
+    [InlineData(OperationType.SendNotification)]
     [InlineData(OperationType.RunScheduledTask)]
     [InlineData(OperationType.Wait)]
     public void RejectsAStepMissingWhatItNeeds(OperationType type)

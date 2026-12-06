@@ -458,6 +458,13 @@ public static partial class ConfigurationValidator
                 }
 
                 break;
+            case OperationType.SendNotification:
+                if (string.IsNullOrWhiteSpace(op.Text))
+                {
+                    throw step.Refuse(TranslationKeys.ScriptsInvalidStepMessageText);
+                }
+
+                break;
             case OperationType.SendMessage:
                 if (string.IsNullOrWhiteSpace(op.Text))
                 {

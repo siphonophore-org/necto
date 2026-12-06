@@ -245,6 +245,7 @@ Steps run in order. Each step's card leads with its type's icon. Drag a step, or
 | | Sign user out | Signs the event's user out of every device. Administrators are never signed out. | A user |
 | Server | Scan libraries | Queues a scan of every library. | |
 | | Run scheduled task | Queues a scheduled task. A task starting or finishing cannot queue itself, and a task a script queued cannot queue another, since tasks queuing each other would repeat forever. | |
+| | Send notification | Sends a title and message to the administrators through **Notifications**, such as a browser push. The title defaults to the script's name. Placeholders are filled. | |
 | | Write to activity log | Adds an entry to the server's activity log. | |
 | | Append to file | Appends a line to a file, creating the file if its folder exists. | |
 
@@ -365,6 +366,9 @@ The Scripts page shows its counts above two tabs, **Scripts** with the table of 
 | Event | When |
 | :--- | :--- |
 | `scripts.failed` | A run ends with a failed step, at most once a minute for each script |
+| `scripts.notification` | A **Send notification** step runs |
+
+The **Administrators** channel in **Notifications** takes every event by default, so the step reaches every administrator's Jellyfin apps and browsers with notifications on. Other channels send it once they pick **Script notification**. Put the step last to hear when a script finishes, or in the script named in **When this script fails, run** to hear why it failed.
 
 ## API
 
@@ -565,6 +569,15 @@ Anyone still signed in with the old password has to sign in again. Administrator
 | Trigger | **Scheduled task finished** |
 | Conditions | **Task status** is `Failed` |
 | Step | **Send message** to every administrator's session: `{{TASK_NAME}} failed: {{TASK_ERROR}}` |
+
+#### Tell the Administrators When a Backup Finishes
+
+| Setting | Value |
+|---|---|
+| Trigger | **Schedule** |
+| Steps | **Run command** `/scripts/backup.sh`, then **Send notification** titled `Backup finished` with the message `The nightly backup finished at {{LOCAL_TIME}}.` |
+
+The notification goes out only when the backup succeeds, since a failed step stops the run. Add the same step to the script named in **When this script fails, run**, with the message `{{FAILED_SCRIPT_NAME}} failed: {{FAILED_MESSAGE}}`, to hear about failures too.
 
 #### Scan Every Library Nightly
 

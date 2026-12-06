@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Necto.Configuration.Scripts;
 using Jellyfin.Plugin.Necto.Services.Ddns;
+using Jellyfin.Plugin.Necto.Services.Notifications;
 using Siphonophore.Stolon;
 using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Library;
@@ -46,6 +47,7 @@ public partial class OperationExecutor
     private readonly IUserDataManager _userDataManager;
     private readonly ILibraryManager _libraryManager;
     private readonly ICollectionManager _collectionManager;
+    private readonly INotifier _notifier;
     private readonly ILogger<OperationExecutor> _logger;
 
     /// <summary>
@@ -61,6 +63,7 @@ public partial class OperationExecutor
     /// <param name="userDataManager">The user data manager.</param>
     /// <param name="libraryManager">The library manager.</param>
     /// <param name="collectionManager">The collection manager.</param>
+    /// <param name="notifier">Sends the Send notification step to Notifications.</param>
     /// <param name="logger">The logger.</param>
     public OperationExecutor(
         IHttpClientFactory httpClientFactory,
@@ -73,6 +76,7 @@ public partial class OperationExecutor
         IUserDataManager userDataManager,
         ILibraryManager libraryManager,
         ICollectionManager collectionManager,
+        INotifier notifier,
         ILogger<OperationExecutor> logger)
     {
         // HTTP steps carry secrets in headers, so their client follows a redirect only on the same server.
@@ -86,6 +90,7 @@ public partial class OperationExecutor
         _userDataManager = userDataManager;
         _libraryManager = libraryManager;
         _collectionManager = collectionManager;
+        _notifier = notifier;
         _logger = logger;
     }
 
@@ -110,6 +115,7 @@ public partial class OperationExecutor
             OperationType.RefreshMetadata => Task.FromResult(RefreshMetadata(operation, state)),
             OperationType.RunScheduledTask => Task.FromResult(RunScheduledTask(operation, state)),
             OperationType.WriteActivityLog => Task.FromResult(WriteActivityLog(operation, state)),
+            OperationType.SendNotification => SendNotificationAsync(operation, state, cancellationToken),
             OperationType.Wait => WaitAsync(operation, cancellationToken),
             OperationType.PausePlayback => PausePlaybackAsync(state, cancellationToken),
             OperationType.MarkPlayed => Task.FromResult(SetPlayed(state, true)),
@@ -439,6 +445,23 @@ public partial class OperationExecutor
         var overview = Placeholders.Fill(op.Text, state.Variables).Trim();
         _activityLogger.Log(name.Length > 0 ? name : state.Script.Name, "Scripts.Script", overview.Length > 0 ? overview : null);
         return Result(OperationStatus.Succeeded, Text(TranslationKeys.ScriptsStepActivityWritten));
+    }
+
+    private async Task<OperationResult> SendNotificationAsync(ScriptOperation op, RunState state, CancellationToken cancellationToken)
+    {
+        var title = Placeholders.Fill(op.Title, state.Variables).Trim();
+        var body = Placeholders.Fill(op.Text, state.Variables).Trim();
+        if (body.Length == 0)
+        {
+            return Result(OperationStatus.Failed, Text(TranslationKeys.ScriptsStepNotificationEmpty));
+        }
+
+        var notification = new NectoEvent(ScriptsEvents.Notification, title.Length > 0 ? title : state.Script.Name, body)
+        {
+            Data = new Dictionary<string, string> { ["script"] = state.Script.Name }
+        };
+        await _notifier.SendAsync(notification, cancellationToken).ConfigureAwait(false);
+        return Result(OperationStatus.Succeeded, Text(TranslationKeys.ScriptsStepNotificationSent));
     }
 
     private static async Task<OperationResult> WaitAsync(ScriptOperation op, CancellationToken cancellationToken)

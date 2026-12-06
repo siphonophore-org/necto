@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Necto.Configuration.Scripts;
+using Jellyfin.Plugin.Necto.Services.Notifications;
 using Jellyfin.Plugin.Necto.Services.Scripts;
 using Xunit;
 
@@ -109,6 +110,39 @@ public sealed class OperationExecutorTests : IDisposable
         Assert.Equal(OperationStatus.Succeeded, (await Run(op, State(variables: variables))).Status);
         Assert.Equal(OperationStatus.Succeeded, (await Run(op, State(variables: variables))).Status);
         Assert.Equal(new[] { "played The Matrix", "played The Matrix" }, File.ReadAllLines(path));
+    }
+
+    [Fact]
+    public async Task SendsAFilledNotification()
+    {
+        var variables = new Dictionary<string, string> { ["TASK_NAME"] = "Backup" };
+        var op = new ScriptOperation { Type = OperationType.SendNotification, Title = "{{TASK_NAME}} done", Text = "{{TASK_NAME}} finished." };
+
+        var result = await Run(op, State(variables: variables));
+
+        Assert.Equal(OperationStatus.Succeeded, result.Status);
+        var sent = Assert.Single(_services.Notifier.Sent);
+        Assert.Equal(ScriptsEvents.Notification, sent.Key);
+        Assert.Equal("Backup done", sent.Title);
+        Assert.Equal("Backup finished.", sent.Body);
+        Assert.Equal("Executor test", sent.Data["script"]);
+    }
+
+    [Fact]
+    public async Task ANotificationWithNoTitleIsNamedAfterTheScript()
+    {
+        await Run(new ScriptOperation { Type = OperationType.SendNotification, Text = "Done" });
+
+        Assert.Equal("Executor test", Assert.Single(_services.Notifier.Sent).Title);
+    }
+
+    [Fact]
+    public async Task ANotificationThatFillsToNothingFailsUnsent()
+    {
+        var result = await Run(new ScriptOperation { Type = OperationType.SendNotification, Text = "{{MISSING}}" });
+
+        Assert.Equal(OperationStatus.Failed, result.Status);
+        Assert.Empty(_services.Notifier.Sent);
     }
 
     [Fact]

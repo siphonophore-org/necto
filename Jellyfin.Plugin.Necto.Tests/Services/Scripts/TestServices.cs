@@ -44,6 +44,7 @@ internal sealed class TestServices : IDisposable
             Stub<IUserDataManager>(),
             LibraryManager,
             Stub<ICollectionManager>(),
+            Notifier,
             NullLogger<OperationExecutor>.Instance);
         UserManager = Stub<IUserManager>();
         Builder = new EventContextBuilder(
@@ -66,6 +67,8 @@ internal sealed class TestServices : IDisposable
     }
 
     public string Folder { get; }
+
+    public FakeNotifier Notifier { get; } = new();
 
     public InterfaceStub ActivityStub { get; }
 

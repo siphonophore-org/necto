@@ -3510,5 +3510,10 @@
   "RequestsLabelAutoApproveMusic": "Auto approve music",
   "RequestsLabelMusicProfiles": "Music profiles",
   "RequestsLabelMusicQuotaDays": "Music quota window (days)",
-  "RequestsHelpMusicQuotaDays": "Counts artist and album requests over this many days."
+  "RequestsHelpMusicQuotaDays": "Counts artist and album requests over this many days.",
+  "ScriptsEventNotification": "Script notification",
+  "ScriptsStepSendNotification": "Send notification",
+  "ScriptsStepNotificationSent": "Sent the notification.",
+  "ScriptsStepNotificationEmpty": "The message is empty once its placeholders are filled.",
+  "ScriptsHelpSendNotification": "Goes to the channels Notifications sets for Script notification."
 }

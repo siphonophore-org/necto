@@ -189,6 +189,7 @@ A test checks that every key a tool sends is in a list, so no event is left out 
 | `wireguard.data-limit` | Data limit reached | No | A peer or connection reaches its data limit |
 | `wireguard.failed` | Tunnel failed | No | A tunnel keeps failing to start |
 | `scripts.failed` | Script run failed | No | A script run ends with a failed step |
+| `scripts.notification` | Script notification | No | A script's **Send notification** step runs |
 | `pages.records_added` | Records added | No | Pages add records to a store that notifies |
 | `pages.records_removed` | Records removed | No | Records are deleted from a store that notifies |
 | `pages.store_cleared` | Store cleared | No | An administrator clears a store |

@@ -53,10 +53,10 @@ public class ScriptOperation
     /// <summary>Gets or sets the body's content type.</summary>
     public string ContentType { get; set; } = "application/json";
 
-    /// <summary>Gets or sets the message header or activity log entry name.</summary>
+    /// <summary>Gets or sets the message or notification title, or the activity log entry name.</summary>
     public string Title { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the message text or activity log overview.</summary>
+    /// <summary>Gets or sets the message or notification text, or the activity log overview.</summary>
     public string Text { get; set; } = string.Empty;
 
     /// <summary>Gets or sets which sessions a message is shown on.</summary>

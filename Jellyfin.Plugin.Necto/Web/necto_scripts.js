@@ -888,7 +888,8 @@ export default function (view) {
         switch (op.Type) {
             case 'RunCommand': return op.Command || t.tr('ScriptsSummaryNoCommand');
             case 'HttpRequest': return (op.Method || 'POST') + ' ' + (op.Url || t.tr('ScriptsSummaryNoUrl'));
-            case 'SendMessage': return op.Text || t.tr('ScriptsSummaryNoMessage');
+            case 'SendMessage':
+            case 'SendNotification': return op.Text || t.tr('ScriptsSummaryNoMessage');
             case 'StopPlayback': return op.Text ? t.tr('ScriptsSummaryMessageThenStop') : t.tr('ScriptsSummaryStopSession');
             case 'AddTag': case 'RemoveTag': return op.Tag || t.tr('ScriptsSummaryNoTag');
             case 'AddToCollection': case 'RemoveFromCollection': {
@@ -1136,6 +1137,9 @@ export default function (view) {
                 return select(op, 'TaskKey', t.tr('ScriptsLabelScheduledTask'), [{ value: '', label: t.tr('ScriptsOptionChooseTask') }].concat(catalog.Tasks.map(function (task) {
                     return { value: task.Key, label: task.Name };
                 })));
+            case 'SendNotification':
+                return input(op, 'Title', t.tr('LabelTitle'), { placeholder: t.tr('ScriptsPlaceholderEntryName') }) +
+                    input(op, 'Text', t.tr('LabelMessage'), { textarea: true, rows: 2, help: t.tr('ScriptsHelpSendNotification') });
             case 'WriteActivityLog':
                 return input(op, 'Title', t.tr('ScriptsLabelEntryName'), { placeholder: t.tr('ScriptsPlaceholderEntryName') }) +
                     input(op, 'Text', t.tr('LabelDetails'), { textarea: true, rows: 2 });
@@ -1450,7 +1454,7 @@ export default function (view) {
             }
             if (op.Type === 'RunCommand' && !(op.Command || '').trim()) return t.format('ScriptsValidateStepCommand', label, n);
             if (op.Type === 'HttpRequest' && !/^https?:\/\//i.test((op.Url || '').trim())) return t.format('ScriptsValidateStepUrl', label, n);
-            if (op.Type === 'SendMessage' && !(op.Text || '').trim()) return t.format('ScriptsValidateStepMessage', label, n);
+            if ((op.Type === 'SendMessage' || op.Type === 'SendNotification') && !(op.Text || '').trim()) return t.format('ScriptsValidateStepMessage', label, n);
             if (op.Type === 'RunScheduledTask' && !op.TaskKey) return t.format('ScriptsValidateStepTask', label, n);
             if ((op.Type === 'AddTag' || op.Type === 'RemoveTag') && !(op.Tag || '').trim()) return t.format('ScriptsValidateStepTag', label, n);
             if ((op.Type === 'AddToCollection' || op.Type === 'RemoveFromCollection') && !op.CollectionId) return t.format('ScriptsValidateStepCollection', label, n);

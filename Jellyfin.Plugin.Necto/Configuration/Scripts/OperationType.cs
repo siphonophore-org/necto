@@ -69,5 +69,8 @@ public enum OperationType
     AppendToFile,
 
     /// <summary>Ends the run here. The steps after it are skipped and the run still counts as succeeded.</summary>
-    StopScript
+    StopScript,
+
+    /// <summary>Sends a notification to the administrators' channels in Notifications.</summary>
+    SendNotification
 }

@@ -238,6 +238,7 @@ export function operationTypes() {
         SignOutUser: { label: t.tr('ScriptsStepSignOutUser'), group: users, needs: 'user', icon: 'logout' },
         ScanLibraries: { label: t.tr('ScriptsStepScanLibraries'), group: server, needs: null, icon: 'video_library' },
         RunScheduledTask: { label: t.tr('ScriptsStepRunScheduledTask'), group: server, needs: null, icon: 'schedule' },
+        SendNotification: { label: t.tr('ScriptsStepSendNotification'), group: server, needs: null, icon: 'notifications' },
         WriteActivityLog: { label: t.tr('ScriptsStepWriteActivityLog'), group: server, needs: null, icon: 'receipt_long' },
         AppendToFile: { label: t.tr('ScriptsStepAppendToFile'), group: server, needs: null, icon: 'note_add' }
     };
