@@ -928,9 +928,6 @@ export default function (view) {
         page.addCleanup(destroyTable);
         loadRequesters().then(loadTable).then(function () { markShown(); });
         page.createPoller(poll, 30000).start(false);
-        var onVisible = function () { if (!document.hidden) poll(); };
-        document.addEventListener('visibilitychange', onVisible);
-        page.addCleanup(function () { document.removeEventListener('visibilitychange', onVisible); });
     }
 
     var made = nectoModule.createNectoPage(view, { page: 'necto_requests', bind: bindPage, load: loadPage });
