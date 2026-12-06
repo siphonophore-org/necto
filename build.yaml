@@ -2,7 +2,7 @@
 name: "Necto"
 guid: "a8b5ecb0-fc00-428b-85e8-74b85820166d"
 imageUrl: "https://raw.githubusercontent.com/siphonophore-org/siphonophore/main/brand/necto/catalog.svg"
-version: "12.4.1.3"
+version: "12.4.1.4"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Tools to keep your Jellyfin server reachable, secure and healthy."
@@ -19,7 +19,7 @@ artifacts:
 - "Certes.dll"
 - "BouncyCastle.Cryptography.dll"
 changelog:
-  changed:
-  - "Scheduled Tasks lists a tool's tasks only while the tool is on, without a restart"
+  fixed:
+  - "A server restart that took its full shutdown time logged \"Failure while stopping the server\" and left WireGuard tunnels running. The tunnels stop with the server however long it takes"
   developer:
-  - "The Quick Connect limit test runs on its own clock"
+  - "Stopping the tunnels waits at most 5 seconds for an apply in progress and does not take the host's shutdown token"
