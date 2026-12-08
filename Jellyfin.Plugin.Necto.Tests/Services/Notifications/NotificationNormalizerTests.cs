@@ -12,37 +12,51 @@ namespace Jellyfin.Plugin.Necto.Tests.Services.Notifications;
 public class NotificationNormalizerTests
 {
     /// <summary>
-    /// New settings get the two built in channels, Administrators taking every event and the activity log none.
-    /// True: a fresh install sends administrators every event on their apps and writes nothing twice to the log.
+    /// New settings get the one built in channel, Administrators, taking every event.
+    /// True: a fresh install sends administrators every event on their apps.
     /// False: a fresh install would have nowhere to send events.
     /// </summary>
     [Fact]
-    public void Normalize_NewSettings_AddsTheBuiltInChannels()
+    public void Normalize_NewSettings_AddsTheAdministratorsChannel()
     {
         var settings = NotificationNormalizer.Normalize(null);
 
-        Assert.Equal(new[] { NotificationChannel.AdministratorsId, NotificationChannel.ActivityLogId }, settings.Channels.Select(c => c.Id));
+        Assert.Equal(new[] { NotificationChannel.AdministratorsId }, settings.Channels.Select(c => c.Id));
         Assert.True(settings.Channels[0].AllEvents);
-        Assert.False(settings.Channels[1].AllEvents);
-        Assert.Empty(settings.Channels[1].EventKeys);
     }
 
     /// <summary>
-    /// A built in channel keeps its events, and a duplicate of it is dropped.
-    /// True: an administrator's picks on a built in channel survive a save.
-    /// False: the built in channels would reset or appear twice.
+    /// The Administrators channel keeps its events, and a duplicate of it is dropped.
+    /// True: an administrator's picks on the built in channel survive a save.
+    /// False: the built in channel would reset or appear twice.
     /// </summary>
     [Fact]
     public void Normalize_KeepsBuiltInEvents_AndDropsDuplicates()
     {
         var settings = new NotificationSettings();
-        settings.Channels.Add(new NotificationChannel { Kind = NotificationChannelKind.ActivityLog, EventKeys = { "invites.used" } });
-        settings.Channels.Add(new NotificationChannel { Kind = NotificationChannelKind.ActivityLog, EventKeys = { "x.y" } });
+        settings.Channels.Add(new NotificationChannel { Kind = NotificationChannelKind.Administrators, EventKeys = { "invites.used" } });
+        settings.Channels.Add(new NotificationChannel { Kind = NotificationChannelKind.Administrators, EventKeys = { "x.y" } });
 
         NotificationNormalizer.Normalize(settings);
 
-        Assert.Single(settings.Channels, c => c.Kind == NotificationChannelKind.ActivityLog);
-        Assert.Equal(new[] { "invites.used" }, settings.Channels[1].EventKeys);
+        var channel = Assert.Single(settings.Channels);
+        Assert.Equal(new[] { "invites.used" }, channel.EventKeys);
+    }
+
+    /// <summary>
+    /// A stored activity log channel is dropped, since every tool writes its own activity log entries.
+    /// True: an event is written to the activity log once, by its tool.
+    /// False: an event the channel picked would be written twice.
+    /// </summary>
+    [Fact]
+    public void Normalize_DropsStoredActivityLogChannels()
+    {
+        var settings = new NotificationSettings();
+        settings.Channels.Add(new NotificationChannel { Id = "activity-log", Kind = NotificationChannelKind.ActivityLog, AllEvents = true });
+
+        NotificationNormalizer.Normalize(settings);
+
+        Assert.DoesNotContain(settings.Channels, c => c.Kind == NotificationChannelKind.ActivityLog);
     }
 
     /// <summary>
@@ -59,7 +73,7 @@ public class NotificationNormalizerTests
 
         NotificationNormalizer.Normalize(settings);
 
-        var added = settings.Channels.Skip(2).ToList();
+        var added = settings.Channels.Skip(1).ToList();
         Assert.Equal(2, added.Select(c => c.Id).Distinct().Count());
         Assert.Equal("Hook", added[0].Name);
         Assert.Equal(new[] { "invites.used" }, added[0].EventKeys);

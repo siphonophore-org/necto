@@ -121,7 +121,7 @@ public class NotificationsController : ControllerBase
         var copy = SecretJson.Copy(channel);
         copy.Kind = channel.Kind;
         var message = NotificationMessages.Post(test, copy, settings, StolonTranslations.Get(TranslationKeys.NotificationsEventTest, language), DateTimeOffset.UtcNow, language);
-        if (copy.Kind is NotificationChannelKind.Email or NotificationChannelKind.ActivityLog)
+        if (copy.Kind is NotificationChannelKind.Email)
         {
             var (subject, body) = NotificationMessages.Email(test, settings);
             return Ok(new NotifyPreview { DestinationId = copy.Id, Channel = NotifyChannel.Jellyfin, Header = subject, Text = body });

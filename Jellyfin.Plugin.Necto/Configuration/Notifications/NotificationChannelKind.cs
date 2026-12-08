@@ -17,6 +17,9 @@ public enum NotificationChannelKind
     /// <summary>Every administrator's Jellyfin apps and the browsers they turned notifications on in.</summary>
     Administrators = 3,
 
-    /// <summary>Jellyfin's activity log.</summary>
+    /// <summary>
+    /// An activity log channel in stored settings, which the normalizer drops, since every tool writes its own activity
+    /// log entries. Kept so a stored one still reads.
+    /// </summary>
     ActivityLog = 4
 }

@@ -208,16 +208,16 @@ public class NotificationRouterTests
     }
 
     /// <summary>
-    /// The activity log channel gets the events it picks.
-    /// True: an event can be written to Jellyfin's activity log.
-    /// False: the activity log channel would never be used.
+    /// A stored activity log channel plans no send, even before the normalizer drops it.
+    /// True: an event is written to the activity log once, by its tool.
+    /// False: an event the channel picked would be written twice.
     /// </summary>
     [Fact]
-    public void Plan_ActivityLogChannel_GetsItsEvents()
+    public void Plan_ActivityLogChannel_SendsNothing()
     {
-        var config = Config(s => s.Channels[1].EventKeys.Add(InvitesEvents.Used));
+        var config = Config(s => s.Channels.Add(new NotificationChannel { Id = "activity-log", Kind = NotificationChannelKind.ActivityLog, AllEvents = true }));
 
-        Assert.Equal(NotificationTarget.ActivityLog, Assert.Single(NotificationRouter.Plan(config, Used(null), Users())).Target);
+        Assert.Empty(NotificationRouter.Plan(config, Used(null), Users()));
     }
 
     /// <summary>

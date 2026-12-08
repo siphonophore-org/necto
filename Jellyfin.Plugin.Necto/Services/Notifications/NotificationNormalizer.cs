@@ -38,12 +38,12 @@ public static class NotificationNormalizer
         var kept = new List<NotificationChannel>();
         foreach (var channel in (settings.Channels ?? new List<NotificationChannel>()).Where(c => c is not null))
         {
-            if (!Enum.IsDefined(channel.Kind) || channel.IsBuiltIn)
+            if (!Enum.IsDefined(channel.Kind) || channel.IsBuiltIn || channel.Kind == NotificationChannelKind.ActivityLog)
             {
                 continue;
             }
 
-            if (string.IsNullOrWhiteSpace(channel.Id) || !seen.Add(channel.Id) || channel.Id is NotificationChannel.AdministratorsId or NotificationChannel.ActivityLogId)
+            if (string.IsNullOrWhiteSpace(channel.Id) || !seen.Add(channel.Id) || channel.Id == NotificationChannel.AdministratorsId)
             {
                 channel.Id = Guid.NewGuid().ToString("N");
                 seen.Add(channel.Id);
@@ -54,12 +54,8 @@ public static class NotificationNormalizer
         }
 
         var stored = settings.Channels ?? new List<NotificationChannel>();
-        var builtIns = new[]
-        {
-            BuiltIn(stored, NotificationChannelKind.Administrators, NotificationChannel.AdministratorsId, allEvents: true),
-            BuiltIn(stored, NotificationChannelKind.ActivityLog, NotificationChannel.ActivityLogId, allEvents: false)
-        };
-        settings.Channels = builtIns.Concat(kept).ToList();
+        var administrators = BuiltIn(stored, NotificationChannelKind.Administrators, NotificationChannel.AdministratorsId, allEvents: true);
+        settings.Channels = new[] { administrators }.Concat(kept).ToList();
         return settings;
     }
 

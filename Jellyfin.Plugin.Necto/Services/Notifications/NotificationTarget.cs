@@ -21,8 +21,5 @@ public enum NotificationTarget
     Webhook,
 
     /// <summary>Email to a channel's addresses.</summary>
-    Email,
-
-    /// <summary>Jellyfin's activity log.</summary>
-    ActivityLog
+    Email
 }

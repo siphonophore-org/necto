@@ -33,7 +33,6 @@ function settings() {
         Smtp: { Host: 'smtp.example.com', Port: 587, UseTls: true, Username: 'jellyfin', Password: KEPT, FromAddress: 'jellyfin@example.com', FromName: '' },
         Channels: [
             { Id: 'administrators', Kind: 3, Enabled: true, AllEvents: true, EventKeys: [] },
-            { Id: 'activity-log', Kind: 4, Enabled: true, AllEvents: false, EventKeys: [] },
             { Id: 'hook', Kind: 1, Name: 'Home Assistant', Enabled: true, AllEvents: false, EventKeys: ['invites.used'], Url: KEPT, Headers: '' }
         ]
     };
@@ -76,11 +75,11 @@ test('the Settings section tests the user channels and each administrators chann
     assert.ok(opened.page.requests.some(function (r) { return r.type === 'POST' && r.url === 'Notifications/Channels/browsers/Test'; }));
 
     var rows = section.querySelectorAll('[data-role="channels"] .stolon-table-row');
-    assert.equal(rows.length, 3);
+    assert.equal(rows.length, 2);
     assert.ok(Array.prototype.every.call(rows, function (row) { return /data-row-action="test"/.test(rowHtml(row)); }));
     // The test DOM keeps a row's cells as markup, so the row's Test is put in as the state cell draws it.
-    var test2 = opened.dom.el('button', { 'data-row-action': 'test', 'data-id': '2' });
-    rows[2].appendChild(test2);
+    var test2 = opened.dom.el('button', { 'data-row-action': 'test', 'data-id': '1' });
+    rows[1].appendChild(test2);
     test2.click();
     await settle(50);
     assert.ok(opened.page.requests.some(function (r) { return r.type === 'POST' && r.url === 'Notifications/Channels/hook/Test'; }));
@@ -103,7 +102,7 @@ test('the Settings section fills from its route and saves back through it, keepi
     assert.deepEqual(texts(section, '[data-part] .stolon-collapsible-title'), ['User channels', 'Links', 'Email server', 'Admin channels', 'Send log']);
     assert.equal(section.querySelector('[data-field="ServerUrl"]').value, 'https://media.example.com');
     assert.equal(section.querySelector('[data-field="Smtp.Host"]').value, 'smtp.example.com');
-    assert.equal(section.querySelectorAll('[data-role="channels"] .stolon-table-row').length, 3);
+    assert.equal(section.querySelectorAll('[data-role="channels"] .stolon-table-row').length, 2);
 
     section.querySelector('[data-field="ServerUrl"]').value = 'https://jellyfin.example.com';
     assert.equal(clickButton(section, 'Save'), true);
@@ -113,7 +112,7 @@ test('the Settings section fills from its route and saves back through it, keepi
     var body = JSON.parse(put.data);
     assert.equal(body.ServerUrl, 'https://jellyfin.example.com');
     assert.equal(body.Smtp.Password, KEPT);
-    assert.equal(body.Channels[2].Url, KEPT);
+    assert.equal(body.Channels[1].Url, KEPT);
     assert.ok(!opened.page.requests.some(function (r) { return r.type === 'POST' && /Plugins/.test(r.url || ''); }));
 });
 
@@ -138,7 +137,7 @@ test('Add channel asks for the kind, then opens its editor, and Done adds the ch
     clickButton(sidecar.querySelector('.stolon-sidecar-shelf'), 'Done');
     await settle(50);
 
-    assert.match(section.querySelector('[data-role="channels"]').textContent, /4 items/);
+    assert.match(section.querySelector('[data-role="channels"]').textContent, /3 items/);
 });
 
 test('the channel editor refuses a channel with no name', async function () {
@@ -149,7 +148,8 @@ test('the channel editor refuses a channel with no name', async function () {
 
     assert.equal(editor.validate(), 'NotificationsErrorChannelName');
     assert.equal(mod.kindName(2), 'Email');
-    assert.equal(mod.isBuiltIn({ Kind: 4 }), true);
+    assert.equal(mod.isBuiltIn({ Kind: 3 }), true);
+    assert.equal(mod.isBuiltIn({ Kind: 2 }), false);
 });
 
 test('the channel editor offers what posts carry, the requester off on a new channel, and saves each switch', async function () {

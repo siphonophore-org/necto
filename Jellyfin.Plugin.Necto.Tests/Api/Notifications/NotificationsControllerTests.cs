@@ -47,7 +47,7 @@ public sealed class NotificationsControllerTests : IDisposable
         var stolon = new StolonNotifier(http, sessions, NullLogger<StolonNotifier>.Instance, _secrets, held, _push);
         var log = new NotificationLog();
         var messages = new HeldMessages(held, _folder.File("held.json"), log);
-        var notifier = new Notifier(stolon, _config, _users.Manager, new FakeEmail(), new FakeActivity().Logger, _secrets, _kept, log, FakeServerConfig.Create(), NullLogger<Notifier>.Instance, _push);
+        var notifier = new Notifier(stolon, _config, _users.Manager, new FakeEmail(), _secrets, _kept, log, FakeServerConfig.Create(), NullLogger<Notifier>.Instance, _push);
         var controller = new NotificationsController(notifier, stolon, new NotificationSettingsService(_config, _secrets, _kept), _kept, log, _config, _users.Manager, _push, messages);
         var context = new DefaultHttpContext
         {

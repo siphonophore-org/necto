@@ -82,9 +82,6 @@ public static class NotificationRouter
                 case NotificationChannelKind.Email:
                     sends.Add(new NotificationSend(NotificationTarget.Email, channel.Id, Array.Empty<Guid>()));
                     break;
-                case NotificationChannelKind.ActivityLog:
-                    sends.Add(new NotificationSend(NotificationTarget.ActivityLog, channel.Id, Array.Empty<Guid>()));
-                    break;
             }
         }
 

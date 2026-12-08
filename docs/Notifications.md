@@ -15,12 +15,11 @@ Notifications has no page of its own. Its settings live in **Settings > Notifica
 | **Browser notifications** | The browsers a user turned notifications on in, from a user page | The events about the user that their group sends this way |
 | **Jellyfin messages** | A message on the user's Jellyfin apps, held until an app comes online | The events about the user that their group sends this way |
 | **Administrators** | Every administrator's Jellyfin apps, and the browsers they turned notifications on in | The events the channel picks, every event by default |
-| **Activity log** | Jellyfin's activity log | The events the channel picks, none by default |
 | Discord | A Discord channel webhook, as an embed | The events the channel picks |
 | Webhook | Any address that takes a POST, as JSON or a custom body | The events the channel picks |
 | Email | The addresses the channel lists, through the SMTP server | The events the channel picks |
 
-A test of **Browser notifications**, **Jellyfin messages**, or **Administrators** goes to the administrator who selected it. A channel that fails never stops the others, and every send is written to the send log. An event for a user with no browser turned on skips **Browser notifications**.
+A test of **Browser notifications**, **Jellyfin messages**, or **Administrators** goes to the administrator who selected it. A channel that fails never stops the others, and every send is written to the send log. Each tool writes its own activity log entries, so Notifications writes none. An event for a user with no browser turned on skips **Browser notifications**.
 
 ## Send Log
 
@@ -74,7 +73,7 @@ The SMTP password, the VAPID private key, and each channel's address, headers, a
 
 The channels are a table with **Search channels**, each row with its icon, its name, its kind and events, **On** or **Off**, and a **Test** button. Select a row to open the channel in a sidecar. **Add channel** asks for **Discord**, **Webhook**, or **Email**, then **Next** opens a new one. **Done** keeps a channel until the section's **Save**, and **Remove** asks first.
 
-* **Name** names an added channel. **Administrators** and **Activity log** keep their names and cannot be removed.
+* **Name** names an added channel. **Administrators** keeps its name and cannot be removed.
 * **Send to this channel** turns the channel on or off.
 * **Discord webhook address** and **Webhook address** are stored encrypted and never shown again.
 * **Post as** and **Avatar address** set who a Discord post comes from.

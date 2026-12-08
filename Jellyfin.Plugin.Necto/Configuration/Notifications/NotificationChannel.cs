@@ -13,9 +13,6 @@ public class NotificationChannel : NotifyDestination
     /// <summary>The id of the built in Administrators channel.</summary>
     public const string AdministratorsId = "administrators";
 
-    /// <summary>The id of the built in Activity log channel.</summary>
-    public const string ActivityLogId = "activity-log";
-
     private NotificationChannelKind _kind;
 
     /// <summary>Gets or sets the channel's kind. Setting it sets the Stolon channel it is sent through.</summary>
@@ -63,10 +60,10 @@ public class NotificationChannel : NotifyDestination
     public bool ShowRecord { get; set; } = true;
 
     /// <summary>Gets a value indicating whether the channel is one Necto keeps, which cannot be removed.</summary>
-    public bool IsBuiltIn => Kind is NotificationChannelKind.Administrators or NotificationChannelKind.ActivityLog;
+    public bool IsBuiltIn => Kind is NotificationChannelKind.Administrators;
 
     /// <summary>
-    /// Gets the Stolon channel a kind is sent through. Email and the activity log are sent by Necto, so they keep no address.
+    /// Gets the Stolon channel a kind is sent through. Email is sent by Necto, so it keeps no address.
     /// </summary>
     /// <param name="kind">The kind.</param>
     /// <returns>The Stolon channel.</returns>

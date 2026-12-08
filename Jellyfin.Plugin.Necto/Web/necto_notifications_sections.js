@@ -6,19 +6,19 @@ import * as nectoModule from './configurationpage?name=necto_shared.js';
 var h = nectoModule.h;
 
 // The kinds an administrator may add, by the number the server keeps them as.
-export var CHANNEL_KINDS = { Discord: 0, Webhook: 1, Email: 2, Administrators: 3, ActivityLog: 4 };
-var KIND_NAMES = ['Discord', 'Webhook', 'Email', 'Administrators', 'ActivityLog'];
+export var CHANNEL_KINDS = { Discord: 0, Webhook: 1, Email: 2, Administrators: 3 };
+var KIND_NAMES = ['Discord', 'Webhook', 'Email', 'Administrators'];
 
 // KIND_KEYS
 // The string key of each kind's name, and of the button that adds one.
-export var KIND_KEYS = { Discord: 'NotificationsKindDiscord', Webhook: 'LabelWebhook', Email: 'NotificationsKindEmail', Administrators: 'NotificationsKindAdministrators', ActivityLog: 'NotificationsKindActivityLog' };
+export var KIND_KEYS = { Discord: 'NotificationsKindDiscord', Webhook: 'LabelWebhook', Email: 'NotificationsKindEmail', Administrators: 'NotificationsKindAdministrators' };
 // CHOICE_HELP
 // The line under each kind of channel when Add channel asks which to add.
 var CHOICE_HELP = { Discord: 'NotificationsChoiceDiscordHelp', Webhook: 'NotificationsChoiceWebhookHelp', Email: 'NotificationsChoiceEmailHelp' };
 
 // KIND_ICONS
 // The icon of each kind of channel's row.
-var KIND_ICONS = { Discord: 'forum', Webhook: 'webhook', Email: 'mail', Administrators: 'admin_panel_settings', ActivityLog: 'history' };
+var KIND_ICONS = { Discord: 'forum', Webhook: 'webhook', Email: 'mail', Administrators: 'admin_panel_settings' };
 
 // kindName
 // Reads a channel's kind, which the server may send as its number or its name.
@@ -39,10 +39,9 @@ export function kindName(kind) {
 // channel [object]: The channel.
 //
 // Output
-// [boolean]: Whether it is Administrators or the activity log.
+// [boolean]: Whether it is Administrators.
 export function isBuiltIn(channel) {
-    var kind = kindName(channel.Kind);
-    return kind === 'Administrators' || kind === 'ActivityLog';
+    return kindName(channel.Kind) === 'Administrators';
 }
 
 // newChannel
@@ -72,7 +71,6 @@ export function newChannel(kind, name) {
 export function channelTitle(channel, t) {
     var kind = kindName(channel.Kind);
     if (kind === 'Administrators') return t.tr('LabelAdministrators');
-    if (kind === 'ActivityLog') return t.tr('NotificationsChannelActivityLog');
     return channel.Name || t.tr(KIND_KEYS[kind]);
 }
 
@@ -518,8 +516,6 @@ export function createChannelEditor(channel, ctx) {
         readers.push(function (out) { out.Recipients = recipients.input.value; });
     } else if (kind === 'Administrators') {
         root.appendChild(h('div', { class: 'fieldDescription', text: t.tr('NotificationsAdministratorsHelp') }));
-    } else {
-        root.appendChild(h('div', { class: 'fieldDescription', text: t.tr('NotificationsActivityLogHelp') }));
     }
 
     var shows = postFields(kind);

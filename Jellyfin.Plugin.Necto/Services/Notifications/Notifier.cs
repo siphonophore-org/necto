@@ -29,7 +29,6 @@ public sealed class Notifier : INotifier
     private readonly IConfigurationStore _store;
     private readonly IUserManager _userManager;
     private readonly IEmailSender _email;
-    private readonly ActivityLogger _activity;
     private readonly SecretProtector _secrets;
     private readonly NotificationSecretStore _kept;
     private readonly NotificationLog _log;
@@ -45,7 +44,6 @@ public sealed class Notifier : INotifier
     /// <param name="store">Reads the channels and the groups.</param>
     /// <param name="userManager">Lists the users, for the administrators and the user an event is about.</param>
     /// <param name="email">Sends email.</param>
-    /// <param name="activity">Writes the activity log channel.</param>
     /// <param name="secrets">Reads the SMTP password.</param>
     /// <param name="kept">Holds the channels' addresses and the SMTP password.</param>
     /// <param name="log">Keeps each send for Troubleshooting.</param>
@@ -58,7 +56,6 @@ public sealed class Notifier : INotifier
         IConfigurationStore store,
         IUserManager userManager,
         IEmailSender email,
-        ActivityLogger activity,
         SecretProtector secrets,
         NotificationSecretStore kept,
         NotificationLog log,
@@ -71,7 +68,6 @@ public sealed class Notifier : INotifier
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _userManager = userManager ?? throw new ArgumentNullException(nameof(userManager));
         _email = email ?? throw new ArgumentNullException(nameof(email));
-        _activity = activity ?? throw new ArgumentNullException(nameof(activity));
         _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
         _kept = kept ?? throw new ArgumentNullException(nameof(kept));
         _log = log ?? throw new ArgumentNullException(nameof(log));
@@ -163,8 +159,7 @@ public sealed class Notifier : INotifier
         NotificationChannelKind.Discord => NotificationTarget.Discord,
         NotificationChannelKind.Webhook => NotificationTarget.Webhook,
         NotificationChannelKind.Email => NotificationTarget.Email,
-        NotificationChannelKind.Administrators => NotificationTarget.Administrators,
-        _ => NotificationTarget.ActivityLog
+        _ => NotificationTarget.Administrators
     };
 
     /// <summary>
@@ -240,18 +235,7 @@ public sealed class Notifier : INotifier
             case NotificationTarget.Email:
                 return await EmailAsync(settings, channel, nectoEvent, language, cancellationToken).ConfigureAwait(false);
             default:
-                _activity.Log(
-                    ActivityText.Sentence(nectoEvent.Title) ?? nectoEvent.Key,
-                    "Necto." + nectoEvent.Key,
-                    ActivityText.Sentence(nectoEvent.Body),
-                    nectoEvent.Level switch
-                    {
-                        NectoEventLevel.Error => LogLevel.Error,
-                        NectoEventLevel.Warning => LogLevel.Warning,
-                        _ => LogLevel.Information
-                    },
-                    nectoEvent.UserId ?? Guid.Empty);
-                return new NotificationResult(NotificationSendStatus.Sent, StolonTranslations.Get(TranslationKeys.NotificationsResultLogged, language));
+                return new NotificationResult(NotificationSendStatus.Failed, StolonTranslations.Get(TranslationKeys.NotificationsResultNotSent, language));
         }
     }
 
@@ -339,7 +323,6 @@ public sealed class Notifier : INotifier
         NotificationTarget.UserBrowsers => StolonTranslations.Get(TranslationKeys.LabelBrowserNotifications, language),
         NotificationTarget.UserApps => StolonTranslations.Get(TranslationKeys.NotificationsChannelApps, language),
         NotificationTarget.Administrators => StolonTranslations.Get(TranslationKeys.LabelAdministrators, language),
-        NotificationTarget.ActivityLog => StolonTranslations.Get(TranslationKeys.NotificationsChannelActivityLog, language),
         _ => channel?.Name is { Length: > 0 } named ? named : send.ChannelId
     };
 }

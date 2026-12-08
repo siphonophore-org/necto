@@ -22,7 +22,6 @@ public sealed class NotifierTests : IDisposable
     private readonly TempFolder _folder = new();
     private readonly FakeUsers _users = new();
     private readonly FakeConfigurationStore _config = new();
-    private readonly FakeActivity _activity = new();
     private readonly FakeEmail _email = new();
     private readonly NotificationLog _log = new();
     private readonly SecretProtector _secrets = TestSecrets.Create();
@@ -43,7 +42,7 @@ public sealed class NotifierTests : IDisposable
         _messages = new HeldMessages(_held, _folder.File("held.json"), _log);
         var push = NotificationServices.CreatePushStore(_config, _secrets, Kept, _folder.File("push.json"), NullLogger.Instance);
         var stolon = new StolonNotifier(http, sessions, NullLogger<StolonNotifier>.Instance, _secrets, _messages, push);
-        return new Notifier(stolon, _config, _users.Manager, _email, _activity.Logger, _secrets, Kept, _log, FakeServerConfig.Create(), NullLogger<Notifier>.Instance, push);
+        return new Notifier(stolon, _config, _users.Manager, _email, _secrets, Kept, _log, FakeServerConfig.Create(), NullLogger<Notifier>.Instance, push);
     }
 
     private void Channels(params NotificationChannel[] channels)
@@ -85,32 +84,29 @@ public sealed class NotifierTests : IDisposable
     {
         Channels(
             new NotificationChannel { Id = "mail", Name = "Mail", Kind = NotificationChannelKind.Email, Recipients = "admin@example.com", AllEvents = true });
-        _config.Configuration.Notifications.Channels[1].AllEvents = true;
+        _config.Configuration.Notifications.Channels[0].AllEvents = true;
+        _users.Add("admin", admin: true);
         _email.Failure = new System.Net.Mail.SmtpException("refused");
 
         await Notifier().SendAsync(new NectoEvent(InvitesEvents.Used, "Invite used", "viewer joined"));
 
         Assert.Contains(_log.List(), e => !e.Ok && e.Channel == "Mail");
         Assert.Contains(_log.List(), e => e.Ok && e.EventKey == InvitesEvents.Used);
-        Assert.Contains("Invite used", _activity.Names);
     }
 
     /// <summary>
-    /// The activity log channel writes the event's title and body.
-    /// True: an administrator can follow chosen events in Jellyfin's activity log.
-    /// False: the activity log channel would write nothing.
+    /// A stored activity log channel gets no send, so Notifications writes nothing to the activity log.
+    /// True: an event is written to the activity log once, by its tool.
+    /// False: an event the channel picked would be written twice.
     /// </summary>
     [Fact]
-    public async Task SendAsync_ActivityLog_WritesTheEvent()
+    public async Task SendAsync_StoredActivityLogChannel_WritesNothing()
     {
-        Channels();
-        _config.Configuration.Notifications.Channels[1].EventKeys.Add(InvitesEvents.Locked);
+        Channels(new NotificationChannel { Id = "activity-log", Kind = NotificationChannelKind.ActivityLog, AllEvents = true });
 
         await Notifier().SendAsync(new NectoEvent(InvitesEvents.Locked, "Invite locked", "Too many PINs") { Level = NectoEventLevel.Warning });
 
-        var entry = Assert.Single(_activity.Entries);
-        Assert.Equal("Invite locked", entry.Name);
-        Assert.Equal("Necto." + InvitesEvents.Locked, entry.Type);
+        Assert.Empty(_log.List());
     }
 
     /// <summary>
