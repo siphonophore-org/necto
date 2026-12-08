@@ -14,6 +14,7 @@ Write every entry through Stolon's `ActivityLogger`, or `ActivitySummary` for ev
 * The plugin changed something on its own, such as sessions logged out or a certificate renewed.
 * Something failed that the admin has to fix, such as a certificate that could not renew.
 * Never for a run that changed nothing, a page load, or a setting read.
+* Write it in the tool that did the work, once. Notifications never writes the activity log, so an event a tool also sends is never logged twice.
 * Never one entry per item in a busy run. Sum them with `ActivitySummary`, as `RequestActivity` and `ScriptsActivity` do. A run that must write its sums at once, such as a DNS update run or a DDNS settings save, uses `ActivityBatch`, which can also name the admin who made the change.
 
 ### The Name

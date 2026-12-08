@@ -6,8 +6,8 @@ using Jellyfin.Plugin.Necto.Configuration.Notifications;
 namespace Jellyfin.Plugin.Necto.Services.Notifications;
 
 /// <summary>
-/// Brings the Notifications settings back to what Necto relies on: the Administrators and Activity log channels exist
-/// once each and first, every channel has a unique id, and every list holds no blanks.
+/// Brings the Notifications settings back to what Necto relies on: the Administrators channel exists once and first,
+/// a stored activity log channel is dropped, every channel has a unique id, and every list holds no blanks.
 /// </summary>
 public static class NotificationNormalizer
 {

@@ -30,7 +30,7 @@ Only the server log stays in English and needs no key.
 
 * `necto_shared.js` loads the strings from `TRANSLATIONS_URL`, which is `Necto/Translations`. `createNectoPage` waits for them, runs `t.apply(view)` on the page's marked markup, and then runs the page's `bind` and `load`.
 * The sidebar shows before the strings load, so `nectoTools` names each tool with `tabName('Key', 'English')`. `createNectoApp` draws the names again once the strings arrive. A Settings or Troubleshooting section that belongs to no tool takes its name the same way, through `toolName`.
-* The user pages, such as the request page, the issue page, the sign-up page, `/invites`, and `/pages`, load the same strings with `loadTranslations` or `startWebClientShell({ translations: 'Necto/Translations' })`.
+* The user pages, such as the request page, the issue page, the sign-up page, `/invites`, and `/pages`, load the same strings with `loadTranslations` or `startWebClientShell({ translations: 'Necto/Translations' })`. Start the shell before the page awaits anything, and give a menu entry its words through a getter, so the entry shows at once and takes the strings once they load.
 * A route that answers a page reads the page's language with `StolonTranslations.RequestLanguage(Request)`, or `ServerText.Reply` and `ServerText.In`. `StolonTranslations.UseLanguage` puts Stolon's own text, such as an SSRF refusal, in that language.
 
 ## Server Text
