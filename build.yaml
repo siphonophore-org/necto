@@ -21,9 +21,16 @@ artifacts:
 changelog:
   added:
   - "Send notification, a Scripts step that sends a title and message to the administrators through Notifications, such as a browser push. Put it last to hear when a script finishes"
+  changed:
+  - "The request page uses the same header, drawer, user menu, and search as the other Necto user pages, matched to the web client"
+  - "Notifications no longer has an Activity log channel, since every tool already writes its own activity log entries"
   fixed:
   - "Jellyfin read the whole library into memory for Requests a few seconds after every start, even with Requests off. It reads it only once Requests is on"
   - "A script that runs once for each library item loaded every item of its item kinds at once. It reads them a page at a time and stops at Most runs per event"
+  - "Formatting a disk could wait without end when the system's disk service did not answer. It stops waiting after the disk check's time limit"
+  - "The invites page's user menu left out Notifications until the page finished loading. It shows it from the start"
   developer:
-  - "Uses Siphonophore.Stolon 12.4.34, whose pollers pause while the browser tab is hidden"
+  - "Uses Siphonophore.Stolon 12.4.37, whose pollers pause while the browser tab is hidden and whose web client shell runs the request page"
+  - "The request page is necto_requests_page.html, .js, and .css on Stolon's web client shell, and WebAssetCache is gone"
+  - "NotificationTarget.ActivityLog is removed. NotificationChannelKind.ActivityLog stays only so stored settings read, and the normalizer drops that channel"
   - "Scripts steps take the SendNotification type, which sends the scripts.notification event"
