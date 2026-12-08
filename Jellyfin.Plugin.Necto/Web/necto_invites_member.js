@@ -95,14 +95,18 @@ export function followSignInFrame(doc) {
 // Output
 // [Promise]: Resolves once the invites are drawn.
 export async function start(doc) {
-    var t = await loadTranslations('Necto/Translations').catch(function () { return createTranslations({}); });
-    t.apply(doc.body);
+    // The shell starts before anything waits, so it takes this page's menu entry ahead of the template's own start. The
+    // entry reads its words when the shell draws the menu, after the plugin's strings are in.
+    var t = createTranslations({});
+    var words = { tr: function (key) { return t.tr(key); } };
     var session = null;
     var started = startWebClientShell({
         translations: 'Necto/Translations',
-        menuItems: browserNotificationsItem(t, function (path, init) { return session.request(path, init); })
+        menuItems: browserNotificationsItem(words, function (path, init) { return session.request(path, init); })
     });
     followSignInFrame(doc);
+    t = await loadTranslations('Necto/Translations').catch(function () { return createTranslations({}); });
+    t.apply(doc.body);
     session = await started;
     if (!session) return;
     var byId = function (id) { return doc.getElementById(id); };

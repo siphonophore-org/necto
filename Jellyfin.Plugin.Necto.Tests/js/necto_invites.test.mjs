@@ -443,3 +443,19 @@ test('the member page has no group picker or notification section, and its user 
     assert.equal(items[0].text, 'TabNotifications');
     assert.equal(typeof items[0].select, 'function');
 });
+
+test('the Notifications entry reads its words when the menu is drawn, after the strings load', async function () {
+    installPage({});
+    var shared = await loadScript('necto_shared.js');
+    var strings = {};
+    var items = shared.browserNotificationsItem({ tr: function (k) { return strings[k] || k; } }, function () { return Promise.resolve({}); });
+    strings.TabNotifications = 'Benachrichtigungen';
+    assert.equal(items[0].text, 'Benachrichtigungen');
+});
+
+test('the member page starts the shell before it waits on anything', async function () {
+    var fs = await import('node:fs');
+    var script = fs.readFileSync(new URL('../../Jellyfin.Plugin.Necto/Web/necto_invites_member.js', import.meta.url), 'utf8');
+    var body = script.slice(script.indexOf('export async function start(doc)'));
+    assert.ok(body.indexOf('startWebClientShell(') < body.indexOf('await '));
+});

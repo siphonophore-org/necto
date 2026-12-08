@@ -943,7 +943,8 @@ export function createToolTabs(host, options) {
 export function browserNotificationsItem(t, request) {
     if (!isSecurePage()) return [];
     return [{
-        text: t.tr('TabNotifications'),
+        // Read when the shell draws the menu, so translations that load after the shell starts still apply.
+        get text() { return t.tr('TabNotifications'); },
         icon: 'notifications',
         select: function () {
             // The one service worker Notifications serves, at the server's root, so a browser keeps one subscription
