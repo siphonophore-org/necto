@@ -15,7 +15,9 @@ public class EmbeddedResourcesTests
     /// False: the page would serve its unavailable notice.
     /// </summary>
     [Theory]
-    [InlineData("necto_requests_page.html", "<html")]
+    [InlineData("necto_requests_page.html", "data-stolon-bar-row")]
+    [InlineData("necto_requests_page.js", "startWebClientShell")]
+    [InlineData("necto_requests_page.css", "Layout only")]
     [InlineData("necto_requests_webclient.js", "function")]
     [InlineData("necto_requests_manifest.webmanifest", "\"start_url\"")]
     public void Read_PagesFiles_AreBuiltIn(string file, string holds)

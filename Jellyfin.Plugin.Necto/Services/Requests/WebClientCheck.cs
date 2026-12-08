@@ -40,11 +40,13 @@ public sealed class WebClientCheck : IHostedService
     }
 
     /// <summary>
-    /// Gets the request page's markup, with its script. The web client markup it builds with is Stolon's, which Stolon's
-    /// check covers itself.
+    /// Gets the request page's markup, with its own styles first and its script after, so the check leaves out the
+    /// classes the page styles itself. The web client markup it builds with is Stolon's, which Stolon's check covers
+    /// itself, as it does the shell the page is served in.
     /// </summary>
     /// <returns>The page.</returns>
-    internal static string PageMarkup() => EmbeddedResources.Read("necto_requests_page.html");
+    internal static string PageMarkup()
+        => "<style>" + EmbeddedResources.Read("necto_requests_page.css") + "</style>" + EmbeddedResources.Read("necto_requests_page.html") + EmbeddedResources.Read("necto_requests_page.js");
 
     /// <inheritdoc />
     public Task StartAsync(CancellationToken cancellationToken)

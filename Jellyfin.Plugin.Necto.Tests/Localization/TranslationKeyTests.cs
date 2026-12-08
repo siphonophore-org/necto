@@ -69,7 +69,7 @@ public class TranslationKeyTests
     {
         var english = Siphonophore.Stolon.StolonTranslations.For("en-us");
         var used = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var name in new[] { "necto_requests_page.html", "necto_requests_webclient.js" })
+        foreach (var name in new[] { "necto_requests_page.html", "necto_requests_page.js", "necto_requests_webclient.js" })
         {
             var page = Jellyfin.Plugin.Necto.Services.Requests.EmbeddedResources.Read(name);
             foreach (Match m in Regex.Matches(page, @"\b(?:str|tr)\('([A-Za-z0-9_.]+)'|data-(?:str|tr(?:-label|-title)?)=""([A-Za-z0-9_.]+)""|title: '([A-Za-z]+)', statuses|label: '([A-Za-z]+)'"))

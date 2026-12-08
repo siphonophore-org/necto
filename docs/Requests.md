@@ -23,7 +23,7 @@ A waiting request whose type has no server left in **Settings** is rejected, wit
 
 ## The Request Page
 
-The request page is at `https://jellyfin.example.com/requests/`. It looks and works like the installed web client, with the same header, library buttons, user menu, cards, and details pages, since it loads the web client's own stylesheets. It uses the viewer's Jellyfin session from the same browser. A viewer who is not signed in gets the same sign in as every Necto user page, drawn as the web client's sign in page, with their user and password or **Quick Connect**. With **Remember me** on, the web client at `/web/` is signed in too.
+The request page is at `https://jellyfin.example.com/requests/`. It looks and works like the installed web client, with the same header, library buttons, user menu, cards, and details pages. The header, drawer, and user menu are the same ones the other Necto user pages show, and the page loads the web client's own stylesheets. It uses the viewer's Jellyfin session from the same browser. A viewer who is not signed in gets the same sign in as every Necto user page, drawn as the web client's sign in page, with their user and password or **Quick Connect**. With **Remember me** on, the web client at `/web/` is signed in too.
 
 | Request page | Request page on a phone |
 | :---: | :---: |

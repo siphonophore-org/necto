@@ -11,7 +11,6 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Siphonophore.Stolon;
-using MediaBrowser.Controller;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -24,9 +23,9 @@ using Jellyfin.Plugin.Necto.Services.Issues;
 namespace Jellyfin.Plugin.Necto.Api.Requests;
 
 /// <summary>
-/// Serves the request page at /requests/, the issue page at /issues/ (the same page and assets, which it opens as the
-/// issue page from its address), the JSON endpoints they call as the signed-in user, and the administrator endpoints
-/// the dashboard uses. The page itself is served anonymously and signs the viewer
+/// Serves the request page at /requests/ and the issue page at /issues/ in Stolon's web client shell (the same page and
+/// assets, which it opens as the issue page from its address), the JSON endpoints they call as the signed-in user, and
+/// the administrator endpoints the dashboard uses. The page itself is served anonymously and the shell signs the viewer
 /// in client-side. Every endpoint it calls is authenticated by Jellyfin.
 /// </summary>
 [ApiController]
@@ -37,21 +36,12 @@ public partial class RequestsController : ControllerBase, IActionFilter
     private const string IsApiKeyClaim = "Jellyfin-IsApiKey";
     private const string AdminPolicy = "RequiresElevation";
 
-    // The web client's stylesheets and logo, worked out from its folder once rather than on every anonymous hit.
-    // Nothing found is kept too, but only for a few minutes, so a folder that was briefly unreadable recovers.
-    private static readonly WebAssetCache<string> _fontsCss = new(css => css is { Length: > 0 });
-    private static readonly WebAssetCache<string> _webClientCss = new(css => css is { Length: > 0 });
-    private static readonly WebAssetCache<string> _logoPath = new(path => path is not null);
-    private static readonly WebAssetCache<string> _detailsTemplate = new(html => html is { Length: > 0 });
-
-    // The page as last built, with the fingerprint of the stylesheets it was built for. A class, so it is swapped
-    // whole and a request reading it while another replaces it never sees half of each.
-    private static BuiltPage? _page;
-    private static string? _webClientScript;
+    // The page's own script and stylesheet, packed once, and the version their addresses carry.
+    private static PackedAsset? _pageScript;
+    private static PackedAsset? _pageStyle;
     private static PackedAsset? _webClientAsset;
-
-    // The assets' fingerprint as last worked out, with what it was worked out from.
-    private static readonly AssetFingerprint _fingerprint = new();
+    private static string? _webClientScript;
+    private static string? _assetVersion;
 
     private readonly RequestService _requests;
     private readonly RequestDatabase _db;
@@ -59,10 +49,8 @@ public partial class RequestsController : ControllerBase, IActionFilter
     private readonly DetailsService _details;
     private readonly ArrClient _arr;
     private readonly RequestNotifier _notifier;
-    private readonly IServerApplicationPaths _paths;
     private readonly RequestItems _items;
     private readonly ArtworkCache _artwork;
-    private readonly IServerApplicationHost? _host;
     private readonly IssueService? _issues;
 
     /// <summary>
@@ -74,14 +62,11 @@ public partial class RequestsController : ControllerBase, IActionFilter
     /// <param name="details">The cast, crew and people service.</param>
     /// <param name="arr">The Radarr and Sonarr client.</param>
     /// <param name="notifier">The notifier.</param>
-    /// <param name="paths">The server paths, used to find the web client's favicon.</param>
     /// <param name="items">Turns requests into Jellyfin's item format.</param>
     /// <param name="artwork">TMDb's artwork, kept on the server.</param>
-    /// <param name="host">The server, for its id, which the page is served with.</param>
     /// <param name="issues">The issue service, behind the issue page and the Issues tab.</param>
-    public RequestsController(RequestService requests, RequestDatabase db, SearchService search, DetailsService details, ArrClient arr, RequestNotifier notifier, IServerApplicationPaths paths, RequestItems items, ArtworkCache artwork, IServerApplicationHost? host = null, IssueService? issues = null)
+    public RequestsController(RequestService requests, RequestDatabase db, SearchService search, DetailsService details, ArrClient arr, RequestNotifier notifier, RequestItems items, ArtworkCache artwork, IssueService? issues = null)
     {
-        _host = host;
         _issues = issues;
         _artwork = artwork;
         _items = items;
@@ -91,12 +76,30 @@ public partial class RequestsController : ControllerBase, IActionFilter
         _details = details;
         _arr = arr;
         _notifier = notifier;
-        _paths = paths;
     }
 
     // ------------------------------------------------------------------ page
 
-    /// <summary>Serves the request page: a whole document of its own, which signs the viewer in client-side with their Jellyfin session.</summary>
+    /// <summary>The request page at /requests, in the web client's signed in shell. It is one page with the issue page.</summary>
+    internal static readonly HostedPage RequestsPage = PageAt("requests", "Requests", "search");
+
+    /// <summary>The issue page at /issues, the same page, which opens as the issue page from its address.</summary>
+    internal static readonly HostedPage IssuesPage = PageAt("issues", "Issues", "report_problem");
+
+    // The page served at a folder, with its own title, mark and installed app.
+    private static HostedPage PageAt(string folder, string title, string icon) => new("necto", HostedPageAccess.User, HostedPageContent.Resource(typeof(Plugin).Assembly, "Web.necto_requests_page.html"))
+    {
+        Frame = HostedPageFrame.WebClient,
+        DetailsTemplate = true,
+        Translations = "Necto/Translations",
+        Title = title,
+        Mark = title,
+        MarkIcon = icon,
+        Manifest = folder + "/manifest.webmanifest",
+        TouchIcon = "requests/icons/requests-180.png"
+    };
+
+    /// <summary>Serves the request page, or the issue page under /issues/, in the web client's signed in shell, which signs the viewer in client-side.</summary>
     /// <returns>The HTML page, or a redirect to the address with a trailing slash.</returns>
     [HttpGet]
     [ApiExplorerSettings(IgnoreApi = true)]
@@ -106,47 +109,50 @@ public partial class RequestsController : ControllerBase, IActionFilter
     [ProducesResponseType(StatusCodes.Status302Found)]
     public IActionResult Page()
     {
-        // The page links its favicon and assets relatively, which only resolves under /requests/.
+        // The page's address is its folder, which its manifest and the pages it opens are under.
         if (Request.Path.Value?.EndsWith('/') != true)
         {
             return Redirect(Request.PathBase + Request.Path + "/" + Request.QueryString);
         }
 
+        var page = (IsIssuesPath ? IssuesPage : RequestsPage).Serve(this, new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["PAGE_FOLDER"] = IsIssuesPath ? "issues" : "requests",
+            ["ASSET_VERSION"] = CurrentVersion()
+        });
+
         // The page runs on Jellyfin's origin and holds the viewer's token, so only its own scripts run (each tag carrying
-        // this response's nonce, the ones loading webclient.js and page.js too, and the Stolon module page.js imports
-        // under that nonce, so no other script on the server can be loaded into it), it calls only this server, and no
-        // other site can frame it. Images come from the server and the artwork hosts. Styles may come from wherever the
-        // server's custom CSS imports them.
+        // this response's nonce, and the modules they import under it, so no other script on the server can be loaded
+        // into it), it calls only this server, and no other site can frame it. Images come from the server and the
+        // artwork hosts. Styles may come from wherever the server's custom CSS imports them.
         var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
         Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'nonce-" + nonce + "'; style-src 'self' 'unsafe-inline' https:; "
             + "img-src 'self' https: data: blob:; font-src 'self' https: data:; connect-src 'self'; media-src 'self'; object-src 'none'; "
             + "worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
-        Response.Headers["X-Content-Type-Options"] = "nosniff";
-        Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
         // The page holds no one's data and no token in its address (the token is read from the web client's own
         // storage), so instead of never being kept (no-store), it's kept by the browser alone and checked with the
         // server each time it's opened: going back to it from a title in the web client then restores it as it was
         // left, rather than loading it again.
         Response.Headers["Cache-Control"] = "no-cache, private";
-        var html = IsIssuesPath ? AsIssuesPage(CurrentPage().Html) : CurrentPage().Html;
-        return Content(
-            html.Replace("<script>", "<script nonce=\"" + nonce + "\">", StringComparison.Ordinal)
-                .Replace("<script src=", "<script nonce=\"" + nonce + "\" src=", StringComparison.Ordinal),
-            "text/html");
+        page.Content = WithNonce(page.Content ?? string.Empty, nonce);
+        return page;
     }
+
+    /// <summary>Gives every script tag on a page the response's nonce.</summary>
+    /// <param name="html">The page.</param>
+    /// <param name="nonce">The nonce.</param>
+    /// <returns>The page with each script tag carrying the nonce.</returns>
+    internal static string WithNonce(string html, string nonce)
+    {
+        ArgumentNullException.ThrowIfNull(html);
+        return ScriptTag().Replace(html, "<script nonce=\"" + nonce + "\"");
+    }
+
+    [GeneratedRegex(@"<script(?=[\s>])", RegexOptions.IgnoreCase)]
+    private static partial Regex ScriptTag();
 
     // Whether the call came in under /issues/, where the same page and assets serve the issue page.
     private bool IsIssuesPath => Request.Path.StartsWithSegments("/issues", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Names the page as the issue page, for the browser's tab and an installed app: the rest is the same page.</summary>
-    /// <param name="html">The request page as built.</param>
-    /// <returns>The issue page.</returns>
-    internal static string AsIssuesPage(string html)
-    {
-        ArgumentNullException.ThrowIfNull(html);
-        return html.Replace("<title>Requests</title>", "<title>Issues</title>", StringComparison.Ordinal)
-            .Replace("<meta name=\"apple-mobile-web-app-title\" content=\"Requests\" />", "<meta name=\"apple-mobile-web-app-title\" content=\"Issues\" />", StringComparison.Ordinal);
-    }
 
     /// <summary>Names the installed app the issue page, whose address the manifest's relative start and scope already follow.</summary>
     /// <param name="manifest">The request page's manifest.</param>
@@ -160,8 +166,8 @@ public partial class RequestsController : ControllerBase, IActionFilter
     }
 
     /// <summary>
-    /// Serves the page's own script, split out of the page as it's built so it's kept by the browser between visits
-    /// (at an address that changes with every version) rather than sent again inside the page each time.
+    /// Serves the page's own script, kept by the browser between visits at an address that changes with every version,
+    /// rather than sent again inside the page each time.
     /// </summary>
     /// <returns>The script.</returns>
     [HttpGet("page.js")]
@@ -172,13 +178,11 @@ public partial class RequestsController : ControllerBase, IActionFilter
     public IActionResult PageScript()
     {
         CacheAsset(TimeSpan.FromHours(1));
-        return Packed(CurrentPage().Script, "text/javascript; charset=utf-8");
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return Packed(_pageScript ??= PackedAsset.Of(PageScriptText.Replace("ASSET_VERSION", CurrentVersion(), StringComparison.Ordinal)), "text/javascript; charset=utf-8");
     }
 
-    /// <summary>
-    /// Serves the page's own stylesheet, split out of the page as it's built, as its script is, so it's kept by the
-    /// browser between visits rather than sent again inside the page each time.
-    /// </summary>
+    /// <summary>Serves the page's own stylesheet, kept by the browser between visits as its script is.</summary>
     /// <returns>The stylesheet.</returns>
     [HttpGet("page.css")]
     [ApiExplorerSettings(IgnoreApi = true)]
@@ -189,142 +193,14 @@ public partial class RequestsController : ControllerBase, IActionFilter
     {
         CacheAsset(TimeSpan.FromHours(1));
         Response.Headers["X-Content-Type-Options"] = "nosniff";
-        return Packed(CurrentPage().Style, "text/css; charset=utf-8");
+        return Packed(_pageStyle ??= PackedAsset.Of(EmbeddedResources.Read("necto_requests_page.css")), "text/css; charset=utf-8");
     }
 
-    // The page as built for the web client installed, this version of the plugin and this server: built again when
-    // any of them changes. The assets' fingerprint gives them a new address whenever what they hold changes.
-    private BuiltPage CurrentPage()
-    {
-        var template = WebDetailsTemplate();
-        var version = CurrentVersion();
-        var serverId = ServerId;
-        var page = _page;
-        if (page is null || page.Version != version || page.Template != template || page.ServerId != serverId)
-        {
-            var (withoutScript, script) = SplitScript(BuildPage(EmbeddedResources.Read("necto_requests_page.html"), version, template, WebClientCss()), version);
-            var (html, style) = SplitStyle(withoutScript, version);
-            page = new BuiltPage(version, FillServerId(html, serverId), template, serverId, PackedAsset.Of(script), PackedAsset.Of(style));
-            _page = page;
-        }
+    // The assets' version: a fingerprint of what the page links, which only changes with the plugin.
+    private static string CurrentVersion() => _assetVersion ??= AssetVersion(PageScriptText, EmbeddedResources.Read("necto_requests_page.css"), WebClientScript, PluginBuild);
 
-        return page;
-    }
-
-    // The assets' fingerprint, worked out again only when something it's made from has changed.
-    private string CurrentVersion() => _fingerprint.Of(FontsCss(), WebClientCss(), WebClientScript, PluginBuild);
-
-    // This server's id, which never changes while it runs. Empty when it isn't known.
-    private string ServerId => _host?.SystemId ?? string.Empty;
-
-    // Where the page takes this server's id.
-    internal const string ServerIdSlot = "REQUESTS_SERVER_ID";
-
-    // The page with this server's id filled in, so it knows which of the web client's stored sign-ins is for this
-    // server without first asking the server who it is. Only in the page's markup, not its script (split out before
-    // this), which can then still tell a page served without one. Without an id it's left as it is, and the page asks.
-    internal static string FillServerId(string html, string? serverId)
-    {
-        ArgumentNullException.ThrowIfNull(html);
-        return string.IsNullOrEmpty(serverId) ? html : html.Replace(ServerIdSlot, WebUtility.HtmlEncode(serverId), StringComparison.Ordinal);
-    }
-
-    // The page's own stylesheet, the largest <style> in its head, taken out and linked in its place (page.css). In its
-    // place, so the stylesheets after it (the server's custom CSS) still come after it and win. Other style blocks, and
-    // anything in the body, are left where they are.
-    internal static (string Html, string Style) SplitStyle(string html, string version)
-    {
-        ArgumentNullException.ThrowIfNull(html);
-        const string Open = "<style>";
-        const string Close = "</style>";
-        var head = html.IndexOf("</head>", StringComparison.Ordinal);
-        if (head < 0)
-        {
-            return (html, string.Empty);
-        }
-
-        int start = -1, end = -1;
-        for (var at = html.IndexOf(Open, 0, head, StringComparison.Ordinal); at >= 0;)
-        {
-            var close = html.IndexOf(Close, at, head - at, StringComparison.Ordinal);
-            if (close < 0)
-            {
-                break;
-            }
-
-            if (close - at > end - start)
-            {
-                start = at;
-                end = close;
-            }
-
-            var next = close + Close.Length;
-            at = next < head ? html.IndexOf(Open, next, head - next, StringComparison.Ordinal) : -1;
-        }
-
-        if (start < 0)
-        {
-            return (html, string.Empty);
-        }
-
-        var style = html[(start + Open.Length)..end];
-        return (html[..start] + "<link rel=\"stylesheet\" href=\"page.css?v=" + version + "\" />" + html[(end + Close.Length)..], style);
-    }
-
-    // The page's own inline script, the last on the page, taken out and linked in its place (page.js).
-    internal static (string Html, string Script) SplitScript(string html, string version)
-    {
-        ArgumentNullException.ThrowIfNull(html);
-        var start = html.LastIndexOf("<script>", StringComparison.Ordinal);
-        var end = start < 0 ? -1 : html.IndexOf("</script>", start, StringComparison.Ordinal);
-        if (start < 0 || end < 0)
-        {
-            return (html, string.Empty);
-        }
-
-        var script = html[(start + "<script>".Length)..end];
-        return (html[..start] + "<script src=\"page.js?v=" + version + "\"></script>" + html[(end + "</script>".Length)..], script);
-    }
-
-    private string FontsCss() => _fontsCss.Get(() => FindFonts(_paths.WebPath)) ?? string.Empty;
-
-    // The web client's details page template, cleaned, when it has everything the page fills in. Empty otherwise.
-    private string WebDetailsTemplate() => _detailsTemplate.Get(() => WebClientDetailsTemplate.Find(_paths.WebPath) is { } t && WebClientDetailsTemplate.Missing(t).Count == 0 ? t : null) ?? string.Empty;
-
-    // The page as served: its assets' fingerprint filled in, and the web client's details page template inlined in a
-    // <template> (inert: nothing in it runs or loads until the page builds its details page from it). Inlined rather
-    // than fetched, so the details page is built from it at once, with no request to wait on or to fail, and is cached
-    // with the page. Without one the page keeps its own copy of the details page.
-    internal static string BuildPage(string html, string version, string? template, string? webClientCss = null)
-    {
-        ArgumentNullException.ThrowIfNull(html);
-        // The web client's stylesheets linked from the page itself, in their order, rather than imported by
-        // webclient.css: the browser then fetches them all at once, as soon as it reads the page.
-        if (!string.IsNullOrEmpty(webClientCss))
-        {
-            var links = string.Join("\n", ImportedStyle().Matches(webClientCss).Select(m => "<link rel=\"stylesheet\" href=\"" + WebUtility.HtmlEncode(m.Groups[1].Value) + "\" />"));
-            if (links.Length > 0)
-            {
-                html = html.Replace(WebClientCssLink, links, StringComparison.Ordinal);
-            }
-        }
-
-        html = html.Replace("ASSET_VERSION", version, StringComparison.Ordinal);
-        return string.IsNullOrEmpty(template)
-            ? html
-            : html.Replace(DetailsTemplateSlot, "<template id=\"webDetailsTemplate\">" + template + "</template>", StringComparison.Ordinal);
-    }
-
-    // The page's link to webclient.css, which the stylesheets it imports are linked in place of.
-    internal const string WebClientCssLink = "<link rel=\"stylesheet\" href=\"webclient.css?v=ASSET_VERSION\" />";
-
-    [GeneratedRegex(@"@import url\(""([^""]+)""\);")]
-    private static partial Regex ImportedStyle();
-
-    // Where the page takes the web client's details page template.
-    internal const string DetailsTemplateSlot = "<!-- WEB_DETAILS_TEMPLATE -->";
-
-    private string WebClientCss() => _webClientCss.Get(() => FindWebClientStyles(_paths.WebPath)) ?? string.Empty;
+    // The page's own script as built in.
+    private static string PageScriptText => EmbeddedResources.Read("necto_requests_page.js");
 
     // The page's copy of the web client's markup, read once: it only changes with the plugin.
     private static string WebClientScript => _webClientScript ??= EmbeddedResources.Read("necto_requests_webclient.js");
@@ -378,141 +254,6 @@ public partial class RequestsController : ControllerBase, IActionFilter
         return Microsoft.Net.Http.Headers.StringWithQualityHeaderValue.TryParseList(request.Headers.AcceptEncoding.OfType<string>().ToList(), out var taken)
             && taken.Any(e => (e.Value.Equals("gzip", StringComparison.OrdinalIgnoreCase) || e.Value.Equals("*", StringComparison.Ordinal)) && e.Quality is not 0);
     }
-
-    /// <summary>Serves the web client's favicon for the page.</summary>
-    /// <returns>The icon, or not found.</returns>
-    [HttpGet("favicon.ico")]
-    [ApiExplorerSettings(IgnoreApi = true)]
-    [AllowAnonymous]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public IActionResult Favicon() => PublicPage.Favicon(_paths, Response);
-
-    /// <summary>
-    /// Serves the web client's own Noto Sans faces for the page: its @font-face rules, pointed at its font files.
-    /// The files carry a build hash in their names, so they are looked up in the installed web client.
-    /// </summary>
-    /// <returns>The stylesheet, empty when the web client has none.</returns>
-    [HttpGet("fonts.css")]
-    [ApiExplorerSettings(IgnoreApi = true)]
-    [AllowAnonymous]
-    [Produces("text/css")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    public IActionResult Fonts()
-    {
-        CacheAsset(TimeSpan.FromDays(1));
-        return Content(FontsCss(), "text/css");
-    }
-
-    /// <summary>
-    /// Serves the web client's own stylesheets as one: an @import of each one its index.html links, so what's styled by
-    /// it uses the very rules the web client does, whatever version is installed. The page links them itself
-    /// (BuildPage). This stays for the preview, and for a page built while none were found.
-    /// </summary>
-    /// <returns>The stylesheet, empty when the web client has none.</returns>
-    [HttpGet("webclient.css")]
-    [ApiExplorerSettings(IgnoreApi = true)]
-    [AllowAnonymous]
-    [Produces("text/css")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    public IActionResult WebClientStyles()
-    {
-        CacheAsset(TimeSpan.FromHours(1));
-        return Content(WebClientCss(), "text/css");
-    }
-
-    // The stylesheets index.html links, in its order, then the ones the web client loads for the screens the page
-    // stands in for (search, item details, item lists), each made relative to /requests/. Only plain relative paths
-    // within the web client are taken.
-    internal static string FindWebClientStyles(string? webPath)
-    {
-        try
-        {
-            var index = string.IsNullOrEmpty(webPath) ? null : Path.Combine(webPath, "index.html");
-            if (index is null || !System.IO.File.Exists(index))
-            {
-                return string.Empty;
-            }
-
-            var html = System.IO.File.ReadAllText(index);
-            var links = LinkTag().Matches(html)
-                .Select(m => m.Value)
-                .Where(tag => tag.Contains("stylesheet", StringComparison.OrdinalIgnoreCase))
-                .Select(tag => StylesheetHref().Match(tag).Groups[1].Value)
-                .Where(href => href.Length > 0 && !href.Contains("//", StringComparison.Ordinal) && !href.StartsWith('/') && !href.Contains("..", StringComparison.Ordinal)
-                    && href.All(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_' or '/' or '?' or '='));
-            var routes = RouteStyles.Select(name => Directory.EnumerateFiles(webPath!, name + ".*.css")
-                    .Select(Path.GetFileName)
-                    .Where(file => file is not null && RouteStylesheet().IsMatch(file))
-                    .OrderBy(file => file, StringComparer.Ordinal)
-                    .FirstOrDefault())
-                .OfType<string>();
-
-            // The site stylesheet (the base font size, headings, the phone and TV scaling) is a numbered chunk, so it
-            // is found by what it holds: the root font size and the phone layout's. Other chunks set the root size for
-            // their own screens (the book player's forces 82%), but only the site's scales the phone layout too.
-            // The newer app layout's own stylesheet, another numbered chunk, is found by the phone details banner it lays
-            // out (pulled up under the bar, with its fade): the layout the page's bar and details copy. Both are looked for in
-            // one pass, reading each chunk once, and the pass stops once both are found.
-            string? site = null;
-            string? layout = null;
-            foreach (var file in Directory.EnumerateFiles(webPath!, "*.css")
-                .Where(file => ChunkStylesheet().IsMatch(Path.GetFileName(file)))
-                .OrderBy(file => file, StringComparer.Ordinal))
-            {
-                var css = System.IO.File.ReadAllText(file);
-                if (site is null && css.Contains("html{font-size:", StringComparison.Ordinal) && css.Contains(".layout-mobile{font-size:", StringComparison.Ordinal))
-                {
-                    site = Path.GetFileName(file);
-                }
-
-                if (layout is null && css.Contains(".itemBackdrop:before{", StringComparison.Ordinal))
-                {
-                    layout = Path.GetFileName(file);
-                }
-
-                if (site is not null && layout is not null)
-                {
-                    break;
-                }
-            }
-
-            var chunks = new[] { site, layout }.OfType<string>().Distinct(StringComparer.Ordinal);
-            return string.Join('\n', links.Concat(chunks).Concat(routes).Select(href => "@import url(\"../web/" + href + "\");"));
-        }
-        catch (IOException)
-        {
-            return string.Empty;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return string.Empty;
-        }
-    }
-
-    // The web client's route chunks: search, the item details page and the item list pages.
-    private static readonly string[] RouteStyles = ["search", "itemDetails", "list"];
-
-    [GeneratedRegex(@"^[A-Za-z]+\.[0-9a-f]+\.css$")]
-    private static partial Regex RouteStylesheet();
-
-    [GeneratedRegex(@"@font-face\{[^}]*font-family:Noto Sans;[^}]*\}")]
-    private static partial Regex NotoFontFace();
-
-    [GeneratedRegex(@"url\((?!data:|https?:|/)([^)""']+)\)")]
-    private static partial Regex RelativeUrl();
-
-    [GeneratedRegex(@"html(?:\[lang\|=[A-Za-z-]+\])?\{font-family:[^}]*\}")]
-    private static partial Regex FontStack();
-
-    [GeneratedRegex(@"^[0-9]+\.[0-9a-f]+\.css$")]
-    private static partial Regex ChunkStylesheet();
-
-    [GeneratedRegex(@"<link\b[^>]*>", RegexOptions.IgnoreCase)]
-    private static partial Regex LinkTag();
-
-    [GeneratedRegex(@"href=""([^""]+\.css(?:\?[^""]*)?)""", RegexOptions.IgnoreCase)]
-    private static partial Regex StylesheetHref();
 
     /// <summary>
     /// Serves a TMDb poster, backdrop or photo from the server's cache folder, read from TMDb the first time. One the
@@ -639,79 +380,6 @@ public partial class RequestsController : ControllerBase, IActionFilter
         Response.Headers["Cache-Control"] = "public, max-age=86400";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
         return File(icon, "image/png");
-    }
-
-    /// <summary>Serves the web client's logo mark for the page's app bar.</summary>
-    /// <returns>The image, or not found.</returns>
-    [HttpGet("logo.png")]
-    [ApiExplorerSettings(IgnoreApi = true)]
-    [AllowAnonymous]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public IActionResult Logo()
-    {
-        if (_logoPath.Get(() => FindLogo(_paths.WebPath)) is not { } logo)
-        {
-            return NotFound();
-        }
-
-        Response.Headers["Cache-Control"] = "public, max-age=86400";
-        return PhysicalFile(logo, "image/png");
-    }
-
-    // The mark the web client's app bar shows, named with a build hash, so it is looked up in the installed web client.
-    internal static string? FindLogo(string? webPath)
-    {
-        try
-        {
-            return string.IsNullOrEmpty(webPath) || !Directory.Exists(webPath)
-                ? null
-                : Directory.EnumerateFiles(webPath, "icon-transparent*.png", SearchOption.AllDirectories).FirstOrDefault()
-                    ?? Directory.EnumerateFiles(webPath, "touchicon.png", SearchOption.AllDirectories).FirstOrDefault();
-        }
-        catch (IOException)
-        {
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
-    // The web client's @font-face rules for Noto Sans itself (not its CJK siblings), with each url() made relative to
-    // /requests/ so it loads the web client's file, then its font stacks for the page (html, and by language for CJK).
-    internal static string FindFonts(string? webPath)
-    {
-        try
-        {
-            if (string.IsNullOrEmpty(webPath) || !Directory.Exists(webPath))
-            {
-                return string.Empty;
-            }
-
-            foreach (var file in Directory.EnumerateFiles(webPath, "*.css"))
-            {
-                var css = System.IO.File.ReadAllText(file);
-                if (!css.Contains("font-family:Noto Sans;", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                var rules = NotoFontFace().Matches(css).Select(m => RelativeUrl().Replace(m.Value, "url(../web/$1)"));
-                var stacks = FontStack().Matches(css).Select(m => m.Value);
-                return string.Join('\n', rules.Concat(stacks));
-            }
-        }
-        catch (IOException)
-        {
-            // No fonts then. The page falls back to the system's sans-serif.
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-
-        return string.Empty;
     }
 
     // ------------------------------------------------------------------ signed-in users
@@ -2317,8 +1985,6 @@ public partial class RequestsController : ControllerBase, IActionFilter
         AutoApproveShows = true
     };
 
-    private sealed record BuiltPage(string Version, string Html, string Template, string ServerId, PackedAsset Script, PackedAsset Style);
-
     /// <summary>
     /// A script or stylesheet as served: its UTF-8 bytes, and the same gzipped, made once when the page is built rather
     /// than on every request for it.
@@ -2351,36 +2017,6 @@ public partial class RequestsController : ControllerBase, IActionFilter
 
             return new PackedAsset(bytes, packed.ToArray());
         }
-    }
-
-    /// <summary>
-    /// The assets' fingerprint, kept with what it was worked out from: the stylesheets as cached, the page's script
-    /// and the build. Those are kept strings, the same ones until one is looked up again, so they are compared by
-    /// reference, which costs nothing, and the hash over them all (tens of kilobytes) is worked out again only when one
-    /// of them has been replaced.
-    /// </summary>
-    internal sealed class AssetFingerprint
-    {
-        private Worked? _last;
-
-        /// <summary>Returns the fingerprint of these, worked out again only when one isn't the one last given.</summary>
-        /// <param name="parts">What the fingerprint is of.</param>
-        /// <returns>The fingerprint.</returns>
-        public string Of(params string[] parts)
-        {
-            ArgumentNullException.ThrowIfNull(parts);
-            var last = _last;
-            if (last is not null && last.Parts.Length == parts.Length && !parts.Where((p, i) => !ReferenceEquals(p, last.Parts[i])).Any())
-            {
-                return last.Version;
-            }
-
-            var version = AssetVersion(parts);
-            _last = new Worked(parts, version);
-            return version;
-        }
-
-        private sealed record Worked(string[] Parts, string Version);
     }
 
     // A deep copy through JSON, so changing it leaves the original (the stored configuration, a cached request) alone.

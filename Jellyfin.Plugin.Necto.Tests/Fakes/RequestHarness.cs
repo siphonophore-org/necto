@@ -211,7 +211,7 @@ public sealed class RequestHarness : IDisposable
         context.Request.QueryString = new QueryString(query);
         var host = InterfaceStub.Of<IServerApplicationHost>(("get_SystemId", _ => ServerId));
         var items = new RequestItems(InterfaceStub.Of<IDtoService>(), _library, host);
-        return new RequestsController(Requests, Db, null!, null!, Arr, Notifier, null!, items, null!, host, Issues)
+        return new RequestsController(Requests, Db, null!, null!, Arr, Notifier, items, null!, Issues)
         {
             ControllerContext = new ControllerContext { HttpContext = context }
         };

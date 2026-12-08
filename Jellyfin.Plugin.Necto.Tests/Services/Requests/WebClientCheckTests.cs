@@ -10,7 +10,7 @@ namespace Jellyfin.Plugin.Necto.Tests.Services.Requests;
 public class WebClientCheckTests
 {
     /// <summary>
-    /// The page markup is the request page with its script, whose classes are read as the page's.
+    /// The page markup is the request page with its styles and script, whose classes are read as the page's.
     /// True: the check sees every class the page and its script name.
     /// False: classes the page uses would go unchecked, or the check would read a missing page.
     /// </summary>
@@ -19,8 +19,10 @@ public class WebClientCheckTests
     {
         var markup = WebClientCheck.PageMarkup();
 
-        Assert.Equal(EmbeddedResources.Read("necto_requests_page.html"), markup);
-        Assert.Contains("skinHeader", Siphonophore.Stolon.WebClientCheck.ClassesIn(markup));
+        Assert.Contains(EmbeddedResources.Read("necto_requests_page.html"), markup, StringComparison.Ordinal);
+        Assert.Contains(EmbeddedResources.Read("necto_requests_page.js"), markup, StringComparison.Ordinal);
+        Assert.StartsWith("<style>", markup, StringComparison.Ordinal);
+        Assert.Contains("detailPageWrapperContainer", Siphonophore.Stolon.WebClientCheck.ClassesIn(markup));
         Assert.DoesNotContain("The request page is unavailable.", markup, StringComparison.Ordinal);
     }
 

@@ -453,95 +453,26 @@ public sealed class RequestsControllerTests : IDisposable
 
     // ------------------------------------------------------------------ web client assets
 
-    /// <summary>
-    /// The page imports the web client's stylesheets: index.html's links in order, the site and layout chunks found by
-    /// what they hold, and the screens it stands in for.
-    /// True: the page looks like the web client, with its phone scaling, and not like its book player.
-    /// False: the page would take the wrong chunk's root size, or miss a screen's styles.
-    /// </summary>
-    [Fact]
-    public void FindWebClientStyles_WebClient_ImportsItsStylesheetsInOrder()
-    {
-        var web = Directory.CreateTempSubdirectory().FullName;
-        try
-        {
-            File.WriteAllText(Path.Combine(web, "index.html"), "<link href=\"1133.ab12.css\" rel=\"stylesheet\"><link href=\"main.jellyfin.abc.css\" rel=\"stylesheet\">");
-            File.WriteAllText(Path.Combine(web, "66923.0db1.css"), "html{font-size:82%!important}");
-            File.WriteAllText(Path.Combine(web, "25348.1004.css"), "html{font-size:93%}h2{font-weight:400}.layout-mobile{font-size:90%}");
-            File.WriteAllText(Path.Combine(web, "78701.1521.css"), ".layout-mobile .itemBackdrop:before{content:\"\"}");
-            File.WriteAllText(Path.Combine(web, "search.d874.css"), ".searchFields{}");
-            File.WriteAllText(Path.Combine(web, "itemDetails.e5f6.css"), ".itemDetailPage{}");
-            File.WriteAllText(Path.Combine(web, "list.a1b2.css"), ".itemsContainer{}");
-
-            var css = RequestsController.FindWebClientStyles(web);
-
-            Assert.Equal(
-                new[] { "1133.ab12.css", "main.jellyfin.abc.css", "25348.1004.css", "78701.1521.css", "search.d874.css", "itemDetails.e5f6.css", "list.a1b2.css" }.Select(f => "@import url(\"../web/" + f + "\");"),
-                css.Split('\n'));
-            Assert.DoesNotContain("66923", css, StringComparison.Ordinal);
-            Assert.Equal(string.Empty, RequestsController.FindWebClientStyles(Path.Combine(web, "missing")));
-        }
-        finally
-        {
-            Directory.Delete(web, true);
-        }
-    }
-
-    /// <summary>
-    /// Only the web client's Noto Sans faces are served, each loading its file from the web client, with the page's font stacks.
-    /// True: the page uses the web client's own font without a copy of it.
-    /// False: the page would load CJK faces it does not need, or fonts from a path that is not there.
-    /// </summary>
-    [Fact]
-    public void FindFonts_WebClient_ServesOnlyItsNotoSansFaces()
-    {
-        var web = Directory.CreateTempSubdirectory().FullName;
-        try
-        {
-            File.WriteAllText(
-                Path.Combine(web, "73560.9f8e.css"),
-                "@font-face{font-family:Noto Sans;font-weight:400;src:url(assets/noto-sans-latin.woff2) format(\"woff2\")}"
-                + "@font-face{font-family:Noto Sans JP;src:url(assets/noto-sans-jp.woff2)}"
-                + "@font-face{font-family:Noto Sans;font-weight:700;src:url(data:font/woff2;base64,AAAA)}"
-                + "html{font-family:Noto Sans,sans-serif}html[lang|=ja]{font-family:Noto Sans JP,sans-serif}");
-
-            var css = RequestsController.FindFonts(web);
-            var faces = Regex.Matches(css, @"@font-face\{[^}]*\}").Select(m => m.Value).ToList();
-            var urls = Regex.Matches(css, @"url\(([^)]*)\)").Select(m => m.Groups[1].Value).ToList();
-
-            Assert.Equal(2, faces.Count);
-            Assert.All(faces, face => Assert.Contains("font-family:Noto Sans;", face, StringComparison.Ordinal));
-            Assert.All(urls, url => Assert.True(url.StartsWith("../web/", StringComparison.Ordinal) || url.StartsWith("data:", StringComparison.Ordinal), url));
-            Assert.Contains("html{font-family:", css, StringComparison.Ordinal);
-            Assert.Contains("html[lang|=ja]{font-family:", css, StringComparison.Ordinal);
-            Assert.Equal(string.Empty, RequestsController.FindFonts(null));
-        }
-        finally
-        {
-            Directory.Delete(web, true);
-        }
-    }
-
     // ------------------------------------------------------------------ the page
 
     /// <summary>
     /// The issue page is the request page under its own name, in the tab and as an installed app.
-    /// True: /issues/ shows as Issues and installs as Jellyfin Issues.
+    /// True: /issues/ shows as Issues, links its own assets and installs as Jellyfin Issues.
     /// False: the issue page would read as Requests.
     /// </summary>
     [Fact]
-    public void AsIssuesPage_RequestPage_IsNamedIssues()
+    public void Page_IssuesPath_IsTheIssuePage()
     {
-        var page = RequestsController.AsIssuesPage(PageHtml());
+        var html = Assert.IsType<ContentResult>(Controller("/issues/").Page()).Content!;
         var manifest = RequestsController.AsIssuesManifest(EmbeddedResources.Read("necto_requests_manifest.webmanifest"));
 
-        Assert.Contains("<title>Issues</title>", page, StringComparison.Ordinal);
-        Assert.Contains("<meta name=\"apple-mobile-web-app-title\" content=\"Issues\" />", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("<title>Requests</title>", page, StringComparison.Ordinal);
+        Assert.Contains("<title>Issues</title>", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"issues/manifest.webmanifest\"", html, StringComparison.Ordinal);
+        Assert.Matches("src=\"issues/page.js\\?v=[0-9a-f]{12}\"", html);
         Assert.Contains("\"short_name\": \"Issues\"", manifest, StringComparison.Ordinal);
         Assert.Contains("\"name\": \"Jellyfin Issues\"", manifest, StringComparison.Ordinal);
         Assert.Contains("\"start_url\": \"./\"", manifest, StringComparison.Ordinal);
-        Assert.Contains("var ISSUES = /\\/issues\\/?$/i.test(location.pathname);", PageHtml(), StringComparison.Ordinal);
+        Assert.Contains("var ISSUES = /\\/issues\\/?$/i.test(location.pathname);", Script(), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -609,151 +540,75 @@ public sealed class RequestsControllerTests : IDisposable
     }
 
     /// <summary>
-    /// The page's own stylesheet is served on its own in its place, before the server's custom CSS, and only the
-    /// largest style block in the head is taken out.
-    /// True: the page's styles are cached as a file, and the server's custom CSS still wins.
-    /// False: the page would inline its styles each load, or lose the custom CSS's order.
-    /// </summary>
-    [Fact]
-    public void SplitStyle_Page_ServesItsStylesheetOnItsOwn()
-    {
-        var page = PageHtml();
-        var head = page[..page.IndexOf("</head>", StringComparison.Ordinal)];
-        var open = head.IndexOf("<style>", StringComparison.Ordinal);
-        var own = head[(open + "<style>".Length)..head.IndexOf("</style>", open, StringComparison.Ordinal)];
-
-        var (withoutScript, script) = RequestsController.SplitScript(RequestsController.BuildPage(page, "v1", null), "v1");
-        var (html, style) = RequestsController.SplitStyle(withoutScript, "v1");
-        var builtHead = html[..html.IndexOf("</head>", StringComparison.Ordinal)];
-
-        Assert.Equal(own, style);
-        Assert.DoesNotContain("<style>", builtHead, StringComparison.Ordinal);
-        Assert.Contains("<link rel=\"stylesheet\" href=\"page.css?v=v1\" />", builtHead, StringComparison.Ordinal);
-        Assert.True(builtHead.IndexOf("page.css?v=v1", StringComparison.Ordinal) > builtHead.IndexOf("necto_stolon.css", StringComparison.Ordinal));
-        Assert.Contains("function begin()", script, StringComparison.Ordinal);
-        Assert.Contains("<script src=\"page.js?v=v1\"></script>", html, StringComparison.Ordinal);
-        Assert.Equal(head.Split("<script>").Length, builtHead.Split("<script>").Length);
-    }
-
-    /// <summary>
-    /// Only the largest style block in the head is taken out, and a page without a head is left as it is.
-    /// True: small inline styles the page needs at once stay inline.
-    /// False: the wrong block would be served apart, or a body style moved.
-    /// </summary>
-    [Fact]
-    public void SplitStyle_SeveralBlocks_TakesTheLargestInTheHead()
-    {
-        const string Html = "<html><head><style>.a{}</style><style>.big{color:red}.more{}</style></head><body><style>.body{}</style></body></html>";
-
-        var (html, style) = RequestsController.SplitStyle(Html, "v2");
-
-        Assert.Equal(".big{color:red}.more{}", style);
-        Assert.Equal("<html><head><style>.a{}</style><link rel=\"stylesheet\" href=\"page.css?v=v2\" /></head><body><style>.body{}</style></body></html>", html);
-        Assert.Equal(("<p>no head</p>", string.Empty), RequestsController.SplitStyle("<p>no head</p>", "v2"));
-    }
-
-    /// <summary>
-    /// The page is built with the web client's stylesheets linked and its own script served on its own, versioned.
-    /// True: the page links the web client's styles in order and its script as page.js.
-    /// False: the page would import webclient.css or carry its whole script inline.
-    /// </summary>
-    [Fact]
-    public void BuildPage_Page_LinksItsStylesheetsAndSplitsItsScript()
-    {
-        var css = "@import url(\"../web/main.jellyfin.abc.css\");\n@import url(\"../web/12345.def.css\");";
-
-        var (html, script) = RequestsController.SplitScript(RequestsController.BuildPage(PageHtml(), "v1", null, css), "v1");
-
-        Assert.DoesNotContain("webclient.css", html, StringComparison.Ordinal);
-        Assert.True(html.IndexOf("../web/main.jellyfin.abc.css", StringComparison.Ordinal) < html.IndexOf("../web/12345.def.css", StringComparison.Ordinal));
-        Assert.Contains("<script src=\"page.js?v=v1\"></script>", html, StringComparison.Ordinal);
-        Assert.Contains("function begin()", script, StringComparison.Ordinal);
-        Assert.DoesNotContain("function begin()", html, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// The page carries the web client's details template only when there is one, in its slot.
-    /// True: the details page matches the installed web client, or keeps the page's own copy.
-    /// False: an empty template would replace the page's own details page.
-    /// </summary>
-    [Fact]
-    public void BuildPage_DetailsTemplate_GoesInItsSlot()
-    {
-        var page = "<head><link href=\"x.css?v=ASSET_VERSION\"></head><body>" + RequestsController.DetailsTemplateSlot + "<div id=\"view-details\"></div></body>";
-
-        var with = RequestsController.BuildPage(page, "abc", "<div id=\"itemDetailPage\"></div>");
-        var without = RequestsController.BuildPage(page, "abc", null);
-
-        Assert.Contains("x.css?v=abc", with, StringComparison.Ordinal);
-        Assert.Contains("<template id=\"webDetailsTemplate\"><div id=\"itemDetailPage\"></div></template><div id=\"view-details\">", with, StringComparison.Ordinal);
-        Assert.DoesNotContain("<template", without, StringComparison.Ordinal);
-        Assert.Equal(2, PageHtml().Split(RequestsController.DetailsTemplateSlot).Length);
-    }
-
-    /// <summary>
-    /// The page is served with its stylesheet linked, its scripts carrying the response's nonce, and a policy that allows its own styles.
-    /// True: only the page's own scripts run on it.
+    /// The page is served in Stolon's web client shell with its stylesheet and script linked by version, every script
+    /// carrying the response's nonce, and a policy that allows its own styles.
+    /// True: only the page's own scripts run on it, and its files are cached until the plugin changes.
     /// False: a script without the nonce could run, or the page's styles would be blocked.
     /// </summary>
     [Fact]
-    public void Page_Served_LinksItsStylesheetAndNoncesItsScripts()
+    public void Page_Served_IsInTheShellWithNoncedScripts()
     {
-        var controller = Controller("/requests/", Host(RequestHarness.ServerId));
+        var controller = Controller("/requests/");
 
         var html = Assert.IsType<ContentResult>(controller.Page()).Content!;
-        var head = html[..html.IndexOf("</head>", StringComparison.Ordinal)];
         var css = Assert.IsType<FileContentResult>(Controller("/requests/page.css").PageStyles());
 
-        Assert.Matches("<link rel=\"stylesheet\" href=\"page.css\\?v=[0-9a-f]{12}\" />", head);
-        Assert.DoesNotContain("<style>", head, StringComparison.Ordinal);
-        Assert.DoesNotContain("<script>", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("<script src=", html, StringComparison.Ordinal);
-        Assert.Matches("<script nonce=\"[^\"]+\" src=\"page.js\\?v=[0-9a-f]{12}\"></script>", html);
+        Assert.Contains("<title>Requests</title>", html, StringComparison.Ordinal);
+        Assert.Contains("class=\"stolon-shell", html, StringComparison.Ordinal);
+        Assert.Matches("<link rel=\"stylesheet\" href=\"requests/page.css\\?v=[0-9a-f]{12}\" />", html);
+        Assert.Matches("<script nonce=\"[^\"]+\" type=\"module\" src=\"requests/page.js\\?v=[0-9a-f]{12}\"></script>", html);
+        Assert.Equal(Regex.Matches(html, "<script\\b").Count, Regex.Matches(html, "<script nonce=\"").Count);
+        Assert.DoesNotContain("{{", html, StringComparison.Ordinal);
         Assert.Contains("style-src 'self'", controller.Response.Headers.ContentSecurityPolicy.ToString(), StringComparison.Ordinal);
+        Assert.Equal("no-cache, private", controller.Response.Headers.CacheControl.ToString());
         Assert.StartsWith("text/css", css.ContentType, StringComparison.Ordinal);
         Assert.Contains("Layout only", System.Text.Encoding.UTF8.GetString(css.FileContents), StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// The page is served with the server's id, built for each server, and an id with markup is encoded.
-    /// True: the page signs in against the server it came from.
-    /// False: the page would carry another server's id, or let an id inject markup.
+    /// The page is served at its folder, so its manifest and the pages it opens sit under it.
+    /// True: /requests redirects to /requests/, keeping the query.
+    /// False: the page would be served at two addresses with different folders.
     /// </summary>
     [Fact]
-    public void Page_Served_CarriesTheServersId()
+    public void Page_WithoutTrailingSlash_Redirects()
     {
-        var html = Assert.IsType<ContentResult>(Controller("/requests/", Host(RequestHarness.ServerId)).Page()).Content!;
-        var other = Assert.IsType<ContentResult>(Controller("/requests/", Host("0123456789abcdef0123456789abcdef")).Page()).Content!;
+        var controller = Controller("/requests");
+        controller.Request.QueryString = new QueryString("?x=1");
 
-        Assert.Contains("<meta name=\"requests-server-id\" content=\"" + RequestHarness.ServerId + "\" />", html, StringComparison.Ordinal);
-        Assert.DoesNotContain(RequestsController.ServerIdSlot, html, StringComparison.Ordinal);
-        Assert.Contains("content=\"0123456789abcdef0123456789abcdef\"", other, StringComparison.Ordinal);
-        Assert.DoesNotContain(RequestHarness.ServerId, other, StringComparison.Ordinal);
-        Assert.Equal("<meta content=\"REQUESTS_SERVER_ID\">", RequestsController.FillServerId("<meta content=\"REQUESTS_SERVER_ID\">", null));
-        Assert.Equal("<meta content=\"&lt;x&gt;\">", RequestsController.FillServerId("<meta content=\"REQUESTS_SERVER_ID\">", "<x>"));
+        var result = Assert.IsType<RedirectResult>(controller.Page());
+
+        Assert.Equal("/requests/?x=1", result.Url);
     }
 
     /// <summary>
-    /// The fingerprint is worked out again only when what it is made from is replaced.
-    /// True: the page's version costs nothing per load and changes with its files.
-    /// False: every load would hash the page again, or a change would keep the old version.
+    /// Every script tag gets the nonce, and other tags that start alike are left alone.
+    /// True: the page's scripts run under its policy.
+    /// False: a script would be blocked, or another tag changed.
     /// </summary>
     [Fact]
-    public void AssetFingerprint_SameStrings_IsKept()
+    public void WithNonce_ScriptTags_CarryTheNonce()
     {
-        var fingerprint = new RequestsController.AssetFingerprint();
-        var css = new string('a', 40000);
-        var script = "script";
+        const string Html = "<script>a()</script><script type=\"module\" src=\"x.js\"></script><scripts></scripts>";
 
-        var first = fingerprint.Of(css, script);
-        var kept = fingerprint.Of(css, script);
-        var again = fingerprint.Of(new string('a', 40000), script);
+        Assert.Equal("<script nonce=\"n\">a()</script><script nonce=\"n\" type=\"module\" src=\"x.js\"></script><scripts></scripts>", RequestsController.WithNonce(Html, "n"));
+    }
 
-        Assert.Equal(RequestsController.AssetVersion(css, script), first);
-        Assert.Same(first, kept);
-        Assert.NotSame(first, again);
-        Assert.Equal(first, again);
-        Assert.NotEqual(first, fingerprint.Of(css + "b", script));
+    /// <summary>
+    /// The request and issue pages take the shell's details page template and the plugin's strings.
+    /// True: title pages match the installed web client and the shell speaks the viewer's language.
+    /// False: the details page would keep the page's own copy, or the shell would be in English.
+    /// </summary>
+    [Fact]
+    public void Pages_UseTheDetailsTemplateAndTranslations()
+    {
+        Assert.All(new[] { RequestsController.RequestsPage, RequestsController.IssuesPage }, page =>
+        {
+            Assert.Equal(HostedPageFrame.WebClient, page.Frame);
+            Assert.True(page.DetailsTemplate);
+            Assert.Equal("Necto/Translations", page.Translations);
+        });
+        Assert.Contains("getElementById('stolon-shell-details')", Script(), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -811,14 +666,13 @@ public sealed class RequestsControllerTests : IDisposable
     [Fact]
     public void Page_Script_LeavesTheWebClientsMarkupToStolon()
     {
-        var page = PageHtml();
-        var script = page[page.LastIndexOf("<script>", StringComparison.Ordinal)..];
+        var script = Script();
         var own = new HashSet<string>(StringComparer.Ordinal) { "rq-checkboxListTools", "stolon-web-error", "issueHeader", "issueTitleRow", "pushSettings", "requestHeader", "requestInfo", "requestOverview", "requestTitle", "rq-fullRow", "rq-homeRow", "rq-titleFull", "rq-titleShort" };
 
         var classes = Regex.Matches(script, "class=\"([^\"]*)\"").SelectMany(m => m.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
         Assert.All(classes, c => Assert.Contains(c, own));
-        Assert.Contains("import('../web/configurationpage?name=necto_stolon.js')", script, StringComparison.Ordinal);
+        Assert.Contains("import * as S from '../web/configurationpage?name=necto_stolon.js';", script, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -830,112 +684,51 @@ public sealed class RequestsControllerTests : IDisposable
     [Fact]
     public void Page_Markup_UsesStolonsShellAndPlainStates()
     {
-        var page = PageHtml();
+        var page = PageHtml() + EmbeddedResources.Read("necto_requests_page.css") + Script();
 
-        Assert.Contains("<body dir=\"ltr\" class=\"stolon-shell\">", page, StringComparison.Ordinal);
+        Assert.Contains("id=\"pageTitleBar\" data-stolon-bar-row", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("skinHeader", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("<html", page, StringComparison.Ordinal);
         Assert.Contains("statusIcon = S.webDetailStatus", page, StringComparison.Ordinal);
         Assert.DoesNotContain("PlaceholderOptional", page, StringComparison.Ordinal);
         Assert.DoesNotContain("rq-detailStatus", page, StringComparison.Ordinal);
         Assert.DoesNotContain(".t-requested", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("Images/Primary?height=80&quality=90';\n            show(user)", page, StringComparison.Ordinal);
-        Assert.Contains("if (access.HasImage)", page, StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------ sign in
 
     /// <summary>
-    /// The page keeps no sign in form of its own, so every user page signs in through Stolon's one.
-    /// True: the request page's sign in looks and behaves as the other user pages' and the web client's.
-    /// False: a second sign in form would drift from Stolon's.
+    /// The shell signs the viewer in, so the page keeps no sign in, no stored sign-ins and no password of its own.
+    /// True: the request page signs in as the other user pages and the web client do.
+    /// False: a second sign in would drift from Stolon's, or the page would read the web client's sign-ins itself.
     /// </summary>
     [Fact]
-    public void Page_SignIn_IsStolons()
+    public void Page_SignIn_IsTheShells()
     {
-        var page = PageHtml();
+        var page = PageHtml() + Script();
 
-        Assert.DoesNotContain("<form id=\"signinForm\"", page, StringComparison.Ordinal);
+        Assert.Contains("var shell = S.startWebClientShell({", page, StringComparison.Ordinal);
+        Assert.Contains("token = session.token;", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("jellyfin_credentials", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("createSignIn", page, StringComparison.Ordinal);
         Assert.DoesNotContain("type=\"password\"", page, StringComparison.Ordinal);
-        Assert.Contains("screenHandle = S.createSignIn({", page, StringComparison.Ordinal);
-        Assert.Contains("onSignedIn: signedIn", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("AuthenticateByName", page, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"(Pw|password)\s*:", page);
     }
 
     /// <summary>
-    /// Stolon's sign in reaches this server's root through a base the page sets only while the sign in shows.
-    /// True: the sign in calls Jellyfin under any base path, and the page's own links resolve as before once it is gone.
-    /// False: the sign in would call /requests/Users/AuthenticateByName, or the page's hash links would leave the page.
+    /// A sign-in the server ended forgets the home rows kept for the tab and starts the page again at the shell's sign in.
+    /// True: nothing the viewer could see stays behind once their sign-in ends.
+    /// False: a signed out tab would keep the viewer's rows.
     /// </summary>
     [Fact]
-    public void Page_SignIn_ReachesTheServerRootWhileItShows()
+    public void Page_SignedOut_ForgetsTheHomeRows()
     {
         var script = Script();
 
-        Assert.Contains("base.href = prefix + '/';", script, StringComparison.Ordinal);
-        Assert.Matches(@"if \(signingIn\) \{\s*setServerRoot\(true\);", script);
-        Assert.Matches(@"function dropScreen\(\) \{[\s\S]{0,200}setServerRoot\(false\);", script);
-        Assert.Matches(@"function signedIn\(result\) \{\s*dropScreen\(\);", script);
-        Assert.DoesNotContain("AuthenticateByName", script, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// The page reads the web client's sign-ins and holds no password, leaving keeping a sign-in to Stolon.
-    /// True: a sign-in on one is a sign-in on the other, and no password is stored.
-    /// False: a password would be kept in the browser, or the page would write sign-ins Stolon already writes.
-    /// </summary>
-    [Fact]
-    public void Page_SignIn_IsSharedAndHoldsNoPassword()
-    {
-        var script = Script();
-
-        Assert.Contains("WEB_CREDENTIALS = 'jellyfin_credentials'", script, StringComparison.Ordinal);
-        Assert.DoesNotContain("function saveSignIn", script, StringComparison.Ordinal);
-        Assert.DoesNotMatch(@"(Pw|password)\s*:", script);
-        Assert.DoesNotContain("requests_credentials", script, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// Stored sign ins that cannot be read are never overwritten.
-    /// True: the web client's saved servers survive a page that cannot read them.
-    /// False: the page would wipe the web client's sign ins.
-    /// </summary>
-    [Fact]
-    public void Page_UnreadableSignIns_AreNeverOverwritten()
-    {
-        var script = Script();
-
-        Assert.Contains("throw new Error('Unreadable credentials')", script, StringComparison.Ordinal);
-        Assert.Matches(@"function forgetSignIn[\s\S]{0,120}readCredentials\(\)", script);
-    }
-
-    /// <summary>
-    /// Stored tokens are checked before they are sent.
-    /// True: only a well formed token for this server is used.
-    /// False: another server's token, or a crafted one, would be sent.
-    /// </summary>
-    [Fact]
-    public void Page_StoredTokens_AreCheckedBeforeUse()
-    {
-        var script = Script();
-
-        Assert.Contains("/^[A-Za-z0-9]{16,128}$/", script, StringComparison.Ordinal);
-        Assert.Contains("validToken(s.AccessToken) && id && s.Id === id", script, StringComparison.Ordinal);
-        Assert.Contains("serverId: serverId || ''", script, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// Signing out, or being rejected, forgets the token and the home rows kept for the tab.
-    /// True: nothing the viewer could see stays behind after they sign out.
-    /// False: a signed out tab would keep the viewer's rows or token.
-    /// </summary>
-    [Fact]
-    public void Page_SigningOut_ForgetsTheToken()
-    {
-        var script = Script();
-
-        Assert.Contains("function signedOut() { signInExpired = true; forgetHome(); forgetSignIn(token);", script, StringComparison.Ordinal);
-        Assert.Matches(@"call\('/Sessions/Logout', 'POST'\)[\s\S]{0,200}forgetHome\(\);", script);
+        Assert.Contains("function signedOut() { token = null; forgetHome(); location.reload(); }", script, StringComparison.Ordinal);
         Assert.Contains("sessionStorage.removeItem(homeKey())", script, StringComparison.Ordinal);
-        Assert.Contains("if (r.status === 401) { forgetSignIn(candidates[index]);", script, StringComparison.Ordinal);
-        Assert.Matches(@"call\('/Sessions/Logout', 'POST'\)[\s\S]{0,200}forgetSignIn\(signingOut\);", script);
+        Assert.Contains("if (r.status === 401) { signedOut();", script, StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------ installed app
@@ -1012,7 +805,7 @@ public sealed class RequestsControllerTests : IDisposable
 
         var script = Assert.IsType<ContentResult>(controller.StolonPage());
 
-        Assert.Contains("<script src=\"stolon-page.js?v=ASSET_VERSION\"></script>", PageHtml(), StringComparison.Ordinal);
+        Assert.Contains("<script src=\"{{PAGE_FOLDER}}/stolon-page.js?v={{ASSET_VERSION}}\"></script>", PageHtml(), StringComparison.Ordinal);
         Assert.Equal(StolonPageScript.Script, script.Content);
         Assert.Equal("nosniff", controller.Response.Headers["X-Content-Type-Options"].ToString());
     }
@@ -1025,13 +818,13 @@ public sealed class RequestsControllerTests : IDisposable
     [Fact]
     public void Page_Head_LinksTheManifestAndRegistersTheWorker()
     {
-        var page = PageHtml();
-        var head = page[..page.IndexOf("</head>", StringComparison.Ordinal)];
+        var html = Assert.IsType<ContentResult>(Controller("/requests/").Page()).Content!;
+        var head = html[..html.IndexOf("</head>", StringComparison.Ordinal)];
 
-        Assert.Contains("<link rel=\"manifest\" href=\"manifest.webmanifest?v=ASSET_VERSION\" />", head, StringComparison.Ordinal);
+        Assert.Contains("<link rel=\"manifest\" href=\"requests/manifest.webmanifest\" />", head, StringComparison.Ordinal);
         Assert.Contains("<meta name=\"theme-color\"", head, StringComparison.Ordinal);
-        Assert.Contains("<link rel=\"apple-touch-icon\"", head, StringComparison.Ordinal);
-        Assert.Contains("navigator.serviceWorker.register('sw.js')", Script(), StringComparison.Ordinal);
+        Assert.Contains("<link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"requests/icons/requests-180.png\" />", head, StringComparison.Ordinal);
+        Assert.Contains("navigator.serviceWorker.register(pageRoot + 'sw.js')", Script(), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -1107,9 +900,9 @@ public sealed class RequestsControllerTests : IDisposable
 
     private static string PageHtml() => EmbeddedResources.Read("necto_requests_page.html");
 
-    private static string Script() => RequestsController.SplitScript(PageHtml(), "v1").Script;
+    private static string Script() => EmbeddedResources.Read("necto_requests_page.js");
 
-    private static RequestsController Controller(string path = "/requests/", IServerApplicationHost? host = null, string? acceptEncoding = null)
+    private static RequestsController Controller(string path = "/requests/", string? acceptEncoding = null)
     {
         var context = new DefaultHttpContext();
         context.Request.Path = path;
@@ -1118,13 +911,11 @@ public sealed class RequestsControllerTests : IDisposable
             context.Request.Headers.AcceptEncoding = acceptEncoding;
         }
 
-        return new RequestsController(null!, null!, null!, null!, null!, null!, InterfaceStub.Of<IServerApplicationPaths>(), null!, null!, host)
+        return new RequestsController(null!, null!, null!, null!, null!, null!, null!, null!)
         {
             ControllerContext = new ControllerContext { HttpContext = context }
         };
     }
-
-    private static IServerApplicationHost Host(string id) => InterfaceStub.Of<IServerApplicationHost>(("get_SystemId", _ => id));
 
     private static string Gunzip(byte[] gzipped)
     {

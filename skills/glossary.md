@@ -49,7 +49,7 @@ The agreed name for every concept in this plugin. The UI, the docs, messages, an
 | Request | A user's ask for a movie, show, artist, or album, sent to Radarr, Sonarr, or Lidarr once approved | `MediaRequest` | Ticket, order |
 | Show | A TV series as a kind of request. Sonarr's own fields, such as **Series type**, keep its word | `RequestType.Series`, `Series*` | |
 | Music | Artists and albums, as a kind of request | `RequestType.Music`, `RequestType.Album` | |
-| Request page | The user page at `/requests/` where users find and request titles | `necto_requests_page.html` | |
+| Request page | The user page at `/requests/` where users find and request titles, in Stolon's web client shell | `necto_requests_page.html`, `.js`, `.css` | |
 | Requester | The user who made a request | `Requester` | |
 | Also wanted by | The users who joined a request | | Followers |
 | Manager | A user whose group gives **Manage requests** or **Manage issues**, or an administrator | `MayManage`, `ManagesRequestsAttribute`, `ManagesIssuesAttribute` | Moderator |

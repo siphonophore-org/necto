@@ -33,10 +33,12 @@
         return format.apply(null, [strings[key] || key].concat(args));
     }
 
-    // A TMDb image from the server's own copy (img/, beside the page), which it keeps after the first time.
+    // A TMDb image from the server's own copy (img/, beside this script), which it keeps after the first time. The page's
+    // base is the server root, so the folder is read from this script's own address.
+    var folder = document.currentScript && document.currentScript.src ? new URL('./', document.currentScript.src).pathname : '';
     function artwork(u) {
         var m = /^https:\/\/image\.tmdb\.org\/t\/p\/(w\d+|h\d+|original)\/([A-Za-z0-9_-]+\.(?:jpe?g|png|webp))$/.exec(String(u || ''));
-        return m ? 'img/' + m[1] + '/' + m[2] : u;
+        return m ? folder + 'img/' + m[1] + '/' + m[2] : u;
     }
 
     window.WebClient = { setStrings: setStrings, tr: tr, str: str, format: format, title: title, artwork: artwork };

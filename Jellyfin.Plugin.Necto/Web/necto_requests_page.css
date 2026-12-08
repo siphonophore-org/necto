@@ -1,0 +1,158 @@
+/* necto_requests_page.css */
+/* The request and issue page's own styles, after Stolon's shell. The server's custom CSS comes after them. */
+    /*
+     * Layout only, wherever possible, with the web client's own values. Colors come from the Jellyfin theme through
+     * the web client's class names (backgroundContainer, detailRibbon, dialog, formDialogHeader, cardPadder,
+     * playedIndicator, itemProgressBarForeground, button-submit, button-delete, raised, emby-input, mediaInfoText,
+     * toast...) and the palette Stolon writes for each theme, so the page follows every theme and the server's custom
+     * CSS. Stolon's styles draw the bar, menus, drawer and its web client markup. These are what the page adds.
+     * The root font size, line height, headings and font stacks come from the web client's site stylesheet and fonts.
+     * Like the web client, boxes are content-box except where a rule below says otherwise.
+     */
+    /* A column, so the TMDb notice sits at the bottom of the window under a page shorter than it. */
+    body { min-height: 100vh; display: flex; flex-direction: column; }
+    /* What takes focus scrolls clear of the fixed bar, two rows tall on a list. */
+    html { scroll-padding-top: var(--stolon-shell-header, 48px); }
+    a { color: inherit; }
+    /* The web client's index.html carries this rather than its stylesheet. */
+    .hide { display: none !important; }
+    /* Keyboard focus on the page's own controls. Stolon shows it on the web client's buttons and links. */
+    :where(:focus-visible) { outline: 2px solid currentColor; outline-offset: 2px; }
+
+    /* ---------- the page backdrop: the fixed image behind a 86% layer of the theme's background ---------- */
+    /* The web client lays these out and fades the image in (backdropImageFadeIn). The page keeps the layer behind it. */
+    .backgroundContainer { right: 0; z-index: -1; }
+
+    /* A list page's title, in a second row of the bar as the web client's library pages carry theirs: the title in a
+       MUI large text button's box (8px 11px) as an h2 (1.5rem, light, 1.2 line height), then MUI's medium Chip with the
+       count, 8px after it. */
+    .appPageTitleBox { padding: 8px 11px; min-width: 0; }
+    /* In the list, its title and Filter line up with the posters under it: the button ends where the last poster in a
+       row does, the cards' own 1.2em right margin (cardBox) in from the edge, less the button's 5px padding. */
+    .rq-listTitleBar .appPageTitleBox { padding-left: 0; }
+    /* A long title gives way, cut short with an ellipsis. Its count and the buttons after it keep their size. */
+    .rq-listTitleBar .appPageTitleBox { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+    .rq-listTitleBar .appPageCount, #listResetButton, .rq-listTitleBar .rq-listActions, .rq-listTitleBar .rq-filterButton { flex-shrink: 0; }
+    /* Room between the title's side (its count, Reset Filters) and the buttons on the right, however long the title. */
+    .rq-listTitleBar .appPageCount, #listResetButton { margin-right: 16px; }
+    .rq-listTitleBar .rq-filterButton { margin-right: calc(1.2em - 5px); }
+    .appPageTitle { margin: 0; font-size: 1.5rem; font-weight: 300; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .appPageCount { display: flex; margin-left: 8px; }
+    .appPageCount .MuiChip-root { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 32px; border-radius: 16px; white-space: nowrap;
+        font-size: 0.8125rem; color: var(--jf-palette-text-primary); background-color: rgba(var(--jf-palette-text-primaryChannel) / 0.16); }
+    [data-theme="light"] .appPageCount .MuiChip-root, [data-theme="appletv"] .appPageCount .MuiChip-root { background-color: rgba(0, 0, 0, 0.08); }
+    .appPageCount .MuiChip-label { padding: 0 12px; overflow: hidden; text-overflow: ellipsis; }
+    /* TMDb's attribution, as its terms ask of apps using its data: its logo and notice, quietly at the foot of the page. */
+    .rq-tmdb { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: auto; padding: 2.5em 1em 2em; text-align: center; color: var(--jf-palette-text-secondary); font-size: 0.75rem; line-height: 1.4; }
+    /* The pages' bottom padding is the web client's room for its now-playing bar, which this page doesn't have: the
+       attribution under them stands in for it. */
+    #view-search, #results, #view-list, #detailSections { padding-bottom: 0 !important; }
+    .rq-tmdb img { display: block; width: 80px; height: auto; }
+    /* Only under a page that has loaded: not over a sign-in or error screen, nor alone on screen while one loads. */
+    #loading:not(.hide) ~ .rq-tmdb { display: none; }
+    /* Search, on the search itself: off, as MUI's disabled icon button. */
+    .stolon-shell-search[aria-disabled="true"] { opacity: 0.3; pointer-events: none; cursor: default; }
+    /* The list page's title bar, the bar's second row, as the web client's library pages carry theirs. */
+    .rq-listTitleBar { min-height: var(--stolon-shell-bar); }
+
+    /* ---------- pages ---------- */
+    /* Pages start right under the bar, where the shell's main starts. On phones the web client's app layout pulls the
+       details banner back up under the bar, with its fade (imported with its stylesheets). */
+    #view-details { position: relative; }
+
+    /* ---------- rows and grids of cards ---------- */
+    /* The web client has no badge for these. They are its played indicator (size, shadow and all, from its own
+       stylesheet) in a colour for each state: purple waiting for approval, amber approved, green downloaded, grey
+       rejected or blocked, red a problem. What the library has keeps the played indicator's own theme colour. */
+    .requestedIndicator { background: #b878cc; } .approvedIndicator { background: #cc9333; } .downloadedIndicator { background: #4fa36e; }
+    .rejectedIndicator { background: #6f747a; } .failedIndicator { background: #cc6156; }
+    /* What shows behind a poster while it loads, in place of the web client's blurred preview: amber for a movie (as
+       Radarr), blue for a show (as Sonarr). */
+    .movieCardBackground { background-color: #7a5326; } .seriesCardBackground { background-color: #2b5673; }
+    #loading { display: block; text-align: start; padding-top: 1em; }
+
+    /* ---------- item details and person pages: the web client's own stylesheet lays them out ---------- */
+    .detailImageContainer .card { cursor: default; }
+
+    /* ---------- buttons and form fields ---------- */
+    /* The web client's textarea (elements/emby-textarea/emby-textarea.scss), whose stylesheet loads only with its editors.
+       The theme colours it with its inputs. */
+    .emby-textarea { display: block; margin: 0; margin-bottom: 0 !important; font-size: 110%; font-family: inherit; font-weight: inherit; color: inherit;
+        padding: 0.35em 0.25em; box-sizing: border-box; outline: none !important; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); width: 100%; min-height: 2.5em; resize: vertical; }
+    .textareaLabel { display: inline-block; transition: all 0.2s ease-out; margin-bottom: 0.25em; }
+    /* The request form leads with what's being requested: its poster, as a card's, beside its title and year. */
+    .requestHeader { display: flex; align-items: flex-start; gap: 1em; margin: 0.5em 0 1.5em; }
+    .requestInfo { min-width: 0; }
+    /* The title and its history button on one line, centred on each other, the title's margins off so the line sits
+       on the foot of the poster. */
+    .pushSettings { padding-top: 1.5em; }
+    .issueTitleRow { display: flex; align-items: center; gap: 0.25em; }
+    .issueTitleRow .requestTitle { margin: 0; }
+    .issueTitleRow #issueHistory { margin: 0 !important; flex-shrink: 0; }
+    .issueHeader { align-items: flex-end; }
+    .issueList { margin-bottom: 1.5em; }
+    .requestFacts { margin-top: 0.3em; font-size: 0.9em; }
+    .requestOverview { margin: 0.6em 0 0; font-size: 0.9em; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+    /* The poster is a card's, so it takes the theme's corners and placeholder. */
+    .requestPoster { flex: none; width: 6.5em; margin: 0; }
+    .requestPoster .cardBox { margin: 0; }
+    .requestTitle { margin: 0; font-size: 1.4em; font-weight: 400; line-height: 1.3; }
+    .inputContainer .emby-textarea ~ .fieldDescription + .fieldDescription { margin-top: 0.15em; }
+    .emby-textarea + .fieldDescription { margin-top: 0.25em; }
+
+    /* ---------- states ---------- */
+    /* The spinner under a list while its next page loads. */
+    .rq-listMore { padding: 2em; text-align: center; }
+    /* Filter, the library toolbar's (FilterButton.tsx): MUI's small text button with the FilterAlt icon, and its dot
+       badge while any filter is on. At the end of a list page's title bar, and beside the search field. */
+    .rq-filterButton { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 40px; padding: 4px 5px; margin: 0 0 0 auto;
+        border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
+        transition: background-color 250ms cubic-bezier(0.4, 0, 0.2, 1); }
+    .rq-filterButton:hover { background-color: var(--jf-palette-action-hover); }
+    /* Previous and Next, the library toolbar's Pagination (its own text button group, last on the right): disabled on the
+       first or last page, and while a page loads. */
+    .rq-paging { display: inline-flex; flex-shrink: 0; margin: 0 calc(1.2em - 5px) 0 8px; }
+    .rq-listTitleBar .rq-filterButton.hide + .rq-paging { margin-left: auto; }
+    .rq-paging button { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 40px; padding: 4px 5px; border: 0; border-radius: 4px;
+        background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color 250ms cubic-bezier(0.4, 0, 0.2, 1); }
+    .rq-paging button:hover:not(:disabled) { background-color: var(--jf-palette-action-hover); }
+    .rq-paging button:disabled { color: rgba(var(--jf-palette-text-primaryChannel) / 0.3); cursor: default; }
+    .rq-paging svg { display: block; width: 1.5rem; height: 1.5rem; fill: currentColor; }
+    .rq-listTitleBar .rq-filterButton:has(+ .rq-paging:not(.hide)) { margin-right: 0; }
+    /* A list's own action (a collection's Request All), where the library toolbar has Play All: MUI's contained primary
+       button in a button group, at the start of the toolbar's right-hand buttons. Its label on wider screens, only its
+       icon on a phone's, as Play All's. */
+    .rq-listActions { display: inline-flex; margin: 0 8px 0 auto; border-radius: 4px; box-shadow: 0 3px 1px -2px rgba(0, 0, 0, 0.2), 0 2px 2px 0 rgba(0, 0, 0, 0.14), 0 1px 5px 0 rgba(0, 0, 0, 0.12); }
+    .rq-listActions:not(.hide) + .rq-filterButton { margin-left: 0; }
+    /* Last in the bar (no Filter after it), in from the edge as the cards are. */
+    .rq-listTitleBar .rq-listActions:not(:has(+ .rq-filterButton:not(.hide))) { margin-right: 1.2em; }
+    .rq-listAction { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 40px; padding: 4px 10px; border: 0; border-radius: 4px;
+        background-color: var(--jf-palette-primary-main); color: var(--jf-palette-primary-contrastText); font: inherit; font-size: 0.8125rem; font-weight: 500; line-height: 1.75;
+        letter-spacing: 0.02857em; text-transform: none; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color 250ms cubic-bezier(0.4, 0, 0.2, 1); }
+    .rq-listAction:hover { background-color: var(--jf-palette-primary-dark); }
+    .rq-listAction:disabled { opacity: 0.5; cursor: default; }
+    .rq-listAction .MuiButton-startIcon { display: inherit; margin: 0 8px 0 -4px; }
+    .rq-listAction svg { display: block; width: 18px; height: 18px; fill: currentColor; }
+    @media (min-width: 600px) { .rq-listAction { padding: 6px 16px; font-size: 0.875rem; } .rq-listAction svg { width: 20px; height: 20px; } }
+    .rq-titleShort { display: none; }
+    .rq-searchField { margin-bottom: 0; }
+    /* Select all and Select none under the seasons, a link's width apart. */
+    .rq-checkboxListTools { display: flex; flex-wrap: wrap; gap: 0 1.5em; }
+    /* A message in a grid of cards, across the grid's whole width. */
+    .rq-fullRow { width: 100%; }
+    /* On a phone, Reset Filters is only at the foot of the filters, so the bar keeps its room. */
+    @media (max-width: 599px) { .rq-titleFull { display: none; } .rq-titleShort { display: inline; } #listResetButton { display: none; } }
+    @media (max-width: 599px) { .rq-listActionLabel { display: none; } .rq-listAction .MuiButton-startIcon { margin: 0; } }
+    .rq-filterButton:focus-visible { background-color: var(--jf-palette-action-focus); outline: 0; }
+    .rq-filterButton .MuiBadge-root { position: relative; display: inline-flex; flex-shrink: 0; vertical-align: middle; }
+    .rq-filterButton svg { display: block; width: 1.5rem; height: 1.5rem; fill: currentColor; }
+    .rq-filterButton .MuiBadge-dot { position: absolute; top: 0; right: 0; box-sizing: border-box; min-width: 8px; height: 8px; padding: 0; border-radius: 4px;
+        background-color: var(--jf-palette-info-main); transform: scale(1) translate(50%, -50%); transform-origin: 100% 0%; transition: transform 225ms cubic-bezier(0.4, 0, 0.2, 1); }
+    .rq-filterButton .MuiBadge-invisible { transform: scale(0) translate(50%, -50%); }
+    /* The filters' backdrop, which closes them on a click outside. */
+    .rq-filterBackdrop { position: fixed; inset: 0; z-index: var(--stolon-shell-layer-menu); }
+    /* Headings the page moves focus to, so a screen reader starts there. They are not controls, so no focus ring. */
+    #detailName:focus, #pageTitle:focus { outline: none; }
+    /* A home row's holder, there only so each row can be redrawn on its own: it lays out as if it weren't there. */
+    .rq-homeRow { display: contents; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
