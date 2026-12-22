@@ -100,7 +100,7 @@ git push
 
 ## Workflows
 
-Zooid and Necto run the same workflow files, line for line. Each file reads the plugin's name from the repository, so a change is copied to both repositories unchanged. Necto alone has `sidecar.yaml`, which builds its WireGuard sidecar. The docs publish from the repository's default branch, `unstable` for Necto and `main` for Zooid. Check a change with `actionlint` before pushing it.
+Zooid and Necto run the same workflow files, line for line. Each file reads the plugin's name from the repository, so a change is copied to both repositories unchanged. Only Necto has a `sidecar/` folder: the release and test workflows build and test its WireGuard sidecar when the folder is there, and skip those steps when it is not. The docs publish from the repository's default branch, `unstable` for Necto and `main` for Zooid. Check a change with `actionlint` before pushing it.
 
 ## When a Release Is Wrong
 

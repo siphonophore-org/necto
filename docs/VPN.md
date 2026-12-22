@@ -6,7 +6,7 @@
 
 Necto runs `wgsidecar`, a small program built on wireguard-go with its own network stack. Each tunnel runs in its own sidecar, and tunnel traffic never touches the host's network. A change to a tunnel's peers or limits reaches its running sidecar live.
 
-The sidecar is not part of the plugin. Turning on **Enable VPN** in **Settings > VPN** asks to download wireguard-go, and Necto downloads the sidecar for this server's platform from the `wgsidecar` release on the [Necto releases](https://github.com/siphonophore-org/necto/releases). It checks the file against the release's `SHA256SUMS` before it keeps it in Necto's data folder, and refuses a file that does not match.
+The sidecar is not part of the plugin. Turning on **Enable VPN** in **Settings > VPN** asks to download wireguard-go, and Necto downloads the sidecar for this server's platform from its own release on the [Necto releases](https://github.com/siphonophore-org/necto/releases), so the sidecar always matches the Necto that runs it. It checks the file against the release's `SHA256SUMS` before it keeps it in Necto's data folder, and refuses a file that does not match.
 
 * The host lets peers connect on one UDP port and reach only Jellyfin. A peer is a device, or a router that brings every device behind it.
 * A connection joins another WireGuard host as a peer. Each forward opens a local port that reaches a host across the tunnel.

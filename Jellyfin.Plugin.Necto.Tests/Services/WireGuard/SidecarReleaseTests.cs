@@ -50,13 +50,13 @@ public class SidecarReleaseTests
         => Assert.Equal(expected, SidecarRelease.FileName(platform));
 
     /// <summary>
-    /// The release address is the release named after the version, on the Necto repository.
+    /// The release address is the Necto release of that version, which carries the sidecar.
     /// True: the download reaches the release the workflow publishes.
     /// False: the download reaches nothing.
     /// </summary>
     [Fact]
     public void BaseUri_IsTheVersionsRelease()
-        => Assert.Equal("https://github.com/siphonophore-org/necto/releases/download/wgsidecar-1.0.0/", SidecarRelease.BaseUri("1.0.0").ToString());
+        => Assert.Equal("https://github.com/siphonophore-org/necto/releases/download/v12.4.2.1/", SidecarRelease.BaseUri("12.4.2.1").ToString());
 
     /// <summary>
     /// A file's hash is read from SHA256SUMS in either format sha256sum writes, and a file not listed has none.

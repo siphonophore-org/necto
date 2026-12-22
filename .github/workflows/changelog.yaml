@@ -108,6 +108,20 @@ jobs:
           chmod +x build.sh
           ./build.sh
 
+      - name: Setup Go
+        if: hashFiles('sidecar/go.mod') != ''
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: sidecar/go.mod
+
+      # wgsidecar, the WireGuard sidecar, ships with every release. Necto downloads it from its own release only
+      # when VPN is turned on.
+      - name: Build wgsidecar
+        if: hashFiles('sidecar/go.mod') != ''
+        run: |
+          (cd sidecar && go test ./...)
+          bash sidecar/build.sh
+
       - name: Extract Changelog
         id: changelog
         run: |
@@ -182,10 +196,13 @@ jobs:
               --notes "${CHANGELOG}"
           fi
 
-          # Upload new assets
+          # Upload new assets, with the WireGuard sidecar when this plugin has one
+          shopt -s nullglob
+          SIDECAR=(./dist-sidecar/*)
           gh release upload "${TAG}" \
             "./dist/${GITHUB_REPOSITORY#*/}-${FINAL_VERSION}.zip" \
             "./dist/${GITHUB_REPOSITORY#*/}-${FINAL_VERSION}.zip.md5" \
+            "${SIDECAR[@]}" \
             --clobber
 
           echo "Successfully uploaded assets to ${TAG}"

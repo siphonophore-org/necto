@@ -64,6 +64,6 @@ Every HTTP inbound answers `/wireguard/speedtest` itself, so it exists only insi
 
 ## Building
 
-`./build.sh` builds every platform into `../dist-sidecar/` as `wgsidecar-{os}-{arch}`, with a `SHA256SUMS` file. The **Release wgsidecar** workflow runs it and publishes the files as the release `wgsidecar-<version>`, where the version is `SidecarRelease.Version`. Necto downloads the file for its server from that release, checks it against `SHA256SUMS`, and keeps it in its data folder.
+`./build.sh` builds every platform into `../dist-sidecar/` as `wgsidecar-{os}-{arch}`, with a `SHA256SUMS` file. Necto's release workflows run it and attach the files to every Necto release, stable and unstable. Necto downloads the file for its server from its own release, `v<plugin version>`, only when VPN is turned on, checks it against `SHA256SUMS`, and keeps it in its data folder.
 
 `go test ./...` runs the sidecar's tests.

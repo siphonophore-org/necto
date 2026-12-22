@@ -73,3 +73,14 @@ jobs:
         run: |
           NAME="${GITHUB_REPOSITORY#*/}"
           node --test --test-timeout=20000 Jellyfin.Plugin.${NAME^}.Tests/js/*.test.mjs
+
+      - name: Setup Go
+        if: hashFiles('sidecar/go.mod') != ''
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: sidecar/go.mod
+
+      - name: Test wgsidecar
+        if: hashFiles('sidecar/go.mod') != ''
+        working-directory: sidecar
+        run: go test ./...

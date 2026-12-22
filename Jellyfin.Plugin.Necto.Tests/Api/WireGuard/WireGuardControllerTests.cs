@@ -81,7 +81,7 @@ public sealed class WireGuardControllerTests
         Assert.Equal("wireguard-go could not run on this server. Download it again in Troubleshooting.", Assert.IsType<ApiError>(answer.Value).Error);
     }
 
-    // Answers as the wgsidecar release does, with SHA256SUMS listing the stand-in file for every platform.
+    // Answers as a Necto release does, with SHA256SUMS listing the stand-in file for every platform.
     private static (HttpStatusCode Code, string Body) Release(System.Net.Http.HttpRequestMessage request)
     {
         if (request.RequestUri!.AbsolutePath.EndsWith("SHA256SUMS", StringComparison.Ordinal))

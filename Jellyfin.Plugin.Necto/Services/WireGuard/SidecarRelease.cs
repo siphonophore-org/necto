@@ -4,13 +4,14 @@ using System.Runtime.InteropServices;
 namespace Jellyfin.Plugin.Necto.Services.WireGuard;
 
 /// <summary>
-/// Names the wgsidecar release Necto downloads, built from <c>sidecar/</c> on wireguard-go by the Release wgsidecar
-/// workflow, and the file in it for each platform.
+/// Names the release Necto downloads wgsidecar from, and the file in it for each platform. The sidecar is built from
+/// <c>sidecar/</c> on wireguard-go and attached to every Necto release, so each Necto downloads the sidecar from its
+/// own release.
 /// </summary>
 public static class SidecarRelease
 {
-    /// <summary>The release Necto downloads. Raise it with each sidecar change, then run the workflow.</summary>
-    public const string Version = "1.0.0";
+    /// <summary>Gets the release Necto downloads: this plugin's own version.</summary>
+    public static string Version { get; } = typeof(SidecarRelease).Assembly.GetName().Version?.ToString() ?? "0.0.0.0";
 
     /// <summary>The repository whose releases hold the sidecar.</summary>
     public const string Repository = "siphonophore-org/necto";
@@ -20,7 +21,7 @@ public static class SidecarRelease
     /// </summary>
     /// <param name="version">The release.</param>
     /// <returns>The address the platform files and SHA256SUMS sit under.</returns>
-    public static Uri BaseUri(string version) => new($"https://github.com/{Repository}/releases/download/wgsidecar-{version}/");
+    public static Uri BaseUri(string version) => new($"https://github.com/{Repository}/releases/download/v{version}/");
 
     /// <summary>
     /// Names the platform for an operating system and architecture, using Go's names.
