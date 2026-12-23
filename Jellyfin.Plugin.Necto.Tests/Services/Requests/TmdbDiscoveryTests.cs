@@ -169,6 +169,28 @@ public sealed class TmdbDiscoveryTests : IDisposable
     }
 
     /// <summary>
+    /// An answer larger than any TMDb gives is dropped and not kept.
+    /// True: a broken or hostile answer costs a bounded amount of memory.
+    /// False: the server would read it whole, however long it goes on.
+    /// </summary>
+    [Fact]
+    public async Task ChoicesAsync_AnswerPastTheLimit_IsDropped()
+    {
+        _ = Harness;
+        using var http = new HeldTmdb
+        {
+            Answer = () => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"results":[{"id":1,"name":"Anime"}]}""" + new string(' ', TmdbDiscovery.MaxAnswerBytes), Encoding.UTF8, "application/json")
+            }
+        };
+        using var tmdb = Tmdb(http);
+
+        Assert.Empty(await tmdb.ChoicesAsync("Keyword", RequestType.Movie, "anime", CancellationToken.None));
+        Assert.Equal(0, tmdb.KeptBytes);
+    }
+
+    /// <summary>
     /// A rate limit pauses every question for as long as TMDb says.
     /// True: the server stops asking until TMDb's Retry-After has passed.
     /// False: the server would keep asking and stay limited.

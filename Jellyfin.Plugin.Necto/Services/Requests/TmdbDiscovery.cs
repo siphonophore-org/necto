@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -14,6 +15,7 @@ using MediaBrowser.Controller.Configuration;
 using Microsoft.Extensions.Logging;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
 using Microsoft.Extensions.DependencyInjection;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
@@ -63,7 +65,7 @@ public sealed partial class TmdbDiscovery : IDisposable
     // Questions TMDb just failed to answer (rate limited, its own error, or no answer at all), until when they're not
     // asked again, so viewers opening the same page don't each ask again into a rate limit. And until when TMDb asked
     // not to be asked anything (a 429's Retry-After).
-    private readonly ConcurrentDictionary<string, DateTime> _failed = new(StringComparer.Ordinal);
+    private readonly ExpiringMap<string, byte> _failed = new(MaxFailed, LongestPause, comparer: StringComparer.Ordinal);
     private long _pausedUntilTicks;
     // At most MaxInFlight questions to TMDb at once, started at about RequestsPerSecond, by every page and task together:
     // TMDb limits how fast it's asked, and a page of lists can otherwise ask dozens of questions at once.
@@ -108,6 +110,12 @@ public sealed partial class TmdbDiscovery : IDisposable
 
     // How long a question TMDb refused the key for isn't asked again.
     private static readonly TimeSpan RefusedFor = TimeSpan.FromMinutes(1);
+
+    // How many questions that just failed are remembered. Past that, the one that failed longest ago can be asked again.
+    private const int MaxFailed = 1000;
+
+    // The largest answer read. A title with everything about it takes a few megabytes at most.
+    internal const int MaxAnswerBytes = 16 * 1024 * 1024;
     private int _warnedRefused;
 
     /// <summary>The most bytes of TMDb's answers kept in memory.</summary>
@@ -1165,40 +1173,11 @@ public sealed partial class TmdbDiscovery : IDisposable
     // Whether a question isn't to be asked of TMDb yet: it failed a moment ago, or TMDb asked for a pause.
     private bool Failing(string key)
     {
-        var now = DateTime.UtcNow;
-        if (now.Ticks < Interlocked.Read(ref _pausedUntilTicks))
-        {
-            return true;
-        }
-
-        if (_failed.TryGetValue(key, out var until))
-        {
-            if (now < until)
-            {
-                return true;
-            }
-
-            _failed.TryRemove(KeyValuePair.Create(key, until));
-        }
-
-        return false;
+        return DateTime.UtcNow.Ticks < Interlocked.Read(ref _pausedUntilTicks) || _failed.Contains(key);
     }
 
     // Remembers that a question failed, so it isn't asked again until then.
-    private void Failed(string key, TimeSpan forHowLong)
-    {
-        // Failures are brief, so those of many different questions are let go of once they've passed.
-        if (_failed.Count >= 1000)
-        {
-            var now = DateTime.UtcNow;
-            foreach (var passed in _failed.Where(f => f.Value <= now).ToList())
-            {
-                _failed.TryRemove(passed);
-            }
-        }
-
-        _failed[key] = DateTime.UtcNow + forHowLong;
-    }
+    private void Failed(string key, TimeSpan forHowLong) => _failed.Set(key, 0, forHowLong);
 
     // Done, it's no longer being fetched, whoever stopped waiting for it, so the next ask reads the cache or fetches again.
     private async Task<JsonElement?> FetchOnceAsync(string key, string path, string apiKey)
@@ -1256,7 +1235,10 @@ public sealed partial class TmdbDiscovery : IDisposable
             }
 
             using var client = _httpClientFactory.CreateClient();
-            client.Timeout = TimeSpan.FromSeconds(15);
+            client.Timeout = Timeout.InfiniteTimeSpan;
+
+            // Covers the body as well as the headers, which is all the client's own timeout does once the body is read apart.
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             // Over HTTP/2 where TMDb offers it, so the questions asked together share one connection rather than opening
             // one each.
             using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(ApiBase + key + "&api_key=" + Uri.EscapeDataString(apiKey)))
@@ -1264,7 +1246,7 @@ public sealed partial class TmdbDiscovery : IDisposable
                 Version = HttpVersion.Version20,
                 VersionPolicy = HttpVersionPolicy.RequestVersionOrLower
             };
-            using var response = await client.SendAsync(request).ConfigureAwait(false);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
                 // TMDb has no such title (any more): an answer, kept as nothing, so it isn't asked again and again.
@@ -1304,10 +1286,23 @@ public sealed partial class TmdbDiscovery : IDisposable
                 return null;
             }
 
-            var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+            byte[]? bytes;
+            var stream = await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false);
+            await using (stream.ConfigureAwait(false))
+            {
+                bytes = await StreamLimits.ReadCappedAsync(stream, MaxAnswerBytes, limit.Token).ConfigureAwait(false);
+            }
+
+            if (bytes is null)
+            {
+                _logger.LogDebug("TMDb's answer for {Path} is too large", path);
+                Failed(key, FailedFor);
+                return null;
+            }
+
             return await KeepAsync(key, bytes).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or IOException)
         {
             // A timeout included: whoever was waiting has been told by now if they gave up.
             _logger.LogDebug(ex, "TMDb did not answer for {Path}", path);
@@ -1411,7 +1406,8 @@ public sealed partial class TmdbDiscovery : IDisposable
         try
         {
             var target = MaxKeptBytes * 3 / 4;
-            foreach (var answer in _cache.OrderBy(c => c.Value.SavedUtc).ToList())
+            // The dictionary's own ToArray, as sorting it directly fails while another fetch adds to it.
+            foreach (var answer in _cache.ToArray().OrderBy(c => c.Value.SavedUtc))
             {
                 if (Interlocked.Read(ref _keptBytes) <= target)
                 {

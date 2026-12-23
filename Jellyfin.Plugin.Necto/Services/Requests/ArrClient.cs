@@ -40,8 +40,8 @@ public class ArrClient : IDisposable
     private readonly ConcurrentDictionary<string, CircuitBreaker> _markingBreakers = new(StringComparer.Ordinal);
     // Whether Radarr or Sonarr has a title and its files, by type and id, as last asked, for marking lists from elsewhere.
     // And the questions being asked now, so lists marked at once share them.
-    private readonly ConcurrentDictionary<string, (DateTime AtUtc, bool Has, bool Files, bool Answered)> _held = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, Lazy<Task<(bool Has, bool Files)>>> _asking = new(StringComparer.Ordinal);
+    private readonly ExpiringMap<string, (bool Has, bool Files)> _held = new(HeldKept, OwnedFor, comparer: StringComparer.Ordinal);
+    private readonly SingleFlight<string, (bool Has, bool Files)> _asking = new(StringComparer.Ordinal);
     // How many titles are asked about at once, by every list being marked together, so busy pages don't flood the servers.
     private readonly SemaphoreSlim _heldGate = new(HeldLookups);
 
@@ -54,7 +54,7 @@ public class ArrClient : IDisposable
     // How many titles are asked about at once when marking lists.
     private const int HeldLookups = 8;
 
-    // How many answers are kept before the stale ones are let go.
+    // How many answers are kept. Past that, the one kept longest goes first.
     private const int HeldKept = 5000;
 
     /// <summary>
@@ -250,7 +250,7 @@ public class ArrClient : IDisposable
         if (target is not null && sent.ArrId is not null
             && request.ProviderIds.GetValueOrDefault(HeldIdKey(request.Type)) is { } id)
         {
-            _held.TryRemove(LibraryKey(target, request.Type) + ":" + id, out _);
+            _held.Remove(LibraryKey(target, request.Type) + ":" + id);
             if (_libraries.TryGetValue(LibraryKey(target, request.Type), out var library) && !library.Files.ContainsKey(id))
             {
                 _libraries.TryUpdate(LibraryKey(target, request.Type), library with { Files = new Dictionary<string, bool>(library.Files, StringComparer.Ordinal) { [id] = false } }, library);
@@ -491,9 +491,11 @@ public class ArrClient : IDisposable
         var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         await using (stream.ConfigureAwait(false))
         {
+            // Counted as it arrives too, as a server need not say how long its answer is.
+            using var capped = new CappedReadStream(stream, MaxLibraryBytes);
             var files = new Dictionary<string, bool>(StringComparer.Ordinal);
             bool anyShow = false, anyByTmdb = false;
-            await foreach (var title in JsonSerializer.DeserializeAsyncEnumerable<LibraryTitle>(stream, LibraryJson, cancellationToken).ConfigureAwait(false))
+            await foreach (var title in JsonSerializer.DeserializeAsyncEnumerable<LibraryTitle>(capped, LibraryJson, cancellationToken).ConfigureAwait(false))
             {
                 var key = type switch
                 {
@@ -641,14 +643,13 @@ public class ArrClient : IDisposable
         var answers = await Task.WhenAll(wanted.Where(id => !owned.WithFiles.Contains(id) && !id.StartsWith(TmdbPrefix, StringComparison.Ordinal)).SelectMany(id => asked.Select(async target =>
         {
             var key = LibraryKey(target, type) + ":" + id;
-            if (!fresh && _held.TryGetValue(key, out var kept) && DateTime.UtcNow - kept.AtUtc < (kept.Answered ? OwnedFor : UnansweredFor))
+            if (!fresh && _held.TryGet(key, out var kept))
             {
                 return (Id: id, kept.Has, kept.Files);
             }
 
             // One question per server and title however many lists want it. Each caller stops waiting when it's cancelled.
-            var asking = _asking.GetOrAdd(key, _ => new Lazy<Task<(bool Has, bool Files)>>(() => AskHeldAsync(key, type, id, target)));
-            var (has, files) = await asking.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var (has, files) = await _asking.RunAsync(key, _ => AskHeldAsync(key, type, id, target), cancellationToken).ConfigureAwait(false);
             return (Id: id, Has: has, Files: files);
         }))).ConfigureAwait(false);
 
@@ -673,8 +674,7 @@ public class ArrClient : IDisposable
         => _libraries.TryGetValue(LibraryKey(target, type), out var read) && DateTime.UtcNow - read.AtUtc < (within ?? LibraryFor) ? read : null;
 
     // Asks one server whether it has a title, and its files, and keeps the answer, or that it gave none. Asked at most
-    // HeldLookups at a time across every list being marked. Done, it's no longer being asked, whoever stopped waiting
-    // for it, so the next question asks again rather than reusing this answer.
+    // HeldLookups at a time across every list being marked.
     private async Task<(bool Has, bool Files)> AskHeldAsync(string key, RequestType type, string id, Target target)
     {
         try
@@ -684,7 +684,6 @@ public class ArrClient : IDisposable
         catch (ObjectDisposedException)
         {
             // Shutting down.
-            _asking.TryRemove(key, out _);
             return (false, false);
         }
 
@@ -698,28 +697,11 @@ public class ArrClient : IDisposable
                 files |= HasFiles(title, type);
             }
 
-            if (_held.Count >= HeldKept)
-            {
-                // The stale go, and if that isn't enough, the oldest.
-                var now = DateTime.UtcNow;
-                var gone = _held.Where(h => now - h.Value.AtUtc >= OwnedFor).Select(h => h.Key).ToList();
-                if (_held.Count - gone.Count >= HeldKept)
-                {
-                    gone.AddRange(_held.OrderBy(h => h.Value.AtUtc).Take(HeldKept / 5).Select(h => h.Key));
-                }
-
-                foreach (var stale in gone)
-                {
-                    _held.TryRemove(stale, out _);
-                }
-            }
-
-            _held[key] = (DateTime.UtcNow, has, files, result.Ok);
+            _held.Set(key, (has, files), result.Ok ? OwnedFor : UnansweredFor);
             return (has, files);
         }
         finally
         {
-            _asking.TryRemove(key, out _);
             try
             {
                 _heldGate.Release();
@@ -882,7 +864,7 @@ public class ArrClient : IDisposable
     private void NoteFiles(Target target, RequestType type, string id)
     {
         var key = LibraryKey(target, type);
-        _held[key + ":" + id] = (DateTime.UtcNow, true, true, true);
+        _held.Set(key + ":" + id, (true, true));
         if (_libraries.TryGetValue(key, out var library) && !library.Files.GetValueOrDefault(id))
         {
             _libraries.TryUpdate(key, library with { Files = new Dictionary<string, bool>(library.Files, StringComparer.Ordinal) { [id] = true } }, library);

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -13,6 +12,7 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
 using Jellyfin.Plugin.Necto.Services.Requests.Models;
 using Microsoft.Extensions.DependencyInjection;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
@@ -33,13 +33,12 @@ public sealed partial class DetailsService : IDisposable
     private readonly ILibraryManager _library;
     private readonly LibraryMatcher _matcher;
     private readonly TmdbDiscovery _tmdb;
-    private readonly ConcurrentDictionary<string, (DateTime Expires, object Value)> _cache = new(StringComparer.Ordinal);
+    private readonly ExpiringMap<string, object> _cache = new(MaxCached, _cacheFor, comparer: StringComparer.Ordinal);
 
     // Library titles' cast and crew as last read, by item: each person looked up by name, so a details page opened
     // again doesn't look them all up again. Forgotten when the item changes or goes. A person's own photo turning up
     // is caught up with within the hour.
-    private readonly ConcurrentDictionary<Guid, (DateTime Expires, TitleDetails Details)> _fromLibrary = new();
-    private static readonly TimeSpan _libraryFor = TimeSpan.FromHours(1);
+    private readonly ExpiringMap<Guid, TitleDetails> _fromLibrary = new(MaxCached * 4, TimeSpan.FromHours(1));
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DetailsService"/> class.
@@ -70,7 +69,7 @@ public sealed partial class DetailsService : IDisposable
     {
         if (e?.Item is { } item)
         {
-            _fromLibrary.TryRemove(item.Id, out _);
+            _fromLibrary.Remove(item.Id);
         }
     }
 
@@ -232,19 +231,13 @@ public sealed partial class DetailsService : IDisposable
 
     private TitleDetails FromLibrary(BaseItem item)
     {
-        var now = DateTime.UtcNow;
-        if (_fromLibrary.TryGetValue(item.Id, out var kept) && kept.Expires > now)
+        if (_fromLibrary.TryGet(item.Id, out var kept))
         {
-            return kept.Details;
-        }
-
-        if (_fromLibrary.Count >= MaxCached * 4)
-        {
-            _fromLibrary.Clear();
+            return kept;
         }
 
         var read = ReadLibrary(item);
-        _fromLibrary[item.Id] = (now.Add(_libraryFor), read);
+        _fromLibrary.Set(item.Id, read);
         return read;
     }
 
@@ -323,26 +316,17 @@ public sealed partial class DetailsService : IDisposable
 
     // ------------------------------------------------------------------ helpers
 
-    // At most MaxCached entries: past that, expired ones go first, then the ones closest to expiring.
+    // At most MaxCached entries: past that, the ones kept longest go first.
     private async Task<T> Cached<T>(string key, Func<Task<T>> load, Func<T, bool> isEmpty)
         where T : class
     {
-        if (_cache.TryGetValue(key, out var hit) && hit.Expires > DateTime.UtcNow && hit.Value is T value)
+        if (_cache.TryGet(key, out var hit) && hit is T value)
         {
             return value;
         }
 
         var loaded = await load().ConfigureAwait(false);
-        _cache[key] = (DateTime.UtcNow.Add(isEmpty(loaded) ? _cacheEmptyFor : _cacheFor), loaded);
-        if (_cache.Count > MaxCached)
-        {
-            var now = DateTime.UtcNow;
-            foreach (var old in _cache.OrderBy(e => e.Value.Expires).Take(_cache.Count - MaxCached + (MaxCached / 10)).Where(e => e.Key != key || e.Value.Expires <= now).Select(e => e.Key).ToList())
-            {
-                _cache.TryRemove(old, out _);
-            }
-        }
-
+        _cache.Set(key, loaded, isEmpty(loaded) ? _cacheEmptyFor : _cacheFor);
         return loaded;
     }
 

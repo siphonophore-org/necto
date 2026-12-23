@@ -300,6 +300,22 @@ public sealed class ProxyHostTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Many visitors at once, past how many are remembered, never break the recorder.
+    /// True: a busy hour is recorded like a quiet one.
+    /// False: a request would fail while the oldest visitors are let go.
+    /// </summary>
+    [Fact]
+    public void RecordRequest_ManyClientsAtOnce_NeverThrows()
+    {
+        var recorder = new AccessRecorder();
+
+        Parallel.For(0, 40_000, i => recorder.RecordRequest(new IPAddress(new[] { (byte)11, (byte)(i >> 16), (byte)(i >> 8), (byte)i }), "/web/" + i, "agent", false));
+
+        recorder.RecordRequest(IPAddress.Parse("12.0.0.1"), "/web/last", "agent", false);
+        Assert.Contains("/web/last", recorder.UrlFor("12.0.0.1"), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Every internet sign-in answer that is not a success is counted, such as 403 from the older sign-in and 404
     /// from the reset PIN, and a successful password reset start is not.
     /// True: guessing through answers other than 401 still leads to a ban.

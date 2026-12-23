@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Threading;
 using Jellyfin.Plugin.Necto.Services.Proxy.Hosting;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 
@@ -25,7 +26,8 @@ public sealed class AccessRecorder : IAccessRecorder
     private static readonly TimeSpan _urlLifetime = TimeSpan.FromHours(1);
     private static readonly TimeSpan _pairWindow = TimeSpan.FromSeconds(30);
 
-    private readonly ConcurrentDictionary<string, (string Url, DateTime At)> _latest = new(StringComparer.Ordinal);
+    // Full, the address set longest ago goes first, so one client cannot wipe what every other client used.
+    private readonly ExpiringMap<string, string> _latest = new(MaxClients, _urlLifetime, comparer: StringComparer.Ordinal);
     private readonly List<PendingFailure> _failures = new();
     private readonly List<PendingFailure> _reported = new();
     private readonly object _failureLock = new();
@@ -37,12 +39,7 @@ public sealed class AccessRecorder : IAccessRecorder
         ArgumentNullException.ThrowIfNull(client);
         var now = DateTime.UtcNow;
         var key = NetworkClassifier.GroupKey(client);
-        if (!_latest.ContainsKey(key) && _latest.Count >= MaxClients)
-        {
-            MakeRoom(now);
-        }
-
-        _latest[key] = (url, now);
+        _latest.Set(key, url);
         if (local)
         {
             return;
@@ -63,26 +60,6 @@ public sealed class AccessRecorder : IAccessRecorder
         {
             // Kept as the group, so one /64 rotating addresses is one row in the history, not one per address.
             buffer.Visits.TryAdd(key, new SeenVisit { Ip = key, Host = url, Device = UserAgents.Describe(userAgent), Requests = 1, FirstUtc = now, LastUtc = now });
-        }
-    }
-
-    // Full: forget addresses older than an hour, then the one used longest ago. Clearing everything would let
-    // one client wipe what every other client used.
-    private void MakeRoom(DateTime now)
-    {
-        foreach (var stale in _latest.Where(p => now - p.Value.At >= _urlLifetime).Select(p => p.Key).ToList())
-        {
-            _latest.TryRemove(stale, out _);
-        }
-
-        // Still full: drop the tenth used longest ago in one pass, so the sort is paid once per thousand new
-        // clients rather than on every request.
-        if (_latest.Count >= MaxClients)
-        {
-            foreach (var oldest in _latest.OrderBy(p => p.Value.At).Take(MaxClients / 10).Select(p => p.Key).ToList())
-            {
-                _latest.TryRemove(oldest, out _);
-            }
         }
     }
 
@@ -126,9 +103,8 @@ public sealed class AccessRecorder : IAccessRecorder
     /// <returns>The address, or empty.</returns>
     public string UrlFor(string ip)
         => IPAddress.TryParse(ip, out var parsed)
-            && _latest.TryGetValue(NetworkClassifier.GroupKey(NetworkClassifier.Normalize(parsed)), out var entry)
-            && DateTime.UtcNow - entry.At < _urlLifetime
-                ? entry.Url
+            && _latest.TryGet(NetworkClassifier.GroupKey(NetworkClassifier.Normalize(parsed)), out var url)
+                ? url
                 : string.Empty;
 
     /// <summary>

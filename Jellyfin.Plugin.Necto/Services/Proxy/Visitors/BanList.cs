@@ -41,7 +41,7 @@ public sealed class BanList : IFailureTracker
 
     // Wide networks remembered for doubling, bounded like the failure counts.
     private const int MaxRepeats = 10_000;
-    private readonly ConcurrentDictionary<string, (DateTime Last, int Minutes)> _repeats = new(StringComparer.Ordinal);
+    private readonly ExpiringMap<string, (DateTime Last, int Minutes)> _repeats = new(MaxRepeats, _repeatWindow, comparer: StringComparer.Ordinal);
     private readonly VisitorStore _store;
     private readonly GeoIpService _geo;
     private readonly ActivityLogger? _activity;
@@ -231,28 +231,12 @@ public sealed class BanList : IFailureTracker
     {
         var cap = banMinutes > 0 ? banMinutes : MaxWideBanMinutes;
         var minutes = Math.Min(cap, WideBanMinutes);
-        if (_repeats.TryGetValue(key, out var last) && now - last.Last < _repeatWindow)
+        if (_repeats.TryGet(key, out var last) && now - last.Last < _repeatWindow)
         {
             minutes = (int)Math.Min(cap, Math.Max(minutes, last.Minutes * 2L));
         }
 
-        if (!_repeats.ContainsKey(key) && _repeats.Count >= MaxRepeats)
-        {
-            foreach (var stale in _repeats.Where(p => now - p.Value.Last >= _repeatWindow).Select(p => p.Key).ToList())
-            {
-                _repeats.TryRemove(stale, out _);
-            }
-
-            if (_repeats.Count >= MaxRepeats)
-            {
-                foreach (var oldest in _repeats.OrderBy(p => p.Value.Last).Take(MaxRepeats / 10).Select(p => p.Key).ToList())
-                {
-                    _repeats.TryRemove(oldest, out _);
-                }
-            }
-        }
-
-        _repeats[key] = (now, minutes);
+        _repeats.Set(key, (now, minutes));
         return minutes;
     }
 
@@ -385,7 +369,7 @@ public sealed class BanList : IFailureTracker
     public bool Unban(string ip)
     {
         _failures.TryRemove(ip, out _);
-        _repeats.TryRemove(ip, out _);
+        _repeats.Remove(ip);
         var removed = Bans.TryRemove(ip, out _);
         if (removed)
         {
