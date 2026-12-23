@@ -17,8 +17,8 @@ namespace Jellyfin.Plugin.Necto.Services.Requests;
 /// Requests is turned on, it reads the stored rows, and Radarr's and Sonarr's libraries as last read, from the cache
 /// folder, then reads the library into memory and, while the stored rows are current, the rows once as an
 /// administrator would see them, so the first visit doesn't pay for a first read. About 30 seconds after that it
-/// stores the rows and libraries afresh when they're missing, over a day old or (the rows) in another language. The
-/// daily task stores them afresh after that. Then, while the page is in use (within SearchService.InUseFor of its last
+/// stores the rows and libraries afresh when they're missing, over a day old or (the rows) in another language, and
+/// works out what each viewer without a list is recommended. The daily task does both afresh after that. Then, while the page is in use (within SearchService.InUseFor of its last
 /// use), every eight minutes it reads Radarr's and Sonarr's whole libraries and the rows (from the stored copy while
 /// it's current), before what was read last time goes stale. So opening the page never waits on TMDb or on Radarr and
 /// Sonarr. Nobody using the page, their libraries are read only by the daily task. The first use after that is marked
@@ -149,6 +149,19 @@ public sealed class DiscoveryWarmer : StolonWorker
             catch (Exception ex) when (!stopping.IsCancellationRequested)
             {
                 _logger.LogWarning(ex, "Storing the request page's rows failed; the daily task tries again");
+            }
+        }
+
+        // What each viewer is recommended, for those with no list from the daily task.
+        if (RequestService.Enabled && _requests is not null)
+        {
+            try
+            {
+                await _search.KeepRecommendationsAsync(_requests.RecentRequesters(), stopping).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!stopping.IsCancellationRequested)
+            {
+                _logger.LogDebug(ex, "Reading recommendations ahead of the first visit failed");
             }
         }
     }

@@ -40,6 +40,7 @@ public sealed class SearchServiceTests : IDisposable
     private RequestHarness? _harness;
     private List<BaseItem> _newestMovies = new();
     private List<BaseItem> _newestEpisodes = new();
+    private List<BaseItem> _watched = new();
 
     public SearchServiceTests()
     {
@@ -496,6 +497,120 @@ public sealed class SearchServiceTests : IDisposable
         Assert.True(File.Exists(Path.Join(artwork.Folder, "w342", "p7.jpg")));
     }
 
+    /// <summary>
+    /// The home rows do not wait on TMDb for recommendations: that row is marked pending, and its list gives it later.
+    /// True: the stored rows show at once however slowly TMDb answers.
+    /// False: one slow answer would hold back every row of the page.
+    /// </summary>
+    [Fact]
+    public async Task DiscoverAsync_SlowRecommendations_GivesTheOtherRowsAtOnce()
+    {
+        Harness.Plugin.MutateConfiguration(c => { c.Requests.TmdbApiKey = "key"; return false; });
+        Watch("603");
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var http = new OutsideServers { Recommending = answer.Task };
+        using var arr = Arr(http);
+        using var tmdb = Tmdb(http);
+        var search = Search(arr, tmdb);
+        Assert.True(await search.RefreshStoredAsync(CancellationToken.None) > 0);
+
+        var rows = await search.DiscoverAsync(Viewer(), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+
+        var pending = Assert.Single(rows, r => r.Pending);
+        Assert.Equal("RecommendedForYou", pending.Key);
+        Assert.Empty(pending.Items);
+        Assert.Contains(rows, r => r.Key == "TrendingMovies" && r.Items.Count > 0);
+
+        answer.SetResult();
+        var list = await search.ViewerListAsync("RecommendedForYou", Viewer(), 0, 20, CancellationToken.None);
+        Assert.Single(list!.Items);
+    }
+
+    /// <summary>
+    /// Recommendations are read ahead of time, with their posters, without counting as the page being used.
+    /// True: a viewer's first visit of the day asks TMDb nothing.
+    /// False: the first visit after each refresh would wait on TMDb, or warming would keep Radarr and Sonarr busy.
+    /// </summary>
+    [Fact]
+    public async Task KeepRecommendationsAsync_Viewer_FirstVisitAsksTmdbNothing()
+    {
+        Harness.Plugin.MutateConfiguration(c => { c.Requests.TmdbApiKey = "key"; return false; });
+        Watch("603");
+        using var http = new OutsideServers();
+        using var artwork = new ArtworkCache(http, InterfaceStub.Of<IServerApplicationPaths>(("get_CachePath", _ => _folder)), NullLogger<ArtworkCache>.Instance);
+        using var arr = Arr(http);
+        using var tmdb = Tmdb(http);
+        var search = Search(arr, tmdb, artwork);
+        Assert.True(await search.RefreshStoredAsync(CancellationToken.None) > 0);
+
+        await search.KeepRecommendationsAsync(new[] { Viewer() }, CancellationToken.None);
+
+        Assert.False(search.InUse);
+        Assert.Contains("api.themoviedb.org/3/movie/603/recommendations", http.Asked);
+        Assert.True(File.Exists(Path.Join(artwork.Folder, "w342", "p7.jpg")));
+        http.Asked.Clear();
+        var rows = await search.DiscoverAsync(Viewer(), CancellationToken.None);
+        Assert.Single(Assert.Single(rows, r => r.Key == "RecommendedForYou").Items);
+        Assert.DoesNotContain(http.Asked, a => a.StartsWith("api.themoviedb.org", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A viewer's recommendations are one list a day: something watched since changes them at the next refresh.
+    /// True: opening the page never asks TMDb for a viewer with a list.
+    /// False: each new title watched would ask TMDb as the page opens.
+    /// </summary>
+    [Fact]
+    public async Task KeepRecommendationsAsync_WatchedSince_KeepsTheListUntilTheNextRefresh()
+    {
+        Harness.Plugin.MutateConfiguration(c => { c.Requests.TmdbApiKey = "key"; return false; });
+        Watch("603");
+        using var http = new OutsideServers();
+        using var arr = Arr(http);
+        using var tmdb = Tmdb(http);
+        var search = Search(arr, tmdb);
+        await search.KeepRecommendationsAsync(new[] { Viewer() }, CancellationToken.None, fresh: true);
+        http.Asked.Clear();
+
+        Watch("604");
+        Assert.Single((await search.ViewerListAsync("RecommendedForYou", Viewer(), 0, 20, CancellationToken.None))!.Items);
+        await search.KeepRecommendationsAsync(new[] { Viewer() }, CancellationToken.None);
+        Assert.DoesNotContain(http.Asked, a => a.EndsWith("/recommendations", StringComparison.Ordinal));
+
+        await search.KeepRecommendationsAsync(new[] { Viewer() }, CancellationToken.None, fresh: true);
+        Assert.Contains("api.themoviedb.org/3/movie/604/recommendations", http.Asked);
+    }
+
+    /// <summary>
+    /// A kept list is only used while recent and in the server's language.
+    /// True: a changed metadata language, or a refresh that stopped running, has the list worked out again.
+    /// False: a viewer would see titles in the old language, or weeks old.
+    /// </summary>
+    [Fact]
+    public async Task RecommendationStore_OldOrOtherLanguage_GivesNothing()
+    {
+        var store = new RecommendationStore(InterfaceStub.Of<IApplicationPaths>(("get_CachePath", _ => _folder)), NullLogger<RecommendationStore>.Instance);
+        var user = Guid.NewGuid();
+        await store.SaveAsync(user, "en", new[] { Title(RequestType.Movie, "603") }, CancellationToken.None);
+
+        Assert.Equal("603", Assert.Single(store.Get(user, "en")!).ProviderIds["tmdb"]);
+        Assert.Null(store.Get(user, "de"));
+        Assert.Null(store.Get(Guid.NewGuid(), "en"));
+
+        var file = Assert.Single(Directory.GetFiles(Path.Join(_folder, "requests", "recommended")));
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-3));
+        Assert.Null(store.Get(user, "en"));
+        store.ClearOld();
+        Assert.False(File.Exists(file));
+    }
+
+    private void Watch(string tmdb)
+    {
+        BaseItem.LibraryManager = _libraryManager;
+        var movie = AddMovie("Watched", 1);
+        movie.ProviderIds = new Dictionary<string, string> { ["Tmdb"] = tmdb };
+        _watched = new List<BaseItem> { movie };
+    }
+
     private ArrClient Arr(OutsideServers http)
         => new(NullLogger<ArrClient>.Instance, InterfaceStub.Of<IApplicationPaths>(("get_CachePath", _ => _folder)), http);
 
@@ -507,7 +622,7 @@ public sealed class SearchServiceTests : IDisposable
             NullLogger<TmdbDiscovery>.Instance);
 
     private SearchService Search(ArrClient arr, TmdbDiscovery tmdb, ArtworkCache? artwork = null)
-        => new(arr, Matcher(), Harness.Db, tmdb, NullLogger<SearchService>.Instance, artwork);
+        => new(arr, Matcher(), Harness.Db, tmdb, NullLogger<SearchService>.Instance, artwork, new RecommendationStore(InterfaceStub.Of<IApplicationPaths>(("get_CachePath", _ => _folder)), NullLogger<RecommendationStore>.Instance));
 
     private async Task<T> WithSearch<T>(Func<SearchService, Task<T>> read)
     {
@@ -521,6 +636,11 @@ public sealed class SearchServiceTests : IDisposable
     private List<BaseItem> Answer(InternalItemsQuery query)
     {
         var kinds = query.IncludeItemTypes ?? Array.Empty<BaseItemKind>();
+        if (query.IsPlayed == true && kinds.Contains(BaseItemKind.Movie))
+        {
+            return _watched;
+        }
+
         if (query.IsPlayed == true || query.IsFavorite == true || query.OrderBy.Count == 0)
         {
             return new List<BaseItem>();

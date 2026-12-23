@@ -29,7 +29,7 @@ The request page is at `https://jellyfin.example.com/requests/`. It looks and wo
 | :---: | :---: |
 | ![Request page](screenshots/Requests%20Page.png) | ![Request page on a phone](screenshots/Requests%20Page%20Phone.png) |
 
-* With nothing typed, it shows rows. **My requests**, then **Requests** with everyone else's for a viewer who may see them, then **Recently Added**, **Recommended for you**, the trending, upcoming, and popular rows from TMDb, and the home rows set in **Settings**.
+* With nothing typed, it shows rows. **My requests**, then **Requests** with everyone else's for a viewer who may see them, then **Recently Added**, **Recommended for you**, the trending, upcoming, and popular rows from TMDb, and the home rows set in **Settings**. The rows show as last seen in that browser while they are read again. **Recommended for you** is worked out once a day from what the user watched last.
 * Search checks the library first, then TMDb, in **Movies**, **Shows**, and **People** rows. With a Lidarr, an **Artists** row and an **Albums** row list the artists and albums Lidarr finds in MusicBrainz, each album with its artist. Search `tmdb:603`, `imdb:tt0133093`, or `tvdb:81189` to find a title by its id.
 * A title's page has its genres, studios, and networks as links, **More Like This**, its seasons with their episodes, a trailer, and its collection. An artist's page lists its albums, newest first, each with its own request button and page. A season with no episodes yet is left out. A collection's page has **Request all**.
 * A row's page has a **Filter** button that works like a library's, with status, type, genre, and for TMDb lists sort, decade, rating, runtime, language, and streaming service.
@@ -197,7 +197,7 @@ A webhook gets the request's id, status, type, and its TMDb, TVDB, IMDb, and lib
 | :--- | :--- | :--- |
 | **Verify requests in the library** | At startup and daily | Marks requests available once their titles are in the library |
 | **Refresh request status** | Hourly | Goes on with requests waiting for a server that answers again, reads download progress, retries refused requests, sends reminders, and rejects requests past **Reject after (days)** |
-| **Refresh request discovery** | Daily | Reads the request page's rows from TMDb again, and which titles Radarr and Sonarr have |
+| **Refresh request discovery** | Daily | Reads the request page's rows from TMDb again, works out **Recommended for you** for each user who used Jellyfin in the last 30 days, and reads which titles Radarr and Sonarr have |
 | **Clean up requests** | Daily | Removes finished requests past **Keep finished requests (days)**, and TMDb images no request uses |
 
 Requests also turn available as soon as their titles are scanned in.

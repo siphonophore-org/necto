@@ -17,14 +17,17 @@ namespace Jellyfin.Plugin.Necto.Tasks.Requests;
 public class RefreshDiscoveryTask : PluginScheduledTask
 {
     private readonly SearchService _search;
+    private readonly RequestService _requests;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="RefreshDiscoveryTask"/> class.
     /// </summary>
     /// <param name="search">The search service, which reads the rows.</param>
-    public RefreshDiscoveryTask(SearchService search)
+    /// <param name="requests">The request service, for who recommendations are read for.</param>
+    public RefreshDiscoveryTask(SearchService search, RequestService requests)
     {
         _search = search;
+        _requests = requests;
     }
 
     /// <inheritdoc />
@@ -58,6 +61,9 @@ public class RefreshDiscoveryTask : PluginScheduledTask
             throw new InvalidOperationException("TMDb could not be read in full, or there is no TMDb key to read it with, so the stored rows were kept as they were.");
         }
 
+        // Once a day for each viewer, from what they watched last.
+        progress.Report(80);
+        await _search.KeepRecommendationsAsync(_requests.RecentRequesters(), cancellationToken, fresh: true).ConfigureAwait(false);
         progress.Report(100);
     }
 

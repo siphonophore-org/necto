@@ -190,7 +190,8 @@ import * as S from '../web/configurationpage?name=necto_stolon.js';
     // server that does not answer says so.
     function begin() {
         shell.then(function (session) {
-            if (!session) return;
+            // Nobody signed in: what the last viewer saw isn't kept for the next.
+            if (!session) { forgetHome(); return; }
             token = session.token;
             if (session.user) loadStrings(session.user.Id);
             return call('Me').then(start, function (err) {
@@ -1416,12 +1417,24 @@ import * as S from '../web/configurationpage?name=necto_stolon.js';
         if (!discovering) {
             discovering = me.Movies || me.Series ? call('Discover').then(function (rows) {
                 // Each title is a Jellyfin item, with the title as the page uses it under Result.
-                return (rows || []).map(function (row) { return { Key: row.Key, Title: row.Title, Items: (row.Items || []).map(function (i) { return i.Result; }) }; });
+                return (rows || []).map(function (row) { return { Key: row.Key, Title: row.Title, Items: (row.Items || []).map(function (i) { return i.Result; }), Pending: !!row.Pending }; });
             }) : Promise.resolve([]);
             // A failed fetch is tried again the next time the search is empty.
             discovering.catch(function () { discovering = null; });
         }
         return discovering;
+    }
+    // Reads the rows the server was still waiting on TMDb for (Recommended for You) and puts their titles in, once
+    // however often it's asked. One that can't be read goes, as an empty one does.
+    function fillPending(rows) {
+        if (!rows.filling) {
+            rows.filling = Promise.all(rows.filter(function (row) { return row.Pending; }).map(function (row) {
+                return call('Discover/' + encodeURIComponent(row.Key) + '?startIndex=0&limit=20').then(function (p) {
+                    row.Items = ((p && p.Items) || []).map(function (i) { return i.Result; });
+                }, function () { row.Items = []; }).then(function () { row.Pending = false; });
+            }));
+        }
+        return rows.filling;
     }
     function discoverItems() {
         return discoverRows ? discoverRows.reduce(function (all, row) { return all.concat(row.Items || []); }, []) : [];
@@ -1435,21 +1448,24 @@ import * as S from '../web/configurationpage?name=necto_stolon.js';
         return Promise.all([row('Mine?limit=20&sort=status'), me.IsAdministrator ? row('All?limit=20&sort=status&others=true') : Promise.resolve([])])
             .then(function (both) { return { mine: both[0], others: both[1] }; });
     }
-    // The home rows as last shown, kept for this browser tab, one copy per viewer: shown at once when the page opens
-    // again, while they're read afresh.
-    function homeKey() { return me.UserId + '-requestsHome'; }
+    // The home rows as last shown, kept in this browser for a week for the viewer signed in: shown at once when the
+    // page opens again, in any tab, while they're read afresh.
+    var HOME_KEY = 'requestsHome', HOME_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
     function readHome() {
         try {
-            var kept = JSON.parse(sessionStorage.getItem(homeKey()) || 'null');
-            return kept && kept.state ? kept.state : null;
-        } catch (e) { return null; }
+            var kept = JSON.parse(localStorage.getItem(HOME_KEY) || 'null');
+            if (kept && kept.user === me.UserId && kept.state && Date.now() - kept.at < HOME_KEPT_MS) return kept.state;
+            // Someone else's, or old: it holds what they could see, so it goes.
+            localStorage.removeItem(HOME_KEY);
+        } catch (e) { /* nothing kept */ }
+        return null;
     }
-    // Signed out, the rows kept for this tab go too: they hold what the viewer could see.
+    // Signed out, the rows kept go too.
     function forgetHome() {
-        try { if (me && me.UserId) sessionStorage.removeItem(homeKey()); } catch (e) { /* nothing kept */ }
+        try { localStorage.removeItem(HOME_KEY); } catch (e) { /* nothing kept */ }
     }
     function saveHome(state) {
-        try { sessionStorage.setItem(homeKey(), JSON.stringify({ state: state })); } catch (e) { /* shown afresh next time */ }
+        try { localStorage.setItem(HOME_KEY, JSON.stringify({ user: me.UserId, at: Date.now(), state: state })); } catch (e) { forgetHome(); }
     }
     // The rows as last drawn, which a later showDiscover starts from: coming back to rows still on the page (Back
     // from a title, the page restored from the browser's cache) then redraws only the rows whose cards changed,
@@ -1470,7 +1486,9 @@ import * as S from '../web/configurationpage?name=necto_stolon.js';
             // leaves the others (and how far they're scrolled) alone.
             var drawn = (mine.length ? [{ key: 'RequestsMyRequests', items: mine, html: function () { return section(WC.title(str('RequestsMyRequests')), cardsHtml(mine, requestCard), true, requestsList('mine')); } }] : [])
                 .concat(others.length ? [{ key: 'Requests', items: others, html: function () { return section(WC.title(str('TabRequests')), cardsHtml(others, requestCard), true, requestsList('others')); } }] : [])
-                .concat(rows.filter(function (row) { return (row.Items || []).length; }).map(function (row) {
+                .concat(rows.filter(function (row) { return (row.Items || []).length || row.Pending; }).map(function (row) {
+                    // Its place held until its titles are in.
+                    if (!(row.Items || []).length) return { key: row.Key, items: [], html: function () { return S.webPlaceholderRow(8); } };
                     return { key: row.Key, items: row.Items, html: function () { return section(WC.title(DISCOVER_TITLES[row.Key] ? str(DISCOVER_TITLES[row.Key]) : row.Title), cardsHtml(row.Items, titleCard), true, discoverList(row.Key, row.Title, (row.Items[0] || {}).Type)); } };
                 }));
             // Until the rows are in, placeholder rows hold their place under what has arrived.
@@ -1500,8 +1518,21 @@ import * as S from '../web/configurationpage?name=necto_stolon.js';
         var asking = earlyRequestRow || requestRow();
         earlyRequestRow = null;
         var requests = asking.then(function (got) { state.mine = got.mine; state.others = got.others; draw(); });
-        var rows = loadDiscover().catch(function () { return []; }).then(function (got) { discoverRows = got; state.rows = got; draw(); });
-        Promise.all([requests, rows]).then(function () { if (home === homeSeq) saveHome(state); });
+        var rows = loadDiscover().catch(function () { return []; }).then(function (got) {
+            // A row still being read shows the titles it had last time until then.
+            var before = state.rows || [];
+            got.forEach(function (row) {
+                var had = row.Pending && !row.Items.length && before.filter(function (x) { return x.Key === row.Key; })[0];
+                if (had) row.Items = had.Items || [];
+            });
+            discoverRows = got; state.rows = got; draw();
+        });
+        function keep() { if (home === homeSeq) saveHome(state); }
+        // Kept as soon as they're in, and again with the rows that came later.
+        Promise.all([requests, rows]).then(function () {
+            keep();
+            if (state.rows.some(function (row) { return row.Pending; })) fillPending(state.rows).then(function () { draw(); keep(); });
+        });
     }
     // A short mark of what a row shows, everything its cards are drawn from (a title's or a request's every field,
     // progress included), to tell whether it needs redrawing.

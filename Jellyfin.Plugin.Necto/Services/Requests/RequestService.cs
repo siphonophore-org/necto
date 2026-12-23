@@ -135,6 +135,23 @@ public sealed partial class RequestService : IDisposable
     /// <summary>Gets a value indicating whether Requests is on.</summary>
     public static bool Enabled => Jellyfin.Plugin.Necto.Configuration.ToolSwitches.IsOn(Jellyfin.Plugin.Necto.Configuration.ToolSwitches.Requests);
 
+    // How lately someone used Jellyfin for the request page to be made ready for them ahead of time.
+    private static readonly TimeSpan ReadyFor = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// Gets everyone who may request movies or shows and has used Jellyfin in the last month, the latest first: who the
+    /// request page is made ready for ahead of time.
+    /// </summary>
+    /// <returns>Their access.</returns>
+    public IReadOnlyList<UserAccess> RecentRequesters()
+        => _userManager.GetUsers()
+            .Where(u => u.LastActivityDate is { } active && DateTime.UtcNow - active < ReadyFor)
+            .OrderByDescending(u => u.LastActivityDate)
+            .Select(u => GetAccess(u.Id))
+            .OfType<UserAccess>()
+            .Where(a => a.CanRequest && (a.Movies || a.Series))
+            .ToList();
+
     /// <summary>
     /// Works out what a user may do, or returns null for an unknown or disabled account.
     /// </summary>

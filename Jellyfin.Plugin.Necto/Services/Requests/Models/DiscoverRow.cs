@@ -16,4 +16,7 @@ public class DiscoverRow
 
     /// <summary>Gets or sets the row's titles, in order.</summary>
     public List<SearchResult> Items { get; set; } = new();
+
+    /// <summary>Gets or sets a value indicating whether the row's titles are still being read, so its list gives them.</summary>
+    public bool Pending { get; set; }
 }

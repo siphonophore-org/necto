@@ -721,9 +721,9 @@ public sealed class RequestsControllerTests : IDisposable
     }
 
     /// <summary>
-    /// A sign-in the server ended forgets the home rows kept for the tab and starts the page again at the shell's sign in.
+    /// A sign-in the server ended forgets the home rows kept in the browser and starts the page again at the shell's sign in.
     /// True: nothing the viewer could see stays behind once their sign-in ends.
-    /// False: a signed out tab would keep the viewer's rows.
+    /// False: a signed out browser would keep the viewer's rows.
     /// </summary>
     [Fact]
     public void Page_SignedOut_ForgetsTheHomeRows()
@@ -731,7 +731,8 @@ public sealed class RequestsControllerTests : IDisposable
         var script = Script();
 
         Assert.Contains("function signedOut() { token = null; forgetHome(); location.reload(); }", script, StringComparison.Ordinal);
-        Assert.Contains("sessionStorage.removeItem(homeKey())", script, StringComparison.Ordinal);
+        Assert.Contains("localStorage.removeItem(HOME_KEY)", script, StringComparison.Ordinal);
+        Assert.Contains("kept.user === me.UserId", script, StringComparison.Ordinal);
         Assert.Contains("if (r.status === 401) { signedOut();", script, StringComparison.Ordinal);
     }
 

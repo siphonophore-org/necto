@@ -45,6 +45,7 @@ public class SearchService
     private readonly RequestDatabase _db;
     private readonly ILogger<SearchService> _logger;
     private readonly ArtworkCache? _artwork;
+    private readonly RecommendationStore? _recommended;
 
     // When the request page was last used (searched, its rows or lists read, a title marked), and what the first use
     // after a quiet spell completes, so the warmer reads Radarr's and Sonarr's libraries again straight away.
@@ -123,9 +124,11 @@ public class SearchService
     /// <param name="tmdb">TMDb's lists, through Jellyfin's TMDb access.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="artwork">The kept TMDb images, for keeping the home rows' posters ahead of the first visit.</param>
-    public SearchService(ArrClient arr, LibraryMatcher library, RequestDatabase db, TmdbDiscovery tmdb, ILogger<SearchService> logger, ArtworkCache? artwork = null)
+    /// <param name="recommended">What each viewer is recommended, as kept each day.</param>
+    public SearchService(ArrClient arr, LibraryMatcher library, RequestDatabase db, TmdbDiscovery tmdb, ILogger<SearchService> logger, ArtworkCache? artwork = null, RecommendationStore? recommended = null)
     {
         _artwork = artwork;
+        _recommended = recommended;
         _arr = arr;
         _tmdb = tmdb;
         _library = library;
@@ -315,7 +318,7 @@ public class SearchService
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <param name="filter">What the rows' titles are narrowed to, if anything.</param>
     /// <param name="libraryFilter">What Recently Added is narrowed to, when not the filter: Hide available titles leaves it whole.</param>
-    /// <returns>The rows that have titles, in order. None when the viewer can't request. Only Recently Added when TMDb can't be asked.</returns>
+    /// <returns>The rows that have titles, in order, and Recommended for You marked pending while TMDb hasn't answered. None when the viewer can't request. Only Recently Added when TMDb can't be asked.</returns>
     public async Task<List<DiscoverRow>> DiscoverAsync(UserAccess viewer, CancellationToken cancellationToken, TitleFilter? filter = null, TitleFilter? libraryFilter = null)
     {
         ArgumentNullException.ThrowIfNull(viewer);
@@ -335,14 +338,35 @@ public class SearchService
         var requests = _db.OpenRequests();
         // Each row on its own thread: with TMDb and Radarr and Sonarr's answers already kept, a row's work is all
         // matching to the library, which would otherwise run one row after another.
-        var pages = await Task.WhenAll(kinds.Select(k => Task.Run(
-            () => IsViewerRow(k.Key)
-                ? ViewerListAsync(k.Key, viewer, 0, RowSize, cancellationToken, k.Key == RecentlyAddedRow ? libraryFilter ?? filter : filter, requests)
-                : ListAsync(ListFor(k.Key)!, viewer, 0, RowSize, cancellationToken, filter, PreviewPages, requests),
-            cancellationToken))).ConfigureAwait(false);
+        // Recommended for You asks TMDb about each title a viewer with no list kept watched last, so it's read to the end
+        // whoever stops waiting, and the other rows never wait on it.
+        var reading = kinds.Select(k => k.Key == RecommendedRow
+            ? Task.Run(() => ViewerListAsync(k.Key, viewer, 0, RowSize, CancellationToken.None, filter, requests), CancellationToken.None)
+            : Task.Run(
+                () => k.Key == RecentlyAddedRow
+                    ? ViewerListAsync(k.Key, viewer, 0, RowSize, cancellationToken, libraryFilter ?? filter, requests)
+                    : ListAsync(ListFor(k.Key)!, viewer, 0, RowSize, cancellationToken, filter, PreviewPages, requests),
+                cancellationToken)).ToList();
+        var recommended = kinds.FindIndex(k => k.Key == RecommendedRow);
+        if (recommended >= 0)
+        {
+            _ = reading[recommended].ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+        }
+
+        await Task.WhenAll(reading.Where((_, i) => i != recommended)).ConfigureAwait(false);
+        if (recommended >= 0 && !reading[recommended].IsCompleted)
+        {
+            await Task.WhenAny(reading[recommended], Task.Delay(QuickWait, cancellationToken)).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
         for (var i = 0; i < kinds.Count; i++)
         {
-            if (pages[i] is { Items.Count: > 0 } page)
+            if (!reading[i].IsCompleted)
+            {
+                rows.Add(new DiscoverRow { Key = kinds[i].Key, Title = kinds[i].Title, Pending = true });
+            }
+            else if (await reading[i].ConfigureAwait(false) is { Items.Count: > 0 } page)
             {
                 rows.Add(new DiscoverRow { Key = kinds[i].Key, Title = kinds[i].Title, Items = page.Items });
             }
@@ -445,6 +469,66 @@ public class SearchService
         return stored;
     }
 
+    /// <summary>
+    /// Works out Recommended for You for the viewers given, one after another, and keeps each list and the posters it
+    /// opens on until the next refresh, so opening the page asks TMDb nothing for it. Not taken for the page being used.
+    /// </summary>
+    /// <param name="viewers">Who to work it out for.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="fresh">Worked out again for those with a list too, as the daily refresh does.</param>
+    /// <returns>A task.</returns>
+    public Task KeepRecommendationsAsync(IEnumerable<UserAccess> viewers, CancellationToken cancellationToken, bool fresh = false)
+    {
+        ArgumentNullException.ThrowIfNull(viewers);
+        return Unnoticed(async () =>
+        {
+            if (fresh)
+            {
+                _recommended?.ClearOld();
+            }
+
+            foreach (var viewer in _tmdb.Available ? viewers : Enumerable.Empty<UserAccess>())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    // One TMDb doesn't answer for keeps the list before.
+                    if (fresh && viewer.User is { } user)
+                    {
+                        await RecommendAsync(viewer, user, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    var page = await ViewerListAsync(RecommendedRow, viewer, 0, RowSize, cancellationToken).ConfigureAwait(false);
+                    await KeepImagesAsync(PosterFiles(page?.Items ?? Enumerable.Empty<SearchResult>()), cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // Only ahead of time, and only this viewer's: the page reads the row itself.
+                    _logger.LogDebug(ex, "Reading a viewer's recommendations ahead of time failed");
+                }
+            }
+
+            return true;
+        });
+    }
+
+    // Titles' posters as the page asks the server for them: TMDb's address ends in the size and the file.
+    private static HashSet<(string Size, string File)> PosterFiles(IEnumerable<SearchResult> titles)
+        => titles.Select(t => t.PosterUrl?.Split('/')).Where(parts => parts is { Length: >= 2 }).Select(parts => (parts![^2], parts[^1])).ToHashSet();
+
+    // Keeps images in the cache folder, a few at a time. How many are kept.
+    private async Task<int> KeepImagesAsync(IEnumerable<(string Size, string File)> images, CancellationToken cancellationToken)
+    {
+        var kept = 0;
+        foreach (var some in _artwork is null ? Enumerable.Empty<(string Size, string File)[]>() : images.Chunk(PostersAtOnce))
+        {
+            var paths = await Task.WhenAll(some.Select(p => _artwork!.GetAsync(p.Size, p.File, cancellationToken))).ConfigureAwait(false);
+            kept += paths.Count(path => path is not null);
+        }
+
+        return kept;
+    }
+
     // How many posters are read from TMDb at once ahead of time: half of ArtworkCache's places, so the page's own
     // images still have theirs.
     private const int PostersAtOnce = 4;
@@ -482,15 +566,7 @@ public class SearchService
                     break;
                 }
 
-                // TMDb's address ends in the size and the file, which is what the page asks the server for.
-                foreach (var url in page.Items.Select(i => i.PosterUrl).OfType<string>())
-                {
-                    var parts = url.Split('/');
-                    if (parts.Length >= 2)
-                    {
-                        posters.Add((parts[^2], parts[^1]));
-                    }
-                }
+                posters.UnionWith(PosterFiles(page.Items));
 
                 if (number >= page.TotalPages)
                 {
@@ -499,12 +575,7 @@ public class SearchService
             }
         }
 
-        var kept = 0;
-        foreach (var some in posters.Chunk(PostersAtOnce))
-        {
-            var paths = await Task.WhenAll(some.Select(p => _artwork.GetAsync(p.Size, p.File, cancellationToken))).ConfigureAwait(false);
-            kept += paths.Count(path => path is not null);
-        }
+        var kept = await KeepImagesAsync(posters, cancellationToken).ConfigureAwait(false);
 
         // Only once the rows were read: with none to keep (TMDb's rows couldn't be read), everything stays.
         var gone = clearOthers && posters.Count > 0 ? _artwork.Clear(posters.Select(p => p.Size + "/" + p.File).ToHashSet(StringComparer.Ordinal)) : 0;
@@ -782,10 +853,21 @@ public class SearchService
         return results;
     }
 
-    // TMDb's recommendations for the viewer's latest watched titles, those more of them recommend first, then in the
-    // order TMDb gives them. What the library has all of, and the watched titles themselves, left out.
+    // What the viewer is recommended, as the daily refresh kept it, marked as it stands now. What the library has all of
+    // left out. A viewer with nothing kept (new, or away for a while) has it worked out here.
     private async Task<List<SearchResult>> RecommendedAsync(IReadOnlyCollection<RequestType> types, User user, UserAccess viewer, CancellationToken cancellationToken)
     {
+        var titles = _recommended?.Get(user.Id, _tmdb.Locale().Language) ?? await RecommendAsync(viewer, user, cancellationToken).ConfigureAwait(false);
+        var marked = await MarkTitlesAsync(titles.Where(t => types.Contains(t.Type)).Take(ViewerRowSize * 2).ToList(), viewer, cancellationToken).ConfigureAwait(false);
+        return marked.Where(r => r.LibraryItemId is null || r.Partial).Take(ViewerRowSize).ToList();
+    }
+
+    // Works out what a viewer is recommended and keeps it: TMDb's recommendations for their latest watched titles, those
+    // more of them recommend first, then in the order TMDb gives them, the watched titles themselves left out. Not kept
+    // when they've watched nothing yet, or TMDb didn't answer for every title, so it's worked out again.
+    private async Task<List<SearchResult>> RecommendAsync(UserAccess viewer, User user, CancellationToken cancellationToken)
+    {
+        var types = new[] { RequestType.Movie, RequestType.Series }.Where(t => t == RequestType.Movie ? viewer.Movies : viewer.Series).ToList();
         var seeds = _library.RecentlyWatched(types, RecommendationSeeds, user);
         if (seeds.Count == 0)
         {
@@ -794,25 +876,29 @@ public class SearchService
 
         var watched = seeds.Select(s => (Type: LibraryMatcher.KindOf(s)!.Value, Ids: ProviderIds.Clean(s.ProviderIds))).ToList();
         var lists = await Task.WhenAll(watched.Select(seed => RecommendationsFor(seed.Type, seed.Ids, cancellationToken))).ConfigureAwait(false);
-        var ranked = Ranked(lists, watched.Select(w => w.Ids.TryGetValue(ProviderIds.Tmdb, out var id) ? w.Type + "|" + id : null).OfType<string>().ToHashSet(StringComparer.Ordinal), types);
-        var marked = await MarkTitlesAsync(ranked.Take(ViewerRowSize * 2).ToList(), viewer, cancellationToken).ConfigureAwait(false);
-        return marked.Where(r => r.LibraryItemId is null || r.Partial).Take(ViewerRowSize).ToList();
+        var ranked = Ranked(lists.Select(l => l ?? Array.Empty<SearchResult>()).ToList(), watched.Select(w => w.Ids.TryGetValue(ProviderIds.Tmdb, out var id) ? w.Type + "|" + id : null).OfType<string>().ToHashSet(StringComparer.Ordinal), types)
+            .Take(ViewerRowSize * 4).ToList();
+        if (_recommended is not null && lists.All(l => l is not null))
+        {
+            await _recommended.SaveAsync(user.Id, _tmdb.Locale().Language, ranked, cancellationToken).ConfigureAwait(false);
+        }
+
+        return ranked;
     }
 
-    // One watched title's recommendations from TMDb. None when TMDb doesn't know it or can't be asked.
-    private async Task<IReadOnlyList<SearchResult>> RecommendationsFor(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
+    // One watched title's recommendations from TMDb: none when TMDb doesn't know it, null when it didn't answer.
+    private async Task<IReadOnlyList<SearchResult>?> RecommendationsFor(RequestType type, IReadOnlyDictionary<string, string> ids, CancellationToken cancellationToken)
     {
         try
         {
-            var tmdbId = await _tmdb.TmdbIdAsync(type, ids, cancellationToken).ConfigureAwait(false);
-            return tmdbId is not null && await _tmdb.RecommendationsAsync(type, tmdbId, cancellationToken).ConfigureAwait(false) is { } page
-                ? page.Items
+            return await _tmdb.TmdbIdAsync(type, ids, cancellationToken).ConfigureAwait(false) is { } tmdbId
+                ? (await _tmdb.RecommendationsAsync(type, tmdbId, cancellationToken).ConfigureAwait(false))?.Items
                 : Array.Empty<SearchResult>();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogDebug(ex, "Reading TMDb's recommendations for a watched title failed");
-            return Array.Empty<SearchResult>();
+            return null;
         }
     }
 

@@ -389,7 +389,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     /// <summary>
     /// Returns the rows the search page shows before anything is searched for, in the settings' order: Recently Added and
     /// Recommended for You, made for the viewer, then TMDb's lists, marked as search results are. Only the rows for types
-    /// the viewer may request, and only those with titles.
+    /// the viewer may request, and only those with titles, or, marked Pending, whose titles TMDb hasn't given yet.
     /// </summary>
     /// <param name="filters">What the titles are narrowed to: inLibrary, states, types and genres.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -416,7 +416,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         var at = 0;
         foreach (var row in rows)
         {
-            dealt.Add(new DiscoverRowDto(row.Key, row.Title, built.GetRange(at, row.Items.Count)));
+            dealt.Add(new DiscoverRowDto(row.Key, row.Title, built.GetRange(at, row.Items.Count), row.Pending));
             at += row.Items.Count;
         }
 
