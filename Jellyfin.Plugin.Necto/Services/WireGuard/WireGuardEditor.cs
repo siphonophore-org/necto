@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Jellyfin.Plugin.Necto.Configuration.WireGuard;
 using Jellyfin.Plugin.Necto.Services.Configuration;
 using Jellyfin.Plugin.Necto.Services.Ddns;
@@ -48,7 +50,7 @@ public sealed class WireGuardEditor
     /// <exception cref="InvalidOperationException">When the peer needs a new key pair and the sidecar is not downloaded or fails.</exception>
     /// <exception cref="System.ComponentModel.Win32Exception">When the sidecar cannot run.</exception>
     /// <exception cref="System.Collections.Generic.KeyNotFoundException">When no peer has the id.</exception>
-    public TunnelPeer SavePeer(Guid? id, PeerInput input, string? language = null)
+    public async Task<TunnelPeer> SavePeerAsync(Guid? id, PeerInput input, string? language = null)
     {
         ArgumentNullException.ThrowIfNull(input);
         if (string.IsNullOrWhiteSpace(input.Name))
@@ -61,7 +63,7 @@ public sealed class WireGuardEditor
         string? newPublic = null;
         if (id is null && !TunnelKeys.IsValid(ownKey))
         {
-            (newPrivate, newPublic) = NewKeyPair(language);
+            (newPrivate, newPublic) = await NewKeyPairAsync(language).ConfigureAwait(false);
         }
 
         TunnelPeer? saved = null;
@@ -135,7 +137,7 @@ public sealed class WireGuardEditor
     /// <exception cref="InvalidOperationException">When a key must be derived and the sidecar is not downloaded or fails.</exception>
     /// <exception cref="System.ComponentModel.Win32Exception">When the sidecar cannot run.</exception>
     /// <exception cref="System.Collections.Generic.KeyNotFoundException">When no connection has the id.</exception>
-    public TunnelConnection SaveConnection(Guid? id, ConnectionInput input, string? language = null)
+    public async Task<TunnelConnection> SaveConnectionAsync(Guid? id, ConnectionInput input, string? language = null)
     {
         ArgumentNullException.ThrowIfNull(input);
         if (string.IsNullOrWhiteSpace(input.Name) || string.IsNullOrWhiteSpace(input.Endpoint)
@@ -161,11 +163,11 @@ public sealed class WireGuardEditor
         if (pasted.Length > 0)
         {
             privateKey = pasted;
-            publicKey = PublicKeyOf(pasted, language);
+            publicKey = await PublicKeyOfAsync(pasted, language).ConfigureAwait(false);
         }
         else if (id is null)
         {
-            (privateKey, publicKey) = NewKeyPair(language);
+            (privateKey, publicKey) = await NewKeyPairAsync(language).ConfigureAwait(false);
         }
 
         TunnelConnection? saved = null;
@@ -234,19 +236,19 @@ public sealed class WireGuardEditor
         _supervisor?.Apply();
     }
 
-    private (string PrivateKey, string PublicKey) NewKeyPair(string? language)
+    private async Task<(string PrivateKey, string PublicKey)> NewKeyPairAsync(string? language)
     {
         var privateKey = TunnelKeys.NewPrivateKey();
-        return (privateKey, PublicKeyOf(privateKey, language));
+        return (privateKey, await PublicKeyOfAsync(privateKey, language).ConfigureAwait(false));
     }
 
     // Derives a public key with the sidecar, giving the reason a failure has in the page's language.
-    private string PublicKeyOf(string privateKey, string? language)
+    private async Task<string> PublicKeyOfAsync(string privateKey, string? language)
     {
         var sidecar = _sidecar.Find() ?? throw new InvalidOperationException(ServerText.In(language, TranslationKeys.WireGuardErrorNeedSidecar));
         try
         {
-            return TunnelKeys.PublicKey(sidecar, privateKey);
+            return await TunnelKeys.PublicKeyAsync(sidecar, privateKey, CancellationToken.None).ConfigureAwait(false);
         }
         catch (InvalidOperationException ex)
         {

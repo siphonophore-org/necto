@@ -114,7 +114,7 @@ public class WireGuardController : ControllerBase
     [HttpPost("Peers")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public ActionResult<TunnelPeer> AddPeer([FromBody] PeerInput input) => Edit(language => _editor.SavePeer(null, input, language), TranslationKeys.WireGuardErrorPeerNotFound);
+    public Task<ActionResult<TunnelPeer>> AddPeer([FromBody] PeerInput input) => EditAsync(language => _editor.SavePeerAsync(null, input, language), TranslationKeys.WireGuardErrorPeerNotFound);
 
     /// <summary>
     /// Saves a peer.
@@ -126,7 +126,7 @@ public class WireGuardController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult<TunnelPeer> SavePeer([FromRoute] Guid id, [FromBody] PeerInput input) => Edit(language => _editor.SavePeer(id, input, language), TranslationKeys.WireGuardErrorPeerNotFound);
+    public Task<ActionResult<TunnelPeer>> SavePeer([FromRoute] Guid id, [FromBody] PeerInput input) => EditAsync(language => _editor.SavePeerAsync(id, input, language), TranslationKeys.WireGuardErrorPeerNotFound);
 
     /// <summary>
     /// Removes a peer. Its configuration stops working.
@@ -172,8 +172,8 @@ public class WireGuardController : ControllerBase
     [HttpPost("Connections")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public ActionResult<TunnelConnection> AddConnection([FromBody] ConnectionInput input)
-        => Edit(language => _editor.SaveConnection(null, input, language), TranslationKeys.WireGuardErrorConnectionNotFound);
+    public Task<ActionResult<TunnelConnection>> AddConnection([FromBody] ConnectionInput input)
+        => EditAsync(language => _editor.SaveConnectionAsync(null, input, language), TranslationKeys.WireGuardErrorConnectionNotFound);
 
     /// <summary>
     /// Saves a connection.
@@ -185,8 +185,8 @@ public class WireGuardController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult<TunnelConnection> SaveConnection([FromRoute] Guid id, [FromBody] ConnectionInput input)
-        => Edit(language => _editor.SaveConnection(id, input, language), TranslationKeys.WireGuardErrorConnectionNotFound);
+    public Task<ActionResult<TunnelConnection>> SaveConnection([FromRoute] Guid id, [FromBody] ConnectionInput input)
+        => EditAsync(language => _editor.SaveConnectionAsync(id, input, language), TranslationKeys.WireGuardErrorConnectionNotFound);
 
     /// <summary>
     /// Removes a connection. This server stops connecting to it.
@@ -272,11 +272,11 @@ public class WireGuardController : ControllerBase
     }
 
     // Runs an edit in the page's language and answers with the stored record, or with why it was refused.
-    private ActionResult<T> Edit<T>(Func<string, T> edit, string notFoundKey)
+    private async Task<ActionResult<T>> EditAsync<T>(Func<string, Task<T>> edit, string notFoundKey)
     {
         try
         {
-            return Ok(edit(ServerText.LanguageOf(Request)));
+            return Ok(await edit(ServerText.LanguageOf(Request)).ConfigureAwait(false));
         }
         catch (KeyNotFoundException)
         {

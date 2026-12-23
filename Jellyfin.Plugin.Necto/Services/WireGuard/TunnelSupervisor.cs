@@ -369,7 +369,7 @@ public sealed class TunnelSupervisor : IDisposable
     }
 
     // Makes the host's key pair once WireGuard can run and the host has none.
-    private bool EnsureHostKey(WireGuardSettings config, string sidecar)
+    private async Task<bool> EnsureHostKeyAsync(WireGuardSettings config, string sidecar)
     {
         if (!config.Enabled || !config.HostEnabled || TunnelKeys.IsValid(_secrets.Unprotect(config.HostPrivateKey)))
         {
@@ -384,7 +384,7 @@ public sealed class TunnelSupervisor : IDisposable
         }
 
         var privateKey = TunnelKeys.NewPrivateKey();
-        var publicKey = TunnelKeys.PublicKey(sidecar, privateKey);
+        var publicKey = await TunnelKeys.PublicKeyAsync(sidecar, privateKey, CancellationToken.None).ConfigureAwait(false);
         _store.Mutate(c =>
         {
             c.WireGuard.HostPrivateKey = _secrets.Protect(privateKey);
@@ -408,7 +408,9 @@ public sealed class TunnelSupervisor : IDisposable
             var config = _store.Read(c => SecretJson.Copy(c.WireGuard));
             var path = config.Enabled ? _sidecar.Find() : null;
             // A key made here is saved without a configuration change event, so the settings are read again.
-            if (EnsurePresharedKeys(config) | (path is not null && EnsureHostKey(config, path)))
+            var changed = EnsurePresharedKeys(config);
+            changed |= path is not null && await EnsureHostKeyAsync(config, path).ConfigureAwait(false);
+            if (changed)
             {
                 config = _store.Read(c => SecretJson.Copy(c.WireGuard));
             }

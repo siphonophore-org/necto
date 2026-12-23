@@ -36,6 +36,25 @@ public class CommandRunnerTests
         Assert.Contains("oops", result.Output, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Output with no line breaks is cut at the limit like any other, and the command still ends.
+    /// True: a command that prints without end costs a bounded amount of memory.
+    /// False: its one endless line would be held whole.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_OutputWithoutLineBreaks_IsCutAtTheLimit()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var result = await CommandRunner.RunAsync(Shell("head -c 5000000 /dev/zero | tr '\\0' x"), TimeSpan.FromSeconds(30), CancellationToken.None);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.InRange(result.Output.Length, 1000, CommandRunner.MaxOutputChars + 200);
+    }
+
     [Fact]
     public async Task KillsAProcessThatRunsTooLong()
     {

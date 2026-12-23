@@ -7,6 +7,7 @@ using Jellyfin.Plugin.Necto.Services.WireGuard;
 using Jellyfin.Plugin.Necto.Tests.Fakes;
 using Microsoft.Extensions.Logging.Abstractions;
 using Siphonophore.Stolon;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace Jellyfin.Plugin.Necto.Tests.Services.WireGuard;
@@ -38,11 +39,11 @@ public sealed class WireGuardEditorTests : IDisposable
     /// False: the peer has no address, or a private key it never had.
     /// </summary>
     [Fact]
-    public void SavePeer_OwnKey_TakesTheNextAddressAndAPresharedKey()
+    public async Task SavePeer_OwnKey_TakesTheNextAddressAndAPresharedKey()
     {
         var key = TunnelKeys.NewPrivateKey();
 
-        var peer = _editor.SavePeer(null, new PeerInput { Name = " Phone ", PublicKey = key, UserId = Guid.NewGuid() });
+        var peer = await _editor.SavePeerAsync(null, new PeerInput { Name = " Phone ", PublicKey = key, UserId = Guid.NewGuid() });
 
         Assert.Equal("Phone", peer.Name);
         Assert.Equal("10.66.0.2", peer.Address);
@@ -58,9 +59,9 @@ public sealed class WireGuardEditorTests : IDisposable
     /// False: a peer is stored with no public key and cannot connect.
     /// </summary>
     [Fact]
-    public void SavePeer_NeedsKeysWithoutTheSidecar_IsRefused()
+    public async Task SavePeer_NeedsKeysWithoutTheSidecar_IsRefused()
     {
-        Assert.Throws<InvalidOperationException>(() => _editor.SavePeer(null, new PeerInput { Name = "Phone" }));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _editor.SavePeerAsync(null, new PeerInput { Name = "Phone" }));
 
         Assert.Empty(_store.Configuration.WireGuard.Peers);
     }
@@ -71,9 +72,9 @@ public sealed class WireGuardEditorTests : IDisposable
     /// False: the sidecar fails to start on a bad peer.
     /// </summary>
     [Fact]
-    public void SavePeer_BadAddress_IsRefusedAndNothingChanges()
+    public async Task SavePeer_BadAddress_IsRefusedAndNothingChanges()
     {
-        Assert.Throws<ArgumentException>(() => _editor.SavePeer(null, new PeerInput { Name = "Phone", PublicKey = TunnelKeys.NewPrivateKey(), Address = "192.168.1.5" }));
+        await Assert.ThrowsAsync<ArgumentException>(() => _editor.SavePeerAsync(null, new PeerInput { Name = "Phone", PublicKey = TunnelKeys.NewPrivateKey(), Address = "192.168.1.5" }));
 
         Assert.Empty(_store.Configuration.WireGuard.Peers);
         Assert.Equal(0, _store.Saves);
@@ -85,20 +86,20 @@ public sealed class WireGuardEditorTests : IDisposable
     /// False: an edit makes new keys and every device must import again.
     /// </summary>
     [Fact]
-    public void SavePeer_Existing_KeepsItsKeysAndRemoves()
+    public async Task SavePeer_Existing_KeepsItsKeysAndRemoves()
     {
         var key = TunnelKeys.NewPrivateKey();
-        var peer = _editor.SavePeer(null, new PeerInput { Name = "Phone", PublicKey = key });
+        var peer = await _editor.SavePeerAsync(null, new PeerInput { Name = "Phone", PublicKey = key });
         var psk = peer.PresharedKey;
 
-        var saved = _editor.SavePeer(peer.Id, new PeerInput { Name = "Tablet", PublicKey = TunnelKeys.NewPrivateKey(), Enabled = false });
+        var saved = await _editor.SavePeerAsync(peer.Id, new PeerInput { Name = "Tablet", PublicKey = TunnelKeys.NewPrivateKey(), Enabled = false });
 
         Assert.Equal(key, saved.PublicKey);
         Assert.Equal(psk, saved.PresharedKey);
         Assert.False(saved.Enabled);
         Assert.True(_editor.RemovePeer(peer.Id));
         Assert.False(_editor.RemovePeer(peer.Id));
-        Assert.Throws<KeyNotFoundException>(() => _editor.SavePeer(Guid.NewGuid(), new PeerInput { Name = "x" }));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _editor.SavePeerAsync(Guid.NewGuid(), new PeerInput { Name = "x" }));
     }
 
     /// <summary>
@@ -107,10 +108,10 @@ public sealed class WireGuardEditorTests : IDisposable
     /// False: a connection that cannot start is stored.
     /// </summary>
     [Fact]
-    public void SaveConnection_RefusesMissingFieldsAndMissingSidecar()
+    public async Task SaveConnection_RefusesMissingFieldsAndMissingSidecar()
     {
-        Assert.Throws<ArgumentException>(() => _editor.SaveConnection(null, new ConnectionInput { Name = "Friend" }));
-        Assert.Throws<InvalidOperationException>(() => _editor.SaveConnection(null, new ConnectionInput
+        await Assert.ThrowsAsync<ArgumentException>(() => _editor.SaveConnectionAsync(null, new ConnectionInput { Name = "Friend" }));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _editor.SaveConnectionAsync(null, new ConnectionInput
         {
             Name = "Friend",
             Endpoint = "vpn.example.com:51820",

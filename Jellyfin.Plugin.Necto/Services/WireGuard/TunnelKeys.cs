@@ -1,6 +1,10 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.WireGuard;
 
@@ -10,6 +14,8 @@ namespace Jellyfin.Plugin.Necto.Services.WireGuard;
 /// </summary>
 public static class TunnelKeys
 {
+    private static readonly TimeSpan _deriveTimeout = TimeSpan.FromSeconds(10);
+
     /// <summary>Makes a new private key, clamped as Curve25519 requires.</summary>
     /// <returns>The key, as base64.</returns>
     public static string NewPrivateKey()
@@ -41,33 +47,27 @@ public static class TunnelKeys
     /// <summary>Derives a public key by running <c>wgsidecar pubkey</c>.</summary>
     /// <param name="sidecarPath">The sidecar binary.</param>
     /// <param name="privateKey">The private key, as base64.</param>
+    /// <param name="cancellationToken">Stops the sidecar.</param>
     /// <returns>The public key, as base64.</returns>
     /// <exception cref="InvalidOperationException">When the sidecar fails.</exception>
-    /// <exception cref="System.ComponentModel.Win32Exception">When the sidecar cannot run.</exception>
-    public static string PublicKey(string sidecarPath, string privateKey)
+    /// <exception cref="Win32Exception">When the sidecar cannot run.</exception>
+    public static async Task<string> PublicKeyAsync(string sidecarPath, string privateKey, CancellationToken cancellationToken)
     {
-        var start = new ProcessStartInfo(sidecarPath, "pubkey")
+        // The key goes in through standard input, since other users of the system can read a program's arguments.
+        var options = new ProcessRunOptions { Timeout = _deriveTimeout, Input = privateKey + "\n", SeparateError = true };
+        var result = await ProcessRunner.RunAsync(new ProcessStartInfo(sidecarPath, "pubkey"), options, cancellationToken).ConfigureAwait(false);
+        if (result.StartError is { } problem)
         {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
+            throw new Win32Exception(problem);
+        }
 
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("wgsidecar did not start");
-        process.StandardInput.WriteLine(privateKey);
-        process.StandardInput.Close();
-
-        // The read is bounded too, so a sidecar that hangs is killed rather than holding the save.
-        var read = process.StandardOutput.ReadToEndAsync();
-        if (!process.WaitForExit(10_000) || !read.Wait(1_000))
+        if (result.TimedOut)
         {
-            process.Kill(true);
             throw new InvalidOperationException("wgsidecar did not derive the public key in time");
         }
 
-        var output = read.Result.Trim();
-        if (process.ExitCode != 0 || !IsValid(output))
+        var output = result.Output.Trim();
+        if (result.ExitCode != 0 || !IsValid(output))
         {
             throw new InvalidOperationException("wgsidecar could not derive the public key");
         }

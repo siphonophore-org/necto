@@ -63,7 +63,7 @@ public sealed class WireGuardControllerTests
     /// False: the request fails with a 500 and no reason.
     /// </summary>
     [Fact]
-    public void AddPeer_SidecarCannotRun_Answers400WithAReason()
+    public async Task AddPeer_SidecarCannotRun_Answers400WithAReason()
     {
         if (OperatingSystem.IsWindows())
         {
@@ -75,7 +75,7 @@ public sealed class WireGuardControllerTests
         h.Sidecar.Keep(bytes, Convert.ToHexString(SHA256.HashData(bytes)), "1.0.0");
         var controller = h.Controller();
 
-        var result = controller.AddPeer(new PeerInput { Name = "Phone", Enabled = true });
+        var result = await controller.AddPeer(new PeerInput { Name = "Phone", Enabled = true });
 
         var answer = Assert.IsType<BadRequestObjectResult>(result.Result);
         Assert.Equal("wireguard-go could not run on this server. Download it again in Troubleshooting.", Assert.IsType<ApiError>(answer.Value).Error);
