@@ -1,9 +1,9 @@
 // necto_security_page.js
-// The script of the security page at /security, in the web client's signed in shell. It lists the sign-ins that wait
-// with Approve, Deny, and Ignore, lets a device in by its Quick Connect code, and lists the viewer's own devices. An
-// administrator sees every sign-in that waits. The page asks again every few seconds while it shows.
+// The script of the security page at /security, in the web client's signed in shell. It lets a member's
+// device in by its Quick Connect code, lists the sign-ins the member may decide with Approve, Deny, and Ignore, then their
+// approved and their blocked devices. An administrator sees every user's sign-ins and nothing else. The page asks again every few seconds while it shows.
 
-import { startWebClientShell, loadTranslations, createTranslations, webConfirm, webEmptyState, h, browserNotificationsItem, relativeText } from './configurationpage?name=necto_shared.js';
+import { startWebClientShell, loadTranslations, createTranslations, webConfirm, openWebDialog, webEmptyState, h, browserNotificationsItem, relativeText } from './configurationpage?name=necto_shared.js';
 import { followSignInFrame } from './configurationpage?name=necto_invites_member.js';
 
 // REFRESH_MS
@@ -11,12 +11,17 @@ import { followSignInFrame } from './configurationpage?name=necto_invites_member
 export var REFRESH_MS = 4000;
 
 // DECISIONS
-// Each decision on a request: its route, its button's words and web client button color, and what the toast says.
-export var DECISIONS = [
-    { action: 'Approve', button: 'ButtonApprove', type: 'submit', toast: 'SecurityActivityApproved' },
-    { action: 'Deny', button: 'ButtonDeny', type: 'delete', toast: 'SecurityEventDenied' },
-    { action: 'Ignore', button: 'ButtonIgnore', type: 'cancel', toast: 'SecurityToastIgnored' }
-];
+// Each decision on a request: its route, its icon and words, what is asked first of a member and of an administrator,
+// and what the toast says.
+export var DECISIONS = {
+    Approve: { action: 'Approve', icon: 'check', label: 'ButtonApprove', title: 'TitleApproveName', ask: 'SecurityConfirmApprove', askAdmin: 'SecurityConfirmApproveAdmin', toast: 'SecurityActivityApproved' },
+    Deny: { action: 'Deny', icon: 'close', label: 'ButtonDeny', title: 'SecurityTitleDeny', ask: 'SecurityConfirmDeny', askAdmin: 'SecurityConfirmDenyAdmin', toast: 'SecurityEventDenied' },
+    Ignore: { action: 'Ignore', icon: 'schedule', label: 'ButtonIgnore', title: 'SecurityTitleIgnore', ask: 'SecurityConfirmIgnore', askAdmin: 'SecurityConfirmIgnore', toast: 'SecurityToastIgnored' }
+};
+
+// SECTIONS
+// The element of each part sectionsOf names.
+var SECTIONS = { code: 'codeForm', requests: 'securityRequests', devices: 'securityDevices', blocked: 'securityBlocked', notCovered: 'securityNotCovered' };
 
 // ago
 // Writes how long ago a moment was, such as 2 minutes ago.
@@ -73,18 +78,24 @@ export function deviceLine(device, t, now) {
     return [device.App, device.IsCurrent ? t.tr('SecurityLabelThisDevice') : ago(device.DecidedUtc, now)].filter(Boolean).join(' · ');
 }
 
-// leadOf
-// Picks what the page says over the requests.
+// sectionsOf
+// Works out which sections a viewer sees.
 //
 // Inputs
 // mine [object]: What Security/Mine answered.
 //
 // Output
-// [string]: The string's key.
-export function leadOf(mine) {
+// [object]: code, requests, devices, blocked, and notCovered, each whether that part shows.
+export function sectionsOf(mine) {
     var waits = (mine.Requests || []).length > 0;
-    if (!waits) return mine.IsCovered || mine.IsAdministrator ? 'SecurityEmptyWaiting' : 'SecurityMessageNotCovered';
-    return mine.IsAdministrator ? 'SecurityHelpWaitingAdmin' : 'SecurityHelpWaiting';
+    var member = !mine.IsAdministrator && !!mine.IsCovered;
+    return {
+        code: member && !!mine.CanEnterCode,
+        requests: waits || !!mine.IsAdministrator,
+        devices: member,
+        blocked: member && (mine.Blocked || []).length > 0,
+        notCovered: !waits && !member && !mine.IsAdministrator
+    };
 }
 
 // start
@@ -136,12 +147,11 @@ export async function start(doc) {
     };
 
     // decide
-    // Sends a decision, after Deny asks first, and draws the page again.
-    var decide = function (request, decision) {
-        var asked = decision.action !== 'Deny' ? Promise.resolve(true) : webConfirm(t.tr('SecurityConfirmDeny'), {
-            title: t.format('SecurityTitleDeny', deviceName(request, t)), confirmText: t.tr('ButtonDeny'), cancelText: t.tr('ButtonCancel'), destructive: true
-        });
-        return asked.then(function (yes) {
+    // Asks first, then sends a decision and draws the page again.
+    var decide = function (request, decision, isAdministrator) {
+        return webConfirm(t.format(isAdministrator ? decision.askAdmin : decision.ask, request.UserName), {
+            title: t.format(decision.title, deviceName(request, t)), confirmText: t.tr(decision.label), cancelText: t.tr('ButtonCancel'), destructive: decision.action === 'Deny'
+        }).then(function (yes) {
             if (!yes) return null;
             return post('Security/Requests/' + request.Id + '/' + decision.action).then(function (r) {
                 toast(r.ok ? decision.toast : 'SecurityErrorDecide');
@@ -149,62 +159,90 @@ export async function start(doc) {
         });
     };
 
+    // changeDevice
+    // Sends a change to one of the viewer's own devices, and draws the page again.
+    var changeDevice = function (device, route, done, failed) {
+        return post('Security/Mine/Devices/' + route, { DeviceId: device.Id }).then(function (r) {
+            toast(r.ok ? done : failed);
+        }, function () { toast(failed); }).then(load);
+    };
+
     // remove
     // Removes one of the viewer's devices once they agree.
     var remove = function (device) {
         return webConfirm(t.tr('SecurityConfirmRemove'), {
             title: t.format('TitleRemoveName', deviceName(device, t)), confirmText: t.tr('ButtonRemove'), cancelText: t.tr('ButtonCancel'), destructive: true
-        }).then(function (yes) {
-            if (!yes) return null;
-            return post('Security/Mine/Devices/Remove', { DeviceId: device.Id }).then(function (r) {
-                toast(r.ok ? 'SecurityToastRemoved' : 'SecurityErrorRemove');
-            }, function () { toast('SecurityErrorRemove'); }).then(load);
-        });
+        }).then(function (yes) { return yes ? changeDevice(device, 'Remove', 'SecurityToastRemoved', 'SecurityErrorRemove') : null; });
+    };
+
+    // iconButton
+    // Builds one of the web client's icon buttons at the end of a row. The name says what it acts on.
+    var iconButton = function (icon, title, name, action, onClick) {
+        var button = h('button', { type: 'button', is: 'paper-icon-button-light', class: 'listItemButton paper-icon-button-light', title: title, 'aria-label': title + ' ' + name, 'data-action': action }, [
+            h('span', { class: 'material-icons', 'aria-hidden': 'true', text: icon })
+        ]);
+        button.addEventListener('click', onClick);
+        return button;
+    };
+
+    // openMore
+    // Opens the web client's action sheet for a request, which holds Ignore.
+    var openMore = function (request, isAdministrator) {
+        var ignore = h('button', { type: 'button', is: 'emby-button', autofocus: 'autofocus', class: 'listItem listItem-button actionSheetMenuItem emby-button', 'data-action': 'Ignore' }, [
+            h('span', { class: 'actionsheetMenuItemIcon listItemIcon listItemIcon-transparent material-icons', 'aria-hidden': 'true', text: DECISIONS.Ignore.icon }),
+            h('div', { class: 'listItemBody actionsheetListItemBody' }, [h('div', { class: 'listItemBodyText actionSheetItemText', text: t.tr(DECISIONS.Ignore.label) })])
+        ]);
+        var sheet = openWebDialog({ look: 'message', title: deviceName(request, t), content: h('div', { class: 'actionSheetScroller' }, [ignore]) });
+        sheet.element.classList.remove('dialog-fullscreen-lowres');
+        sheet.element.classList.add('actionsheet-not-fullscreen', 'actionSheet');
+        // The dialog's title leaves room for a Back button, which a sheet has none of.
+        var title = sheet.element.querySelector('.formDialogHeaderTitle');
+        if (title) title.classList.remove('formDialogHeaderTitle');
+        ignore.addEventListener('click', function () { sheet.close('Ignore'); });
+        return sheet.closed.then(function (id) { return id ? decide(request, DECISIONS.Ignore, isAdministrator) : null; });
     };
 
     // drawRequests
-    // Draws each request with its decisions, or that an administrator decides it.
+    // Draws each request with Approve, Deny, and more at the end of its row.
     var drawRequests = function (mine, now) {
         var list = byId('requestList');
         var requests = mine.Requests || [];
         list.textContent = '';
         requests.forEach(function (request) {
-            list.appendChild(row(request.IsQuickConnect ? 'pin' : 'login', deviceName(request, t), requestLine(request, mine.IsAdministrator, now), null, { 'data-request': request.Id }));
-            list.appendChild(request.MayDecide
-                ? h('div', { class: 'flex flex-wrap-wrap', 'data-role': 'decisions' }, DECISIONS.map(function (decision) {
-                    var button = h('button', { type: 'button', is: 'emby-button', class: 'raised button-' + decision.type + ' emby-button', 'data-action': decision.action }, [h('span', { text: t.tr(decision.button) })]);
-                    button.addEventListener('click', function () { decide(request, decision); });
-                    return button;
-                }))
-                : h('div', { class: 'fieldDescription', text: t.tr('SecurityWaitingForAdministrator') }));
+            var name = deviceName(request, t);
+            var end = [DECISIONS.Approve, DECISIONS.Deny].map(function (d) {
+                return iconButton(d.icon, t.tr(d.label), name, d.action, function () { decide(request, d, mine.IsAdministrator); });
+            });
+            end.push(iconButton('more_vert', t.tr('ButtonMore'), name, 'More', function () { openMore(request, mine.IsAdministrator); }));
+            list.appendChild(row(request.IsQuickConnect ? 'pin' : 'login', name, requestLine(request, mine.IsAdministrator, now), end, { 'data-request': request.Id }));
         });
-        byId('securityLead').textContent = t.tr(leadOf(mine));
+        byId('securityLead').textContent = t.tr(mine.IsAdministrator ? 'SecurityHelpWaitingAdmin' : 'SecurityHelpWaiting');
+        byId('securityLead').hidden = !requests.length;
         list.hidden = !requests.length;
-        byId('securityRequests').hidden = false;
+        byId('requestEmpty').innerHTML = webEmptyState(t.tr('SecurityEmptyWaiting'), '');
+        byId('requestEmpty').hidden = requests.length > 0;
     };
 
     // drawDevices
-    // Draws the viewer's own devices, while their new devices need approval.
+    // Draws the viewer's own approved devices, and their blocked ones under them.
     var drawDevices = function (mine, now) {
-        var list = byId('deviceList');
         var devices = mine.Devices || [];
-        list.textContent = '';
+        byId('deviceList').textContent = '';
         devices.forEach(function (device) {
-            var end = [];
-            if (!device.IsCurrent) {
-                var label = t.format('TitleRemoveName', deviceName(device, t));
-                var button = h('button', { type: 'button', is: 'paper-icon-button-light', class: 'listItemButton paper-icon-button-light', title: t.tr('ButtonRemove'), 'aria-label': label, 'data-action': 'remove' }, [
-                    h('span', { class: 'material-icons', 'aria-hidden': 'true', text: 'delete' })
-                ]);
-                button.addEventListener('click', function () { remove(device); });
-                end.push(button);
-            }
-            list.appendChild(row('devices', deviceName(device, t), deviceLine(device, t, now), end));
+            var end = device.IsCurrent ? [] : [iconButton('delete', t.tr('ButtonRemove'), deviceName(device, t), 'remove', function () { remove(device); })];
+            byId('deviceList').appendChild(row('devices', deviceName(device, t), deviceLine(device, t, now), end));
         });
         byId('deviceEmpty').innerHTML = webEmptyState(t.tr('SecurityEmptyDevices'), '');
         byId('deviceEmpty').hidden = devices.length > 0;
-        list.hidden = !devices.length;
-        byId('securityDevices').hidden = !mine.IsCovered;
+        byId('deviceList').hidden = !devices.length;
+        byId('blockedList').textContent = '';
+        (mine.Blocked || []).forEach(function (device) {
+            var end = mine.CanUnblock ? [iconButton('lock_open', t.tr('ButtonUnblock'), deviceName(device, t), 'unblock', function () {
+                changeDevice(device, 'Unblock', 'SecurityToastUnblocked', 'SecurityErrorUpdate');
+            })] : [];
+            byId('blockedList').appendChild(row('block', deviceName(device, t), deviceLine(device, t, now), end));
+        });
+        byId('blockedLead').textContent = t.tr(mine.CanUnblock ? 'SecurityHelpBlocked' : 'SecurityHelpBlockedAdmin');
     };
 
     // load
@@ -224,7 +262,9 @@ export async function start(doc) {
             drawn = shows;
             drawRequests(mine, now);
             drawDevices(mine, now);
-            byId('codeForm').hidden = !mine.CanEnterCode;
+            byId('securityNotCovered').textContent = t.tr('SecurityMessageNotCovered');
+            var shown = sectionsOf(mine);
+            Object.keys(SECTIONS).forEach(function (key) { byId(SECTIONS[key]).hidden = !shown[key]; });
         }).catch(function () {
             // What is on the page stays. Only a page that never loaded says so.
             if (drawn) return;

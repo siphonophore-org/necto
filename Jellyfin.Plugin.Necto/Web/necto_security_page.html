@@ -4,14 +4,6 @@
 <div class="padded-left padded-right padded-bottom-page padded-top">
 <div class="readOnlyContent margin-auto-x">
 
-<!-- Requests -->
-<!-- Each sign-in that waits, as a row of the web client's paper list with its decisions under it. -->
-<div class="verticalSection verticalSection-extrabottompadding" id="securityRequests" hidden>
-    <h2 class="sectionTitle" data-str="SecurityTitleWaiting">Waiting for approval</h2>
-    <div class="fieldDescription" id="securityLead"></div>
-    <div class="paperList" id="requestList" hidden></div>
-</div>
-
 <!-- Quick Connect -->
 <!-- The code a new device shows, while the viewer's new devices need approval and the server has Quick Connect on. -->
 <form class="verticalSection verticalSection-extrabottompadding" id="codeForm" novalidate hidden>
@@ -24,14 +16,36 @@
     <button is="emby-button" type="submit" class="raised button-submit block emby-button" id="findDevice"><span data-str="SecurityButtonFind">Find device</span></button>
 </form>
 
+<!-- Requests -->
+<!-- Each sign-in the viewer may decide, as a row of the web client's paper list with its decisions at its end. A member -->
+<!-- sees the section only while one waits, and an administrator sees that none do. -->
+<div class="verticalSection verticalSection-extrabottompadding" id="securityRequests" hidden>
+    <h2 class="sectionTitle" data-str="SecurityTitleWaiting">Waiting for approval</h2>
+    <div class="fieldDescription" id="securityLead"></div>
+    <div class="paperList" id="requestList" hidden></div>
+    <div id="requestEmpty" hidden></div>
+</div>
+
 <!-- Devices -->
-<!-- The viewer's approved devices, each with Remove but the one they are on. -->
+<!-- A member's approved devices, each with Remove but the one they are on. An administrator has none here. -->
 <div class="verticalSection verticalSection-extrabottompadding" id="securityDevices" hidden>
-    <h2 class="sectionTitle" data-str="SecurityTitleDevices">Your devices</h2>
+    <h2 class="sectionTitle" data-str="HeaderDevices">Devices</h2>
     <div class="fieldDescription" data-str="SecurityHelpDevices">Only these devices can sign in to your account.</div>
     <div class="paperList" id="deviceList" hidden></div>
     <div id="deviceEmpty" hidden></div>
 </div>
+
+<!-- Blocked -->
+<!-- A member's denied devices, each with Unblock where the member approves their own, shown only while there is one. -->
+<div class="verticalSection verticalSection-extrabottompadding" id="securityBlocked" hidden>
+    <h2 class="sectionTitle" data-str="RequestsRequestStatusBlocked">Blocked</h2>
+    <div class="fieldDescription" id="blockedLead"></div>
+    <div class="paperList" id="blockedList"></div>
+</div>
+
+<!-- Not covered -->
+<!-- What a member whose new devices need no approval sees in place of the sections. -->
+<div class="fieldDescription" id="securityNotCovered" hidden></div>
 
 <div id="securityFailed" hidden></div>
 

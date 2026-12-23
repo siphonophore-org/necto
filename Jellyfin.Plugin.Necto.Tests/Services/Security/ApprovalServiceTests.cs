@@ -174,8 +174,9 @@ public sealed class ApprovalServiceTests : IDisposable
         var admin = _h.Users.Add("admin", admin: true);
         _h.Approve(ApprovalMode.Admin);
         await SignInAsync(user);
-        var id = _h.Approvals.RequestsFor(user).Single().Id;
+        var id = _h.Approvals.RequestsFor(admin).Single().Id;
 
+        Assert.Empty(_h.Approvals.RequestsFor(user));
         Assert.Empty(_h.Approvals.RequestsFor(other));
         Assert.False(await _h.Approvals.DecideAsync(id, DeviceVerdict.Approved, other));
         Assert.False(await _h.Approvals.DecideAsync(id, DeviceVerdict.Approved, user));

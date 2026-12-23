@@ -65,7 +65,7 @@ test('while Security is off the tool says so and reads nothing', async function 
     assert.ok(!opened.page.requests.some(function (r) { return /^Security/.test(r.url); }));
 });
 
-test('a waiting sign-in shows its user, app, and address, and Approve sends the decision', async function () {
+test('a waiting sign-in shows its user, app, and address, and Approve sends the decision once confirmed', async function () {
     var opened = await openTool(null, [REQUEST]);
     var waiting = opened.view.querySelector('#securityWaiting');
 
@@ -73,9 +73,25 @@ test('a waiting sign-in shows its user, app, and address, and Approve sends the 
     assert.match(waiting.textContent, /kid · Jellyfin Android · 10\.0\.0\.5/);
     clickButton(waiting, 'Approve');
     await settle(20);
+    assert.equal(dialogText(opened.dom).title, 'Approve Pixel');
+    assert.deepEqual(sent(opened), []);
+    clickDialogButton(opened.dom, 'Approve');
+    await settle(20);
 
     assert.deepEqual(sent(opened), [['Security/Requests/r1/Approve', null]]);
     assert.equal(statusText(opened.view.querySelector('#securityStatus')), 'Device approved');
+});
+
+test('Ignore asks first', async function () {
+    var opened = await openTool(null, [REQUEST]);
+    clickButton(opened.view.querySelector('#securityWaiting'), 'Ignore');
+    await settle(20);
+
+    assert.equal(dialogText(opened.dom).title, 'Ignore Pixel');
+    assert.deepEqual(sent(opened), []);
+    clickDialogButton(opened.dom, 'Ignore');
+    await settle(20);
+    assert.deepEqual(sent(opened), [['Security/Requests/r1/Ignore', null]]);
 });
 
 test('Deny asks first and sends nothing on Cancel', async function () {
@@ -162,10 +178,37 @@ test('a request names its user only for an administrator, and says how long ago 
     assert.equal(mod.requestLine(REQUEST, false, NOW), 'Jellyfin Android · 10.0.0.5 · 2 minutes ago');
     assert.equal(mod.requestLine(REQUEST, true, NOW), 'kid · Jellyfin Android · 10.0.0.5 · 2 minutes ago');
     assert.equal(mod.ago('2026-12-23T10:05:00Z', NOW), 'just now');
-    assert.equal(mod.leadOf({ IsAdministrator: true, Requests: [REQUEST] }), 'SecurityHelpWaitingAdmin');
-    assert.equal(mod.leadOf({ IsCovered: true, Requests: [REQUEST] }), 'SecurityHelpWaiting');
-    assert.equal(mod.leadOf({ IsCovered: true, Requests: [] }), 'SecurityEmptyWaiting');
-    assert.equal(mod.leadOf({}), 'SecurityMessageNotCovered');
+});
+
+test('a member sees sections only while they hold something, and an administrator only what waits', async function () {
+    installPage({});
+    var mod = await loadScript('necto_security_page.js');
+    var shown = function (mine) { var s = mod.sectionsOf(mine); return Object.keys(s).filter(function (k) { return s[k]; }); };
+
+    assert.deepEqual(shown({ IsCovered: true, CanEnterCode: true }), ['code', 'devices']);
+    assert.deepEqual(shown({ IsCovered: true, CanEnterCode: true, Requests: [REQUEST], Blocked: DEVICES }), ['code', 'requests', 'devices', 'blocked']);
+    assert.deepEqual(shown({ IsAdministrator: true, CanEnterCode: true, Blocked: DEVICES }), ['requests']);
+    assert.deepEqual(shown({}), ['notCovered']);
+});
+
+test('each decision on the page has its own question, for a member and for an administrator', async function () {
+    var t = await strings();
+    var mod = await loadScript('necto_security_page.js');
+
+    Object.keys(mod.DECISIONS).forEach(function (key) {
+        var d = mod.DECISIONS[key];
+        assert.match(t.format(d.title, 'Pixel'), /^\w+ Pixel$/);
+        [d.ask, d.askAdmin].forEach(function (ask) { assert.notEqual(t.tr(ask), ask); });
+    });
+    assert.equal(t.format(mod.DECISIONS.Approve.askAdmin, 'kid'), 'kid can sign in with this device from now on.');
+});
+
+test('the page has Quick Connect, then what waits, then devices, then blocked ones', function () {
+    var html = fs.readFileSync(new URL('../../Jellyfin.Plugin.Necto/Web/necto_security_page.html', import.meta.url), 'utf8');
+    var at = ['codeForm', 'securityRequests', 'securityDevices', 'securityBlocked'].map(function (id) { return html.indexOf('id="' + id + '"'); });
+
+    assert.ok(at[0] > 0);
+    assert.deepEqual(at, at.slice().sort(function (a, b) { return a - b; }));
 });
 
 test('the security page is drawn with the web client\'s own markup and none of Stolon\'s', function () {

@@ -21,11 +21,11 @@ export var DEVICE_STATES = {
 };
 
 // VERBS
-// The decisions on a request, each with its button and what the status line says.
+// The decisions on a request, each with its button, what is asked first, and what the status line says.
 var VERBS = [
-    { action: 'Ignore', button: 'ButtonIgnore', kind: 'stolon-secondary', done: 'SecurityToastIgnored' },
-    { action: 'Deny', button: 'ButtonDeny', kind: 'stolon-destructive', done: 'SecurityEventDenied' },
-    { action: 'Approve', button: 'ButtonApprove', kind: 'stolon-primary', done: 'SecurityActivityApproved' }
+    { action: 'Ignore', button: 'ButtonIgnore', kind: 'stolon-secondary', title: 'SecurityTitleIgnore', ask: 'SecurityConfirmIgnore', done: 'SecurityToastIgnored' },
+    { action: 'Deny', button: 'ButtonDeny', kind: 'stolon-destructive', title: 'SecurityTitleDeny', ask: 'SecurityConfirmDenyAdmin', done: 'SecurityEventDenied' },
+    { action: 'Approve', button: 'ButtonApprove', kind: 'stolon-primary', title: 'TitleApproveName', ask: 'SecurityConfirmApproveAdmin', done: 'SecurityActivityApproved' }
 ];
 
 // statCards
@@ -157,13 +157,12 @@ export default function (view) {
     }
 
     // decide
-    // Approves, denies, or ignores a sign-in, after Deny asks first.
+    // Asks first, then approves, denies, or ignores a sign-in.
     function decide(request, verb) {
         var t = shared.t;
-        var asked = verb.action !== 'Deny' ? Promise.resolve(true) : nectoModule.confirmDialog(t.format('SecurityConfirmDenyAdmin', request.UserName), {
-            title: t.format('SecurityTitleDeny', nameOf(request.Device)), confirmText: t.tr('ButtonDeny'), destructive: true
-        });
-        return asked.then(function (yes) {
+        return nectoModule.confirmDialog(t.format(verb.ask, request.UserName), {
+            title: t.format(verb.title, nameOf(request.Device)), confirmText: t.tr(verb.button), destructive: verb.action === 'Deny'
+        }).then(function (yes) {
             if (!yes) return null;
             return shared.request('Security/Requests/' + request.Id + '/' + verb.action, 'POST').then(function () {
                 report(t.tr(verb.done), false);

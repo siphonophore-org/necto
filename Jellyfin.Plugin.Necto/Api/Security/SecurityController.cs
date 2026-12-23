@@ -128,7 +128,7 @@ public class SecurityController : ControllerBase, IActionFilter
     // ------------------------------------------------------------------ signed-in users
 
     /// <summary>
-    /// Gives what the page shows: the requests the viewer may see, and their own devices.
+    /// Gives what the page shows: the requests the viewer may decide, and their own approved and denied devices.
     /// </summary>
     /// <returns>The viewer's requests and devices.</returns>
     [HttpGet("/Security/Mine")]
@@ -142,12 +142,16 @@ public class SecurityController : ControllerBase, IActionFilter
             return Forbid();
         }
 
-        var covered = _approvals.RulesFor(viewer).SignIn != ApprovalMode.None;
-        var devices = covered
-            ? _keeper.Devices(viewer.Id).Where(d => d.Device.Verdict == DeviceVerdict.Approved).Select(d => View(viewer, d.Device))
-                .OrderByDescending(d => d.IsCurrent).ThenByDescending(d => d.DecidedUtc).ToList()
-            : new List<DeviceView>();
-        return Ok(new MySecurityView(IsAdministrator(viewer), covered, covered && _quickConnect.IsEnabled, _approvals.RequestsFor(viewer).Select(r => View(r, viewer)).ToList(), devices));
+        var mode = _approvals.RulesFor(viewer).SignIn;
+        var covered = mode != ApprovalMode.None;
+        return Ok(new MySecurityView(
+            IsAdministrator(viewer),
+            covered,
+            covered && _quickConnect.IsEnabled,
+            mode == ApprovalMode.User,
+            _approvals.RequestsFor(viewer).Select(r => View(r, viewer)).ToList(),
+            covered ? OwnDevices(viewer, DeviceVerdict.Approved) : Array.Empty<DeviceView>(),
+            covered ? OwnDevices(viewer, DeviceVerdict.Denied) : Array.Empty<DeviceView>()));
     }
 
     /// <summary>
@@ -161,7 +165,7 @@ public class SecurityController : ControllerBase, IActionFilter
     public Task<IActionResult> Approve([FromRoute] Guid id) => DecideAsync(id, DeviceVerdict.Approved);
 
     /// <summary>
-    /// Denies a request, which blocks its device until an administrator unblocks it.
+    /// Denies a request, which blocks its device until it is unblocked.
     /// </summary>
     /// <param name="id">The request.</param>
     /// <returns>204, or 404 when it is gone or not the caller's to decide.</returns>
@@ -198,6 +202,26 @@ public class SecurityController : ControllerBase, IActionFilter
         }
 
         return await _approvals.ForgetAsync(viewer, body?.DeviceId ?? string.Empty, DeviceVerdict.Approved, cancellationToken).ConfigureAwait(false) ? NoContent() : NotFound();
+    }
+
+    /// <summary>
+    /// Unblocks one of the caller's own denied devices, so it may ask again. Where administrators approve, only they unblock.
+    /// </summary>
+    /// <param name="body">The device.</param>
+    /// <param name="cancellationToken">Stops the change.</param>
+    /// <returns>204, 403 where only an administrator may, or 404 when the caller has no such device.</returns>
+    [HttpPost("/Security/Mine/Devices/Unblock")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UnblockMine([FromBody] DeviceBody body, CancellationToken cancellationToken)
+    {
+        if (Viewer() is not { } viewer || _approvals.RulesFor(viewer).SignIn != ApprovalMode.User)
+        {
+            return Forbid();
+        }
+
+        return await _approvals.ForgetAsync(viewer, body?.DeviceId ?? string.Empty, DeviceVerdict.Denied, cancellationToken).ConfigureAwait(false) ? NoContent() : NotFound();
     }
 
     /// <summary>
@@ -342,6 +366,10 @@ public class SecurityController : ControllerBase, IActionFilter
 
     private SignInRequestView View(ApprovalRequest request, User? viewer)
         => new(request.Id, request.UserId, request.UserName, request.Device.Name, request.Device.App, request.Device.Address, request.Kind == ApprovalKind.QuickConnect, viewer is not null && _approvals.MayDecide(request, viewer), request.CreatedUtc, request.ExpiresUtc);
+
+    private List<DeviceView> OwnDevices(User viewer, DeviceVerdict verdict)
+        => _keeper.Devices(viewer.Id).Where(d => d.Device.Verdict == verdict).Select(d => View(viewer, d.Device))
+            .OrderByDescending(d => d.IsCurrent).ThenByDescending(d => d.DecidedUtc).ToList();
 
     private DeviceView View(User user, KeptDevice device)
         => new(device.Id, user.Id, user.Username, device.Name, device.App, device.Verdict.ToString(), device.DecidedUtc, device.UntilUtc,

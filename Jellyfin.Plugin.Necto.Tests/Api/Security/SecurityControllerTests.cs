@@ -76,25 +76,28 @@ public sealed class SecurityControllerTests : IDisposable
     }
 
     /// <summary>
-    /// In a group where administrators approve, the member sees the request and cannot decide it.
-    /// True: the page shows it waits for an administrator.
+    /// In a group where administrators approve, the member is not shown the request and cannot decide it.
+    /// True: the page lists only what its viewer can act on.
     /// False: the member could approve what only an administrator may.
     /// </summary>
     [Fact]
-    public async Task AdminMode_MemberSeesButCannotDecide()
+    public async Task AdminMode_OnlyAnAdministratorSeesAndDecides()
     {
         var user = _h.Users.Add("viewer");
         var admin = _h.Users.Add("admin", admin: true);
         _h.Approve(ApprovalMode.Admin);
         await SignInAsync(user);
 
-        var request = Assert.Single(Value(As(user).Mine()).Requests);
-        Assert.False(request.MayDecide);
+        Assert.Empty(Value(As(user).Mine()).Requests);
+        var request = Assert.Single(Value(As(admin).Mine()).Requests);
         Assert.IsType<NotFoundResult>(await As(user).Approve(request.Id));
 
         var mine = Value(As(admin).Mine());
         Assert.True(mine.IsAdministrator);
         Assert.False(mine.IsCovered);
+        Assert.False(mine.CanEnterCode);
+        Assert.Empty(mine.Devices);
+        Assert.Empty(mine.Blocked);
         Assert.True(Assert.Single(mine.Requests).MayDecide);
         Assert.IsType<NoContentResult>(await As(admin).Deny(request.Id));
     }
@@ -127,6 +130,43 @@ public sealed class SecurityControllerTests : IDisposable
         Assert.IsType<NotFoundResult>(await As(user).RemoveMine(new DeviceBody("stranger"), CancellationToken.None));
         Assert.IsType<NoContentResult>(await As(user).RemoveMine(new DeviceBody("phone"), CancellationToken.None));
         Assert.Equal(new[] { "browser" }, Value(As(user).Mine()).Devices.Select(d => d.Id));
+    }
+
+    /// <summary>
+    /// A member sees their denied devices, and unblocks one only where they approve their own.
+    /// True: a device denied by mistake comes back without an administrator, unless one has to decide.
+    /// False: a member could undo what an administrator denied, or never learn a device is blocked.
+    /// </summary>
+    /// <param name="mode">Who approves in the member's group.</param>
+    [Theory]
+    [InlineData(ApprovalMode.User)]
+    [InlineData(ApprovalMode.Admin)]
+    public async Task Blocked_IsUnblockedOnlyByWhoApproves(ApprovalMode mode)
+    {
+        var user = _h.Users.Add("viewer");
+        var other = _h.Users.Add("other");
+        var admin = _h.Users.Add("admin", admin: true);
+        _h.Approve(mode);
+        await SignInAsync(user, "stranger");
+        await As(admin).Deny(_h.Approvals.Requests().Single().Id);
+
+        var mine = Value(As(user).Mine());
+        Assert.Equal("stranger", Assert.Single(mine.Blocked).Id);
+        Assert.Empty(mine.Devices);
+        Assert.Equal(mode == ApprovalMode.User, mine.CanUnblock);
+        Assert.IsNotType<NoContentResult>(await As(other).UnblockMine(new DeviceBody("stranger"), CancellationToken.None));
+
+        var answer = await As(user).UnblockMine(new DeviceBody("stranger"), CancellationToken.None);
+        if (mode == ApprovalMode.User)
+        {
+            Assert.IsType<NoContentResult>(answer);
+            Assert.Empty(Value(As(user).Mine()).Blocked);
+        }
+        else
+        {
+            Assert.IsType<ForbidResult>(answer);
+            Assert.Single(Value(As(user).Mine()).Blocked);
+        }
     }
 
     /// <summary>
@@ -165,7 +205,8 @@ public sealed class SecurityControllerTests : IDisposable
         var answer = Assert.IsAssignableFrom<IStatusCodeActionResult>(await As(user).ApproveCode(new CodeBody("123456"), CancellationToken.None));
 
         Assert.Equal(StatusCodes.Status202Accepted, answer.StatusCode);
-        Assert.False(Assert.Single(Value(As(user).Mine()).Requests).MayDecide);
+        Assert.Empty(Value(As(user).Mine()).Requests);
+        Assert.Single(_h.Approvals.Requests());
         Assert.DoesNotContain(_h.QuickConnectStub.Calls, c => c.Name == "AuthorizeRequest");
     }
 

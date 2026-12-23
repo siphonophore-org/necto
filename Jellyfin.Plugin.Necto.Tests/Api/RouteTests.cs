@@ -24,6 +24,7 @@ namespace Jellyfin.Plugin.Necto.Tests.Api;
 /// access each needs: administrators for the tools, any signed in user for their own browser and invites, and anyone
 /// for an invite's signup.
 /// </summary>
+[Collection(PluginInstanceCollection.Name)]
 public sealed class RouteTests : IDisposable
 {
     private readonly InviteHarness _h = new();

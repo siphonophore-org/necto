@@ -71,7 +71,7 @@
 .necto-icon-choice[aria-selected="true"] { outline: 2px solid var(--stolon-accent); }
 
 /* necto-row-aside */
-/* The end of a record row: its state badge, then the row's buttons side by side. */
+/* The end of a record row: its state badge, then the row's buttons side by side at the row's edge, so they line up whatever the badge says. */
 /* Example: <div class="necto-row-aside"><span class="stolon-badge stolon-green">Active</span><button class="stolon-row-btn"></button></div> */
-.necto-row-aside { display: flex; align-items: center; gap: var(--stolon-gap-narrow); }
+.necto-row-aside { display: flex; align-items: center; justify-content: flex-end; gap: var(--stolon-gap-narrow); }
 

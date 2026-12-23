@@ -249,14 +249,14 @@ public sealed class ApprovalService
     }
 
     /// <summary>
-    /// Lists the requests a user may see: every one for an administrator, and their own for anyone else.
+    /// Lists the requests a user may decide: every one for an administrator, and for anyone else their own that need no administrator.
     /// </summary>
     /// <param name="user">The user.</param>
     /// <returns>The requests, oldest first.</returns>
     public IReadOnlyList<ApprovalRequest> RequestsFor(User user)
     {
         ArgumentNullException.ThrowIfNull(user);
-        return Requests().Where(r => IsAdministrator(user) || r.UserId == user.Id).ToList();
+        return Requests().Where(r => MayDecide(r, user)).ToList();
     }
 
     /// <summary>

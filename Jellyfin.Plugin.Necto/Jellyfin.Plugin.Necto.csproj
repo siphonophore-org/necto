@@ -286,6 +286,7 @@
     <JellyfinString Include="Preview" />
     <JellyfinString Include="Previous" />
     <JellyfinString Include="Profile" />
+    <JellyfinString Include="HeaderDevices" />
     <JellyfinString Include="LabelQuickConnectCode" />
     <JellyfinString Include="QuickConnect" />
     <JellyfinString Include="QuickConnectNotActive" />
