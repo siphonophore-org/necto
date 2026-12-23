@@ -19,6 +19,7 @@ public class SecretVault
 
     private readonly string _path;
     private readonly ILogger _logger;
+    private readonly JsonFileStore<SecretVaultState> _store;
     private readonly object _lock = new();
 
     /// <summary>
@@ -40,6 +41,7 @@ public class SecretVault
     {
         _path = path;
         _logger = logger;
+        _store = new JsonFileStore<SecretVaultState>(path, logger);
     }
 
     /// <summary>
@@ -68,27 +70,7 @@ public class SecretVault
     {
         lock (_lock)
         {
-            state = new SecretVaultState();
-            try
-            {
-                if (!File.Exists(_path))
-                {
-                    return true;
-                }
-
-                var json = File.ReadAllText(_path);
-                if (!string.IsNullOrWhiteSpace(json))
-                {
-                    state = JsonSerializer.Deserialize<SecretVaultState>(json) ?? new SecretVaultState();
-                }
-
-                return true;
-            }
-            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
-            {
-                _logger.LogWarning(ex, "Could not read {Path}", _path);
-                return false;
-            }
+            return _store.TryLoad(out state);
         }
     }
 

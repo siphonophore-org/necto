@@ -243,7 +243,7 @@ public sealed class JellyfinNetworkOrchestrator : IDisposable
         // A state file that is there but cannot be read may hold the original settings. Taking it for "not
         // trusted yet" would capture the already managed values as the original, and Undo could never put the
         // real ones back.
-        if (!TryReadState(out var state))
+        if (!_store.TryLoad(out var state))
         {
             return new TakeoverResult(false, UnreadableState(), false);
         }
@@ -401,7 +401,7 @@ public sealed class JellyfinNetworkOrchestrator : IDisposable
     // Caller holds _gate.
     private TakeoverResult RestoreCore(string reason, bool restart, Guid userId)
     {
-        if (!TryReadState(out var state))
+        if (!_store.TryLoad(out var state))
         {
             return new TakeoverResult(false, UnreadableState(), false);
         }
@@ -473,7 +473,7 @@ public sealed class JellyfinNetworkOrchestrator : IDisposable
         _gate.Wait();
         try
         {
-            if (!TryReadState(out var state) || state.Phase != TakeoverPhase.Managed || state.Snapshot is not { } snapshot || !settings.Enabled)
+            if (!_store.TryLoad(out var state) || state.Phase != TakeoverPhase.Managed || state.Snapshot is not { } snapshot || !settings.Enabled)
             {
                 return false;
             }
@@ -625,33 +625,6 @@ public sealed class JellyfinNetworkOrchestrator : IDisposable
         }
 
         return problem;
-    }
-
-    // The store reads a damaged or locked file as empty. Here that difference matters, so the file is read
-    // directly: false when it is there but could not be read.
-    private bool TryReadState(out TakeoverState state)
-    {
-        state = new TakeoverState();
-        try
-        {
-            if (!File.Exists(_paths.StateFile))
-            {
-                return true;
-            }
-
-            var json = File.ReadAllText(_paths.StateFile);
-            if (!string.IsNullOrWhiteSpace(json) && JsonSerializer.Deserialize<TakeoverState>(json) is { } read)
-            {
-                state = read;
-                return true;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            _logger.LogWarning(ex, "Could not read {Path}", _paths.StateFile);
-        }
-
-        return false;
     }
 
     private string UnreadableState()
