@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Security;
+using System.Threading;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Microsoft.Extensions.Logging;
 using Siphonophore.Stolon;
@@ -18,7 +19,10 @@ public sealed class CertificateSet : IDisposable
     private readonly SecretProtector _secrets;
     private readonly ILoggerFactory _loggerFactory;
     private readonly ActivityLogger? _activity;
-    private readonly object _lock = new();
+    private readonly object _configureLock = new();
+
+    // Swapped whole and never changed in place, so a handshake reads it without waiting on the certificate files
+    // being read while the settings are applied.
     private Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private bool _disposed;
 
@@ -43,28 +47,10 @@ public sealed class CertificateSet : IDisposable
     public event EventHandler? AvailabilityChanged;
 
     /// <summary>Gets a value indicating whether any route has a certificate, which decides whether the HTTPS listener runs.</summary>
-    public bool HasCertificate
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _entries.Values.Any(e => e.Store.HasCertificate);
-            }
-        }
-    }
+    public bool HasCertificate => Volatile.Read(ref _entries).Values.Any(e => e.Store.HasCertificate);
 
     /// <summary>Gets the self-signed root, once a route uses a self-signed certificate.</summary>
-    public RootCertificate? Root
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _entries.Values.Select(e => e.Store.Root).FirstOrDefault(r => r is not null);
-            }
-        }
-    }
+    public RootCertificate? Root => Volatile.Read(ref _entries).Values.Select(e => e.Store.Root).FirstOrDefault(r => r is not null);
 
     /// <summary>
     /// Brings the set in line with the routes: a store per enabled route with a certificate source, and none for a
@@ -83,7 +69,7 @@ public sealed class CertificateSet : IDisposable
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
         List<CertificateStore> removed;
-        lock (_lock)
+        lock (_configureLock)
         {
             if (_disposed)
             {
@@ -93,23 +79,21 @@ public sealed class CertificateSet : IDisposable
             var next = new Dictionary<string, Entry>(StringComparer.Ordinal);
             foreach (var route in wanted)
             {
-                if (!_entries.TryGetValue(route.Id, out var entry))
+                var store = _entries.GetValueOrDefault(route.Id)?.Store;
+                if (store is null)
                 {
-                    var store = new CertificateStore(_paths.ForRoute(route.Id), _paths, _secrets, _loggerFactory.CreateLogger<CertificateStore>(), _activity);
+                    store = new CertificateStore(_paths.ForRoute(route.Id), _paths, _secrets, _loggerFactory.CreateLogger<CertificateStore>(), _activity);
                     store.AvailabilityChanged += OnStoreChanged;
-                    entry = new Entry(store);
                 }
 
                 var names = hostsOf(route);
-                entry.Host = HostnameMatcher.Normalize(route.Host);
-                entry.Names = names.Append(entry.Host).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).ToList();
-                entry.IsJellyfin = route.IsJellyfin;
-                entry.Store.Configure(route.Certificate, names, rootNames);
-                next[route.Id] = entry;
+                var host = HostnameMatcher.Normalize(route.Host);
+                store.Configure(route.Certificate, names, rootNames);
+                next[route.Id] = new Entry(store, host, names.Append(host).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).ToList(), route.IsJellyfin);
             }
 
             removed = _entries.Where(e => !next.ContainsKey(e.Key)).Select(e => e.Value.Store).ToList();
-            _entries = next;
+            Volatile.Write(ref _entries, next);
         }
 
         foreach (var store in removed)
@@ -124,13 +108,7 @@ public sealed class CertificateSet : IDisposable
     /// </summary>
     /// <param name="routeId">The route.</param>
     /// <returns>The store, or <c>null</c> when the route has no certificate source.</returns>
-    public CertificateStore? For(string routeId)
-    {
-        lock (_lock)
-        {
-            return _entries.TryGetValue(routeId, out var entry) ? entry.Store : null;
-        }
-    }
+    public CertificateStore? For(string routeId) => Volatile.Read(ref _entries).GetValueOrDefault(routeId)?.Store;
 
     /// <summary>
     /// Describes one route's certificate.
@@ -150,12 +128,7 @@ public sealed class CertificateSet : IDisposable
     /// <returns>The certificate, or <c>null</c> to refuse the handshake.</returns>
     public SslStreamCertificateContext? Select(string? serverName, bool local)
     {
-        List<Entry> entries;
-        lock (_lock)
-        {
-            entries = _entries.Values.ToList();
-        }
-
+        var entries = Volatile.Read(ref _entries).Values;
         var host = HostnameMatcher.Normalize(serverName);
         // A route's own name first, then a name its certificate covers, such as one under a wildcard.
         var match = entries.Where(e => host.Length > 0 && e.Names.Any(n => HostnameMatcher.Matches(host, n)))
@@ -177,13 +150,7 @@ public sealed class CertificateSet : IDisposable
     /// </summary>
     public void Refresh()
     {
-        List<CertificateStore> stores;
-        lock (_lock)
-        {
-            stores = _entries.Values.Select(e => e.Store).ToList();
-        }
-
-        foreach (var store in stores)
+        foreach (var store in Volatile.Read(ref _entries).Values.Select(e => e.Store))
         {
             store.Refresh();
         }
@@ -193,11 +160,11 @@ public sealed class CertificateSet : IDisposable
     public void Dispose()
     {
         List<CertificateStore> stores;
-        lock (_lock)
+        lock (_configureLock)
         {
             _disposed = true;
             stores = _entries.Values.Select(e => e.Store).ToList();
-            _entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
+            Volatile.Write(ref _entries, new Dictionary<string, Entry>(StringComparer.Ordinal));
         }
 
         foreach (var store in stores)
@@ -209,16 +176,5 @@ public sealed class CertificateSet : IDisposable
 
     private void OnStoreChanged(object? sender, EventArgs e) => AvailabilityChanged?.Invoke(this, EventArgs.Empty);
 
-    private sealed class Entry
-    {
-        public Entry(CertificateStore store) => Store = store;
-
-        public CertificateStore Store { get; }
-
-        public string Host { get; set; } = string.Empty;
-
-        public List<string> Names { get; set; } = new();
-
-        public bool IsJellyfin { get; set; }
-    }
+    private sealed record Entry(CertificateStore Store, string Host, IReadOnlyList<string> Names, bool IsJellyfin);
 }

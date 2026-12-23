@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Jellyfin.Plugin.Necto.Api.Proxy;
@@ -230,6 +232,38 @@ public sealed class RoutesTests : IDisposable
         set.Configure(routes.Take(1), r => new[] { r.Host });
         Assert.Null(set.For("a"));
         Assert.Equal(CertificateMode.None, set.StatusOf("a").Mode);
+    }
+
+    /// <summary>
+    /// A handshake is answered while the settings are being applied.
+    /// True: visitors connect while certificate files are read.
+    /// False: every new connection would wait for a slow disk.
+    /// </summary>
+    [Fact]
+    public async Task CertificateSet_WhileConfiguring_StillAnswersHandshakes()
+    {
+        var paths = new ProxyPaths(_dir);
+        WriteIssued(paths.ForRoute("m"), "media.example.com");
+        using var set = new CertificateSet(paths, new SecretProtector("test", NullLogger.Instance), NullLoggerFactory.Instance);
+        var routes = new List<ProxyRoute> { new() { Id = "m", Host = "media.example.com" } };
+        set.Configure(routes, r => new[] { r.Host });
+        using var reading = new ManualResetEventSlim();
+        using var goOn = new ManualResetEventSlim();
+
+        var configuring = Task.Run(() => set.Configure(routes, r =>
+        {
+            reading.Set();
+            goOn.Wait(TimeSpan.FromSeconds(30));
+            return new[] { r.Host };
+        }));
+        Assert.True(reading.Wait(TimeSpan.FromSeconds(30)));
+        var selecting = Task.Run(() => set.Select("media.example.com", false));
+        var answered = await Task.WhenAny(selecting, Task.Delay(TimeSpan.FromSeconds(10))) == selecting;
+        goOn.Set();
+        await configuring;
+
+        Assert.True(answered);
+        Assert.NotNull(await selecting);
     }
 
     /// <summary>
