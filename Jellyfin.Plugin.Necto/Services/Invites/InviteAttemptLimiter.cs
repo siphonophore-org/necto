@@ -1,7 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using Microsoft.Extensions.DependencyInjection;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Invites;
 
@@ -31,11 +31,7 @@ public sealed class InviteAttemptLimiter
     /// <summary>The most clients tracked at once, across both endpoints.</summary>
     public const int MaxTrackedClients = 10_000;
 
-    private readonly TimeProvider _time;
-    private readonly int _capacity;
-    private readonly object _lock = new();
-    private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
-    private readonly LinkedList<string> _order = new();
+    private readonly SlidingWindowLimiter<string> _calls;
     private int _proxyWarningClaimed;
 
     /// <summary>
@@ -53,22 +49,10 @@ public sealed class InviteAttemptLimiter
     /// <param name="time">The clock.</param>
     /// <param name="capacity">The most clients tracked at once.</param>
     internal InviteAttemptLimiter(TimeProvider time, int capacity = MaxTrackedClients)
-    {
-        _time = time;
-        _capacity = Math.Max(1, capacity);
-    }
+        => _calls = new SlidingWindowLimiter<string>(MaxRedeemAttempts, Window, Math.Max(1, capacity), time, StringComparer.Ordinal);
 
     /// <summary>Gets the number of clients tracked.</summary>
-    public int TrackedClients
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _entries.Count;
-            }
-        }
-    }
+    public int TrackedClients => _calls.Tracked;
 
     /// <summary>
     /// Records an attempt from a client and reports whether it is within the limit. A refused attempt is
@@ -79,49 +63,7 @@ public sealed class InviteAttemptLimiter
     /// <param name="client">The client key, normally from <see cref="ClientAddress.Key"/>.</param>
     /// <returns><c>true</c> when the attempt may proceed.</returns>
     public bool TryAcquire(InviteEndpoint endpoint, string? client)
-    {
-        var max = endpoint == InviteEndpoint.Redeem ? MaxRedeemAttempts : MaxInfoRequests;
-        var key = Key(endpoint, client);
-        var now = _time.GetUtcNow();
-        var cutoff = now - Window;
-
-        lock (_lock)
-        {
-            DropExpired(cutoff);
-
-            if (_entries.TryGetValue(key, out var entry))
-            {
-                _order.Remove(entry.Node);
-            }
-            else
-            {
-                while (_entries.Count >= _capacity && _order.First is { } oldest)
-                {
-                    _entries.Remove(oldest.Value);
-                    _order.RemoveFirst();
-                }
-
-                entry = new Entry(new LinkedListNode<string>(key));
-                _entries[key] = entry;
-            }
-
-            entry.LastSeen = now;
-            _order.AddLast(entry.Node);
-
-            while (entry.Times.Count > 0 && entry.Times.Peek() <= cutoff)
-            {
-                entry.Times.Dequeue();
-            }
-
-            if (entry.Times.Count >= max)
-            {
-                return false;
-            }
-
-            entry.Times.Enqueue(now);
-            return true;
-        }
-    }
+        => _calls.TryAcquire(Key(endpoint, client), endpoint == InviteEndpoint.Redeem ? MaxRedeemAttempts : MaxInfoRequests);
 
     /// <summary>
     /// Seconds until a refused client may try again, for the Retry-After header.
@@ -130,18 +72,7 @@ public sealed class InviteAttemptLimiter
     /// <param name="client">The client key.</param>
     /// <returns>Whole seconds, at least one.</returns>
     public int RetryAfterSeconds(InviteEndpoint endpoint, string? client)
-    {
-        lock (_lock)
-        {
-            if (!_entries.TryGetValue(Key(endpoint, client), out var entry) || entry.Times.Count == 0)
-            {
-                return 1;
-            }
-
-            var wait = entry.Times.Peek() + Window - _time.GetUtcNow();
-            return Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds));
-        }
-    }
+        => _calls.RetryAfterSeconds(Key(endpoint, client));
 
     /// <summary>
     /// Claims the one time warning about a reverse proxy the server does not trust. Returns <c>true</c>
@@ -152,26 +83,4 @@ public sealed class InviteAttemptLimiter
 
     private static string Key(InviteEndpoint endpoint, string? client)
         => endpoint + "|" + (string.IsNullOrEmpty(client) ? "unknown" : client);
-
-    // Entries are ordered by last request, so every client whose last request left the window sits at
-    // the front. Each call only pays for the entries it actually removes.
-    private void DropExpired(DateTimeOffset cutoff)
-    {
-        while (_order.First is { } oldest && _entries[oldest.Value].LastSeen <= cutoff)
-        {
-            _entries.Remove(oldest.Value);
-            _order.RemoveFirst();
-        }
-    }
-
-    private sealed class Entry
-    {
-        public Entry(LinkedListNode<string> node) => Node = node;
-
-        public LinkedListNode<string> Node { get; }
-
-        public Queue<DateTimeOffset> Times { get; } = new();
-
-        public DateTimeOffset LastSeen { get; set; }
-    }
 }

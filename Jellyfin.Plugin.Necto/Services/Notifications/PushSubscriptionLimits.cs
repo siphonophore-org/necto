@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Siphonophore.Stolon;
@@ -23,9 +22,8 @@ public sealed class PushSubscriptionLimits
     /// <summary>The sliding window the subscribe calls are counted over.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromHours(1);
 
-    private readonly TimeProvider _time;
-    private readonly object _lock = new();
-    private readonly Dictionary<Guid, Queue<DateTimeOffset>> _calls = new();
+    private readonly object _keepLock = new();
+    private readonly SlidingWindowLimiter<Guid> _calls;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PushSubscriptionLimits"/> class.
@@ -39,53 +37,25 @@ public sealed class PushSubscriptionLimits
     /// Initializes a new instance of the <see cref="PushSubscriptionLimits"/> class with a given clock.
     /// </summary>
     /// <param name="time">The clock.</param>
-    internal PushSubscriptionLimits(TimeProvider time) => _time = time ?? throw new ArgumentNullException(nameof(time));
+    internal PushSubscriptionLimits(TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(time);
+        _calls = new SlidingWindowLimiter<Guid>(MaxSubscribesPerWindow, Window, time: time);
+    }
 
     /// <summary>
     /// Records a subscribe call from a user and reports whether it is within the limit. A refused call is not recorded.
     /// </summary>
     /// <param name="userId">The signed in user.</param>
     /// <returns><c>true</c> when the call may go on.</returns>
-    public bool TryAcquire(Guid userId)
-    {
-        var now = _time.GetUtcNow();
-        lock (_lock)
-        {
-            DropExpired(now - Window);
-            if (!_calls.TryGetValue(userId, out var times))
-            {
-                times = new Queue<DateTimeOffset>();
-                _calls[userId] = times;
-            }
-
-            if (times.Count >= MaxSubscribesPerWindow)
-            {
-                return false;
-            }
-
-            times.Enqueue(now);
-            return true;
-        }
-    }
+    public bool TryAcquire(Guid userId) => _calls.TryAcquire(userId);
 
     /// <summary>
     /// Seconds until a refused user may subscribe again, for the Retry-After header.
     /// </summary>
     /// <param name="userId">The refused user.</param>
     /// <returns>Whole seconds, at least one.</returns>
-    public int RetryAfterSeconds(Guid userId)
-    {
-        lock (_lock)
-        {
-            if (!_calls.TryGetValue(userId, out var times) || times.Count == 0)
-            {
-                return 1;
-            }
-
-            var wait = times.Peek() + Window - _time.GetUtcNow();
-            return Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds));
-        }
-    }
+    public int RetryAfterSeconds(Guid userId) => _calls.RetryAfterSeconds(userId);
 
     /// <summary>
     /// Keeps a browser's subscription for a user, first removing the user's oldest browsers when they are at
@@ -100,7 +70,7 @@ public sealed class PushSubscriptionLimits
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(subscribe);
-        lock (_lock)
+        lock (_keepLock)
         {
             var mine = store.GetSubscriptions(userId);
             if (!mine.Any(s => string.Equals(s.Endpoint, endpoint, StringComparison.Ordinal)))
@@ -112,23 +82,6 @@ public sealed class PushSubscriptionLimits
             }
 
             return subscribe();
-        }
-    }
-
-    // Forgets every user whose last counted call left the window.
-    private void DropExpired(DateTimeOffset cutoff)
-    {
-        foreach (var (user, times) in _calls.ToList())
-        {
-            while (times.Count > 0 && times.Peek() <= cutoff)
-            {
-                times.Dequeue();
-            }
-
-            if (times.Count == 0)
-            {
-                _calls.Remove(user);
-            }
         }
     }
 }

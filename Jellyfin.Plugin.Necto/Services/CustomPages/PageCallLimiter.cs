@@ -1,7 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using Microsoft.Extensions.DependencyInjection;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.CustomPages;
 
@@ -36,11 +36,7 @@ public sealed class PageCallLimiter : IDisposable
     /// <summary>The most address and count pairs tracked at once.</summary>
     public const int MaxTrackedClients = 10_000;
 
-    private readonly TimeProvider _time;
-    private readonly int _capacity;
-    private readonly object _lock = new();
-    private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
-    private readonly LinkedList<string> _order = new();
+    private readonly SlidingWindowLimiter<string> _calls;
     private readonly SemaphoreSlim _routeSlots;
 
     /// <summary>
@@ -60,22 +56,13 @@ public sealed class PageCallLimiter : IDisposable
     /// <param name="routeSlots">The most route calls that run at once.</param>
     internal PageCallLimiter(TimeProvider time, int capacity = MaxTrackedClients, int routeSlots = MaxConcurrentRouteCalls)
     {
-        _time = time ?? throw new ArgumentNullException(nameof(time));
-        _capacity = Math.Max(1, capacity);
+        ArgumentNullException.ThrowIfNull(time);
+        _calls = new SlidingWindowLimiter<string>(MaxRouteCalls, Window, Math.Max(1, capacity), time, StringComparer.Ordinal);
         _routeSlots = new SemaphoreSlim(Math.Max(1, routeSlots), Math.Max(1, routeSlots));
     }
 
     /// <summary>Gets the number of address and count pairs tracked.</summary>
-    public int TrackedClients
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _entries.Count;
-            }
-        }
-    }
+    public int TrackedClients => _calls.Tracked;
 
     /// <summary>
     /// Records a call from an address and reports whether it is within the limit. A refused call is not recorded, so
@@ -86,49 +73,7 @@ public sealed class PageCallLimiter : IDisposable
     /// <param name="scope">What the count is kept for, such as a store's name, or <c>null</c> for every one.</param>
     /// <returns><c>true</c> when the call may go ahead.</returns>
     public bool TryAcquire(PageCallKind kind, string? client, string? scope = null)
-    {
-        var max = Limit(kind);
-        var key = Key(kind, client, scope);
-        var now = _time.GetUtcNow();
-        var cutoff = now - Window;
-
-        lock (_lock)
-        {
-            DropExpired(cutoff);
-
-            if (_entries.TryGetValue(key, out var entry))
-            {
-                _order.Remove(entry.Node);
-            }
-            else
-            {
-                while (_entries.Count >= _capacity && _order.First is { } oldest)
-                {
-                    _entries.Remove(oldest.Value);
-                    _order.RemoveFirst();
-                }
-
-                entry = new Entry(new LinkedListNode<string>(key));
-                _entries[key] = entry;
-            }
-
-            entry.LastSeen = now;
-            _order.AddLast(entry.Node);
-
-            while (entry.Times.Count > 0 && entry.Times.Peek() <= cutoff)
-            {
-                entry.Times.Dequeue();
-            }
-
-            if (entry.Times.Count >= max)
-            {
-                return false;
-            }
-
-            entry.Times.Enqueue(now);
-            return true;
-        }
-    }
+        => _calls.TryAcquire(Key(kind, client, scope), Limit(kind));
 
     /// <summary>
     /// Gives the seconds until a refused address may try again, for the Retry-After header.
@@ -138,18 +83,7 @@ public sealed class PageCallLimiter : IDisposable
     /// <param name="scope">What the count is kept for, as given to <see cref="TryAcquire"/>.</param>
     /// <returns>Whole seconds, at least one.</returns>
     public int RetryAfterSeconds(PageCallKind kind, string? client, string? scope = null)
-    {
-        lock (_lock)
-        {
-            if (!_entries.TryGetValue(Key(kind, client, scope), out var entry) || entry.Times.Count == 0)
-            {
-                return 1;
-            }
-
-            var wait = entry.Times.Peek() + Window - _time.GetUtcNow();
-            return Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds));
-        }
-    }
+        => _calls.RetryAfterSeconds(Key(kind, client, scope));
 
     /// <summary>
     /// Takes a slot for a route call from a caller who is not signed in, without waiting.
@@ -174,25 +108,4 @@ public sealed class PageCallLimiter : IDisposable
 
     private static string Key(PageCallKind kind, string? client, string? scope)
         => kind + "|" + (scope ?? string.Empty) + "|" + (string.IsNullOrEmpty(client) ? "unknown" : client);
-
-    // Entries are ordered by last call, so every pair whose last call left the window sits at the front.
-    private void DropExpired(DateTimeOffset cutoff)
-    {
-        while (_order.First is { } oldest && _entries[oldest.Value].LastSeen <= cutoff)
-        {
-            _entries.Remove(oldest.Value);
-            _order.RemoveFirst();
-        }
-    }
-
-    private sealed class Entry
-    {
-        public Entry(LinkedListNode<string> node) => Node = node;
-
-        public LinkedListNode<string> Node { get; }
-
-        public Queue<DateTimeOffset> Times { get; } = new();
-
-        public DateTimeOffset LastSeen { get; set; }
-    }
 }
