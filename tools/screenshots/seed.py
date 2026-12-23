@@ -70,7 +70,7 @@ def users(api, state):
 
 
 def sign_in(api_class, base, state, name):
-    api = api_class(base)
+    api = api_class(base, device=('Jellyfin Web', 'Chrome', 'necto-shots-' + name))
     auth = api.post('/Users/AuthenticateByName', {'Username': name, 'Pw': state['users'][name]['password']})
     api.token = auth['AccessToken']
     state['users'][name]['token'] = auth['AccessToken']
@@ -166,6 +166,24 @@ def member_invites(api_class, api, state, made):
     mine = member.get('/Invites/Mine') or {}
     if not any(i.get('Label') == 'Game night' for i in mine.get('Invites') or []):
         member.post('/Invites/Mine', {'Label': 'Game night', 'GroupId': made['Friends']['Id'], 'MaxUses': 2, 'ExpiresAt': None, 'Resources': []})
+
+
+def security(api_class, api, state):
+    """Devices the people are signed in on, which Security approves as it turns on, and one it then denies."""
+    for who, app, name in (('jordan', 'Jellyfin iOS', "Jordan's iPhone"), ('jordan', 'Jellyfin Android TV', 'Living room TV'), ('sam', 'Jellyfin Android', 'Pixel 9'), ('riley', 'Jellyfin Web', 'Firefox'), ('casey', 'Swiftfin', 'Apple TV')):
+        device = api_class(api.base, device=(app, name, 'demo-' + name.lower().replace(' ', '-').replace("'", '')))
+        device.post('/Users/AuthenticateByName', {'Username': who, 'Pw': state['users'][who]['password']})
+    cfg = config(api)
+    cfg.setdefault('Security', {}).update({'Enabled': True, 'WaitSeconds': 5})
+    save_config(api, cfg)
+    if not (api.get('/Security/Devices?filter=Denied') or {}).get('Items'):
+        unknown = api_class(api.base, device=('Jellyfin Web', 'Edge', 'demo-unknown'))
+        unknown.post('/Users/AuthenticateByName', {'Username': 'casey', 'Pw': state['users']['casey']['password']}, ok=None)
+        for asked in api.get('/Security/Requests'):
+            api.post('/Security/Requests/%s/Deny' % asked['Id'])
+    cfg = config(api)
+    cfg['Security']['WaitSeconds'] = 15
+    save_config(api, cfg)
 
 
 def ddns(api):
@@ -352,5 +370,6 @@ def run(api, state, media):
     wireguard(api, ids)
     scripts_and_pages(api)
     requests_and_issues(type(api), api, state, items)
+    security(type(api), api, state)
     # Last, so the demo events above are not sent to the made up addresses.
     notifications(api)

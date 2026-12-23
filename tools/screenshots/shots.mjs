@@ -69,17 +69,29 @@ async function section(p, title) {
 }
 
 const TOOLS = [
-  ['Dashboard', 'dashboard'], ['Requests', 'requests'], ['Issues', 'issues'], ['Invites', 'invites'], ['Groups', 'groups'],
+  ['Dashboard', 'dashboard'], ['Requests', 'requests'], ['Issues', 'issues'], ['Invites', 'invites'], ['Security', 'security'], ['Groups', 'groups'],
   ['Proxy', 'proxy'], ['DDNS', 'ddns'], ['WireGuard', 'wireguard'], ['Scripts', 'scripts'], ['Pages', 'pages'],
   ['Storage', 'storage']
 ];
-const SECTIONS = ['Requests', 'Issues', 'Invites', 'Groups', 'Proxy', 'DDNS', 'WireGuard', 'Scripts', 'Pages', 'Storage', 'Notifications'];
+const SECTIONS = ['Requests', 'Issues', 'Invites', 'Security', 'Groups', 'Proxy', 'DDNS', 'WireGuard', 'Scripts', 'Pages', 'Storage', 'Notifications'];
 const title = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase()).replace('Ddns', 'DDNS').replace('Wireguard', 'WireGuard');
+
+// Starts a sign-in from a new device, which waits for approval while the shot is taken, and gives the path to open.
+async function whileWaiting(path) {
+  fetch(state.url + '/Users/AuthenticateByName', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'MediaBrowser Client="Jellyfin Roku", Device="Bedroom Roku", DeviceId="demo-bedroom-roku", Version="1.0"' },
+    body: JSON.stringify({ Username: 'jordan', Pw: state.users.jordan.password })
+  }).catch(() => {});
+  await new Promise((done) => setTimeout(done, 1000));
+  return path;
+}
 
 const shots = {};
 for (const [name, key] of TOOLS) {
-  shots[name] = { path: tool(key), vp: DESKTOP, act: (p) => main(p, `${name}.png`, 2000) };
-  shots[`${name} Phone`] = { path: tool(key), vp: PHONE, act: (p) => main(p, `${name} Phone.png`, 1500) };
+  const path = key === 'security' ? () => whileWaiting(tool(key)) : tool(key);
+  shots[name] = { path, vp: DESKTOP, act: (p) => main(p, `${name}.png`, 2000) };
+  shots[`${name} Phone`] = { path, vp: PHONE, act: (p) => main(p, `${name} Phone.png`, 1500) };
 }
 // Each sidecar at a window height that fits what it shows.
 const sidecars = {
@@ -125,7 +137,8 @@ shots['Script Steps'] = {
 };
 for (const s of SECTIONS) {
   shots[`settings/${title(s)}`] = { path: tool('settings'), vp: { width: 800, height: 1200 }, act: async (p) => alone(await section(p, s === 'WireGuard' ? 'VPN' : s), `settings/${title(s)}.png`) };
-  shots[`troubleshooting/${title(s)}`] = { path: tool('troubleshooting'), vp: { width: 800, height: 1200 }, act: async (p) => alone(await section(p, s === 'WireGuard' ? 'VPN' : s), `troubleshooting/${title(s)}.png`) };
+  // Security has nothing to troubleshoot.
+  if (s !== 'Security') shots[`troubleshooting/${title(s)}`] = { path: tool('troubleshooting'), vp: { width: 800, height: 1200 }, act: async (p) => alone(await section(p, s === 'WireGuard' ? 'VPN' : s), `troubleshooting/${title(s)}.png`) };
 }
 // The Pages tool's Images and Stores tabs.
 for (const tab of ['Images', 'Stores']) {
@@ -145,7 +158,9 @@ async function inviteToken(label) {
 }
 shots['Sign-up Page'] = { path: () => inviteToken('Cousins'), vp: { width: 1280, height: 900 }, user: 'jordan', keepForm: true, act: (p) => userPage(p, 'Sign-up Page.png', 900) };
 shots['Sign-up Page Phone'] = { path: () => inviteToken('Cousins'), vp: PHONE, user: 'jordan', keepForm: true, act: (p) => userPage(p, 'Sign-up Page Phone.png', 900) };
-shots['Member Invites'] = { path: '/invites', vp: { width: 1280, height: 900 }, user: 'jordan', act: (p) => userPage(p, 'Member Invites.png', 1300) };
+shots['Member Invites'] = { path: '/invites/', vp: { width: 1280, height: 900 }, user: 'jordan', act: (p) => userPage(p, 'Member Invites.png', 1300) };
+shots['Security Page'] = { path: () => whileWaiting('/security/'), vp: { width: 1280, height: 900 }, user: 'jordan', act: (p) => userPage(p, 'Security Page.png', 1300) };
+shots['Security Page Phone'] = { path: () => whileWaiting('/security/'), vp: PHONE, user: 'jordan', act: (p) => userPage(p, 'Security Page Phone.png', 1300) };
 shots['Custom Page'] = { path: '/pages/status', vp: { width: 1280, height: 500 }, user: 'jordan', direct: true, act: (p) => userPage(p, 'Custom Page.png', 500) };
 
 let failed = 0;

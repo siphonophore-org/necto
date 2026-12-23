@@ -63,12 +63,13 @@ def docker(*args, check=True, capture=True):
 class Api:
     """A small Jellyfin client over urllib."""
 
-    def __init__(self, base, token=None):
+    def __init__(self, base, token=None, device=('Necto shots', 'kit', 'necto-shots-kit')):
         self.base = base
         self.token = token
+        self.device = device
 
     def headers(self):
-        auth = 'MediaBrowser Client="Necto shots", Device="kit", DeviceId="necto-shots-kit", Version="1.0"'
+        auth = 'MediaBrowser Client="%s", Device="%s", DeviceId="%s", Version="1.0"' % self.device
         if self.token:
             auth += ', Token="%s"' % self.token
         return {'Authorization': auth, 'Content-Type': 'application/json', 'Accept': 'application/json'}
