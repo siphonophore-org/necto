@@ -41,7 +41,9 @@ public sealed class LinuxRemounter : IRemounter
         var unit = SystemdUnit.MountUnit(MountPaths.Normalize(mountPoint));
         try
         {
+#pragma warning disable RS0030 // Remounts run on VolumeProbe's own threads, which are there to block.
             StartUnitAsync(address, unit).GetAwaiter().GetResult();
+#pragma warning restore RS0030
             return RemountResult.Success;
         }
         catch (DBusErrorReplyException ex)

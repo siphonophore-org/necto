@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Microsoft.Extensions.Logging;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Storage;
 
@@ -71,29 +73,31 @@ public sealed partial class MacDiskFormatter : IDiskFormatter
             return FormatResult.Refused("ErrorFormatUnsupported");
         }
 
-        var start = new ProcessStartInfo(DiskUtil) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo(DiskUtil);
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
         }
 
-        using var process = Process.Start(start);
-        if (process is null)
+        // Never stopped partway, which would leave the disk half erased. The caller stops waiting when it has to.
+        var options = new ProcessRunOptions { Timeout = Timeout.InfiniteTimeSpan, KillOnStop = false, SeparateError = true };
+#pragma warning disable RS0030 // A format runs on one of VolumeProbe's own threads, which are there to block.
+        var run = ProcessRunner.RunAsync(start, options, CancellationToken.None).GetAwaiter().GetResult();
+#pragma warning restore RS0030
+        if (run.StartError is { } problem)
         {
+            _logger.LogWarning("diskutil could not start: {Message}", problem);
             return FormatResult.Refused("ErrorFormatNoDiskutil");
         }
 
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        if (process.ExitCode == 0)
+        if (run.ExitCode == 0)
         {
             return new FormatResult(true);
         }
 
-        var message = string.IsNullOrWhiteSpace(error) ? output.GetAwaiter().GetResult() : error;
-        _logger.LogWarning("diskutil could not format {Device}: {Message}", disk.Device, message.Trim());
-        return FormatResult.Failed(message.Trim());
+        var message = (string.IsNullOrWhiteSpace(run.Error) ? run.Output : run.Error).Trim();
+        _logger.LogWarning("diskutil could not format {Device}: {Message}", disk.Device, message);
+        return FormatResult.Failed(message);
     }
 
     [GeneratedRegex("^disk[0-9]+$")]

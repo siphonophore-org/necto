@@ -260,9 +260,10 @@ public sealed class StorageService : IDisposable
         var statuses = checks.ToDictionary(c => c.Path, c => c.Status, comparer);
 
         var groups = DiskGrouper.Group(folders, mountPoints, p => statuses.TryGetValue(p, out var found) ? found : FolderStatus.Missing, state, MountPaths.Comparison);
-        var used = await Task.WhenAll(groups.Select(g => DescribeAsync(g, cancellationToken))).ConfigureAwait(false);
+        var smart = _smart.ForCheck();
+        var used = await Task.WhenAll(groups.Select(g => DescribeAsync(g, smart, cancellationToken))).ConfigureAwait(false);
         var taken = new HashSet<string>(groups.Select(g => g.MountPoint), comparer);
-        var spare = await Task.WhenAll(mountPoints.Where(m => !taken.Contains(m)).Distinct(comparer).Select(m => DescribeUnusedAsync(m, cancellationToken))).ConfigureAwait(false);
+        var spare = await Task.WhenAll(mountPoints.Where(m => !taken.Contains(m)).Distinct(comparer).Select(m => DescribeUnusedAsync(m, smart, cancellationToken))).ConfigureAwait(false);
         var raws = await _probe.RunAsync("inventory", _inventory.GetUnmounted, ProbeTimeout * 3, cancellationToken).ConfigureAwait(false);
         var unformatted = (raws.Value ?? Array.Empty<RawDisk>()).Select(raw => new DiskInfo
         {
@@ -400,7 +401,9 @@ public sealed class StorageService : IDisposable
                 return RemountResult.Failed(RemountFailure.NotMounted);
             }
 
+#pragma warning disable RS0030 // This runs on one of VolumeProbe's own threads, which are there to block.
             Thread.Sleep(MountPoll);
+#pragma warning restore RS0030
         }
     }
 
@@ -468,7 +471,7 @@ public sealed class StorageService : IDisposable
     }
 
     // A mounted volume no library uses, listed so it can be seen and picked later. Volumes the OS keeps for itself are left out.
-    private async Task<DiskInfo?> DescribeUnusedAsync(string mountPoint, CancellationToken cancellationToken)
+    private async Task<DiskInfo?> DescribeUnusedAsync(string mountPoint, Func<string, SmartReading?> smart, CancellationToken cancellationToken)
     {
         var read = await _probe.RunAsync("read:" + mountPoint, () => _mounts.Read(mountPoint), ProbeTimeout, cancellationToken).ConfigureAwait(false);
         if (!read.Completed || read.Value is not { } reading || !MountPaths.IsUserVolume(mountPoint, reading.FileSystem, reading.TotalBytes))
@@ -488,12 +491,12 @@ public sealed class StorageService : IDisposable
             FileSystem = reading.FileSystem
         };
         await MarkExternalAsync(disk, cancellationToken).ConfigureAwait(false);
-        await ReadSmartAsync(disk, cancellationToken).ConfigureAwait(false);
+        await ReadSmartAsync(disk, smart, cancellationToken).ConfigureAwait(false);
         await CheckWritableAsync(disk, cancellationToken).ConfigureAwait(false);
         return disk;
     }
 
-    private async Task<DiskInfo> DescribeAsync(DiskGroup group, CancellationToken cancellationToken)
+    private async Task<DiskInfo> DescribeAsync(DiskGroup group, Func<string, SmartReading?> smart, CancellationToken cancellationToken)
     {
         var disk = new DiskInfo
         {
@@ -535,7 +538,7 @@ public sealed class StorageService : IDisposable
         }
 
         await MarkExternalAsync(disk, cancellationToken).ConfigureAwait(false);
-        await ReadSmartAsync(disk, cancellationToken).ConfigureAwait(false);
+        await ReadSmartAsync(disk, smart, cancellationToken).ConfigureAwait(false);
         await CheckWritableAsync(disk, cancellationToken).ConfigureAwait(false);
         return disk;
     }
@@ -578,14 +581,14 @@ public sealed class StorageService : IDisposable
     }
 
     // A share has no SMART data of its own, so only local disks are asked.
-    private async Task ReadSmartAsync(DiskInfo disk, CancellationToken cancellationToken)
+    private async Task ReadSmartAsync(DiskInfo disk, Func<string, SmartReading?> read, CancellationToken cancellationToken)
     {
         if (disk.Kind == DiskKind.Share || disk.State != DiskState.Available)
         {
             return;
         }
 
-        var smart = await _probe.RunAsync("smart:" + disk.MountPoint, () => _smart.Read(disk.MountPoint), ProbeTimeout * 2, cancellationToken).ConfigureAwait(false);
+        var smart = await _probe.RunAsync("smart:" + disk.MountPoint, () => read(disk.MountPoint), ProbeTimeout * 2, cancellationToken).ConfigureAwait(false);
         if (smart.Value is { } health)
         {
             disk.Health = health.Health;

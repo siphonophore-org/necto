@@ -26,7 +26,17 @@ public sealed class LinuxSmartReader : ISmartReader
     }
 
     /// <inheritdoc />
-    public SmartReading? Read(string mountPoint)
+    public SmartReading? Read(string mountPoint) => ForCheck()(mountPoint);
+
+    /// <inheritdoc />
+    // udisks answers with every disk it knows, so one answer does for the whole check, however many disks it covers.
+    public Func<string, SmartReading?> ForCheck()
+    {
+        var objects = new Lazy<Dictionary<string, Dictionary<string, Dictionary<string, object?>>>?>(AskUdisks);
+        return mountPoint => objects.Value is { } known ? UdisksSmart.Find(known, MountPaths.Normalize(mountPoint)) : null;
+    }
+
+    private Dictionary<string, Dictionary<string, Dictionary<string, object?>>>? AskUdisks()
     {
         var address = DBusAddress.System;
         if (string.IsNullOrEmpty(address))
@@ -36,12 +46,13 @@ public sealed class LinuxSmartReader : ISmartReader
 
         try
         {
-            var objects = GetManagedObjectsAsync(address).GetAwaiter().GetResult();
-            return UdisksSmart.Find(objects, MountPaths.Normalize(mountPoint));
+#pragma warning disable RS0030 // SMART reads run on VolumeProbe's own threads, which are there to block.
+            return GetManagedObjectsAsync(address).GetAwaiter().GetResult();
+#pragma warning restore RS0030
         }
         catch (Exception ex) when (ex is DBusExceptionBase or System.IO.IOException or System.Net.Sockets.SocketException or InvalidOperationException)
         {
-            _logger.LogDebug(ex, "Could not read SMART data from udisks for {MountPoint}", mountPoint);
+            _logger.LogDebug(ex, "Could not read SMART data from udisks");
             return null;
         }
     }

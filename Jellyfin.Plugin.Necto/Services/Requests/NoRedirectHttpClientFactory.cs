@@ -28,5 +28,7 @@ public sealed class NoRedirectHttpClientFactory : IHttpClientFactory
     }
 
     /// <inheritdoc />
+#pragma warning disable RS0030 // This is a client factory, and every client shares its one handler.
     public HttpClient CreateClient(string name) => new(Handler, disposeHandler: false);
+#pragma warning restore RS0030
 }

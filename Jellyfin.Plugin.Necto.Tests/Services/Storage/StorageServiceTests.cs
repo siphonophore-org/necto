@@ -60,6 +60,46 @@ public sealed class StorageServiceTests : IDisposable
         return new StorageService(libraries, mounts, inventory ?? new NoDiskInventory(), smart ?? new NoSmartReader(), remounter ?? new NoRemounter(), new VolumeProbe(), settings, activity, muter, paths, time ?? TimeProvider.System, NullLogger<StorageService>.Instance, jellyfin);
     }
 
+    /// <summary>
+    /// One check asks the SMART reader for one reader, whatever the number of disks, and the next asks again.
+    /// True: a system service that answers for every disk is asked once a check.
+    /// False: each disk would cost a full answer about all of them, or a reading would never be renewed.
+    /// </summary>
+    [Fact]
+    public async Task CheckAsync_ManyDisks_AsksTheReaderOnce()
+    {
+        var smart = new CountingReader();
+        using var service = Build(_folder, _mounts, _settings, Activity(out _), smart: smart);
+
+        await service.CheckAsync(CancellationToken.None);
+        Assert.Equal(1, smart.Checks);
+        Assert.True(smart.Reads > 0);
+
+        await service.CheckAsync(CancellationToken.None);
+        Assert.Equal(2, smart.Checks);
+    }
+
+    private sealed class CountingReader : ISmartReader
+    {
+        private int _reads;
+
+        public int Checks { get; private set; }
+
+        public int Reads => _reads;
+
+        public SmartReading? Read(string mountPoint) => throw new InvalidOperationException("Read a disk outside a check's reader");
+
+        public Func<string, SmartReading?> ForCheck()
+        {
+            Checks++;
+            return _ =>
+            {
+                Interlocked.Increment(ref _reads);
+                return new SmartReading(DiskHealth.Good, 35, 1000);
+            };
+        }
+    }
+
     [Fact]
     public async Task AMountedDiskReportsItsSpace()
     {

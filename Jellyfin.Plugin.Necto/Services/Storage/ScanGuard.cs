@@ -121,7 +121,9 @@ public sealed class ScanGuard : IHostedService
         using var timeout = new CancellationTokenSource(CheckTimeout);
         try
         {
+#pragma warning disable RS0030 // The scan begins as soon as this event handler returns, so it cannot be awaited.
             return _storage.CheckAsync(timeout.Token).GetAwaiter().GetResult();
+#pragma warning restore RS0030
         }
         catch (OperationCanceledException)
         {

@@ -44,7 +44,9 @@ public sealed class LinuxDiskFormatter : IDiskFormatter
             var known = _fileSystems;
             if (known is null || known.Count == 0)
             {
+#pragma warning disable RS0030 // Asked on one of VolumeProbe's own threads, which are there to block.
                 known = AvailableAsync().GetAwaiter().GetResult();
+#pragma warning restore RS0030
                 _fileSystems = known;
             }
 
@@ -74,7 +76,9 @@ public sealed class LinuxDiskFormatter : IDiskFormatter
 
         try
         {
+#pragma warning disable RS0030 // A format runs on one of VolumeProbe's own threads, which are there to block.
             return FormatAsync(address, disk.Device, name, fileSystem).GetAwaiter().GetResult();
+#pragma warning restore RS0030
         }
         catch (DBusErrorReplyException ex)
         {
