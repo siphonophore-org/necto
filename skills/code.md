@@ -52,7 +52,14 @@ At the repository root, `docs/` holds the documentation site and `skills/` the g
 | Activity log | `ActivityLogger`, `ActivitySummary`, `ActivityText` |
 | Paged lists | `PagedResult<T>`, `PagedQuery` |
 | SQLite versioning | `DatabaseSchema` |
-| JSON state file | `JsonFileStore<T>` |
+| Opening SQLite, and setting a damaged file aside | `SqliteConnections` |
+| JSON state file | `JsonFileStore<T>`, with `TryLoad` where unreadable must not read as empty |
+| A loop in a hosted service | `StolonWorker` |
+| Running a command | `ProcessRunner` |
+| A cache with a size and an age | `ExpiringMap` |
+| So many tries in a time | `SlidingWindowLimiter` |
+| One read shared by everyone asking for it | `SingleFlight` |
+| What kind of address an IP is, and its network | `IpAddresses` |
 | Formatting and names | `FormatUtilities`, `ItemTitles`, `RateUtilities`, `FileNameSanitizer` |
 | Tool app and sidebar | `createToolApp`, through `createNectoApp` in `necto_shared.js` |
 | Config page lifecycle | `createConfigPage`, through `createNectoPage` in `necto_shared.js` |
@@ -224,17 +231,20 @@ The plugin runs in Jellyfin's process. Its threads, memory, disk, and database a
 * Stop every loop, wait, and child process when its token is cancelled, so Jellyfin never waits on the plugin to shut down.
 * Hold a lock for the shortest time, and never across an `await`.
 
+* Stolon's `build/BannedSymbols.txt` fails the build on each of these, and on `new HttpClient()`. Lift it with a `#pragma` on the one line that needs it, and say why.
+
 ### Jellyfin Events
 
 * A handler for a library, playback, session, or task event checks whether the event concerns it, queues the work, and returns. A library scan fires thousands of events, on Jellyfin's own thread.
 * Batch or debounce what the handler queues, so a scan of 10,000 items is one pass and not 10,000.
+* An event runs on the thread that raised it, so a handler never writes a file. Ask `DelayedSave` for the write, which happens a moment later, once for a burst, and is finished when the plugin stops.
 * Never throw from a handler. Catch, log, and return.
 * Subscribe in `StartAsync` and unsubscribe in `StopAsync` or `Dispose`. A handler left behind keeps its service alive and runs after it stops.
 
 ### Library Queries
 
 * Narrow every `InternalItemsQuery` with `IncludeItemTypes`, a parent, or ids. Use `Recursive = true` only with one of those.
-* Set `Limit` and page through anything that grows with the library. Never load a whole library into a list.
+* Page through anything that grows with the library, by `Limit`, or by `GetItemIds` and then `ItemIds` when a title must not be skipped while the library changes. Never load a whole library into a list.
 * Ask only for what the code reads. Leave `DtoOptions` fields and images off unless a page shows them.
 * Ask once per run, not once per item. Use `PerRunLookup` when the answer does not change inside a run.
 
@@ -247,8 +257,8 @@ The plugin runs in Jellyfin's process. Its threads, memory, disk, and database a
 
 ### Child Processes
 
-* Start a process with `UseShellExecute = false` and `ArgumentList`, never through a shell. Run commands through `CommandRunner`, and the sidecar through `SidecarProcess`.
-* Give every run a time limit, and end it with `Kill(entireProcessTree: true)` on a timeout or a cancel.
+* Start a process with `UseShellExecute = false` and `ArgumentList`, never through a shell. Run a command through Stolon's `ProcessRunner`, a script's through `CommandRunner`, and the sidecar through `SidecarProcess`.
+* Give every run a time limit, and end it with `Kill(entireProcessTree: true)` on a timeout or a cancel. A disk format is the exception. Run it with `KillOnStop = false` and no limit, since ending it halfway leaves the disk unusable.
 * Read its output and errors asynchronously while it runs, so a full pipe never stalls it.
 * Track every process the plugin starts, and end it when its work ends or the plugin stops. Leave none running after a restart.
 * Limit how many run at once.
@@ -256,7 +266,7 @@ The plugin runs in Jellyfin's process. Its threads, memory, disk, and database a
 ### Background Work
 
 * Put heavy or periodic work in a scheduled task through `PluginScheduledTask`, so an admin can see, move, and cancel it. Place it in a group from `TaskGroups`. A hosted service only reacts to events or holds a connection open.
-* A loop in a hosted service waits with `PeriodicTimer` or `Task.Delay`, never a spin. Add jitter when it calls another server.
+* A loop in a hosted service is a `StolonWorker`, which logs a failed round and goes on with the next. Add jitter when it calls another server.
 * A tool that is off costs nothing. It subscribes to no event, runs no timer, starts no process, and opens no file. Check the switch at start and on every settings change.
 * Keep constructors and `StartAsync` cheap. Never scan, call out, or open a large file while Jellyfin starts. Defer it to the first use or the first task run.
 * Bound every queue, cache, and degree of parallelism. Nothing grows without a limit.
@@ -266,6 +276,7 @@ The plugin runs in Jellyfin's process. Its threads, memory, disk, and database a
 
 * Save the settings only when a value changes, never in a loop or on a timer. Each save rewrites the file and tells every listener.
 * Keep data that grows, such as history, logs, and state, out of the settings. Store it in the plugin's data folder with `JsonFileStore` or SQLite.
+* Never replace what an administrator or a page wrote because it could not be read. Refuse writes with `TryLoad`, or leave the database as it is, as `StoreDatabase` does.
 * Give every log, history, and cache a limit by count, size, or age, and prune it on a schedule.
 
 ### Footprint
