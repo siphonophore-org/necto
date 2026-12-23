@@ -230,6 +230,10 @@ public class ReachabilityTests
         var busy = new ReachabilityChecker(StubHttp.Always(HttpStatusCode.OK, "{\"error\":\"limit_exceeded\"}"), (_, _) => Task.CompletedTask);
         Assert.Equal("The outside check is busy right now. Try again in a minute.", (await busy.CheckAsync("media.example.com", CancellationToken.None)).Error);
 
+        // More than any answer holds, so it is not read to its end.
+        var endless = new ReachabilityChecker(StubHttp.Always(HttpStatusCode.OK, new string(' ', ReachabilityChecker.MaxAnswerBytes + 1)), (_, _) => Task.CompletedTask);
+        Assert.Equal("The outside check could not be reached.", (await endless.CheckAsync("media.example.com", CancellationToken.None)).Error);
+
         var throws = new ReachabilityChecker(StubHttp.Factory(_ => throw new HttpRequestException("no route")), (_, _) => Task.CompletedTask);
         Assert.Equal("The outside check could not be reached.", (await throws.CheckAsync("media.example.com", CancellationToken.None)).Error);
     }

@@ -32,6 +32,9 @@ public sealed class AcmeCertificateService : IDisposable
     private const string DirectoryVariable = "NECTO_ACME_DIRECTORY";
     private static readonly TimeSpan _validationPoll = TimeSpan.FromSeconds(2);
     private const int ValidationPolls = 60;
+
+    // The largest TXT answer read. A name's records take a few kilobytes at most.
+    private const int MaxTxtAnswerBytes = 1024 * 1024;
     private static readonly Uri _dnsOverHttps = new("https://cloudflare-dns.com/dns-query");
 
     private readonly ProxyPaths _paths;
@@ -91,6 +94,12 @@ public sealed class AcmeCertificateService : IDisposable
 
     /// <summary>Gets or sets how long one TXT lookup may take.</summary>
     internal TimeSpan TxtLookupTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Gets or sets how long one step with Let's Encrypt may take. The ACME library takes no cancellation, so a step
+    /// that hangs is left behind and the attempt fails, rather than holding every later renewal.
+    /// </summary>
+    internal TimeSpan StepTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>Gets the ACME directory in use: Let's Encrypt, unless overridden for testing.</summary>
     public static Uri DirectoryUri
@@ -291,7 +300,7 @@ public sealed class AcmeCertificateService : IDisposable
     private static string Explain(Exception ex) => ex switch
     {
         AcmeRequestException { Error.Detail: { Length: > 0 } detail } => detail,
-        TaskCanceledException => ServerText.Get(TranslationKeys.ProxyErrorAcmeTimeout),
+        OperationCanceledException or TimeoutException => ServerText.Get(TranslationKeys.ProxyErrorAcmeTimeout),
         _ => ex.Message
     };
 
@@ -315,15 +324,15 @@ public sealed class AcmeCertificateService : IDisposable
         var acme = new AcmeContext(directory, LoadOrCreateAccountKey(), new AcmeHttpClient(directory, _http.CreateClient(nameof(AcmeCertificateService))));
 
         // Asking to create an account with an existing key returns that account.
-        await acme.NewAccount(Array.Empty<string>(), termsOfServiceAgreed: true).ConfigureAwait(false);
-        var order = await acme.NewOrder(names).ConfigureAwait(false);
+        await acme.NewAccount(Array.Empty<string>(), termsOfServiceAgreed: true).WaitAsync(StepTimeout, cancellationToken).ConfigureAwait(false);
+        var order = await acme.NewOrder(names).WaitAsync(StepTimeout, cancellationToken).ConfigureAwait(false);
 
         var published = new List<string>();
         try
         {
-            foreach (var authorization in await order.Authorizations().ConfigureAwait(false))
+            foreach (var authorization in await order.Authorizations().WaitAsync(StepTimeout, cancellationToken).ConfigureAwait(false))
             {
-                var resource = await authorization.Resource().ConfigureAwait(false);
+                var resource = await authorization.Resource().WaitAsync(StepTimeout, cancellationToken).ConfigureAwait(false);
                 if (resource.Status == AuthorizationStatus.Valid)
                 {
                     continue;
@@ -337,16 +346,16 @@ public sealed class AcmeCertificateService : IDisposable
                     continue;
                 }
 
-                var challenge = await authorization.Http().ConfigureAwait(false);
+                var challenge = await authorization.Http().WaitAsync(StepTimeout, cancellationToken).ConfigureAwait(false);
                 _challenges.Add(challenge.Token, challenge.KeyAuthz);
                 published.Add(challenge.Token);
-                await challenge.Validate().ConfigureAwait(false);
+                await challenge.Validate().WaitAsync(StepTimeout, cancellationToken).ConfigureAwait(false);
                 await WaitForValidationAsync(authorization, identifier, cancellationToken).ConfigureAwait(false);
             }
 
             var key = KeyFactory.NewKey(KeyAlgorithm.ES256);
             // Let's Encrypt refuses a common name over 64 characters. The names stay in the certificate either way.
-            var chain = await order.Generate(new CsrInfo { CommonName = names.FirstOrDefault(n => n.Length <= 64) }, key).ConfigureAwait(false);
+            var chain = await order.Generate(new CsrInfo { CommonName = names.FirstOrDefault(n => n.Length <= 64) }, key).WaitAsync(StepTimeout, cancellationToken).ConfigureAwait(false);
             // The key also goes into the chain file, which is replaced in one rename, so a crash or a read between
             // two writes never pairs a new chain with the old key. The separate key file is written too, for tools that read it.
             var keyPem = key.ToPem();
@@ -384,7 +393,7 @@ public sealed class AcmeCertificateService : IDisposable
         }
 
         var live = WithSecrets(record);
-        var challenge = await authorization.Dns().ConfigureAwait(false);
+        var challenge = await authorization.Dns().WaitAsync(StepTimeout, cancellationToken).ConfigureAwait(false);
         var txtName = AcmePlan.TxtName(name);
         var value = acme.AccountKey.DnsTxt(challenge.Token);
         // Noted before it is published, so a crash right after still leaves a record of what to remove.
@@ -403,7 +412,7 @@ public sealed class AcmeCertificateService : IDisposable
         try
         {
             await WaitForTxtAsync(txtName, value, cancellationToken).ConfigureAwait(false);
-            await challenge.Validate().ConfigureAwait(false);
+            await challenge.Validate().WaitAsync(StepTimeout, cancellationToken).ConfigureAwait(false);
             await WaitForValidationAsync(authorization, name, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -534,14 +543,20 @@ public sealed class AcmeCertificateService : IDisposable
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, _dnsOverHttps + "?name=" + Uri.EscapeDataString(name) + "&type=TXT");
                 request.Headers.Accept.ParseAdd("application/dns-json");
-                using var response = await client.SendAsync(request, lookup.Token).ConfigureAwait(false);
-                var body = await response.Content.ReadAsStringAsync(lookup.Token).ConfigureAwait(false);
-                if (response.IsSuccessStatusCode && TxtAnswers(body).Contains(value, StringComparer.Ordinal))
+                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, lookup.Token).ConfigureAwait(false);
+                var stream = await response.Content.ReadAsStreamAsync(lookup.Token).ConfigureAwait(false);
+                byte[]? body;
+                await using (stream.ConfigureAwait(false))
+                {
+                    body = await StreamLimits.ReadCappedAsync(stream, MaxTxtAnswerBytes, lookup.Token).ConfigureAwait(false);
+                }
+
+                if (response.IsSuccessStatusCode && body is not null && TxtAnswers(System.Text.Encoding.UTF8.GetString(body)).Contains(value, StringComparer.Ordinal))
                 {
                     return;
                 }
             }
-            catch (HttpRequestException ex)
+            catch (Exception ex) when (ex is HttpRequestException or IOException)
             {
                 _logger.LogDebug("Checking the TXT record {Name} failed: {Message}", name, CredentialRedactor.Redact(ex.Message));
             }
@@ -581,12 +596,12 @@ public sealed class AcmeCertificateService : IDisposable
         return values;
     }
 
-    private static async Task WaitForValidationAsync(IAuthorizationContext authorization, string name, CancellationToken cancellationToken)
+    private async Task WaitForValidationAsync(IAuthorizationContext authorization, string name, CancellationToken cancellationToken)
     {
         for (var i = 0; i < ValidationPolls; i++)
         {
             await Task.Delay(_validationPoll, cancellationToken).ConfigureAwait(false);
-            var resource = await authorization.Resource().ConfigureAwait(false);
+            var resource = await authorization.Resource().WaitAsync(StepTimeout, cancellationToken).ConfigureAwait(false);
             switch (resource.Status)
             {
                 case AuthorizationStatus.Valid:

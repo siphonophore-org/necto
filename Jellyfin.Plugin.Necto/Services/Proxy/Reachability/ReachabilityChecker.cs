@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,6 +31,9 @@ public sealed class ReachabilityChecker
 
     private static readonly TimeSpan _pollEvery = TimeSpan.FromSeconds(2);
     private const int Polls = 10;
+
+    // The largest answer read. A check's results take a few kilobytes.
+    internal const int MaxAnswerBytes = 1024 * 1024;
 
     private static readonly TimeSpan _pollLimit = TimeSpan.FromSeconds(25);
     private static readonly TimeSpan _requestLimit = TimeSpan.FromSeconds(8);
@@ -316,11 +321,20 @@ public sealed class ReachabilityChecker
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         try
         {
-            using var response = await client.SendAsync(request, limit.Token).ConfigureAwait(false);
-            var body = await response.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false);
-            return ((int)response.StatusCode, response.IsSuccessStatusCode || (int)response.StatusCode == 429 ? body : null);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode && (int)response.StatusCode != 429)
+            {
+                return ((int)response.StatusCode, null);
+            }
+
+            var stream = await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false);
+            await using (stream.ConfigureAwait(false))
+            {
+                var body = await StreamLimits.ReadCappedAsync(stream, MaxAnswerBytes, limit.Token).ConfigureAwait(false);
+                return ((int)response.StatusCode, body is null ? null : Encoding.UTF8.GetString(body));
+            }
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException or IOException)
         {
             return (0, null);
         }

@@ -360,6 +360,46 @@ public sealed class AuditCertificateTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.WaitForTxtAsync("_acme-challenge.media.example.com", "value", cancel.Token));
     }
 
+    /// <summary>
+    /// A DNS answer too large to be one is a failed lookup, and the wait goes on.
+    /// True: the lookup service can never fill the server's memory.
+    /// False: the whole answer would be read, or the certificate run would end.
+    /// </summary>
+    [Fact]
+    public async Task WaitForTxt_AnEndlessAnswer_IsAFailedLookup()
+    {
+        var calls = 0;
+        using var http = StubHttp.Factory(_ =>
+        {
+            calls++;
+            return (HttpStatusCode.OK, new string(' ', 2 * 1024 * 1024));
+        }).CreateClient(string.Empty);
+        using var service = Service(http);
+        service.TxtPolls = 2;
+        service.TxtPollDelay = TimeSpan.FromMilliseconds(1);
+
+        await service.WaitForTxtAsync("_acme-challenge.media.example.com", "value", CancellationToken.None);
+        Assert.Equal(2, calls);
+    }
+
+    /// <summary>
+    /// A certificate authority that never answers ends the run as a failed attempt.
+    /// True: the reason shows and the next attempt comes as planned.
+    /// False: the run would hang, and no certificate would be asked for until a restart.
+    /// </summary>
+    [Fact]
+    public async Task EnsureAsync_AuthorityHangs_FailsAfterTheStepLimit()
+    {
+        using var http = new HttpClient(new Hang(() => { }));
+        using var service = Service(http);
+        service.StepTimeout = TimeSpan.FromMilliseconds(100);
+
+        var issued = await service.EnsureAsync(TestAcme.Request(_dir, new[] { "media.example.com" }), Array.Empty<DNSRecord>(), new CertificateStatus(), CancellationToken.None, force: true)
+            .WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.False(issued);
+    }
+
     [Fact]
     public void Planner_HoldsAfterAnySuccessForTheSameNamesAndDirectory()
     {
