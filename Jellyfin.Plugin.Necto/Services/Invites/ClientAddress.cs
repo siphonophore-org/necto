@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Invites;
 
@@ -22,23 +23,8 @@ public static class ClientAddress
             return null;
         }
 
-        if (address.IsIPv4MappedToIPv6)
-        {
-            address = address.MapToIPv4();
-        }
-
-        if (address.AddressFamily != AddressFamily.InterNetworkV6)
-        {
-            return address.ToString();
-        }
-
-        var bytes = address.GetAddressBytes();
-        for (var i = 8; i < bytes.Length; i++)
-        {
-            bytes[i] = 0;
-        }
-
-        return new IPAddress(bytes).ToString() + "/64";
+        address = IpAddresses.Normalize(address);
+        return address.AddressFamily == AddressFamily.InterNetworkV6 ? IpAddresses.NetworkOf(address, 64).ToString() : address.ToString();
     }
 
     /// <summary>
@@ -54,25 +40,10 @@ public static class ClientAddress
             return false;
         }
 
-        if (address.IsIPv4MappedToIPv6)
-        {
-            address = address.MapToIPv4();
-        }
-
-        if (IPAddress.IsLoopback(address))
-        {
-            return true;
-        }
-
-        var b = address.GetAddressBytes();
-        if (address.AddressFamily == AddressFamily.InterNetwork)
-        {
-            return b[0] == 10
-                || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
-                || (b[0] == 192 && b[1] == 168)
-                || (b[0] == 169 && b[1] == 254);
-        }
-
-        return address.IsIPv6LinkLocal || (b[0] & 0xFE) == 0xFC;
+        // Not the IPv6 forms that only carry a private IPv4 address, nor the retired site local range.
+        address = IpAddresses.Normalize(address);
+        return address.AddressFamily == AddressFamily.InterNetworkV6
+            ? IPAddress.IsLoopback(address) || address.IsIPv6LinkLocal || address.IsIPv6UniqueLocal
+            : IpAddresses.KindOf(address) is AddressKind.Loopback or AddressKind.Private or AddressKind.LinkLocal;
     }
 }

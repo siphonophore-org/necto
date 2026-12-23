@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using Siphonophore.Stolon;
 using Jellyfin.Plugin.Necto.Configuration.Proxy;
 using Jellyfin.Plugin.Necto.Services.Ddns;
 
@@ -81,16 +82,7 @@ public static class CountryRules
             return IPAddress.IsLoopback(ip) || ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6UniqueLocal;
         }
 
-        return ip.GetAddressBytes() switch
-        {
-            [10, ..] => true,
-            [127, ..] => true,
-            [100, >= 64 and <= 127, ..] => true,
-            [169, 254, ..] => true,
-            [172, >= 16 and <= 31, ..] => true,
-            [192, 168, ..] => true,
-            _ => false
-        };
+        return IpAddresses.KindOf(ip) is AddressKind.Private or AddressKind.Loopback or AddressKind.Shared or AddressKind.LinkLocal;
     }
 
     /// <summary>

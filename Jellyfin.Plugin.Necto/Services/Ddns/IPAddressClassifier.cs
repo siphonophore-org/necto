@@ -1,6 +1,7 @@
 using System;
 using System.Net;
 using System.Net.Sockets;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Ddns;
 
@@ -14,67 +15,7 @@ public static class IPAddressClassifier
     /// <param name="address">The address to classify.</param>
     /// <returns>True when the address is public, false when it is internal or reserved.</returns>
     public static bool IsPublic(IPAddress address)
-    {
-        ArgumentNullException.ThrowIfNull(address);
-        if (address.IsIPv4MappedToIPv6)
-        {
-            address = address.MapToIPv4();
-        }
-
-        var bytes = address.GetAddressBytes();
-
-        if (address.AddressFamily == AddressFamily.InterNetwork)
-        {
-            return bytes switch
-            {
-                [0, ..] => false,
-                [10, ..] => false,
-                [100, >= 64 and <= 127, ..] => false,
-                [127, ..] => false,
-                [169, 254, ..] => false,
-                [172, >= 16 and <= 31, ..] => false,
-                [192, 0, 0, ..] => false,
-                [192, 0, 2, ..] => false,
-                [192, 88, 99, ..] => false,
-                [192, 168, ..] => false,
-                [198, 18 or 19, ..] => false,
-                [198, 51, 100, ..] => false,
-                [203, 0, 113, ..] => false,
-                [>= 224, ..] => false,
-                _ => true,
-            };
-        }
-
-        if (address.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            return bytes switch
-            {
-                // Unspecified, loopback and the deprecated IPv4-compatible block.
-                [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ..] => false,
-                [0xFE, >= 0x80, ..] => false,
-                [0xFC or 0xFD, ..] => false,
-                [0xFF, ..] => false,
-
-                // Discard, documentation, benchmarking, ORCHID and Teredo: never a host's own stable address.
-                [0x01, 0x00, 0, 0, 0, 0, 0, 0, ..] => false,
-                [0x20, 0x01, 0x0D, 0xB8, ..] => false,
-                [0x3F, 0xFF, < 0x10, ..] => false,
-                [0x20, 0x01, 0x00, 0x02, 0x00, 0x00, ..] => false,
-                [0x20, 0x01, 0x00, >= 0x10 and <= 0x2F, ..] => false,
-                [0x20, 0x01, 0x00, 0x00, ..] => false,
-
-                // NAT64 local use, and the forms that carry an IPv4 address: as public as the address inside.
-                [0x00, 0x64, 0xFF, 0x9B, 0x00, 0x01, ..] => false,
-                [0x00, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0, ..] or [0x20, 0x02, ..] => IsPublic(EmbeddedIPv4(address)!),
-
-                // Only 2000::/3 is handed out as global unicast, so anything else is not yet anyone's address.
-                [>= 0x20 and <= 0x3F, ..] => true,
-                _ => false,
-            };
-        }
-
-        return false;
-    }
+        => IpAddresses.KindOf(address) == AddressKind.Public;
 
     /// <summary>
     /// The IPv4 address an IPv6 one carries, which a translator or tunnel would reach: NAT64 (the well-known and

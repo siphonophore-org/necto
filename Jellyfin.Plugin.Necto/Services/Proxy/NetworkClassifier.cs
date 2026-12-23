@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Proxy;
 
@@ -71,9 +72,7 @@ public sealed class NetworkClassifier
             return inside;
         }
 
-        var bytes = address.GetAddressBytes();
-        Array.Clear(bytes, 8, 8);
-        return new IPAddress(bytes);
+        return IpAddresses.NetworkOf(address, 64).BaseAddress;
     }
 
     /// <summary>
@@ -91,16 +90,7 @@ public sealed class NetworkClassifier
             return null;
         }
 
-        var bytes = address.GetAddressBytes();
-        var whole = bits / 8;
-        if (bits % 8 != 0)
-        {
-            bytes[whole] &= (byte)(0xFF << (8 - (bits % 8)));
-            whole++;
-        }
-
-        Array.Clear(bytes, whole, 16 - whole);
-        return new IPAddress(bytes);
+        return IpAddresses.NetworkOf(address, bits).BaseAddress;
     }
 
     /// <summary>
@@ -260,7 +250,7 @@ public sealed class NetworkClassifier
     /// <param name="address">The address.</param>
     /// <returns>The normalized address.</returns>
     public static IPAddress Normalize(IPAddress address)
-        => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+        => IpAddresses.Normalize(address);
 
     /// <summary>
     /// Parses addresses and CIDR blocks, skipping anything invalid.

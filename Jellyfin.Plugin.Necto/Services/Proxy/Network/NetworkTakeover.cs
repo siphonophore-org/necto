@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net;
+using Siphonophore.Stolon;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using MediaBrowser.Common.Net;
@@ -355,23 +356,9 @@ public static class NetworkTakeover
     public static string? LanSubnet(IPAddress address, int prefixLength)
     {
         ArgumentNullException.ThrowIfNull(address);
-        var bytes = address.GetAddressBytes();
-        var lan = address.AddressFamily == AddressFamily.InterNetwork
-            ? bytes[0] == 10 || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) || (bytes[0] == 192 && bytes[1] == 168)
-            : address.AddressFamily == AddressFamily.InterNetworkV6 && (bytes[0] & 0xFE) == 0xFC;
-        var max = bytes.Length * 8;
-        if (!lan || prefixLength <= 0 || prefixLength > max)
-        {
-            return null;
-        }
-
-        for (var i = 0; i < bytes.Length; i++)
-        {
-            var keep = Math.Clamp(prefixLength - (i * 8), 0, 8);
-            bytes[i] &= (byte)(0xFF << (8 - keep));
-        }
-
-        return new IPAddress(bytes) + "/" + prefixLength.ToString(CultureInfo.InvariantCulture);
+        var ipv4 = address.AddressFamily == AddressFamily.InterNetwork;
+        var lan = ipv4 ? IsPrivate(address) : address.IsIPv6UniqueLocal;
+        return lan && prefixLength > 0 && prefixLength <= (ipv4 ? 32 : 128) ? IpAddresses.NetworkOf(address, prefixLength).ToString() : null;
     }
 
     /// <summary>
@@ -560,9 +547,5 @@ public static class NetworkTakeover
         }
     }
 
-    private static bool IsPrivate(IPAddress address)
-    {
-        var b = address.GetAddressBytes();
-        return b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168);
-    }
+    private static bool IsPrivate(IPAddress address) => IpAddresses.KindOf(address) == AddressKind.Private;
 }

@@ -73,6 +73,10 @@ public class CountryRulesTests
     [InlineData("fd7a:115c:a1e0::1", false)]
     [InlineData("fe80::1", false)]
     [InlineData("::ffff:192.168.1.4", false)]
+    [InlineData("fec0::1", false)]
+    [InlineData("::1", false)]
+    [InlineData("169.254.1.1", false)]
+    [InlineData("224.0.0.1", true)]
     public void CannotPlace_TunnelsAndReservedRanges(string address, bool expected)
         => Assert.Equal(expected, CountryRules.CannotPlace(System.Net.IPAddress.Parse(address)));
 

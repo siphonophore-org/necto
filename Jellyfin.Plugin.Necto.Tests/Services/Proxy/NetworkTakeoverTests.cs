@@ -127,6 +127,9 @@ public class NetworkTakeoverTests
     [InlineData("203.0.113.5", 24, null)]
     [InlineData("fe80::1", 64, null)]
     [InlineData("100.64.0.1", 10, null)]
+    [InlineData("64:ff9b::10.0.0.1", 96, null)]
+    [InlineData("192.168.1.20", 33, null)]
+    [InlineData("192.168.1.20", 0, null)]
     public void LanSubnet_KeepsOnlyLanAddresses(string address, int prefix, string? expected)
     {
         Assert.Equal(expected, NetworkTakeover.LanSubnet(IPAddress.Parse(address), prefix));

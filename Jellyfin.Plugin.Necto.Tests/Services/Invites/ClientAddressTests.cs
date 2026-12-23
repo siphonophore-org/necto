@@ -46,6 +46,12 @@ public class ClientAddressTests
     [InlineData("203.0.113.9", false)]
     [InlineData("172.32.0.1", false)]
     [InlineData("2001:db8::1", false)]
+    [InlineData("169.254.1.1", true)]
+    [InlineData("fe80::1", true)]
+    [InlineData("100.64.0.1", false)]
+    [InlineData("fec0::1", false)]
+    [InlineData("64:ff9b::10.0.0.1", false)]
+    [InlineData("2002:0a00:0001::1", false)]
     public void IsPrivate_RecognizesProxyStyleAddresses(string address, bool expected)
         => Assert.Equal(expected, ClientAddress.IsPrivate(IPAddress.Parse(address)));
 }
