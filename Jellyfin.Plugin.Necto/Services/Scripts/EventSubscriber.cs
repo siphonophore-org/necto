@@ -24,6 +24,7 @@ using MediaBrowser.Controller.Session;
 using MediaBrowser.Controller.Subtitles;
 using MediaBrowser.Model.Activity;
 using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -45,9 +46,6 @@ public sealed class EventSubscriber : IHostedService, IDisposable
     /// <summary>How long a new item may wait for metadata before it is dispatched without it.</summary>
     public static readonly TimeSpan MetadataWaitLimit = TimeSpan.FromSeconds(60);
 
-    // Past this many remembered devices the list starts over, which at worst reports a known device as new once.
-    private const int MaxKnownDevices = 20_000;
-
     private readonly ISessionManager _sessionManager;
     private readonly ILibraryManager _libraryManager;
     private readonly ITaskManager _taskManager;
@@ -66,13 +64,15 @@ public sealed class EventSubscriber : IHostedService, IDisposable
     private readonly EventContextBuilder _builder;
     private readonly ScriptDispatcher _dispatcher;
     private readonly ILogger<EventSubscriber> _logger;
-    private readonly PlaybackTracker _playback = new();
-    private readonly FavoriteStates _favorites = new();
+    private PlaybackTracker _playback = new();
+    private FavoriteStates _favorites = new();
     private readonly ConcurrentDictionary<Guid, PendingItem> _pendingItems = new();
-    private readonly JsonFileStore<DeviceState> _deviceStore;
-    private readonly object _deviceLock = new();
+    private readonly KnownDevices _devices;
     private readonly object _countLock = new();
-    private HashSet<string>? _knownDevices;
+
+    // Held while the events are followed or let go, so two saves at once leave them as the last one says.
+    private readonly object _switchLock = new();
+    private volatile bool _following;
     private int _lastStreams = -1;
     private int _lastTranscodes = -1;
     private Timer? _tickTimer;
@@ -138,7 +138,7 @@ public sealed class EventSubscriber : IHostedService, IDisposable
         _configurationManager = configurationManager;
         _networkManager = networkManager;
         ArgumentNullException.ThrowIfNull(paths);
-        _deviceStore = new JsonFileStore<DeviceState>(paths.DevicesFile, logger);
+        _devices = new KnownDevices(paths.DevicesFile, logger);
         _builder = builder;
         _dispatcher = dispatcher;
         _logger = logger;
@@ -147,10 +147,83 @@ public sealed class EventSubscriber : IHostedService, IDisposable
     /// <inheritdoc />
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        // These two are followed with Scripts off too: every device is remembered, so a script added later is not told
+        // that all of them are new, and a task a script queued is ticked off whenever it finishes.
+        _sessionManager.SessionStarted += OnSessionStarted;
+        _taskManager.TaskCompleted += OnTaskCompleted;
+        if (Plugin.Instance is { } plugin)
+        {
+            plugin.ConfigurationChanged += OnPluginConfigurationChanged;
+        }
+
+        FollowSwitch();
+        _startedRegistration = _lifetime.ApplicationStarted.Register(() => Guard("server started", () => DispatchSystem(ScriptTrigger.ServerStarted)));
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        _stopping = true;
+        if (Plugin.Instance is { } plugin)
+        {
+            plugin.ConfigurationChanged -= OnPluginConfigurationChanged;
+        }
+
+        _sessionManager.SessionStarted -= OnSessionStarted;
+        _taskManager.TaskCompleted -= OnTaskCompleted;
+        FollowSwitch();
+        await _startedRegistration.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _tickTimer?.Dispose();
+        _devices.Dispose();
+    }
+
+    private void OnPluginConfigurationChanged(object? sender, BasePluginConfiguration e) => Guard("scripts switch", FollowSwitch);
+
+    // Jellyfin raises some of these events for every item of a scan and every second of a playback, so none is followed
+    // while Scripts is off.
+    private void FollowSwitch()
+    {
+        lock (_switchLock)
+        {
+            var wanted = !_stopping && ScriptConfig.Current() is { Enabled: true };
+            if (wanted == _following)
+            {
+                return;
+            }
+
+            _following = wanted;
+            if (wanted)
+            {
+                Follow();
+            }
+            else
+            {
+                LetGo();
+            }
+        }
+    }
+
+    private void Follow()
+    {
+        // What was seen before Scripts went off says nothing about what is playing now.
+        _playback = new PlaybackTracker();
+        _favorites = new FavoriteStates();
+        _pendingItems.Clear();
+        lock (_countLock)
+        {
+            _lastStreams = -1;
+            _lastTranscodes = -1;
+        }
+
         _sessionManager.PlaybackStart += OnPlaybackStart;
         _sessionManager.PlaybackProgress += OnPlaybackProgress;
         _sessionManager.PlaybackStopped += OnPlaybackStopped;
-        _sessionManager.SessionStarted += OnSessionStarted;
         _sessionManager.SessionEnded += OnSessionEnded;
         _libraryManager.ItemAdded += OnItemAdded;
         _libraryManager.ItemUpdated += OnItemUpdated;
@@ -161,7 +234,6 @@ public sealed class EventSubscriber : IHostedService, IDisposable
         _userDataManager.UserDataSaved += OnUserDataSaved;
         _subtitleManager.SubtitleDownloadFailure += OnSubtitleDownloadFailure;
         _taskManager.TaskExecuting += OnTaskExecuting;
-        _taskManager.TaskCompleted += OnTaskCompleted;
         _sessionManager.SessionControllerConnected += OnClientConnected;
         _providerManager.RefreshStarted += OnRefreshStarted;
         _providerManager.RefreshCompleted += OnRefreshCompleted;
@@ -177,19 +249,15 @@ public sealed class EventSubscriber : IHostedService, IDisposable
         _configurationManager.NamedConfigurationUpdated += OnNamedConfigurationUpdated;
         _networkManager.NetworkChanged += OnNetworkChanged;
         _userManager.OnUserUpdated += OnUserUpdated;
-        _startedRegistration = _lifetime.ApplicationStarted.Register(() => Guard("server started", () => DispatchSystem(ScriptTrigger.ServerStarted)));
-        _tickTimer = new Timer(_ => Tick(), null, TickInterval, Timeout.InfiniteTimeSpan);
-        return Task.CompletedTask;
+        _tickTimer ??= new Timer(_ => Tick(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _tickTimer.Change(TickInterval, Timeout.InfiniteTimeSpan);
     }
 
-    /// <inheritdoc />
-    public async Task StopAsync(CancellationToken cancellationToken)
+    private void LetGo()
     {
-        _stopping = true;
         _sessionManager.PlaybackStart -= OnPlaybackStart;
         _sessionManager.PlaybackProgress -= OnPlaybackProgress;
         _sessionManager.PlaybackStopped -= OnPlaybackStopped;
-        _sessionManager.SessionStarted -= OnSessionStarted;
         _sessionManager.SessionEnded -= OnSessionEnded;
         _libraryManager.ItemAdded -= OnItemAdded;
         _libraryManager.ItemUpdated -= OnItemUpdated;
@@ -200,7 +268,6 @@ public sealed class EventSubscriber : IHostedService, IDisposable
         _userDataManager.UserDataSaved -= OnUserDataSaved;
         _subtitleManager.SubtitleDownloadFailure -= OnSubtitleDownloadFailure;
         _taskManager.TaskExecuting -= OnTaskExecuting;
-        _taskManager.TaskCompleted -= OnTaskCompleted;
         _sessionManager.SessionControllerConnected -= OnClientConnected;
         _providerManager.RefreshStarted -= OnRefreshStarted;
         _providerManager.RefreshCompleted -= OnRefreshCompleted;
@@ -216,12 +283,8 @@ public sealed class EventSubscriber : IHostedService, IDisposable
         _configurationManager.NamedConfigurationUpdated -= OnNamedConfigurationUpdated;
         _networkManager.NetworkChanged -= OnNetworkChanged;
         _userManager.OnUserUpdated -= OnUserUpdated;
-        await _startedRegistration.DisposeAsync().ConfigureAwait(false);
         _tickTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
-
-    /// <inheritdoc />
-    public void Dispose() => _tickTimer?.Dispose();
 
     private static string PlayKey(PlaybackProgressEventArgs e)
         => e.PlaySessionId ?? (e.Session?.Id + "|" + e.Item?.Id.ToString("N", CultureInfo.InvariantCulture));
@@ -367,57 +430,12 @@ public sealed class EventSubscriber : IHostedService, IDisposable
         DispatchSession(ScriptTrigger.SessionStarted, e);
         Guard("new device", () =>
         {
-            if (e.SessionInfo is { } session && IsNewDevice(session.DeviceId) && ScriptDispatcher.HasScriptsFor(ScriptTrigger.NewDeviceSeen))
+            if (e.SessionInfo is { } session && _devices.Add(session.DeviceId, () => _sessionManager.Sessions.Select(s => s.DeviceId)) && ScriptDispatcher.HasScriptsFor(ScriptTrigger.NewDeviceSeen))
             {
                 var user = session.UserId == Guid.Empty ? null : _userManager.GetUserById(session.UserId);
                 _dispatcher.Dispatch(_builder.FromSession(ScriptTrigger.NewDeviceSeen, session, user));
             }
         });
-    }
-
-    // Every session's device is remembered, listened for or not, so a script added later is not told that every
-    // device is new. The first time through, the devices connected right now are taken as already known.
-    private bool IsNewDevice(string? deviceId)
-    {
-        if (string.IsNullOrEmpty(deviceId))
-        {
-            return false;
-        }
-
-        lock (_deviceLock)
-        {
-            var seeded = true;
-            if (_knownDevices is null)
-            {
-                var stored = _deviceStore.Load();
-                seeded = stored.Seeded;
-                _knownDevices = new HashSet<string>(stored.DeviceIds, StringComparer.Ordinal);
-                if (!seeded)
-                {
-                    foreach (var session in _sessionManager.Sessions)
-                    {
-                        if (!string.IsNullOrEmpty(session.DeviceId))
-                        {
-                            _knownDevices.Add(session.DeviceId);
-                        }
-                    }
-                }
-            }
-
-            var added = _knownDevices.Add(deviceId);
-            if (added || !seeded)
-            {
-                if (_knownDevices.Count > MaxKnownDevices)
-                {
-                    _knownDevices.Clear();
-                    _knownDevices.Add(deviceId);
-                }
-
-                _deviceStore.Save(new DeviceState { Seeded = true, DeviceIds = _knownDevices.ToList() });
-            }
-
-            return added && seeded;
-        }
     }
 
     private void OnSessionEnded(object? sender, SessionEventArgs e) => DispatchSession(ScriptTrigger.SessionEnded, e);
@@ -723,7 +741,7 @@ public sealed class EventSubscriber : IHostedService, IDisposable
 
     private void Tick()
     {
-        if (_stopping)
+        if (!_following)
         {
             return;
         }
@@ -737,7 +755,7 @@ public sealed class EventSubscriber : IHostedService, IDisposable
         // Rescheduled after each pass rather than on a fixed period, so a slow pass never overlaps the next.
         try
         {
-            if (!_stopping)
+            if (_following)
             {
                 _tickTimer?.Change(TickInterval, Timeout.InfiniteTimeSpan);
             }
