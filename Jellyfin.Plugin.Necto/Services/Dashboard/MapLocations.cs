@@ -56,7 +56,7 @@ public sealed class MapLocations
         {
             if (_database.TryClaim(now))
             {
-                _ = Task.Run(() => _geo.EnsureAsync(detail, CancellationToken.None));
+                _geo.RequestEnsure(detail);
             }
 
             return;

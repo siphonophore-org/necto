@@ -221,7 +221,7 @@ public sealed class ProxyManager : IAsyncDisposable
             // Country rules need the location database even when the visitor history does not.
             if (CountryRules.NeedsDatabase(runtime.Options))
             {
-                _ = Task.Run(() => _geo.EnsureAsync(VisitorService.RequiredLocation, CancellationToken.None), CancellationToken.None);
+                _geo.RequestEnsure(VisitorService.RequiredLocation);
             }
 
             // The proxy starts before Jellyfin's own server binds its ports. Taking one of them first would stop
@@ -389,7 +389,9 @@ public sealed class ProxyManager : IAsyncDisposable
         }
 
         using var handler = new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false };
+#pragma warning disable RS0030 // One call to this server's own proxy, past any system proxy and redirect the factory's clients follow.
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+#pragma warning restore RS0030
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, address);
@@ -995,7 +997,9 @@ public sealed class ProxyManager : IAsyncDisposable
         // Ask for loopback explicitly: a probe listening on "localhost" may resolve either way.
         var target = new UriBuilder(proxyAddress) { Host = IPAddress.Loopback.ToString(), Path = baseUrl + "/System/Info/Public" }.Uri;
         using var handler = new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false };
+#pragma warning disable RS0030 // One call to this server's own proxy, past any system proxy and redirect the factory's clients follow.
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+#pragma warning restore RS0030
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, target);

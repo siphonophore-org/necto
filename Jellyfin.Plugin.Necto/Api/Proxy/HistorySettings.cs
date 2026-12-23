@@ -44,7 +44,7 @@ internal static class HistorySettings
         }
 
         // Loading or downloading the database can take a while. The status shows progress.
-        _ = Task.Run(() => geo.EnsureAsync(VisitorService.RequiredLocation, CancellationToken.None));
+        geo.RequestEnsure(VisitorService.RequiredLocation);
         people.Prune();
     }
 }

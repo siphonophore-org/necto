@@ -37,6 +37,7 @@ public sealed class GeoIpService : IDisposable
     private readonly ILogger<GeoIpService> _logger;
     private readonly string _directory;
     private readonly SemaphoreSlim _download = new(1, 1);
+    private readonly CancellationTokenSource _lifetime = new();
     // Keyed by the address group, an IPv6 /64, so a client cycling addresses inside its /64 takes one entry
     // instead of clearing the cache for everyone. IPv4 addresses are their own group, so nothing is allocated.
     private readonly ConcurrentDictionary<IPAddress, GeoLocation> _cache = new();
@@ -48,6 +49,7 @@ public sealed class GeoIpService : IDisposable
     private string _reportedError = string.Empty;
     private readonly ActivityLogger? _activity;
     private bool _downloading;
+    private bool _disposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GeoIpService"/> class.
@@ -133,6 +135,38 @@ public sealed class GeoIpService : IDisposable
         }
 
         await UpdateCoreAsync(detail, onlyIfMissing: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Starts <see cref="EnsureAsync"/> without waiting for it. It runs for as long as this service does, so a download
+    /// under way ends when the server stops. Problems are kept for the status.
+    /// </summary>
+    /// <param name="detail">The configured detail.</param>
+    public void RequestEnsure(LocationDetail detail)
+    {
+        if (Volatile.Read(ref _disposed))
+        {
+            return;
+        }
+
+        var stopping = _lifetime.Token;
+        _ = Task.Run(
+            async () =>
+            {
+                try
+                {
+                    await EnsureAsync(detail, stopping).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+                {
+                    // The server is stopping.
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Loading the location database failed");
+                }
+            },
+            stopping);
     }
 
     /// <summary>
@@ -315,8 +349,15 @@ public sealed class GeoIpService : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, true))
+        {
+            return;
+        }
+
+        _lifetime.Cancel();
         Swap(null, LocationDetail.Off);
         _download.Dispose();
+        _lifetime.Dispose();
     }
 
     /// <summary>

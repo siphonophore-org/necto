@@ -81,6 +81,26 @@ public sealed class GeoIpFallbackTests : IDisposable
         Assert.Equal(string.Empty, geo.Lookup(IPAddress.Parse("64:ff9b::10.0.0.1")).CountryCode);
     }
 
+    /// <summary>
+    /// A download started in the background ends when the service does.
+    /// True: a restart waits on no download.
+    /// False: the download would run on after the server stopped, into a service that is gone.
+    /// </summary>
+    [Fact]
+    public async Task RequestEnsure_ServiceDisposed_EndsTheDownload()
+    {
+        var hang = new HangingDownload();
+        var geo = new GeoIpService(new ProxyPaths(_dir), StubHttp.WithHandler(() => hang), NullLogger<GeoIpService>.Instance);
+
+        geo.RequestEnsure(LocationDetail.Country);
+        await hang.Asked.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        geo.Dispose();
+        await hang.Ended.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Null(Record.Exception(() => geo.RequestEnsure(LocationDetail.Country)));
+        geo.Dispose();
+    }
+
     [Fact]
     public async Task FailedDownload_KeepsTheDatabaseInUse()
     {
@@ -211,5 +231,28 @@ public sealed class GeoIpFallbackTests : IDisposable
     {
         into.Add((byte)((type << 5) | 1));
         into.Add((byte)value);
+    }
+
+    // A download that never answers, and says when it was asked for and when it was given up.
+    private sealed class HangingDownload : HttpMessageHandler
+    {
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                Ended.TrySetResult();
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
     }
 }
