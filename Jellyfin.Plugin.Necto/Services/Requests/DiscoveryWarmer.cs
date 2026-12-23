@@ -7,6 +7,7 @@ using Jellyfin.Database.Implementations.Enums;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Siphonophore.Stolon;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
@@ -24,7 +25,7 @@ namespace Jellyfin.Plugin.Necto.Services.Requests;
 /// from the copy kept, and has them read again straight away, without waiting for it.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton, ServiceType = typeof(IHostedService))]
-public sealed class DiscoveryWarmer : IHostedService, IDisposable
+public sealed class DiscoveryWarmer : StolonWorker
 {
     // Once the server answers, ahead of most first visits. The rows are read only from what's kept, so this asks
     // nothing of TMDb, Radarr or Sonarr that a visit wouldn't.
@@ -44,8 +45,10 @@ public sealed class DiscoveryWarmer : IHostedService, IDisposable
     private readonly RequestService? _requests;
     private readonly RequestItems? _items;
     private readonly IUserManager? _users;
-    private readonly CancellationTokenSource _stopping = new();
-    private Task? _loop;
+
+    // The signal of the page's next use that wakes this, so each one is followed once.
+    private Task? _following;
+    private bool _started;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscoveryWarmer"/> class.
@@ -59,6 +62,7 @@ public sealed class DiscoveryWarmer : IHostedService, IDisposable
     /// <param name="items">The request page's items, built once for the rows read first.</param>
     /// <param name="users">Jellyfin's users, for an administrator to read the rows as.</param>
     public DiscoveryWarmer(SearchService search, TmdbDiscovery tmdb, ArrClient arr, ILogger<DiscoveryWarmer> logger, LibraryMatcher? library = null, RequestService? requests = null, RequestItems? items = null, IUserManager? users = null)
+        : base(logger)
     {
         _library = library;
         _requests = requests;
@@ -71,92 +75,81 @@ public sealed class DiscoveryWarmer : IHostedService, IDisposable
     }
 
     /// <inheritdoc />
-    public Task StartAsync(CancellationToken cancellationToken)
-    {
-        _loop = RunAsync(_stopping.Token);
-        return Task.CompletedTask;
-    }
+    protected override TimeSpan? FirstRunAfter => _primeAfter;
 
     /// <inheritdoc />
-    public async Task StopAsync(CancellationToken cancellationToken)
+    protected override TimeSpan? Interval => _every;
+
+    /// <inheritdoc />
+    protected override async Task RunOnceAsync(CancellationToken cancellationToken)
     {
-        await _stopping.CancelAsync().ConfigureAwait(false);
-        if (_loop is not null)
+        if (!_started)
         {
-            await _loop.ConfigureAwait(false);
+            await StartUpAsync(cancellationToken).ConfigureAwait(false);
+            _started = true;
         }
-    }
 
-    /// <inheritdoc />
-    public void Dispose() => _stopping.Dispose();
+        // Followed before looking whether the page is in use, so a use in between still wakes the next round early.
+        var woken = _search.Woken;
+        if (woken != _following)
+        {
+            _following = woken;
+            _ = woken.ContinueWith(_ => Wake(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
 
-    private async Task RunAsync(CancellationToken stopping)
-    {
+        if (!_search.InUse || !RequestService.Enabled)
+        {
+            return;
+        }
+
         try
         {
-            await Task.Delay(_primeAfter, stopping).ConfigureAwait(false);
-            await WaitForRequestsAsync(stopping).ConfigureAwait(false);
-
-            // The stored rows, so the page has them from the first visit after a restart.
-            _tmdb.LoadStore();
-            _arr.LoadLibraries();
-
-            // The library, read into memory ahead of the first visit, which would otherwise match every title it lists
-            // through the database while this is read.
-            _library?.WarmIndex();
-            await PrimeAsync(stopping).ConfigureAwait(false);
-            await Task.Delay(_firstAfter - _primeAfter, stopping).ConfigureAwait(false);
-
-            // A copy missing (a fresh install, a cleared cache), more than a day old, or in another language is stored
-            // afresh now, rather than waiting for the daily task: TMDb's rows, and Radarr's and Sonarr's libraries.
-            if (RequestService.Enabled && (!_tmdb.StoreIsCurrent || !_arr.LibrariesAreCurrent))
-            {
-                try
-                {
-                    // Storing the rows reads Radarr and Sonarr too. With the rows current, only they are read.
-                    if (_tmdb.StoreIsCurrent)
-                    {
-                        await _arr.RefreshLibrariesAsync(stopping).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await _search.RefreshStoredAsync(stopping).ConfigureAwait(false);
-                    }
-                }
-                catch (Exception ex) when (!stopping.IsCancellationRequested)
-                {
-                    _logger.LogWarning(ex, "Storing the request page's rows failed; the daily task tries again");
-                }
-            }
-
-            while (true)
-            {
-                // Taken before looking whether the page is in use, so a use in between still wakes the wait below.
-                var woken = _search.Woken;
-                if (_search.InUse && RequestService.Enabled)
-                {
-                    try
-                    {
-                        // Radarr's and Sonarr's whole libraries first, so every list, search and More Like This can say
-                        // which titles they have at once. Then the rows, which then ask nothing more of them.
-                        await _arr.RefreshLibrariesAsync(stopping).ConfigureAwait(false);
-                        await _search.WarmAsync(stopping).ConfigureAwait(false);
-                    }
-                    catch (Exception ex) when (!stopping.IsCancellationRequested)
-                    {
-                        // Warming is only ahead of time: the page reads the rows itself if this can't.
-                        _logger.LogDebug(ex, "Warming the request page's rows failed");
-                    }
-                }
-
-                // Until the next round, or the page's first use after a quiet spell, whichever comes first.
-                await Task.WhenAny(Task.Delay(_every, stopping), woken).ConfigureAwait(false);
-                stopping.ThrowIfCancellationRequested();
-            }
+            // Radarr's and Sonarr's whole libraries first, so every list, search and More Like This can say
+            // which titles they have at once. Then the rows, which then ask nothing more of them.
+            await _arr.RefreshLibrariesAsync(cancellationToken).ConfigureAwait(false);
+            await _search.WarmAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            // Stopping.
+            // Warming is only ahead of time: the page reads the rows itself if this can't.
+            _logger.LogDebug(ex, "Warming the request page's rows failed");
+        }
+    }
+
+    private async Task StartUpAsync(CancellationToken stopping)
+    {
+        await WaitForRequestsAsync(stopping).ConfigureAwait(false);
+
+        // The stored rows, so the page has them from the first visit after a restart.
+        _tmdb.LoadStore();
+        _arr.LoadLibraries();
+
+        // The library, read into memory ahead of the first visit, which would otherwise match every title it lists
+        // through the database while this is read.
+        _library?.WarmIndex();
+        await PrimeAsync(stopping).ConfigureAwait(false);
+        await Task.Delay(_firstAfter - _primeAfter, stopping).ConfigureAwait(false);
+
+        // A copy missing (a fresh install, a cleared cache), more than a day old, or in another language is stored
+        // afresh now, rather than waiting for the daily task: TMDb's rows, and Radarr's and Sonarr's libraries.
+        if (RequestService.Enabled && (!_tmdb.StoreIsCurrent || !_arr.LibrariesAreCurrent))
+        {
+            try
+            {
+                // Storing the rows reads Radarr and Sonarr too. With the rows current, only they are read.
+                if (_tmdb.StoreIsCurrent)
+                {
+                    await _arr.RefreshLibrariesAsync(stopping).ConfigureAwait(false);
+                }
+                else
+                {
+                    await _search.RefreshStoredAsync(stopping).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (!stopping.IsCancellationRequested)
+            {
+                _logger.LogWarning(ex, "Storing the request page's rows failed; the daily task tries again");
+            }
         }
     }
 

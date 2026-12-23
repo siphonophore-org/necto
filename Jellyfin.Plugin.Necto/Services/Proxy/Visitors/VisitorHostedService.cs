@@ -15,7 +15,7 @@ namespace Jellyfin.Plugin.Necto.Services.Proxy.Visitors;
 /// refused connections and internet visits every minute, keeps the server's own country current, and prunes old
 /// history once a day.
 /// </summary>
-public sealed class VisitorHostedService : BackgroundService
+public sealed class VisitorHostedService : StolonWorker
 {
     private static readonly TimeSpan _pollInterval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan _pruneInterval = TimeSpan.FromDays(1);
@@ -35,6 +35,14 @@ public sealed class VisitorHostedService : BackgroundService
     private readonly ILogger<VisitorHostedService> _logger;
     private readonly IApplicationPaths _paths;
 
+    // Kept from one round to the next. Only the loop reads and writes them.
+    private bool _started;
+    private DateTime _lastPrune = DateTime.MinValue;
+    private RefusalTotals _refused;
+    private DateTime _refusedSince = DateTime.UtcNow;
+    private DateTime _countryDay = DateTime.Now.Date;
+    private DateTime _lastServer = DateTime.MinValue;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="VisitorHostedService"/> class.
     /// </summary>
@@ -49,6 +57,7 @@ public sealed class VisitorHostedService : BackgroundService
     /// <param name="logger">The logger.</param>
     /// <param name="paths">Gives the key ring folder, whose new keys are wrapped once a day.</param>
     public VisitorHostedService(VisitorService people, GeoIpService geo, BlockFilter blocks, VisitorStore store, ServerLocation server, AccessRecorder access, BanList bans, ActivityLogger activity, ILogger<VisitorHostedService> logger, IApplicationPaths paths)
+        : base(logger)
     {
         _paths = paths;
         _activity = activity;
@@ -63,7 +72,97 @@ public sealed class VisitorHostedService : BackgroundService
     }
 
     /// <inheritdoc />
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override TimeSpan? FirstRunAfter => TimeSpan.Zero;
+
+    /// <inheritdoc />
+    protected override TimeSpan? Interval => _pollInterval;
+
+    /// <inheritdoc />
+    protected override async Task RunOnceAsync(CancellationToken cancellationToken)
+    {
+        if (!_started)
+        {
+            _started = true;
+            Begin(cancellationToken);
+        }
+
+        try
+        {
+            // Drained even when history is off, so the buffers never grow.
+            var blocked = _blocks.Drain();
+            var seen = _access.DrainSeen();
+            _bans.FlushActivity();
+
+            // Refusals are routine once rules are on, so the activity log gets one summary an hour, not one entry
+            // per connection, and the server log keeps it at debug level. Country rules refuse the most, so
+            // theirs come once a day, at the server's midnight.
+            _refused += _blocks.TakeTotals();
+            if (DateTime.Now.Date != _countryDay)
+            {
+                _countryDay = DateTime.Now.Date;
+                var byCountry = _blocks.TakeCountryRefusals();
+                if (byCountry.Values.Any(n => n > 0))
+                {
+                    var (dayName, dayOverview) = ActivityEntries.RefusedByCountry(byCountry);
+                    _activity.Log(dayName, "Necto.Proxy.CountryRefused", dayOverview);
+                }
+            }
+
+            if (DateTime.UtcNow - _refusedSince >= TimeSpan.FromHours(1))
+            {
+                if ((_refused with { Country = 0 }).Total > 0)
+                {
+                    _logger.LogDebug("Refused {Count} internet connections in the last hour: {Detail}", _refused.Total, _refused.Describe());
+                    var (name, overview) = ActivityEntries.Refused(_refused);
+                    _activity.Log(name, "Necto.Proxy.ConnectionsRefused", overview);
+                }
+
+                _refused = default;
+                _refusedSince = DateTime.UtcNow;
+            }
+
+            if (VisitorService.Recording)
+            {
+                _store.RecordBlocked(blocked);
+                foreach (var visit in seen)
+                {
+                    var location = NetworkClassifier.ParseKey(visit.Ip) is { } ip ? _geo.Lookup(ip) : GeoLocation.Unknown;
+                    visit.CountryCode = location.CountryCode;
+                    visit.Country = location.Country;
+                }
+
+                _store.RecordSeen(seen);
+            }
+
+            _people.Poll();
+
+            var serverDue = _server.Location.CountryCode.Length > 0 ? _serverInterval : _serverRetry;
+            if (_geo.IsLoaded && ServerCountryNeeded() && DateTime.UtcNow - _lastServer > serverDue)
+            {
+                _lastServer = DateTime.UtcNow;
+                await _server.RefreshAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (DateTime.UtcNow - _lastPrune > _pruneInterval)
+            {
+                _people.Prune();
+
+                // The key ring adds a new key every 90 days, written in the clear. It is wrapped here too.
+                KeyRingProtection.Protect(StableSecretProtection.KeyDirectory(_paths, Plugin.SecretsName), _logger);
+
+                _lastPrune = DateTime.UtcNow;
+            }
+
+            _loop.Succeeded(() => _logger.LogInformation("Recording People history works again"));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The loop runs every minute, so a lasting fault warns once.
+            _loop.Failed(level => _logger.Log(level, ex, "Recording People history failed"));
+        }
+    }
+
+    private void Begin(CancellationToken stoppingToken)
     {
         // The proxy reads them too when it starts. Whichever comes first, saved bans hold from the first connection.
         _bans.Preload();
@@ -76,91 +175,6 @@ public sealed class VisitorHostedService : BackgroundService
 
         // The database loads in the background, so a slow or stalled download never holds up history.
         _ = Task.Run(() => EnsureLocationsAsync(stoppingToken), stoppingToken);
-
-        var lastPrune = DateTime.MinValue;
-        var refused = default(RefusalTotals);
-        var refusedSince = DateTime.UtcNow;
-        var countryDay = DateTime.Now.Date;
-        var lastServer = DateTime.MinValue;
-        using var timer = new PeriodicTimer(_pollInterval);
-        do
-        {
-            try
-            {
-                // Drained even when history is off, so the buffers never grow.
-                var blocked = _blocks.Drain();
-                var seen = _access.DrainSeen();
-                _bans.FlushActivity();
-
-                // Refusals are routine once rules are on, so the activity log gets one summary an hour, not one entry
-                // per connection, and the server log keeps it at debug level. Country rules refuse the most, so
-                // theirs come once a day, at the server's midnight.
-                refused += _blocks.TakeTotals();
-                if (DateTime.Now.Date != countryDay)
-                {
-                    countryDay = DateTime.Now.Date;
-                    var byCountry = _blocks.TakeCountryRefusals();
-                    if (byCountry.Values.Any(n => n > 0))
-                    {
-                        var (dayName, dayOverview) = ActivityEntries.RefusedByCountry(byCountry);
-                        _activity.Log(dayName, "Necto.Proxy.CountryRefused", dayOverview);
-                    }
-                }
-
-                if (DateTime.UtcNow - refusedSince >= TimeSpan.FromHours(1))
-                {
-                    if ((refused with { Country = 0 }).Total > 0)
-                    {
-                        _logger.LogDebug("Refused {Count} internet connections in the last hour: {Detail}", refused.Total, refused.Describe());
-                        var (name, overview) = ActivityEntries.Refused(refused);
-                        _activity.Log(name, "Necto.Proxy.ConnectionsRefused", overview);
-                    }
-
-                    refused = default;
-                    refusedSince = DateTime.UtcNow;
-                }
-
-                if (VisitorService.Recording)
-                {
-                    _store.RecordBlocked(blocked);
-                    foreach (var visit in seen)
-                    {
-                        var location = NetworkClassifier.ParseKey(visit.Ip) is { } ip ? _geo.Lookup(ip) : GeoLocation.Unknown;
-                        visit.CountryCode = location.CountryCode;
-                        visit.Country = location.Country;
-                    }
-
-                    _store.RecordSeen(seen);
-                }
-
-                _people.Poll();
-
-                var serverDue = _server.Location.CountryCode.Length > 0 ? _serverInterval : _serverRetry;
-                if (_geo.IsLoaded && ServerCountryNeeded() && DateTime.UtcNow - lastServer > serverDue)
-                {
-                    lastServer = DateTime.UtcNow;
-                    await _server.RefreshAsync(stoppingToken).ConfigureAwait(false);
-                }
-
-                if (DateTime.UtcNow - lastPrune > _pruneInterval)
-                {
-                    _people.Prune();
-
-                    // The key ring adds a new key every 90 days, written in the clear. It is wrapped here too.
-                    KeyRingProtection.Protect(StableSecretProtection.KeyDirectory(_paths, Plugin.SecretsName), _logger);
-
-                    lastPrune = DateTime.UtcNow;
-                }
-
-                _loop.Succeeded(() => _logger.LogInformation("Recording People history works again"));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // The loop runs every minute, so a lasting fault warns once.
-                _loop.Failed(level => _logger.Log(level, ex, "Recording People history failed"));
-            }
-        }
-        while (await NextTick(timer, stoppingToken).ConfigureAwait(false));
     }
 
     // The server's own country only matters to the country rule, and finding it asks outside services.
@@ -177,18 +191,6 @@ public sealed class VisitorHostedService : BackgroundService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _locations.Failed(level => _logger.Log(level, ex, "Loading the location database failed"));
-        }
-    }
-
-    private static async Task<bool> NextTick(PeriodicTimer timer, CancellationToken stoppingToken)
-    {
-        try
-        {
-            return await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
         }
     }
 }

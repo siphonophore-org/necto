@@ -10,6 +10,7 @@ using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Siphonophore.Stolon;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.Necto.Services.Requests;
@@ -23,7 +24,7 @@ namespace Jellyfin.Plugin.Necto.Services.Requests;
 /// catches anything added or removed while the server was off.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton, ServiceType = typeof(IHostedService))]
-public sealed class FulfillmentWatcher : IHostedService, IDisposable
+public sealed class FulfillmentWatcher : StolonWorker
 {
     private static readonly TimeSpan _settle = TimeSpan.FromSeconds(15);
 
@@ -36,11 +37,9 @@ public sealed class FulfillmentWatcher : IHostedService, IDisposable
 
     // Movies and shows that lost an item (themselves, or an episode or season), and when, waiting to be checked.
     private readonly ConcurrentDictionary<Guid, DateTime> _removed = new();
-    private readonly CancellationTokenSource _stopping = new();
     private readonly ILibraryManager _libraryManager;
     private readonly RequestService _requests;
     private readonly ILogger<FulfillmentWatcher> _logger;
-    private Task? _checking;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FulfillmentWatcher"/> class.
@@ -49,6 +48,7 @@ public sealed class FulfillmentWatcher : IHostedService, IDisposable
     /// <param name="requests">The request service.</param>
     /// <param name="logger">The logger.</param>
     public FulfillmentWatcher(ILibraryManager libraryManager, RequestService requests, ILogger<FulfillmentWatcher> logger)
+        : base(logger)
     {
         _libraryManager = libraryManager;
         _requests = requests;
@@ -56,34 +56,29 @@ public sealed class FulfillmentWatcher : IHostedService, IDisposable
     }
 
     /// <inheritdoc />
-    public Task StartAsync(CancellationToken cancellationToken)
+    protected override TimeSpan? Interval => _tick;
+
+    /// <inheritdoc />
+    public override Task StartAsync(CancellationToken cancellationToken)
     {
         _libraryManager.ItemAdded += OnItemChanged;
         _libraryManager.ItemUpdated += OnItemChanged;
         _libraryManager.ItemRemoved += OnItemRemoved;
-        _checking = CheckLoopAsync(_stopping.Token);
-        return Task.CompletedTask;
+        return base.StartAsync(cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task StopAsync(CancellationToken cancellationToken)
+    public override Task StopAsync(CancellationToken cancellationToken)
     {
         _libraryManager.ItemAdded -= OnItemChanged;
         _libraryManager.ItemUpdated -= OnItemChanged;
         _libraryManager.ItemRemoved -= OnItemRemoved;
-        await _stopping.CancelAsync().ConfigureAwait(false);
-        if (_checking is { } checking)
-        {
-            await checking.ConfigureAwait(false);
-        }
+        return base.StopAsync(cancellationToken);
     }
-
-    /// <inheritdoc />
-    public void Dispose() => _stopping.Dispose();
 
     private void OnItemChanged(object? sender, ItemChangeEventArgs e)
     {
-        if (e?.Item is null || !RequestService.Enabled || LibraryMatcher.Requestable(e.Item) is not { } item || _stopping.IsCancellationRequested)
+        if (e?.Item is null || !RequestService.Enabled || LibraryMatcher.Requestable(e.Item) is not { } item)
         {
             return;
         }
@@ -111,25 +106,17 @@ public sealed class FulfillmentWatcher : IHostedService, IDisposable
             Season season => season.SeriesId,
             _ => Guid.Empty
         };
-        if (id != Guid.Empty && !_stopping.IsCancellationRequested && RequestService.Enabled)
+        if (id != Guid.Empty && RequestService.Enabled)
         {
             _removed.TryAdd(id, DateTime.UtcNow);
         }
     }
 
-    private async Task CheckLoopAsync(CancellationToken cancellationToken)
+    /// <inheritdoc />
+    protected override Task RunOnceAsync(CancellationToken cancellationToken)
     {
-        using var timer = new PeriodicTimer(_tick);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
-            {
-                CheckSettled(DateTime.UtcNow - _settle, cancellationToken);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
+        CheckSettled(DateTime.UtcNow - _settle, cancellationToken);
+        return Task.CompletedTask;
     }
 
     // Checks every title that has waited out the settle time since it first changed or lost something.
