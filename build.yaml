@@ -2,7 +2,7 @@
 name: "Necto"
 guid: "a8b5ecb0-fc00-428b-85e8-74b85820166d"
 imageUrl: "https://raw.githubusercontent.com/siphonophore-org/siphonophore/main/brand/necto/catalog.svg"
-version: "12.4.2.2"
+version: "12.4.2.3"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Tools to keep your Jellyfin server reachable, secure and healthy."
@@ -19,7 +19,18 @@ artifacts:
 - "Certes.dll"
 - "BouncyCastle.Cryptography.dll"
 changelog:
+  changed:
+  - "Custom page stores are kept in a database, so saving a record costs the same however full its store is. Each store moves over the first time it is read, and its old file stays beside it with .imported added to its name. An earlier version of Necto does not see the moved records"
+  - "Turning Scripts on or off takes effect at once, and Scripts costs almost nothing while it is off"
   fixed:
-  - "Turning on Enable VPN could not download wireguard-go, because the release it came from was gone. Each Necto release now carries its own wireguard-go, and Necto downloads it from there, still only when VPN is turned on"
+  - "A full list of known devices was cleared, so every device looked new and set off its notifications and scripts again. Only the device away the longest is dropped"
+  - "A certificate authority that stopped answering left a certificate request hanging. The request ends as a failed attempt"
+  - "A new HTTPS connection could wait while certificates were read from disk. Connections keep using the loaded certificates meanwhile"
+  - "Visitors, bans, and request details could fail to load on a busy server, when a list changed while it was being sorted"
+  - "Matching requests against a library that changed during the read could miss a title"
+  - "Unusually large answers from Radarr, Sonarr, Lidarr, TMDb, and script commands were read whole into memory. Each has a limit"
+  - "A location database download kept running after Jellyfin began to stop. It ends with the server"
   developer:
-  - "wgsidecar is built, tested and attached by the release workflows, and the separate Release wgsidecar workflow is removed"
+  - "Uses Siphonophore.Stolon 12.4.39, whose limiters, worker, process runner, address checks, and SQLite connections replace local copies"
+  - "The notification log is saved in batches, 2 seconds after a change and when the server stops"
+  - "The build fails on calls that block a thread and on text formatted without a culture"
