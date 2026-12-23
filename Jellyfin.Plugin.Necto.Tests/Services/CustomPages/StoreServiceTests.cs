@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json.Nodes;
 using Jellyfin.Plugin.Necto.Configuration.CustomPages;
 using Jellyfin.Plugin.Necto.Services.CustomPages;
@@ -309,7 +310,7 @@ public class StoreServiceTests : IDisposable
         var store = Define();
         Create().Create(store, Data("a"), null, Alice);
 
-        Assert.True(File.Exists(Path.Combine(_dataPath, "necto", "pages", "stores", "downloads.json")));
+        Assert.True(File.Exists(Database));
     }
 
     [Fact]
@@ -346,18 +347,23 @@ public class StoreServiceTests : IDisposable
         Assert.Equal(StoreWriteResult.Ok, service.Create(store, Data("b"), null, Alice).Result);
     }
 
+    /// <summary>
+    /// A write the database refuses is reported as failed and keeps nothing.
+    /// True: a page is told its record was not kept.
+    /// False: a record would show until the next restart and then be gone.
+    /// </summary>
     [Fact]
-    public void FailedWrite_LeavesNoTempFile()
+    public void Create_DatabaseCannotOpen_FailsAndKeepsNothing()
     {
-        // A directory where the store file belongs makes the final move fail after the temp file is written.
+        // A folder where the database belongs.
         var store = Define();
-        var folder = Path.Combine(_dataPath, "necto", "pages", "stores");
-        Directory.CreateDirectory(Path.Combine(folder, "downloads.json"));
+        Directory.CreateDirectory(Database);
 
-        var (result, _) = Create().Create(store, Data("a"), null, Alice);
+        var service = Create();
+        var (result, _) = service.Create(store, Data("a"), null, Alice);
 
         Assert.Equal(StoreWriteResult.Failed, result);
-        Assert.Empty(Directory.GetFiles(folder, "*.tmp"));
+        Assert.Empty(service.Read(store, null));
     }
 
     [Fact]
@@ -745,17 +751,124 @@ public class StoreServiceTests : IDisposable
     private string StoreFile(string name = "downloads")
         => Path.Combine(_dataPath, "necto", "pages", "stores", name + ".json");
 
-    [Fact]
-    public void Persist_WritesCompactJson()
+    private string Database => Path.Combine(_dataPath, "necto", "pages", "stores.db");
+
+    private void WriteStoreFile(string json, string name = "downloads")
     {
-        // Every write rewrites the whole file, so indentation is pure overhead on each mutation.
+        Directory.CreateDirectory(Path.GetDirectoryName(StoreFile(name))!);
+        File.WriteAllText(StoreFile(name), json);
+    }
+
+    /// <summary>
+    /// A changed, a removed, and a cleared record are the same after a restart.
+    /// True: each change reaches the one row it is about.
+    /// False: a restart would bring back what a page changed or removed.
+    /// </summary>
+    [Fact]
+    public void Changes_AfterARestart_AreKept()
+    {
         var store = Define();
-        Create().Create(store, JsonNode.Parse("{\"nested\":{\"a\":[1,2]}}"), null, Alice);
+        var other = Define("other");
+        var service = Create();
+        var (_, kept) = service.Create(store, Data("a"), "first", Alice);
+        var (_, gone) = service.Create(store, Data("b"), null, Alice);
+        service.Create(other, Data("c"), null, Alice);
+        _clock.Advance(TimeSpan.FromMinutes(5));
 
-        var text = File.ReadAllText(StoreFile());
+        Assert.Equal(StoreWriteResult.Ok, service.Update(store, kept!.Id, Data("changed"), "second", null).Result);
+        Assert.True(service.Delete(store, gone!.Id, null));
+        Assert.Equal(1, service.Clear(other));
 
-        Assert.DoesNotContain("\n", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("  ", text, StringComparison.Ordinal);
+        var again = Create();
+        var record = Assert.Single(again.Read(store, null));
+        Assert.Equal("changed", record.Data!["url"]!.GetValue<string>());
+        Assert.Equal("second", record.Label);
+        Assert.Equal(kept.CreatedUtc, record.CreatedUtc);
+        Assert.Equal(DateTimeKind.Utc, record.CreatedUtc.Kind);
+        Assert.Equal(kept.CreatedUtc.AddMinutes(5), record.UpdatedUtc);
+        Assert.Equal(kept.UserId, record.UserId);
+        Assert.Empty(again.Read(other, null));
+    }
+
+    /// <summary>
+    /// A store kept as a JSON file is copied into the database once, and its file is kept beside, renamed.
+    /// True: an update keeps every record, and a removed one stays removed.
+    /// False: an update would lose a store, or bring back its old records at each start.
+    /// </summary>
+    [Fact]
+    public void Load_JsonFile_IsImportedOnceAndKept()
+    {
+        var store = Define();
+        const string Json = "[{\"Id\":\"a\",\"CreatedUtc\":\"2026-01-01T00:00:00Z\",\"Data\":{\"url\":\"a\"}},{\"Id\":\"b\",\"CreatedUtc\":\"2026-01-01T00:00:00Z\"}]";
+        WriteStoreFile(Json);
+
+        var service = Create();
+        Assert.Equal(2, service.Read(store, null).Count);
+        Assert.False(File.Exists(StoreFile()));
+        Assert.Equal(Json, File.ReadAllText(StoreFile() + StoreDatabase.ImportedSuffix));
+
+        // The file back under its own name, as when it could not be renamed, is not read again.
+        service.Delete(store, "a", null);
+        WriteStoreFile(Json);
+        Assert.Equal("b", Assert.Single(Create().Read(store, null)).Id);
+    }
+
+    /// <summary>
+    /// A record without an id, or with one another has, is imported under an id of its own.
+    /// True: a hand edited file is imported whole.
+    /// False: one bad entry would keep the whole store from being read.
+    /// </summary>
+    [Fact]
+    public void Load_JsonFileWithRepeatedIds_KeepsEveryRecord()
+    {
+        var store = Define();
+        WriteStoreFile("[{\"Id\":\"a\",\"Label\":\"1\"},{\"Id\":\"a\",\"Label\":\"2\"},{\"Label\":\"3\"}]");
+
+        var records = Create().Read(store, null);
+
+        Assert.Equal(new[] { "1", "2", "3" }, records.Select(r => r.Label).Order());
+        Assert.Equal(3, records.Select(r => r.Id).Distinct().Count());
+        Assert.DoesNotContain(records, r => string.IsNullOrEmpty(r.Id));
+    }
+
+    /// <summary>
+    /// A store whose JSON file cannot be read refuses writes, and the others go on.
+    /// True: one damaged file costs its own store only, and is read once repaired.
+    /// False: every store would stop, or the damaged one would start empty.
+    /// </summary>
+    [Fact]
+    public void Load_UnreadableJsonFile_LeavesOtherStoresAlone()
+    {
+        var store = Define();
+        var other = Define("other");
+        WriteStoreFile("{ this is not json");
+        var service = Create();
+
+        Assert.Equal(StoreWriteResult.Failed, service.Create(store, Data("a"), null, Alice).Result);
+        Assert.Equal(StoreWriteResult.Ok, service.Create(other, Data("a"), null, Alice).Result);
+
+        WriteStoreFile("[{\"Id\":\"a\"}]");
+        Assert.Equal("a", Assert.Single(Create().Read(store, null)).Id);
+    }
+
+    /// <summary>
+    /// A damaged database is left as it is, and its stores answer as empty and refuse writes.
+    /// True: an administrator can still repair or restore the file.
+    /// False: the next write would replace everything pages collected.
+    /// </summary>
+    [Fact]
+    public void Load_DamagedDatabase_IsNotReplaced()
+    {
+        var store = Define();
+        var damaged = new string('x', 4096);
+        Directory.CreateDirectory(Path.GetDirectoryName(Database)!);
+        File.WriteAllText(Database, damaged);
+
+        var service = Create();
+
+        Assert.Empty(service.Read(store, null));
+        Assert.Equal(StoreWriteResult.Failed, service.Create(store, Data("a"), null, Alice).Result);
+        Assert.Equal(damaged, File.ReadAllText(Database));
     }
 
     [Fact]
@@ -785,16 +898,14 @@ public class StoreServiceTests : IDisposable
         Assert.Equal("legacy", records[0].Label);
         Assert.Equal("a", records[0].Data!["url"]!.GetValue<string>());
 
-        // The next write carries the legacy record over into the compact form.
         service.Create(store, Data("b"), null, Alice);
         Assert.Equal(2, Create().Read(store, null).Count);
-        Assert.DoesNotContain("\n", File.ReadAllText(StoreFile()), StringComparison.Ordinal);
     }
 
     // MARK: Total size budget
 
     // Writes a store file already holding just over the budget, so the budget can be exercised without
-    // making thousands of writes that each rewrite the whole file.
+    // making thousands of writes.
     private PageStore DefineNearlyFull(out string firstId)
     {
         var store = Define(max: PageStore.RecordCeiling);
@@ -824,13 +935,12 @@ public class StoreServiceTests : IDisposable
     {
         var store = DefineNearlyFull(out _);
         var service = Create();
-        var before = File.ReadAllBytes(StoreFile()).Length;
 
         var (result, record) = service.Create(store, Data("one more"), null, Alice);
 
         Assert.Equal(StoreWriteResult.OverBudget, result);
         Assert.Null(record);
-        Assert.Equal(before, File.ReadAllBytes(StoreFile()).Length);
+        Assert.DoesNotContain(Create().Read(store, null), r => r.Data?["url"] is not null);
     }
 
     [Fact]
@@ -935,6 +1045,7 @@ public class StoreServiceTests : IDisposable
         Assert.Throws<OperationCanceledException>(() => service.SweepAll(cancelled.Token));
 
         // Nothing was swept, so the expired record is still on disk for the next run.
-        Assert.Contains("\"a\"", File.ReadAllText(StoreFile()), StringComparison.Ordinal);
+        store.RetentionDays = 0;
+        Assert.Single(Create().Read(store, null));
     }
 }

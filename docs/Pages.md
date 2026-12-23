@@ -150,7 +150,9 @@ The sidecar shows how full the store is, and a notice when **Write** is **Anyone
 !!! warning "Scope All records lets every writer change every record"
     With **All records**, anyone who clears both tiers may change or delete any record, and **Writers edit own records** has no effect.
 
-Records live in `data/necto/pages/stores/{name}.json` under Jellyfin's data folder, not in the settings, so a settings backup does not hold them. **Remove** on a store asks first and keeps its file, and a store added with the same name finds its records again. A file that cannot be read is left alone, and the store answers as empty and refuses writes until the file is repaired or removed and Jellyfin restarts.
+Records live in the database `data/necto/pages/stores.db` under Jellyfin's data folder, not in the settings, so a settings backup does not hold them. **Remove** on a store asks first and keeps its records, and a store added with the same name finds them again. A database that cannot be read is left alone, and every store answers as empty and refuses writes until it is repaired or removed and Jellyfin restarts.
+
+A store kept as `data/necto/pages/stores/{name}.json` is copied into the database the first time it is read, and its file stays as `{name}.json.imported`. A file that cannot be read is left alone, and that store refuses writes until it is repaired or removed and Jellyfin restarts.
 
 | Answer | When |
 | :--- | :--- |

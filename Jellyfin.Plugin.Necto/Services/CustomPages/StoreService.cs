@@ -10,14 +10,14 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using Jellyfin.Plugin.Necto.Services.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.CustomPages;
-using Siphonophore.Stolon;
 using MediaBrowser.Common.Configuration;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.Necto.Services.CustomPages;
 
 /// <summary>
-/// Persists each store's records as one JSON file under Jellyfin's data directory.
+/// Keeps each store's records, bounds what pages may add to them, and applies their retention.
 /// </summary>
 /// <remarks>
 /// Records live in the data directory rather than beside the plugin configuration because they are
@@ -26,9 +26,9 @@ namespace Jellyfin.Plugin.Necto.Services.CustomPages;
 /// by a configuration backup the way pages and assets are, so treat a store as something to export
 /// rather than something a config restore will bring back.
 ///
-/// Every store gets its own gate and its own in memory copy of the records, so two stores never block
-/// each other and a submission burst against one does not re-read the file each time. Writes go to a
-/// temp file and are then moved into place, so a concurrent reader never sees half a file.
+/// Every store gets its own gate and its own in memory copy of the records, so two stores never block each other's
+/// reads and a submission burst reads the database once. Each change is written to <see cref="StoreDatabase"/> as
+/// the one row it touches before it counts.
 /// </remarks>
 public sealed class StoreService : IStoreService
 {
@@ -37,21 +37,13 @@ public sealed class StoreService : IStoreService
 
     /// <summary>
     /// The most payload one store may hold in total, measured the same way as <see cref="MaxRecordBytes"/>.
-    /// Every write rewrites the store's file, so this bounds what a single write costs as well as what
-    /// the store takes on disk, however high the record limit is set.
+    /// Every record is also held in memory, so this bounds what the store takes there as well as on disk, however high
+    /// the record limit is set.
     /// </summary>
     public const long MaxStoreBytes = 64L * 1024 * 1024;
 
     /// <summary>The longest label kept on a record, since it is shown to administrators in the activity log.</summary>
     public const int MaxLabelLength = 200;
-
-    // Files are written compact, since every write rewrites the whole store and indentation only adds
-    // to that. Reading does not care about whitespace, so files written indented by earlier versions
-    // still load and are simply rewritten compact on the next write.
-    private static readonly JsonSerializerOptions StoreJson = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
 
     // The cap is measured against compact JSON so it means the same thing as the request body limit the
     // controller applies. Measuring an indented form would reject payloads the body limit had already
@@ -63,7 +55,7 @@ public sealed class StoreService : IStoreService
     private readonly ILogger<StoreService> _logger;
     private readonly StoreActivity? _activity;
     private readonly TimeProvider _time;
-    private readonly string _root;
+    private readonly StoreDatabase _database;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="StoreService"/> class.
@@ -99,13 +91,9 @@ public sealed class StoreService : IStoreService
         _configuration = configuration;
         _activity = activity;
         _time = time ?? TimeProvider.System;
-        _root = Path.Combine(paths.DataPath, "necto", "pages", "stores");
+        var folder = Path.Combine(paths.DataPath, "necto", "pages");
+        _database = new StoreDatabase(Path.Combine(folder, "stores.db"), Path.Combine(folder, "stores"), logger);
     }
-
-    /// <summary>
-    /// Gets the folder that holds the store files.
-    /// </summary>
-    public string Root => _root;
 
     /// <inheritdoc />
     public PageStore? Find(string name)
@@ -205,13 +193,12 @@ public sealed class StoreService : IStoreService
                 Data = data?.DeepClone()
             };
 
-            state.Records.Add(record);
-            if (!Persist(state))
+            if (!Persist(state, d => d.Insert(state.Name, record)))
             {
-                state.Records.Remove(record);
                 return (StoreWriteResult.Failed, null);
             }
 
+            state.Records.Add(record);
             state.PayloadBytes += size;
 
             Notify(store, NoticeKind.Added, record.Label);
@@ -257,29 +244,27 @@ public sealed class StoreService : IStoreService
             // Only the payload and the update stamp move. The owner in particular is never reassigned,
             // so an administrator writing a status onto somebody's submission does not take it over and
             // strand the submitter's own view of it.
-            var previousData = record.Data;
-            var previousLabel = record.Label;
-            record.Data = data?.DeepClone();
+            var changed = record.Clone();
+            changed.Data = data?.DeepClone();
 
             // A caller that sends no label is updating the payload, not renaming the record, so the
             // name an administrator already saw in the activity log survives the write.
             var incoming = CleanLabel(label);
             if (incoming is not null)
             {
-                record.Label = incoming;
+                changed.Label = incoming;
             }
 
-            record.UpdatedUtc = _time.GetUtcNow().UtcDateTime;
+            changed.UpdatedUtc = _time.GetUtcNow().UtcDateTime;
 
-            if (!Persist(state))
+            if (!Persist(state, d => d.Update(state.Name, changed)))
             {
-                record.Data = previousData;
-                record.Label = previousLabel;
                 return (StoreWriteResult.Failed, null);
             }
 
+            state.Records[state.Records.IndexOf(record)] = changed;
             state.PayloadBytes += size - previousSize;
-            return (StoreWriteResult.Ok, record.Clone());
+            return (StoreWriteResult.Ok, changed.Clone());
         }
     }
 
@@ -304,13 +289,12 @@ public sealed class StoreService : IStoreService
                 return false;
             }
 
-            state.Records.Remove(record);
-            if (!Persist(state))
+            if (!Persist(state, d => d.Delete(state.Name, new[] { record.Id })))
             {
-                state.Records.Add(record);
                 return false;
             }
 
+            state.Records.Remove(record);
             state.PayloadBytes -= MeasureBytes(record.Data);
 
             // The label was supplied when the record was written, so a removal names the same thing the
@@ -335,18 +319,12 @@ public sealed class StoreService : IStoreService
         {
             Prepare(store, state);
             var removed = state.Records;
-            if (removed.Count == 0)
+            if (removed.Count == 0 || !Persist(state, d => d.Clear(state.Name)))
             {
                 return 0;
             }
 
             state.Records = new List<StoreRecord>();
-            if (!Persist(state))
-            {
-                state.Records = removed;
-                return 0;
-            }
-
             state.PayloadBytes = 0;
 
             // A clear is a removal like any other, so a store that announces removals announces this
@@ -452,9 +430,8 @@ public sealed class StoreService : IStoreService
         Sweep(store, state);
     }
 
-    // Removes expired records and persists when anything went. Returns how many were removed. A failed
-    // persist leaves the trimmed list in memory: the records are past their retention either way, and
-    // the next successful write commits the trim.
+    // Removes expired records, in memory and in the database. Returns how many were removed. When the database
+    // cannot be written, they are gone from memory all the same, and are removed again at the next start.
     private int Sweep(PageStore store, StoreState state)
     {
         if (store.RetentionDays <= 0 || state.Records.Count == 0)
@@ -463,16 +440,17 @@ public sealed class StoreService : IStoreService
         }
 
         var now = _time.GetUtcNow().UtcDateTime;
-        var removed = state.Records.RemoveAll(r => ExpiresAt(r.CreatedUtc, store.RetentionDays) <= now);
-        if (removed > 0)
+        var expired = state.Records.Where(r => ExpiresAt(r.CreatedUtc, store.RetentionDays) <= now).ToList();
+        if (expired.Count > 0)
         {
+            state.Records.RemoveAll(expired.ToHashSet().Contains);
             state.PayloadBytes = MeasureAll(state.Records);
-            Persist(state);
+            Persist(state, d => d.Delete(state.Name, expired.Select(r => r.Id)));
             _logger.LogDebug(
-                "Pages: removed {Count} expired records from store {Store}", removed, store.Name);
+                "Pages: removed {Count} expired records from store {Store}", expired.Count, store.Name);
         }
 
-        return removed;
+        return expired.Count;
     }
 
     // Which way a record moved, for the activity log notice.
@@ -568,7 +546,7 @@ public sealed class StoreService : IStoreService
         }
 
         var key = store.Name.ToLowerInvariant();
-        return _states.GetOrAdd(key, static (k, root) => new StoreState(Path.Combine(root, k + ".json")), _root);
+        return _states.GetOrAdd(key, static k => new StoreState(k));
     }
 
     private void EnsureLoaded(StoreState state)
@@ -580,23 +558,14 @@ public sealed class StoreService : IStoreService
 
         try
         {
-            if (File.Exists(state.File))
-            {
-                using var stream = File.OpenRead(state.File);
-                var loaded = JsonSerializer.Deserialize<List<StoreRecord>>(stream, StoreJson) ?? new List<StoreRecord>();
-
-                // A hand edited file can hold a bare null entry. It is skipped.
-                loaded.RemoveAll(static r => r is null);
-                state.Records = loaded;
-                state.PayloadBytes = MeasureAll(state.Records);
-            }
+            state.Records = _database.Load(state.Name);
+            state.PayloadBytes = MeasureAll(state.Records);
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or NotSupportedException)
+        catch (Exception ex) when (ex is SqliteException or IOException or JsonException or UnauthorizedAccessException or NotSupportedException or FormatException)
         {
-            // Starting empty would silently discard the file on the next write, so refuse to load
-            // instead: the store answers as empty this run and the unreadable file is left untouched
-            // for an administrator to look at.
-            _logger.LogError(ex, "Pages: could not read the store at {File}. It will answer as empty and refuse writes until the file is repaired or removed and Jellyfin is restarted", state.File);
+            // Starting empty would put new records over ones nobody can see, so refuse to load instead: the store
+            // answers as empty this run and the unreadable file is left untouched for an administrator to look at.
+            _logger.LogError(ex, "Pages: could not read store {Store}. It will answer as empty and refuse writes until its file is repaired or removed and Jellyfin is restarted", state.Name);
             state.Records = new List<StoreRecord>();
             state.Readable = false;
         }
@@ -604,7 +573,7 @@ public sealed class StoreService : IStoreService
         state.Loaded = true;
     }
 
-    private bool Persist(StoreState state)
+    private bool Persist(StoreState state, Action<StoreDatabase> write)
     {
         if (!state.Readable)
         {
@@ -613,29 +582,28 @@ public sealed class StoreService : IStoreService
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(state.File)!);
-            AtomicFile.WriteAllBytes(state.File, JsonSerializer.SerializeToUtf8Bytes(state.Records, StoreJson), logger: _logger);
+            write(_database);
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
-            _logger.LogError(ex, "Pages: could not write the store at {File}", state.File);
+            _logger.LogError(ex, "Pages: could not write store {Store}", state.Name);
             return false;
         }
     }
 
-    // One store's gate, file path, and in memory records. Held for the process lifetime, keyed by the
-    // normalized store name, so renaming a store in configuration simply routes to a different file.
+    // One store's gate and in memory records. Held for the process lifetime, keyed by the normalized store name, so
+    // renaming a store in configuration simply routes to different rows.
     private sealed class StoreState
     {
-        public StoreState(string file)
+        public StoreState(string name)
         {
-            File = file;
+            Name = name;
         }
 
         public object Gate { get; } = new object();
 
-        public string File { get; }
+        public string Name { get; }
 
         public List<StoreRecord> Records { get; set; } = new();
 
@@ -645,8 +613,7 @@ public sealed class StoreService : IStoreService
         // checked without re-measuring every record on each write.
         public long PayloadBytes { get; set; }
 
-        // Cleared when the backing file exists but could not be parsed. Writing then would destroy
-        // whatever it holds, so every write is refused until the file is fixed or removed.
+        // Cleared when what is on disk exists but could not be read. Every write is refused until it is fixed or removed.
         public bool Readable { get; set; } = true;
     }
 }
