@@ -83,10 +83,11 @@ public sealed class RequestHarness : IDisposable
 
         _library = InterfaceStub.Of<ILibraryManager>(
             ("GetItemById", a => a[0] is Guid id ? Library.FirstOrDefault(i => i.Id == id) : null),
+            ("GetItemIds", _ => (Found ?? new List<BaseItem>()).Select(i => i.Id).ToList()),
             // Items read by id together, as a page's are. Any other query finds what Found holds, as the fake library
             // has no database to search.
             ("GetItemList", a => a[0] is InternalItemsQuery { ItemIds.Length: > 0 } query
-                ? Library.Where(i => query.ItemIds.Contains(i.Id)).ToList()
+                ? Library.Union(Found ?? new List<BaseItem>()).Where(i => query.ItemIds.Contains(i.Id)).ToList()
                 : Found ?? new List<BaseItem>()),
             ("GetCollectionFolders", a => a[0] is BaseItem item && LibraryOf.TryGetValue(item.Id, out var folder)
                 ? new List<Folder> { new() { Id = folder } }

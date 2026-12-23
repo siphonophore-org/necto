@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Threading;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
@@ -38,6 +39,7 @@ public class LibraryMatcherTests
     {
         _libraryManager = InterfaceStub.Of<ILibraryManager>(
             ("GetItemById", a => a[0] is Guid id ? _items.FirstOrDefault(i => i.Id == id) : null),
+            ("GetItemIds", _ => LibraryIds()),
             ("GetItemList", a => Answer((InternalItemsQuery)a[0]!)));
         BaseItem.LibraryManager = _libraryManager;
     }
@@ -294,6 +296,30 @@ public class LibraryMatcherTests
     }
 
     /// <summary>
+    /// A big library is read a page at a time, and every title of it is matched.
+    /// True: reading the library never holds all its items at once.
+    /// False: a big library would be loaded whole, or titles past the first page would show as missing.
+    /// </summary>
+    [Fact]
+    public async Task WarmIndex_BigLibrary_ReadsItInPages()
+    {
+        for (var i = 0; i < 1201; i++)
+        {
+            AddMovie("Movie " + i);
+        }
+
+        using var matcher = Matcher();
+        matcher.WarmIndex();
+        for (var i = 0; i < 300 && !matcher.Indexed; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.Equal(1201, matcher.IndexCount);
+        Assert.Equal(new[] { 500, 500, 201 }, _queries.Select(q => q.ItemIds.Length));
+    }
+
+    /// <summary>
     /// Disposing stops following the users and the library.
     /// True: nothing of the matcher runs on Jellyfin's events after the server stops it.
     /// False: its handlers would keep it alive and run after it stopped.
@@ -321,6 +347,7 @@ public class LibraryMatcherTests
         var (library, stub) = InterfaceStub.Create<ILibraryManager>();
         stub.AnswersEmpty = true;
         stub.Answer("GetItemById", a => a[0] is Guid id ? _items.FirstOrDefault(i => i.Id == id) : null);
+        stub.Answer("GetItemIds", _ => LibraryIds());
         stub.Answer("GetItemList", a => Answer((InternalItemsQuery)a[0]!));
         return (library, stub);
     }
@@ -346,10 +373,10 @@ public class LibraryMatcherTests
             return _favourites;
         }
 
-        // The whole library, as the matcher reads it into memory.
-        if (query.Recursive && kinds.Contains(BaseItemKind.MusicAlbum) && query.HasAnyProviderId is null && query.SearchTerm is null)
+        // A page of the library, as the matcher reads it into memory.
+        if (query.ItemIds.Length > 0)
         {
-            return _items.Where(i => i is Movie or Series or MusicAlbum).ToList();
+            return _items.Where(i => query.ItemIds.Contains(i.Id)).ToList();
         }
 
         if (query.OrderBy.Count == 0)
@@ -359,6 +386,8 @@ public class LibraryMatcherTests
 
         return kinds.Contains(BaseItemKind.Episode) ? _newestEpisodes : kinds.Contains(BaseItemKind.Movie) ? _newestMovies : new List<BaseItem>();
     }
+
+    private List<Guid> LibraryIds() => _items.Where(i => i is Movie or Series or MusicAlbum).Select(i => i.Id).ToList();
 
     private LibraryMatcher Matcher() => new(_libraryManager, InterfaceStub.Of<IUserDataManager>(), InterfaceStub.Of<IUserManager>());
 

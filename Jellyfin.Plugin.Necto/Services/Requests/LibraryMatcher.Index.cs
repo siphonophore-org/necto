@@ -23,6 +23,9 @@ public partial class LibraryMatcher
     private readonly Dictionary<Guid, IndexEntry> _index = new();
     private readonly Dictionary<string, HashSet<Guid>> _byKey = new(StringComparer.Ordinal);
 
+    // How many items are read from the database at a time.
+    private const int IndexPage = 500;
+
     // Removed while the library was being read, so the read doesn't bring them back.
     private readonly HashSet<Guid> _goneWhileReading = new();
 
@@ -192,13 +195,17 @@ public partial class LibraryMatcher
     {
         try
         {
-            var items = _libraryManager.GetItemList(new InternalItemsQuery
+            // Only the ids of the whole library are read at once, then its items a page at a time, so a big library is
+            // never in memory whole. Pages of ids stay the same however the library changes meanwhile.
+            var ids = _libraryManager.GetItemIds(new InternalItemsQuery
             {
                 IncludeItemTypes = new[] { BaseItemKind.Movie, BaseItemKind.Series, BaseItemKind.MusicArtist, BaseItemKind.MusicAlbum },
                 Recursive = true,
                 IsVirtualItem = false
             });
-            var read = items.Select(i => (i.Id, Type: KindOf(i), Item: i)).Where(i => i.Type is not null)
+            var read = ids.Chunk(IndexPage)
+                .SelectMany(page => _libraryManager.GetItemList(new InternalItemsQuery { ItemIds = page }))
+                .Select(i => (i.Id, Type: KindOf(i), Item: i)).Where(i => i.Type is not null)
                 .Select(i => (i.Id, Entry: new IndexEntry(Shape(i.Item), KeysOf(i.Item, i.Type!.Value)))).ToList();
             lock (_indexLock)
             {
