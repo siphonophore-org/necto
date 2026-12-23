@@ -19,7 +19,10 @@ public sealed class NotificationLogFileTests : IDisposable
     public void Sends_LastAcrossRestarts()
     {
         var path = Path.Combine(_folder, NotificationLog.FileName);
-        new NotificationLog(path, () => 30, null).Add(new NotificationLogEntry(DateTime.UtcNow, "e", "Title", "Admins", true, string.Empty));
+        using (var log = new NotificationLog(path, () => 30, null))
+        {
+            log.Add(new NotificationLogEntry(DateTime.UtcNow, "e", "Title", "Admins", true, string.Empty));
+        }
 
         var again = new NotificationLog(path, () => 30, null);
 
@@ -90,10 +93,14 @@ public sealed class NotificationLogFileTests : IDisposable
     {
         var path = Path.Combine(_folder, NotificationLog.FileName);
         var id = Guid.NewGuid();
-        new NotificationLog(path, () => 30, null).Add(new NotificationLogEntry(DateTime.UtcNow, "e", "Title", "Admins", true, string.Empty, false, NotificationSendStatus.Waiting, new[] { id }));
+        using (var log = new NotificationLog(path, () => 30, null))
+        {
+            log.Add(new NotificationLogEntry(DateTime.UtcNow, "e", "Title", "Admins", true, string.Empty, false, NotificationSendStatus.Waiting, new[] { id }));
+        }
 
         var again = new NotificationLog(path, () => 30, null);
         again.MarkShown(new System.Collections.Generic.HashSet<Guid> { id });
+        again.Flush();
 
         Assert.Equal(NotificationSendStatus.Sent, Assert.Single(new NotificationLog(path, () => 30, null).List(Array.Empty<NotifyHeldMessage>())).Status);
     }

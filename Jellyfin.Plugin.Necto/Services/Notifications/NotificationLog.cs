@@ -16,7 +16,7 @@ namespace Jellyfin.Plugin.Necto.Services.Notifications;
 /// <see cref="Capacity"/> sends are kept.
 /// </summary>
 [PluginService(ServiceLifetime.Singleton)]
-public sealed class NotificationLog
+public sealed class NotificationLog : IDisposable
 {
     /// <summary>The most entries kept, whatever their age.</summary>
     public const int Capacity = 5000;
@@ -25,6 +25,7 @@ public sealed class NotificationLog
     public const string FileName = "Jellyfin.Plugin.Necto.SendLog.json";
 
     private readonly JsonFileStore<List<NotificationLogEntry>>? _file;
+    private readonly DelayedSave? _saving;
     private readonly Func<int> _days;
     private readonly object _lock = new();
     private List<NotificationLogEntry>? _entries;
@@ -60,6 +61,7 @@ public sealed class NotificationLog
     {
         _file = path is null ? null : new JsonFileStore<List<NotificationLogEntry>>(path, logger);
         _days = days ?? throw new ArgumentNullException(nameof(days));
+        _saving = _file is null ? null : new DelayedSave(Save, logger);
     }
 
     /// <summary>
@@ -74,7 +76,7 @@ public sealed class NotificationLog
             var entries = Entries();
             entries.Insert(0, entry);
             Prune(entries);
-            _file?.Save(entries);
+            _saving?.Soon();
         }
     }
 
@@ -110,7 +112,7 @@ public sealed class NotificationLog
 
             if (changed)
             {
-                _file?.Save(entries);
+                _saving?.Soon();
             }
         }
     }
@@ -138,7 +140,7 @@ public sealed class NotificationLog
             var entries = Entries();
             if (Prune(entries))
             {
-                _file?.Save(entries);
+                _saving?.Soon();
             }
 
             return entries.ToList();
@@ -151,14 +153,38 @@ public sealed class NotificationLog
     /// <returns>How many were dropped.</returns>
     public int Clear()
     {
+        int count;
         lock (_lock)
         {
             var entries = Entries();
-            var count = entries.Count;
+            count = entries.Count;
             entries.Clear();
-            _file?.Save(entries);
-            return count;
+            _saving?.Soon();
         }
+
+        // Asked for by an administrator, so the file is empty by the time they are answered.
+        _saving?.Flush();
+        return count;
+    }
+
+    /// <summary>
+    /// Writes the entries that wait to be written now.
+    /// </summary>
+    public void Flush() => _saving?.Flush();
+
+    /// <inheritdoc />
+    public void Dispose() => _saving?.Dispose();
+
+    // Writes a copy, so a send never waits for the disk.
+    private void Save()
+    {
+        List<NotificationLogEntry> entries;
+        lock (_lock)
+        {
+            entries = Entries().ToList();
+        }
+
+        _file!.Save(entries);
     }
 
     // Says what became of a send now. A held message is waiting while it is in the store, and one that left it without
