@@ -4,6 +4,7 @@ using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Siphonophore.Stolon;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
@@ -706,95 +707,45 @@ public sealed class VisitorStore
         cmd.ExecuteNonQuery();
     }
 
+    // The first use brings the schema up to date. History is a convenience, not a record anyone depends on, so a file
+    // that is damaged or from a newer version is set aside and a new one started. Any other error, such as a locked or
+    // unreadable file, is passed on: the history in it is fine.
     private SqliteConnection Open()
     {
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        if (Volatile.Read(ref _ready))
         {
-            DataSource = _path,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Pooling = false
-        }.ToString());
-        try
-        {
-            connection.Open();
-            SetBusyTimeout(connection);
-            EnsureSchema(connection);
-            return connection;
-        }
-        catch
-        {
-            connection.Dispose();
-            throw;
-        }
-    }
-
-    private static void SetBusyTimeout(SqliteConnection connection)
-    {
-        using var pragma = connection.CreateCommand();
-        pragma.CommandText = "PRAGMA busy_timeout=5000;";
-        pragma.ExecuteNonQuery();
-    }
-
-    // Write-ahead logging is stored in the file, so it is set once, with the schema, rather than per connection.
-    private static SchemaAction OpenSchema(SqliteConnection connection)
-    {
-        using (var wal = connection.CreateCommand())
-        {
-            wal.CommandText = "PRAGMA journal_mode=WAL;";
-            wal.ExecuteNonQuery();
-        }
-
-        return DatabaseSchema.Open(connection, CurrentVersion, MinReaderVersion, CreateSchema, Migrate, transactional: true);
-    }
-
-    private readonly record struct Filter(int Limit, string Place)
-    {
-        public bool Local => string.Equals(Place, LocalPlace, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private void EnsureSchema(SqliteConnection connection)
-    {
-        if (_ready)
-        {
-            return;
+            return Connect();
         }
 
         lock (_schemaLock)
         {
             if (_ready)
             {
-                return;
+                return Connect();
             }
 
-            SchemaAction action;
-            try
-            {
-                action = OpenSchema(connection);
-            }
-            catch (SqliteException ex) when (ex.SqliteErrorCode is SqliteCorrupt or SqliteNotADatabase)
-            {
-                // Not a database at all, or damaged: treated like a failed migration. Any other error, such as
-                // a locked or unreadable file, is passed on: the history in it is fine and must not be set aside.
-                _logger.LogWarning(ex, "People history database is damaged");
-                action = SchemaAction.MigrationFailed;
-            }
-
-            if (action is SchemaAction.TooNew or SchemaAction.MigrationFailed)
-            {
-                // History is a convenience, not a record anyone depends on: set the file aside and start fresh.
-                _logger.LogWarning("People history database could not be used ({Action}); starting a new one", action);
-                connection.Close();
-                SqliteConnection.ClearAllPools();
-                DatabaseSchema.SetAside(_path, action == SchemaAction.TooNew ? "newer" : "corrupt", 2, _logger);
-                connection.Open();
-                SetBusyTimeout(connection);
-                if (OpenSchema(connection) is SchemaAction.TooNew or SchemaAction.MigrationFailed)
-                {
-                    throw new InvalidOperationException("A new People history database could not be created.");
-                }
-            }
-
-            _ready = true;
+            var connection = SqliteConnections.OpenOrReplace(
+                _path,
+                Connect,
+                c => DatabaseSchema.Open(c, CurrentVersion, MinReaderVersion, CreateSchema, Migrate, transactional: true),
+                ex => ex is SqliteException { SqliteErrorCode: SqliteCorrupt or SqliteNotADatabase },
+                keep: 2,
+                _logger);
+            Volatile.Write(ref _ready, true);
+            return connection;
         }
+    }
+
+    // Not pooled, so no connection holds the file open between uses.
+    private SqliteConnection Connect() => SqliteConnections.Open(new SqliteConnection(new SqliteConnectionStringBuilder
+    {
+        DataSource = _path,
+        Mode = SqliteOpenMode.ReadWriteCreate,
+        Pooling = false
+    }.ToString()));
+
+    private readonly record struct Filter(int Limit, string Place)
+    {
+        public bool Local => string.Equals(Place, LocalPlace, StringComparison.OrdinalIgnoreCase);
     }
 }

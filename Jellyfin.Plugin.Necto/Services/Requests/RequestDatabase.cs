@@ -38,6 +38,10 @@ public sealed partial class RequestDatabase : IDisposable
     // Version 4 renamed the Kind column, so older builds can't read it.
     private const int MinReaderSchemaVersion = 4;
 
+    // SQLite's codes for a damaged file and for one that is not a database.
+    private const int SqliteCorrupt = 11;
+    private const int SqliteNotADatabase = 26;
+
     // Genres kept as written, accents and all, so filtering by one can match its name in the stored list.
     private static readonly JsonSerializerOptions GenreJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -541,8 +545,7 @@ public sealed partial class RequestDatabase : IDisposable
         }
 
         // The pooled read connections are closed too, so nothing keeps the file open.
-        using var pooled = new SqliteConnection(_readConnectionString);
-        SqliteConnection.ClearPool(pooled);
+        ClearReadPool();
     }
 
     /// <summary>
@@ -586,54 +589,24 @@ public sealed partial class RequestDatabase : IDisposable
     private SqliteConnection Open()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-        for (var attempt = 0; ; attempt++)
-        {
+
+        // A damaged database, or one this build cannot use, is kept aside rather than overwritten, and a fresh one
+        // started. Any other failure leaves it closed, and the next use tries again.
+        return SqliteConnections.OpenOrReplace(
+            _path,
             // Built, not joined, so a data folder with a . In its path still opens.
-            var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _path, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString());
-            SchemaAction action;
-            try
-            {
-                connection.Open();
-                using (var pragma = connection.CreateCommand())
-                {
-                    pragma.CommandText = "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL;";
-                    pragma.ExecuteNonQuery();
-                }
-
-                action = DatabaseSchema.Open(
-                    connection,
-                    SchemaVersion,
-                    MinReaderSchemaVersion,
-                    c => Run(c, Schema),
-                    (c, from) => from < SchemaVersion && Migrate(c, from),
-                    transactional: true);
-            }
-            catch (SqliteException ex) when (attempt == 0 && ex.SqliteErrorCode is 11 or 26)
-            {
-                // SQLITE_CORRUPT or SQLITE_NOTADB: a damaged file is kept aside and a fresh one started.
-                _logger.LogError(ex, "The requests database at {Path} is damaged", _path);
-                connection.Dispose();
-                ClearReadPool();
-                DatabaseSchema.SetAside(_path, "corrupt", 3, _logger);
-                continue;
-            }
-            catch
-            {
-                // Anything else leaves the database closed. The next use tries again with a fresh connection.
-                connection.Dispose();
-                throw;
-            }
-
-            if (action is not (SchemaAction.TooNew or SchemaAction.MigrationFailed) || attempt > 0)
-            {
-                return connection;
-            }
-
-            // A database this build cannot use is kept aside rather than overwritten, and a fresh one started.
-            connection.Dispose();
-            ClearReadPool();
-            DatabaseSchema.SetAside(_path, action.ToString(), 3, _logger);
-        }
+            () => SqliteConnections.Open(new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _path, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString())),
+            connection => DatabaseSchema.Open(
+                connection,
+                SchemaVersion,
+                MinReaderSchemaVersion,
+                c => Run(c, Schema),
+                (c, from) => from < SchemaVersion && Migrate(c, from),
+                transactional: true),
+            ex => ex is SqliteException { SqliteErrorCode: SqliteCorrupt or SqliteNotADatabase },
+            keep: 3,
+            _logger,
+            ClearReadPool);
     }
 
     // Each schema version adds a step here, run in order from the stored version.
