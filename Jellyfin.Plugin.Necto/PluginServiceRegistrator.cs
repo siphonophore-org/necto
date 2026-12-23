@@ -5,6 +5,7 @@ using Jellyfin.Plugin.Necto.Services;
 using Jellyfin.Plugin.Necto.Services.Scripts;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Siphonophore.Stolon;
 
@@ -33,6 +34,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         ScriptsServices.Register(serviceCollection);
         Services.Storage.StorageServices.Register(serviceCollection);
         Services.CustomPages.CustomPagesServices.Register(serviceCollection);
+        serviceCollection.Configure<MvcOptions>(options => options.Filters.AddService<Services.Security.SecurityFilter>());
         serviceCollection.AddBaseNotifier();
         Services.Ddns.DdnsServices.Register(serviceCollection);
         Services.Proxy.ProxyServices.Register(serviceCollection);

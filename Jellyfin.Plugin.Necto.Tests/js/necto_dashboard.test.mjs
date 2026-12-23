@@ -45,7 +45,7 @@ test('a card is drawn for each tool that is on, in sidebar order, and the map sh
     assert.deepEqual(dashboard.toolsOn({ Issues: { Enabled: true }, Proxy: { Enabled: true }, WireGuard: { Enabled: true } }),
         ['groups', 'issues', 'proxy', 'wireguard', 'notifications']);
     assert.deepEqual(dashboard.toolsOn(allToolsOn()),
-        ['groups', 'requests', 'issues', 'invites', 'proxy', 'ddns', 'wireguard', 'scripts', 'pages', 'storage', 'notifications']);
+        ['groups', 'requests', 'issues', 'invites', 'security', 'proxy', 'ddns', 'wireguard', 'scripts', 'pages', 'storage', 'notifications']);
     assert.equal(dashboard.showsMap({}), false);
     assert.equal(dashboard.showsMap({ Proxy: { Enabled: true } }), true);
     assert.equal(dashboard.showsMap({ WireGuard: { Enabled: true } }), true);
@@ -128,7 +128,7 @@ test('a card whose route could not be read says so and still opens its tool', as
     installPage({});
     var dashboard = await loadScript('necto_dashboard.js');
 
-    ['groups', 'requests', 'issues', 'invites', 'proxy', 'ddns', 'wireguard', 'scripts', 'storage', 'notifications'].forEach(function (key) {
+    ['groups', 'requests', 'issues', 'invites', 'security', 'proxy', 'ddns', 'wireguard', 'scripts', 'storage', 'notifications'].forEach(function (key) {
         var card = dashboard.cardFor(key, t, shared, {}, null, null, NOW);
         assert.equal(card.status, 'Error', key);
         assert.equal(card.statusColor, 'red', key);
@@ -392,7 +392,7 @@ test('the page draws a card per tool that is on and hides the map and share card
     });
 
     var titles = texts(opened.view, '#dashboardCards .stolon-status-card-title');
-    assert.deepEqual(titles, ['Groups', 'Requests', 'Invites', 'DDNS', 'Scripts', 'Pages', 'Storage', 'Notifications']);
+    assert.deepEqual(titles, ['Groups', 'Requests', 'Invites', 'Security', 'DDNS', 'Scripts', 'Pages', 'Storage', 'Notifications']);
     assert.ok(opened.view.querySelector('#dashboardMap').classList.contains('stolon-hidden'));
     assert.ok(opened.view.querySelector('#dashboardShare').classList.contains('stolon-hidden'));
     var urls = opened.page.requests.map(function (r) { return r.url; });

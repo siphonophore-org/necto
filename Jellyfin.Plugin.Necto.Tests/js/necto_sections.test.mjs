@@ -11,7 +11,7 @@ globalThis.clearTimeout = function () {};
 globalThis.setInterval = function () { return 1; };
 globalThis.clearInterval = function () {};
 
-var TOOLS = ['Groups', 'Notifications', 'Requests', 'Issues', 'Invites', 'Proxy', 'DDNS', 'VPN', 'Scripts', 'Pages', 'Storage'];
+var TOOLS = ['Groups', 'Notifications', 'Requests', 'Issues', 'Invites', 'Security', 'Proxy', 'DDNS', 'VPN', 'Scripts', 'Pages', 'Storage'];
 var FAMILY = '11111111-2222-3333-4444-555555555555';
 
 // openTool
@@ -53,7 +53,8 @@ test('Settings draws a collapsible section per tool, with the Groups section fil
     var opened = await openTool('settings', { config: { Groups: [{ Id: FAMILY, Name: 'Family' }], GroupSettings: { NewUserGroupId: FAMILY } } });
 
     var titles = texts(opened.view, '.stolon-collapsible-title');
-    assert.deepEqual(titles.filter(function (t) { return TOOLS.indexOf(t) >= 0; }), TOOLS);
+    // The VPN has a part named Security as well, so each name counts where it comes first.
+    assert.deepEqual(titles.filter(function (t, i) { return TOOLS.indexOf(t) >= 0 && titles.indexOf(t) === i; }), TOOLS);
     assert.deepEqual(texts(opened.view, '[data-group]'), ['System', 'Services']);
     assert.deepEqual(texts(opened.view, '[data-group-help]'), ['Sets what applies across Necto, whatever the tool.', 'Sets how each tool works, while groups set who may use it.']);
     var order = Array.prototype.map.call(opened.view.querySelector('#settingsSections').children, function (n) { return n.getAttribute('data-group') || n.getAttribute('data-tool') || ''; }).filter(Boolean);
@@ -99,10 +100,10 @@ test('the Groups section of Settings saves its own fields into the config', asyn
     assert.equal(config.Other, 'kept');
 });
 
-test('Troubleshooting draws a section per tool, Groups with its repairs', async function () {
+test('Troubleshooting draws a section per tool with something to repair, Groups with its repairs', async function () {
     var opened = await openTool('troubleshooting', { answers: { 'GET Groups/ResetCodes': { Enabled: false, Codes: [] } } });
 
-    assert.deepEqual(texts(opened.view, '.stolon-collapsible-title').filter(function (t) { return TOOLS.indexOf(t) >= 0; }), TOOLS);
+    assert.deepEqual(texts(opened.view, '.stolon-collapsible-title').filter(function (t) { return TOOLS.indexOf(t) >= 0; }), TOOLS.filter(function (t) { return t !== 'Security'; }));
     var groups = opened.section('groups');
     assert.deepEqual(texts(groups, '.stolon-subsection-title'), ['Scheduled tasks', 'Repairs']);
     assert.deepEqual(texts(groups, '[data-action]'), ['Run now', 'Run now', 'Apply', 'Apply']);

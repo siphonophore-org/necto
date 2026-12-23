@@ -36,7 +36,7 @@ export function iconMatches(query) {
 }
 
 // addressChoices
-// Lists the addresses the Address field offers: the Requests and Invites user pages, and each page of Pages. They are
+// Lists the addresses the Address field offers: the Requests, Invites, and Security user pages, and each page of Pages. They are
 // written from the web client's own address, /web/, so they work under a base path too.
 //
 // Inputs
@@ -48,7 +48,8 @@ export function iconMatches(query) {
 export function addressChoices(t, pages) {
     var list = [
         { value: '../requests/', label: t.tr('MenuLinksOptionRequests') },
-        { value: '../invites/', label: t.tr('MenuLinksOptionInvites') }
+        { value: '../invites/', label: t.tr('MenuLinksOptionInvites') },
+        { value: '../security/', label: t.tr('MenuLinksOptionSecurity') }
     ];
     (Array.isArray(pages) ? pages : []).forEach(function (p) {
         var slug = p && (p.Slug || p.slug);

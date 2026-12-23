@@ -32,7 +32,7 @@ public class NectoEventCatalogTests
 
     /// <summary>
     /// Every tool's events class lists its events in the one shape the catalog reads, and the catalog holds them all.
-    /// True: Requests, Issues, Storage, Pages, Proxy, DDNS, WireGuard, Scripts, Invites, and Notifications
+    /// True: Requests, Issues, Storage, Pages, Proxy, DDNS, WireGuard, Scripts, Invites, Security, and Notifications
     /// events each show in the channel and group pickers.
     /// False: a tool whose list had another shape would be left out of every picker, and its users would get nothing.
     /// </summary>
@@ -47,7 +47,7 @@ public class NectoEventCatalogTests
             .ToList();
 
         Assert.Equal(
-            new[] { "CustomPageEvents", "DdnsEvents", "InvitesEvents", "IssueEvents", "NotificationsEvents", "ProxyEvents", "RequestEvents", "ScriptsEvents", "StorageEvents", "WireGuardEvents" },
+            new[] { "CustomPageEvents", "DdnsEvents", "InvitesEvents", "IssueEvents", "NotificationsEvents", "ProxyEvents", "RequestEvents", "ScriptsEvents", "SecurityEvents", "StorageEvents", "WireGuardEvents" },
             lists.Select(x => x.Type.Name).OrderBy(n => n, StringComparer.Ordinal));
         Assert.All(lists, x => Assert.Equal(typeof(IReadOnlyList<NectoEventInfo>), x.All!.PropertyType));
         Assert.All(lists.SelectMany(x => (IReadOnlyList<NectoEventInfo>)x.All!.GetValue(null)!), e => Assert.Contains(e.Key, keys));

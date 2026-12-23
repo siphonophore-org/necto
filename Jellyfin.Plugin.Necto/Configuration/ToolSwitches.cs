@@ -20,6 +20,9 @@ public static class ToolSwitches
     /// <summary>The Invites tool's key.</summary>
     public const string Invites = "invites";
 
+    /// <summary>The Security tool's key.</summary>
+    public const string Security = "security";
+
     /// <summary>The Proxy tool's key.</summary>
     public const string Proxy = "proxy";
 
@@ -47,6 +50,7 @@ public static class ToolSwitches
         new(Requests, nameof(PluginConfiguration.Requests), c => c.Requests?.Enabled == true),
         new(Issues, nameof(PluginConfiguration.Issues), c => c.Issues?.Enabled == true),
         new(Invites, nameof(PluginConfiguration.InviteSettings), c => c.InviteSettings?.Enabled == true),
+        new(Security, nameof(PluginConfiguration.Security), c => c.Security?.Enabled == true),
         new(Proxy, nameof(PluginConfiguration.Proxy), c => c.Proxy?.Enabled == true),
         new(Ddns, nameof(PluginConfiguration.Ddns), c => c.Ddns?.Enabled == true),
         new(WireGuard, nameof(PluginConfiguration.WireGuard), c => c.WireGuard?.Enabled == true),

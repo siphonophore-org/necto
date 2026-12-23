@@ -235,10 +235,15 @@ export function groupItems(groups, users, shared) {
     });
 }
 
+// APPROVERS
+// Who approves a new device, by the names the server keeps, with the string key of each. None asks no one.
+var APPROVERS = ['None', 'User', 'Admin'];
+var APPROVER_KEYS = ['None', 'LabelUser', 'LabelAdministrator'];
+
 // sectionSpecs
 // Describes the permission sections of the editor after Account rules, one per tool, in sidebar order. Each field
-// names its path in the group's permissions. A field with reveals shows them while it is on, and fallback is its
-// value while the group has none. grants names the paths that give the tool to members, which color the tile. A field
+// names its path in the group's permissions. A field with reveals shows them while it is on, or for a choice while it is
+// not its first one, and fallback is its value while the group has none. grants names the paths that give the tool to members, which color the tile. A field
 // with server applies to one type of request and shows only while a server for it, Radarr, Sonarr or Lidarr, is set up.
 //
 // Output
@@ -281,6 +286,13 @@ export function sectionSpecs() {
             key: 'invites', title: 'TabInvites', icon: 'mail', grants: ['Invites.MayCreate'], fields: [
                 { path: 'Invites.MayCreate', kind: 'check', label: 'LabelMayCreateInvites', reveals: [
                     { path: 'Invites.MaxInvites', kind: 'number', label: 'LabelMaxInvites', help: 'MaxInvitesHelp', min: 0 }
+                ] }
+            ]
+        },
+        {
+            key: 'security', title: 'TabSecurity', icon: 'lock', grants: ['Security.SignIn'], fields: [
+                { path: 'Security.SignIn', kind: 'select', label: 'SecurityLabelSignIn', help: 'SecurityHelpSignIn', names: APPROVERS, options: APPROVER_KEYS, reveals: [
+                    { path: 'Security.QuickConnect', kind: 'select', label: 'SecurityLabelQuickConnect', help: 'SecurityHelpQuickConnect', names: APPROVERS, options: APPROVER_KEYS }
                 ] }
             ]
         },
@@ -361,14 +373,14 @@ export function accountSpecs() {
 //
 // Inputs
 // permissions [object]: The group's permissions.
-// paths [string[]]: The paths that give the tool, each a switch or a list.
+// paths [string[]]: The paths that give the tool, each a switch, a list, or a choice whose None gives nothing.
 //
 // Output
 // [boolean]: True when any switch is on or any list holds an entry.
 export function grantsAny(permissions, paths) {
     return (paths || []).some(function (path) {
         var value = getPath(permissions || {}, path);
-        return Array.isArray(value) ? value.length > 0 : !!value;
+        return Array.isArray(value) ? value.length > 0 : !!value && value !== 'None';
     });
 }
 
@@ -687,7 +699,7 @@ export function createGroupEditor(group, ctx) {
             var indent = h('div', { class: 'stolon-indent' });
             spec.reveals.forEach(function (child) { drawField(child, indent); });
             into.appendChild(indent);
-            var reflect = function () { indent.classList.toggle('stolon-hidden', !input.checked); };
+            var reflect = function () { indent.classList.toggle('stolon-hidden', spec.kind === 'select' ? input.value === spec.names[0] : !input.checked); };
             input.addEventListener('change', reflect);
             reflect();
         }
@@ -1154,6 +1166,7 @@ export function newGroup() {
         Permissions: {
             CustomPages: { AllPages: true, PageIds: [] },
             Invites: {},
+            Security: { SignIn: 'User', QuickConnect: 'None' },
             Notifications: { ByMethod: true, BrowserEventKeys: OWN_UPDATES.slice(), MessageEventKeys: OWN_UPDATES.slice() }
         }
     };

@@ -8,6 +8,7 @@ import { resultTag as recordTag } from './configurationpage?name=necto_ddns.js';
 import { statCards as requestCards } from './configurationpage?name=necto_requests.js';
 import { statCards as issueCards, stateOf as issueState } from './configurationpage?name=necto_issues.js';
 import { stateCards as inviteCards } from './configurationpage?name=necto_invites.js';
+import { statCards as securityCards } from './configurationpage?name=necto_security.js';
 import { stateTag as tunnelTag } from './configurationpage?name=necto_wireguard_common.js';
 import { sendCards } from './configurationpage?name=necto_notifications_sections.js';
 import { EVERYONE_ID, sameId } from './configurationpage?name=necto_groups.js';
@@ -56,7 +57,7 @@ var MAP_LAYERS = [
 // Notifications carry the event's key, such as Necto.proxy.banned, so the tool names are matched in any case.
 var TYPE_TOOLS = [
     ['necto.proxy', 'proxy'], ['necto.ddns', 'ddns'], ['necto.scripts', 'scripts'], ['necto.storage', 'storage'],
-    ['necto.pages', 'pages'], ['necto.invite', 'invites'], ['necto.notifications', 'notifications'],
+    ['necto.pages', 'pages'], ['necto.invite', 'invites'], ['necto.security', 'security'], ['necto.notifications', 'notifications'],
     ['necto.wireguard', 'wireguard'], ['necto.requests', 'requests'], ['necto.issues', 'issues'],
     ['requests.issue', 'issues'], ['requests', 'requests'], ['wireguard', 'wireguard'], ['storage', 'storage'],
     ['scripts', 'scripts'], ['necto.', 'groups']
@@ -298,6 +299,24 @@ export function invitesCard(t, invites) {
     card.valueLabel = t.tr('StateActive').toLowerCase();
     withBar(card, t, segments, 'DashboardEmptyInvites');
     return setState(card, t, active > 0 ? 'active' : 'idle');
+}
+
+// securityCard
+// Sums up Security: the approved devices as the number, and a part per state as the Security tool counts it.
+//
+// Inputs
+// t [object]: The strings.
+// stats [object]: What Security/Stats answered, by state name, or null when it could not be read.
+//
+// Output
+// [object]: The status card's options, with tool for the tool it opens.
+export function securityCard(t, stats) {
+    var card = toolCard('security');
+    if (!stats) return failedCard(t, card);
+    card.value = stats.Approved || 0;
+    card.valueLabel = t.tr('StateApproved').toLowerCase();
+    withBar(card, t, fromCountCards(securityCards(stats, t)), 'DashboardEmptyDevices');
+    return setState(card, t, stats.Waiting > 0 ? 'pending' : stats.Approved > 0 ? 'active' : 'idle');
 }
 
 // groupsCard
@@ -663,6 +682,7 @@ var CARD_READS = {
     requests: 'Requests/Stats',
     issues: 'Issues/Stats',
     invites: 'Invites/List',
+    security: 'Security/Stats',
     proxy: ['Proxy/Status', 'Proxy/Routes/All?skip=0&take=1000'],
     ddns: 'Ddns/Records',
     scripts: 'Scripts/History/Days',
@@ -712,6 +732,7 @@ function buildCard(key, t, shared, config, answer, map, now) {
         case 'requests': return requestsCard(t, answer);
         case 'issues': return issuesCard(t, answer);
         case 'invites': return invitesCard(t, answer);
+        case 'security': return securityCard(t, answer);
         case 'groups': return groupsCard(t, config, answer);
         case 'proxy': return proxyCard(t, shared, proxyAnswer(answer), now);
         case 'ddns': return ddnsCard(t, answer);

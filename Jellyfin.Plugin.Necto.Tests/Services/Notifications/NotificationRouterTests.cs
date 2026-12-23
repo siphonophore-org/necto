@@ -62,6 +62,22 @@ public class NotificationRouterTests
     }
 
     /// <summary>
+    /// A required event reaches its user in their browsers though no group gives it.
+    /// True: a member always hears about a sign-in only they can approve.
+    /// False: a group with the event off would lock its members out of new devices.
+    /// </summary>
+    [Fact]
+    public void Plan_RequiredEvent_ReachesItsUserWhateverTheGroupGives()
+    {
+        var asked = new NectoEvent(Jellyfin.Plugin.Necto.Services.Security.SecurityEvents.Requested, "New device sign-in", string.Empty) { UserId = Viewer, Required = true };
+
+        var sends = NotificationRouter.Plan(Config(), asked, Users());
+
+        Assert.Contains(sends, s => s.Target == NotificationTarget.UserBrowsers && s.Recipients.Contains(Viewer));
+        Assert.Empty(NotificationRouter.Plan(Config(), asked, Users(viewerDisabled: true)));
+    }
+
+    /// <summary>
     /// A disabled account gets nothing, even when its groups give the event.
     /// True: a disabled user is never notified.
     /// False: a disabled account would keep getting notifications.

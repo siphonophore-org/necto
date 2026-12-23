@@ -12,17 +12,17 @@ namespace Jellyfin.Plugin.Necto.Tests.Api;
 
 /// <summary>
 /// Every controller asks for an administrator, apart from the ones behind user pages. Pages decide access per
-/// route, and the request and issue pages sign every data call in and serve only their own files to anyone.
+/// route, and the request, issue, and security pages sign every data call in and serve only their own files to anyone.
 /// </summary>
 public class AuthorizationTests
 {
     private static readonly Type[] Controllers = typeof(Plugin).Assembly.GetTypes().Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract).ToArray();
 
     // The controller that serves custom pages to their visitors, which decides access per route.
-    private static readonly Type[] UserPageControllers = { typeof(CustomPagesController), typeof(Jellyfin.Plugin.Necto.Api.Requests.RequestsController), typeof(Jellyfin.Plugin.Necto.Api.Notifications.PushController), typeof(Jellyfin.Plugin.Necto.Api.Invites.MemberInvitesController) };
+    private static readonly Type[] UserPageControllers = { typeof(CustomPagesController), typeof(Jellyfin.Plugin.Necto.Api.Requests.RequestsController), typeof(Jellyfin.Plugin.Necto.Api.Security.SecurityController), typeof(Jellyfin.Plugin.Necto.Api.Notifications.PushController), typeof(Jellyfin.Plugin.Necto.Api.Invites.MemberInvitesController) };
 
-    // The controller behind the request and issue pages, which signed in users who are not administrators call.
-    private static readonly Type RequestPages = typeof(Jellyfin.Plugin.Necto.Api.Requests.RequestsController);
+    // The controllers behind the request, issue, and security pages, which signed in users who are not administrators call.
+    private static readonly Type[] AppPages = { typeof(Jellyfin.Plugin.Necto.Api.Requests.RequestsController), typeof(Jellyfin.Plugin.Necto.Api.Security.SecurityController) };
 
     // The custom page routes a visitor reaches before signing in. Each checks the page's or the store's own tier.
     private static readonly string[] OpenPageRoutes =
@@ -56,7 +56,7 @@ public class AuthorizationTests
     [Fact]
     public void OnlyPublicRoutes_AllowAnonymous()
     {
-        var open = Controllers.Where(c => c != RequestPages)
+        var open = Controllers.Except(AppPages)
             .SelectMany(c => c.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             .Where(m => m.GetCustomAttribute<AllowAnonymousAttribute>() is not null)
             .ToList();
@@ -74,6 +74,10 @@ public class AuthorizationTests
     private static MethodInfo?[] PublicInviteRoutes() => new[]
     {
         typeof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController).GetMethod(nameof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController.MemberInvites)),
+        typeof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController).GetMethod(nameof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController.WebManifest)),
+        typeof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController).GetMethod(nameof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController.ServiceWorker)),
+        typeof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController).GetMethod(nameof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController.PushWorker)),
+        typeof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController).GetMethod(nameof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController.AppIcon)),
         typeof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController).GetMethod(nameof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController.Signup)),
         typeof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController).GetMethod(nameof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController.Info)),
         typeof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController).GetMethod(nameof(Jellyfin.Plugin.Necto.Api.Invites.InvitesController.Redeem))
@@ -122,14 +126,14 @@ public class AuthorizationTests
     }
 
     /// <summary>
-    /// Every route of the request and issue pages signs the caller in, except the page's own files, which carry no data.
+    /// Every route of the request, issue, and security pages signs the caller in, except the page's own files, which carry no data.
     /// True: every call that reads or changes data needs a Jellyfin sign in.
     /// False: a route would hand out requests or issues to anyone.
     /// </summary>
     [Fact]
-    public void RequestPageRoutes_SignInEveryDataCall()
+    public void AppPageRoutes_SignInEveryDataCall()
     {
-        var actions = RequestPages.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+        var actions = AppPages.SelectMany(c => c.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             .Where(m => m.GetCustomAttributes<HttpMethodAttribute>().Any())
             .ToList();
         Assert.NotEmpty(actions);
@@ -138,13 +142,13 @@ public class AuthorizationTests
             var template = action.GetCustomAttributes<HttpMethodAttribute>().First().Template ?? string.Empty;
             if (action.GetCustomAttribute<AllowAnonymousAttribute>() is not null)
             {
-                // Anonymous routes are the page and its files under /requests and /issues, never an API route.
+                // Anonymous routes are the page and its files, never an API route.
                 Assert.False(template.StartsWith('/'), action.Name + " is an API route open to anyone.");
                 Assert.All(action.GetCustomAttributes<HttpMethodAttribute>(), a => Assert.Contains("GET", a.HttpMethods));
             }
             else
             {
-                Assert.True(action.GetCustomAttribute<AuthorizeAttribute>() is not null || RequestPages.GetCustomAttribute<AuthorizeAttribute>() is not null, action.Name);
+                Assert.True(action.GetCustomAttribute<AuthorizeAttribute>() is not null || action.DeclaringType!.GetCustomAttribute<AuthorizeAttribute>() is not null, action.Name);
             }
         }
     }

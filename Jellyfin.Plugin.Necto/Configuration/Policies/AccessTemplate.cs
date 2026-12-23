@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
+using System.Xml.Serialization;
 
 namespace Jellyfin.Plugin.Necto.Configuration.Policies;
 
@@ -175,14 +177,10 @@ public class AccessTemplate
     /// <summary>Gets or sets the explicitly enabled channel IDs , used while not every channel.</summary>
     public List<Guid> EnabledChannels { get; set; } = new();
 
-    /// <summary>Gets or sets a value indicating whether the group manages device access.</summary>
-    public bool ManageDeviceAccess { get; set; }
-
-    /// <summary>Gets or sets a value indicating whether members may access from all devices.</summary>
-    public bool EnableAllDevices { get; set; } = true;
-
-    /// <summary>Gets or sets the explicitly enabled device IDs , used while not every device.</summary>
-    public List<string> EnabledDevices { get; set; } = new();
+    /// <summary>Gets or sets a value indicating whether the group wrote a device list onto its members. It is read from a stored configuration only, until each member has every device again.</summary>
+    [XmlElement("ManageDeviceAccess")]
+    [JsonIgnore]
+    public bool WroteDevices { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the group manages the maximum allowed parental rating.</summary>
     public bool ManageMaxParentalRating { get; set; }
@@ -216,4 +214,8 @@ public class AccessTemplate
 
     /// <summary>Gets or sets the access schedule windows.</summary>
     public List<AccessScheduleEntry> AccessSchedules { get; set; } = new();
+
+    /// <summary>Tells the settings file whether to hold <see cref="WroteDevices"/>.</summary>
+    /// <returns><c>true</c> while members still need their devices back.</returns>
+    public bool ShouldSerializeWroteDevices() => WroteDevices;
 }

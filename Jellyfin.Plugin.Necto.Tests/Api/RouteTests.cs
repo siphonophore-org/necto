@@ -95,6 +95,10 @@ public sealed class RouteTests : IDisposable
     [InlineData(nameof(InvitesController.SetEnabled), "POST", "{id:guid}/Enabled", "administrator")]
     [InlineData(nameof(InvitesController.SetExpiry), "POST", "{id:guid}/Expiry", "administrator")]
     [InlineData(nameof(InvitesController.MemberInvites), "GET", "/invites", "anyone")]
+    [InlineData(nameof(InvitesController.WebManifest), "GET", "/invites/manifest.webmanifest", "anyone")]
+    [InlineData(nameof(InvitesController.ServiceWorker), "GET", "/invites/sw.js", "anyone")]
+    [InlineData(nameof(InvitesController.PushWorker), "GET", "/invites/push-worker.js", "anyone")]
+    [InlineData(nameof(InvitesController.AppIcon), "GET", "/invites/icons/{name}", "anyone")]
     [InlineData(nameof(InvitesController.Signup), "GET", "/invites/{token}", "anyone")]
     [InlineData(nameof(InvitesController.Info), "GET", "/invites/{token}/Info", "anyone")]
     [InlineData(nameof(InvitesController.Redeem), "POST", "/invites/{token}/Redeem", "anyone")]
@@ -148,6 +152,35 @@ public sealed class RouteTests : IDisposable
 
         controller.ControllerContext = new ControllerContext { HttpContext = context };
         return controller;
+    }
+
+    /// <summary>
+    /// The member's page installs as an app from its own folder, with its own icons, and its address ends in a slash.
+    /// True: a phone adds Invites to its Home Screen under its own icon.
+    /// False: the app would have no icon, or the page's own files would be read as invite links.
+    /// </summary>
+    [Fact]
+    public void MemberPage_InstallsAsAnApp()
+    {
+        var bare = Invites();
+        bare.Request.Path = "/invites";
+        var controller = Invites();
+        controller.Request.Path = "/invites/";
+
+        Assert.Equal("/invites/", Assert.IsType<RedirectResult>(bare.MemberInvites()).Url);
+        var html = Assert.IsType<ContentResult>(controller.MemberInvites()).Content!;
+        Assert.Contains("href=\"invites/manifest.webmanifest\"", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"invites/icons/invites-180.png\"", html, StringComparison.Ordinal);
+        var manifest = Assert.IsType<ContentResult>(Invites().WebManifest()).Content!;
+        Assert.Contains("Jellyfin Invites", manifest, StringComparison.Ordinal);
+        foreach (var size in new[] { "180", "192", "512", "maskable-512" })
+        {
+            Assert.IsType<FileStreamResult>(Invites().AppIcon("invites-" + size + ".png"));
+        }
+
+        Assert.Contains("icons/invites-maskable-512.png", manifest, StringComparison.Ordinal);
+        Assert.IsType<NotFoundResult>(Invites().AppIcon("security-192.png"));
+        Assert.Contains("necto-invites-v1", Assert.IsType<ContentResult>(Invites().ServiceWorker()).Content!, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -567,7 +567,7 @@ export default function (view) {
                 return [subline(r, t), requesterLine(r, t, shared.formatDate), progressLine(r, t)];
             },
             status: function (item) { return requestBadge(item.Request || {}, t); },
-            bulk: [{ verb: 'approve', text: t.tr('RequestsButtonApprove'), variant: 'primary' }, { verb: 'decline', text: t.tr('RequestsButtonReject') }, { verb: 'remove', text: t.tr('ButtonRemove'), variant: 'destructive' }],
+            bulk: [{ verb: 'approve', text: t.tr('ButtonApprove'), variant: 'primary' }, { verb: 'decline', text: t.tr('RequestsButtonReject') }, { verb: 'remove', text: t.tr('ButtonRemove'), variant: 'destructive' }],
             onBulk: function (verb) { bulk(verb); },
             onRowClick: function (item) { if (item.Request) showRequest(item.Request); },
             onReload: function () { markShown(); }
@@ -805,7 +805,7 @@ export default function (view) {
         var labels = {
             remove: ['ButtonRemove', 'stolon-destructive'],
             available: ['RequestsButtonMarkAvailable', 'stolon-secondary'], reject: ['RequestsButtonReject', 'stolon-secondary'],
-            edit: [noteOnly(r) ? 'RequestsButtonEditNote' : 'Edit', 'stolon-secondary'], approve: ['RequestsButtonApprove', 'stolon-primary'], retry: ['Retry', 'stolon-primary']
+            edit: [noteOnly(r) ? 'RequestsButtonEditNote' : 'Edit', 'stolon-secondary'], approve: ['ButtonApprove', 'stolon-primary'], retry: ['Retry', 'stolon-primary']
         };
         var run = {
             remove: function (close) { act(r, 'remove', close, null, status); },

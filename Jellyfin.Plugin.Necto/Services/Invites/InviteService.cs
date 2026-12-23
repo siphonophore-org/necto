@@ -15,6 +15,7 @@ using Jellyfin.Plugin.Necto.Services.Configuration;
 using Jellyfin.Plugin.Necto.Services.Groups;
 using Jellyfin.Plugin.Necto.Services.Notifications;
 using Jellyfin.Plugin.Necto.Services.Policies;
+using Jellyfin.Plugin.Necto.Services.Security;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Cryptography;
@@ -38,6 +39,7 @@ public sealed class InviteService : IDisposable
     private readonly ICryptoProvider _crypto;
     private readonly PasswordEnrollment _enrollment;
     private readonly PolicyTemplateService _templates;
+    private readonly DeviceKeeper _devices;
     private readonly ActivityLogger _activity;
     private readonly InviteActivity _summary;
     private readonly INotifier _notifier;
@@ -61,6 +63,7 @@ public sealed class InviteService : IDisposable
     /// <param name="crypto">Hashes and checks PINs.</param>
     /// <param name="enrollment">Moves a new account onto password rules.</param>
     /// <param name="templates">Writes a new account's group template.</param>
+    /// <param name="devices">Trusts a new account's first device while Security is on.</param>
     /// <param name="activity">Writes the activity log.</param>
     /// <param name="summary">Sums the wrong PIN entries.</param>
     /// <param name="notifier">Sends the invite events.</param>
@@ -74,6 +77,7 @@ public sealed class InviteService : IDisposable
         ICryptoProvider crypto,
         PasswordEnrollment enrollment,
         PolicyTemplateService templates,
+        DeviceKeeper devices,
         ActivityLogger activity,
         InviteActivity summary,
         INotifier notifier,
@@ -87,6 +91,7 @@ public sealed class InviteService : IDisposable
         _crypto = crypto ?? throw new ArgumentNullException(nameof(crypto));
         _enrollment = enrollment ?? throw new ArgumentNullException(nameof(enrollment));
         _templates = templates ?? throw new ArgumentNullException(nameof(templates));
+        _devices = devices ?? throw new ArgumentNullException(nameof(devices));
         _activity = activity ?? throw new ArgumentNullException(nameof(activity));
         _summary = summary ?? throw new ArgumentNullException(nameof(summary));
         _notifier = notifier ?? throw new ArgumentNullException(nameof(notifier));
@@ -933,14 +938,21 @@ public sealed class InviteService : IDisposable
         var keepDisabled = template is { Access.ManageIsDisabled: true, Access.IsDisabled: true };
         await WithUserRetryAsync(userId, async u =>
         {
-            var policy = _userManager.GetUserDto(u, string.Empty).Policy;
-            if (policy.IsAdministrator || policy.IsDisabled != keepDisabled)
+            await PolicyWrites.ChangeAsync(_userManager, u.Id, policy =>
             {
+                var changes = policy.IsAdministrator || policy.IsDisabled != keepDisabled;
                 policy.IsAdministrator = false;
                 policy.IsDisabled = keepDisabled;
-                await _userManager.UpdatePolicyAsync(u.Id, policy).ConfigureAwait(false);
-            }
+                return changes;
+            }).ConfigureAwait(false);
         }).ConfigureAwait(false);
+
+        // The invite is the approval, so the device the new member signs in on first needs no other.
+        if (_store.Read(c => ToolSwitches.IsOn(c, ToolSwitches.Security)))
+        {
+            _devices.TrustNext(userId);
+            await WithUserRetryAsync(userId, u => _devices.SyncAsync(u, CancellationToken.None)).ConfigureAwait(false);
+        }
     }
 
     private async Task RollBackAsync(Guid userId)

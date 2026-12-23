@@ -25,6 +25,9 @@ public sealed class EffectivePermissions
     /// <summary>Gets or sets the account rules that hold for the user. Administrators are held to none.</summary>
     public EffectiveAccounts Accounts { get; set; } = new();
 
+    /// <summary>Gets or sets who approves the user's new devices, while Security is on.</summary>
+    public SecurityPermissions Security { get; set; } = new();
+
     /// <summary>Gets or sets what the user may do in Requests.</summary>
     public RequestPermissions Requests { get; set; } = new();
 

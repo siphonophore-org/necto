@@ -39,7 +39,7 @@ public static class NotificationRouter
         {
             var people = UserRecipients(config, nectoEvent, users).Distinct().ToList();
             var permissions = people.ToDictionary(id => id, id => PermissionService.Resolve(config, id, users.First(u => u.Id == id).IsAdministrator));
-            var browsers = people.Where(id => permissions[id].GetsInBrowsers(nectoEvent.Key)).ToList();
+            var browsers = people.Where(id => nectoEvent.Required || permissions[id].GetsInBrowsers(nectoEvent.Key)).ToList();
             var apps = people.Where(id => permissions[id].GetsAsMessage(nectoEvent.Key)).ToList();
             if (settings.BrowserNotifications && browsers.Count > 0)
             {
@@ -117,7 +117,7 @@ public static class NotificationRouter
         ArgumentNullException.ThrowIfNull(nectoEvent);
         ArgumentNullException.ThrowIfNull(users);
         var info = NectoEventCatalog.Find(nectoEvent.Key);
-        if (info is not { ForUsers: true } || nectoEvent.UserId is not { } id || id == Guid.Empty)
+        if ((info is not { ForUsers: true } && !nectoEvent.Required) || nectoEvent.UserId is not { } id || id == Guid.Empty)
         {
             return null;
         }
@@ -129,6 +129,6 @@ public static class NotificationRouter
         }
 
         var permissions = PermissionService.Resolve(config, id, user.IsAdministrator);
-        return permissions.GetsInBrowsers(nectoEvent.Key) || permissions.GetsAsMessage(nectoEvent.Key) ? id : null;
+        return nectoEvent.Required || permissions.GetsInBrowsers(nectoEvent.Key) || permissions.GetsAsMessage(nectoEvent.Key) ? id : null;
     }
 }

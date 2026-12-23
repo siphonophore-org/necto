@@ -66,7 +66,7 @@ export {
     createSecretField, readNumber, readLines, WEB_SPINNER, webSelectOptions, webSettingsCheckbox,
     copyToClipboard, createSignIn, createUnauthorized, createErrorScreen, createNotFound, showScreen, BADGE_STATES, stopWebClientShell, webConfirm,
     openWebDialog, webEmptyState, badgeHtml, createMatrixGrid, createUserChip, createKeyValueEditor,
-    createFolderPicker
+    createFolderPicker, relativeText
 } from './configurationpage?name=necto_stolon.js';
 
 var PLUGIN_ID = 'a8b5ecb0-fc00-428b-85e8-74b85820166d';
@@ -197,6 +197,7 @@ export function nectoTools() {
         { key: 'requests', name: tabName('TabRequests', 'Requests'), icon: 'movie_filter', page: 'necto_requests', visibleWhen: switchOn('Requests') },
         { key: 'issues', name: tabName('TabIssues', 'Issues'), icon: 'report_problem', page: 'necto_issues', visibleWhen: switchOn('Issues') },
         { key: 'invites', name: tabName('TabInvites', 'Invites'), icon: 'mail', page: 'necto_invites', visibleWhen: switchOn('InviteSettings') },
+        { key: 'security', name: tabName('TabSecurity', 'Security'), icon: 'lock', page: 'necto_security', visibleWhen: switchOn('Security') },
         { key: 'proxy', name: tabName('TabProxy', 'Proxy'), icon: 'security', page: 'necto_proxy', visibleWhen: switchOn('Proxy') },
         { key: 'ddns', name: tabName('TabDdns', 'DDNS'), icon: 'dns', page: 'necto_ddns', visibleWhen: switchOn('Ddns') },
         { key: 'wireguard', name: tabName('TabWireGuard', 'VPN'), icon: 'vpn_lock', page: 'necto_wireguard', visibleWhen: switchOn('WireGuard') },
@@ -929,6 +930,16 @@ export function createToolTabs(host, options) {
     return tabs;
 }
 
+// isInstalled
+// Tells whether the page runs as an installed app rather than in a browser tab.
+//
+// Output
+// [boolean]: true for an app on the home screen or in its own window.
+export function isInstalled() {
+    return !!(globalThis.navigator && navigator.standalone === true)
+        || !!(globalThis.matchMedia && globalThis.matchMedia('(display-mode: standalone)').matches);
+}
+
 // browserNotificationsItem
 // Builds the user menu's Notifications item for a user page in the web client shell, as the request page has it. It
 // opens a form dialog with the browser notification checkbox, and shows only on a page the browser counts as secure,
@@ -937,10 +948,12 @@ export function createToolTabs(host, options) {
 // Inputs
 // t [object]: The page's translations.
 // request [function]: function(path, init) that sends to a route as the viewer, such as the session's request.
+// appWorker [string]: The page's own service worker, for a page a phone or desktop can install, or none. The installed
+//   app takes its notifications through it, since a phone ties them to the app's own worker.
 //
 // Output
 // [object[]]: The item for startWebClientShell's menuItems, or none off HTTPS.
-export function browserNotificationsItem(t, request) {
+export function browserNotificationsItem(t, request, appWorker) {
     if (!isSecurePage()) return [];
     return [{
         // Read when the shell draws the menu, so translations that load after the shell starts still apply.
@@ -949,6 +962,7 @@ export function browserNotificationsItem(t, request) {
         select: function () {
             // The one service worker Notifications serves, at the server's root, so a browser keeps one subscription
             // for every user page.
+            var own = appWorker && isInstalled();
             var toggle = createWebPushToggle({
                 look: 'settings',
                 id: 'chkBrowserNotifications',
@@ -956,7 +970,8 @@ export function browserNotificationsItem(t, request) {
                 keyUrl: 'Notifications/Push/Key',
                 subscribeUrl: 'Notifications/Push/Subscribe',
                 unsubscribeUrl: 'Notifications/Push/Unsubscribe',
-                workerUrl: 'Notifications/Push/Worker.js',
+                workerUrl: own ? appWorker : 'Notifications/Push/Worker.js',
+                scope: own ? new URL(appWorker.replace(/[^/]*$/, ''), document.baseURI).pathname : undefined,
                 request: request,
                 failedText: t.tr('NotificationsErrorPush')
             });

@@ -140,7 +140,7 @@ export var paths = { configDir: configDir, baseRoot: baseRoot };
 // [object]: The config.
 export function allToolsOn() {
     return {
-        Requests: { Enabled: true }, Issues: { Enabled: true }, InviteSettings: { Enabled: true }, Proxy: { Enabled: true },
+        Requests: { Enabled: true }, Issues: { Enabled: true }, InviteSettings: { Enabled: true }, Security: { Enabled: true }, Proxy: { Enabled: true },
         Ddns: { Enabled: true }, WireGuard: { Enabled: true }, Scripts: { Enabled: true }, CustomPages: { Enabled: true },
         Storage: { Enabled: true }
     };

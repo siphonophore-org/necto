@@ -33,6 +33,7 @@ public sealed class Plugin : PluginBase<Plugin, PluginConfiguration>
         "requests",
         "issues",
         "invites",
+        "security",
         "proxy",
         "ddns",
         "wireguard",
@@ -92,6 +93,8 @@ public sealed class Plugin : PluginBase<Plugin, PluginConfiguration>
         // DDNS and Proxy change only through their own routes, which encrypt credentials and check every change.
         incoming.Ddns = stored?.Ddns ?? new();
         incoming.Proxy = stored?.Proxy ?? new();
+
+        (incoming.Security ??= new()).Clamp();
 
         // Notifications changes only through its own route, which keeps every stored secret.
         incoming.Notifications = stored?.Notifications ?? new();
@@ -171,9 +174,9 @@ public sealed class Plugin : PluginBase<Plugin, PluginConfiguration>
             "necto_scripts_sections.js", "necto_scripts_common.js",
             "necto_storage_sections.js", "necto_pages_sections.js",
             "necto_notifications_sections.js", "necto_invites_sections.js", "necto_groups_templates.js",
-            "necto_invite_signup.js", "necto_invites_member.js", "necto_pages_loader.js",
+            "necto_invite_signup.js", "necto_invites_member.js", "necto_security_page.js", "necto_pages_loader.js",
             "necto_netfields.js", "necto_ddns_sections.js", "necto_proxy_sections.js",
-            "necto_requests_sections.js", "necto_menulinks_sections.js"
+            "necto_requests_sections.js", "necto_security_sections.js", "necto_menulinks_sections.js"
         })
         {
             yield return new PluginPageInfo { Name = name, EmbeddedResourcePath = $"{ns}.Web.{name}" };

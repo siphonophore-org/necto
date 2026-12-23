@@ -101,9 +101,6 @@ export function accessSpecs(t) {
             { key: 'LibraryAccess', type: 'library', label: t.tr('OptionEnableAccessToAllLibraries') },
             { key: 'ChannelAccess', type: 'channels', label: t.tr('OptionEnableAccessToAllChannels') }
         ] },
-        { key: 'device', icon: 'devices', title: t.tr('HeaderDeviceAccess'), rows: [
-            { key: 'DeviceAccess', type: 'devices', label: t.tr('OptionEnableAccessFromAllDevices') }
-        ] },
         { key: 'deletion', icon: 'delete_sweep', title: t.tr('GroupsTemplateMediaDeletion'), rows: [
             { key: 'EnableContentDeletion', type: 'deletion', label: t.tr('GroupsTemplateDeleteAll') }
         ] },
@@ -238,7 +235,6 @@ export function rowValue(part, row) {
     switch (row.type) {
         case 'library': value = { all: part.EnableAllFolders !== false, ids: (part.EnabledFolders || []).slice() }; break;
         case 'channels': value = { all: part.EnableAllChannels !== false, ids: (part.EnabledChannels || []).slice() }; break;
-        case 'devices': value = { all: part.EnableAllDevices !== false, ids: (part.EnabledDevices || []).slice() }; break;
         case 'deletion': value = { all: part.EnableContentDeletion === true, ids: (part.EnableContentDeletionFromFolders || []).slice() }; break;
         case 'rating': value = ratingValue(part.MaxParentalRating, part.MaxParentalSubRating); break;
         case 'bitrate': value = part.RemoteClientBitrateLimit > 0 ? part.RemoteClientBitrateLimit / 1000000 : 0; break;
@@ -322,7 +318,6 @@ export function setRowValue(part, row, entry) {
     switch (row.type) {
         case 'library': part.EnableAllFolders = !!v.all; part.EnabledFolders = v.all ? [] : (v.ids || []); break;
         case 'channels': part.EnableAllChannels = !!v.all; part.EnabledChannels = v.all ? [] : (v.ids || []); break;
-        case 'devices': part.EnableAllDevices = !!v.all; part.EnabledDevices = v.all ? [] : (v.ids || []); break;
         case 'deletion': part.EnableContentDeletion = !!v.all; part.EnableContentDeletionFromFolders = v.all ? [] : (v.ids || []); break;
         case 'rating': {
             var rating = parseRating(v);
@@ -338,7 +333,7 @@ export function setRowValue(part, row, entry) {
 }
 
 // loadSources
-// Reads the libraries, channels, devices, ratings, languages, cast receivers, and views the rows list.
+// Reads the libraries, channels, ratings, languages, cast receivers, and views the rows list.
 //
 // Inputs
 // shared [object]: The Necto helper bag.
@@ -360,20 +355,19 @@ export function loadSources(shared) {
             });
         }),
         safe(function () { return api.getJSON(api.getUrl('Channels')).then(items); }),
-        safe(function () { return shared.request('Devices').then(items); }),
         safe(function () { return api.getParentalRatings(); }),
         safe(function () { return api.getCultures(); }),
         safe(function () { return api.getServerConfiguration().then(function (c) { return (c && c.CastReceiverApplications) || []; }); }),
         safe(function () { return api.getJSON(api.getUrl('Users/' + me() + '/Views', { includeHidden: true })).then(items); }),
         safe(function () { return api.getJSON(api.getUrl('Users/' + me() + '/GroupingOptions')).then(items); })
     ]).then(function (r) {
-        return { libraries: r[0], channels: r[1], devices: r[2], ratings: r[3], cultures: r[4], casts: r[5], views: r[6], groupable: r[7] };
+        return { libraries: r[0], channels: r[1], ratings: r[2], cultures: r[3], casts: r[4], views: r[5], groupable: r[6] };
     });
 }
 
 // SELF_LABELED
 // The row types whose field carries the row's label beside its checkbox, so the row draws no label over it.
-var SELF_LABELED = { bool: true, library: true, channels: true, devices: true, deletion: true };
+var SELF_LABELED = { bool: true, library: true, channels: true, deletion: true };
 
 // setByGroupBadge
 // Names how many rows of a section the group sets, for the section's header.
@@ -590,10 +584,10 @@ export function drawTemplateSections(section, draft, ctx, readers, handles) {
     }
 
     // allOrSome
-    // Builds a field of an All checkbox over a list of libraries, channels, or devices, shown while All is off.
+    // Builds a field of an All checkbox over a list of libraries or channels, shown while All is off.
     function allOrSome(row, value, sources) {
-        var list = row.type === 'channels' ? sources.channels : row.type === 'devices' ? sources.devices : sources.libraries;
-        var idKey = row.type === 'devices' ? 'Id' : row.type === 'channels' ? 'Id' : 'ItemId';
+        var list = row.type === 'channels' ? sources.channels : sources.libraries;
+        var idKey = row.type === 'channels' ? 'Id' : 'ItemId';
         var box = h('input', { type: 'checkbox', is: 'emby-checkbox' });
         box.checked = !!value.all;
         var picks = nectoModule.createCheckboxList({

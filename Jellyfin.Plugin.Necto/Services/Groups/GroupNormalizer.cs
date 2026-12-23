@@ -143,6 +143,7 @@ public static class GroupNormalizer
         }
 
         p.Requests ??= new RequestPermissions();
+        p.Security ??= new SecurityPermissions();
         p.Issues ??= new IssuePermissions();
         p.Invites ??= new InvitePermissions();
         p.WireGuard ??= new WireGuardPermissions();

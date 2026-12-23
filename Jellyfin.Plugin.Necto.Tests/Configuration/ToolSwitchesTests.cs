@@ -24,7 +24,7 @@ public class ToolSwitchesTests
     {
         var keys = ToolSwitches.All.Select(t => t.Key).ToList();
 
-        Assert.Equal(new[] { "requests", "issues", "invites", "proxy", "ddns", "wireguard", "scripts", "pages", "storage" }, keys);
+        Assert.Equal(new[] { "requests", "issues", "invites", "security", "proxy", "ddns", "wireguard", "scripts", "pages", "storage" }, keys);
         var sidebar = Plugin.ToolKeys.Where(keys.Contains).ToList();
         Assert.Equal(keys, sidebar);
         foreach (var always in new[] { "dashboard", "groups", "notifications", "settings", "troubleshooting" })

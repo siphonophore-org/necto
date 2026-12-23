@@ -77,17 +77,27 @@ public sealed class PolicyTemplateService
         }
 
         var dto = _userManager.GetUserDto(user, string.Empty);
-        var policy = dto.Policy;
-        var wasDisabled = policy.IsDisabled;
-        template.Access.ApplyTo(policy, user.Id);
-        policy.IsAdministrator = false;
-        if (template.Access.ManageIsDisabled && !template.Access.IsDisabled && HeldByAccountRules(dto, accounts, _time.GetUtcNow().UtcDateTime))
+        var newlyDisabled = false;
+        await PolicyWrites.ChangeAsync(_userManager, user.Id, policy =>
         {
-            policy.IsDisabled = true;
-        }
+            // Read again here, since the user may have become an administrator meanwhile.
+            if (policy.IsAdministrator)
+            {
+                return false;
+            }
 
-        await _userManager.UpdatePolicyAsync(user.Id, policy).ConfigureAwait(false);
-        if (!wasDisabled && policy.IsDisabled)
+            var wasDisabled = policy.IsDisabled;
+            template.Access.ApplyTo(policy, user.Id);
+            policy.IsAdministrator = false;
+            if (template.Access.ManageIsDisabled && !template.Access.IsDisabled && HeldByAccountRules(dto, accounts, _time.GetUtcNow().UtcDateTime))
+            {
+                policy.IsDisabled = true;
+            }
+
+            newlyDisabled = !wasDisabled && policy.IsDisabled;
+            return true;
+        }).ConfigureAwait(false);
+        if (newlyDisabled)
         {
             await _sessions.RevokeUserTokens(user.Id, null).ConfigureAwait(false);
             _logger.LogInformation("Signed disabled user {UserId} out of every device", user.Id);

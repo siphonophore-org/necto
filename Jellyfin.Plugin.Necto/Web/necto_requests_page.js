@@ -954,7 +954,7 @@ import * as S from '../web/configurationpage?name=necto_stolon.js';
         var buttons = [];
         if (req && me.IsAdministrator && (req.Status === 'Pending' || req.Status === 'Failed')) {
             var retry = req.Status === 'Failed';
-            buttons.push({ action: 'approve', key: key, icon: retry ? 'refresh' : 'thumb_up', title: retry ? WC.tr('Retry', 'Retry') : str('RequestsButtonApprove'), label: str(retry ? 'RequestsLabelRetryTitle' : 'RequestsLabelApproveTitle', named) },
+            buttons.push({ action: 'approve', key: key, icon: retry ? 'refresh' : 'thumb_up', title: retry ? WC.tr('Retry', 'Retry') : str('ButtonApprove'), label: str(retry ? 'RequestsLabelRetryTitle' : 'TitleApproveName', named) },
                 { action: 'decline', key: key, icon: 'thumb_down', title: str('RequestsButtonReject'), label: str('RequestsLabelRejectTitle', named) });
         }
         if (req && req.UserId === me.UserId && droppedByArr(req)) buttons.push({ action: 'cancel', key: key, icon: 'delete_sweep', title: WC.tr('ButtonRemove', 'Remove'), label: str('TitleRemoveName', named) });
@@ -2190,7 +2190,7 @@ import * as S from '../web/configurationpage?name=necto_stolon.js';
         var by = admin && reporters.length ? str('IssuesReportedBy', reporters.map(function (r) { return who(r.UserId, r.UserName); }).join(', ')) : '';
         // A decision made without words is noted for the dashboard, and leaves nothing to show here.
         var notes = (issue.Notes || []).filter(function (n) { return !!n.Text; }).map(function (n) {
-            return { by: n.UserId === me.UserId ? str('RequestsRequesterYou') : admin ? n.User : n.Admin ? str('RequestsLabelAdministrator') : n.User, text: n.Text };
+            return { by: n.UserId === me.UserId ? str('RequestsRequesterYou') : admin ? n.User : n.Admin ? str('LabelAdministrator') : n.User, text: n.Text };
         });
         return S.webNoteRow({ title: types.join(', '), secondary: longDate(issue.CreatedUtc), asideHtml: chip, by: by, notes: notes });
     }
@@ -2513,7 +2513,7 @@ import * as S from '../web/configurationpage?name=necto_stolon.js';
         // other seasons of a show, so it can always be approved, rejected or cancelled from here.
         var actions = '';
         if (waiting && me.IsAdministrator && r.RequestId) {
-            actions = iconButton('approveButton', r.RequestStatus === 'Failed' ? 'refresh' : 'thumb_up', r.RequestStatus === 'Failed' ? WC.tr('Retry', 'Retry') : str('RequestsButtonApprove'))
+            actions = iconButton('approveButton', r.RequestStatus === 'Failed' ? 'refresh' : 'thumb_up', r.RequestStatus === 'Failed' ? WC.tr('Retry', 'Retry') : str('ButtonApprove'))
                 + iconButton('declineButton', 'thumb_down', str('RequestsButtonReject'));
         } else if (r.CanCancel && r.RequestId && !me.IsAdministrator) {
             // The requester's own while it waits, or (as the server allows) dropped by Radarr or Sonarr, so it can be

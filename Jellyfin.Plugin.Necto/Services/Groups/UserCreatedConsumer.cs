@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data;
 using Jellyfin.Data.Events.Users;
@@ -8,6 +9,7 @@ using Jellyfin.Plugin.Necto.Services.Accounts;
 using Jellyfin.Plugin.Necto.Services.Configuration;
 using Jellyfin.Plugin.Necto.Services.Invites;
 using Jellyfin.Plugin.Necto.Services.Policies;
+using Jellyfin.Plugin.Necto.Services.Security;
 using MediaBrowser.Controller.Events;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +28,7 @@ public sealed class UserCreatedConsumer : IEventConsumer<UserCreatedEventArgs>
     private readonly IConfigurationStore _store;
     private readonly PasswordEnrollment _enrollment;
     private readonly PolicyTemplateService _templates;
+    private readonly DeviceKeeper _devices;
     private readonly IUserManager _userManager;
     private readonly ILogger<UserCreatedConsumer> _logger;
 
@@ -35,18 +38,21 @@ public sealed class UserCreatedConsumer : IEventConsumer<UserCreatedEventArgs>
     /// <param name="store">Reads and changes the groups.</param>
     /// <param name="enrollment">Moves the user onto password rules.</param>
     /// <param name="templates">Writes the group's template onto the user.</param>
+    /// <param name="devices">Keeps the user's device list while Security is on.</param>
     /// <param name="userManager">Holds an invited account disabled.</param>
     /// <param name="logger">Writes the server log.</param>
-    public UserCreatedConsumer(IConfigurationStore store, PasswordEnrollment enrollment, PolicyTemplateService templates, IUserManager userManager, ILogger<UserCreatedConsumer> logger)
+    public UserCreatedConsumer(IConfigurationStore store, PasswordEnrollment enrollment, PolicyTemplateService templates, DeviceKeeper devices, IUserManager userManager, ILogger<UserCreatedConsumer> logger)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(enrollment);
         ArgumentNullException.ThrowIfNull(templates);
+        ArgumentNullException.ThrowIfNull(devices);
         ArgumentNullException.ThrowIfNull(userManager);
         ArgumentNullException.ThrowIfNull(logger);
         _store = store;
         _enrollment = enrollment;
         _templates = templates;
+        _devices = devices;
         _userManager = userManager;
         _logger = logger;
     }
@@ -97,18 +103,27 @@ public sealed class UserCreatedConsumer : IEventConsumer<UserCreatedEventArgs>
         {
             _logger.LogError(ex, "Could not write the group template onto new user {UserId}", user.Id);
         }
+
+        try
+        {
+            await _devices.SyncAsync(user, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Could not start the device list of new user {UserId}", user.Id);
+        }
     }
 
     private async Task HoldDisabledAsync(Jellyfin.Database.Implementations.Entities.User user)
     {
         try
         {
-            var policy = _userManager.GetUserDto(user, string.Empty).Policy;
-            if (!policy.IsDisabled)
+            await PolicyWrites.ChangeAsync(_userManager, user.Id, policy =>
             {
+                var changes = !policy.IsDisabled;
                 policy.IsDisabled = true;
-                await _userManager.UpdatePolicyAsync(user.Id, policy).ConfigureAwait(false);
-            }
+                return changes;
+            }).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

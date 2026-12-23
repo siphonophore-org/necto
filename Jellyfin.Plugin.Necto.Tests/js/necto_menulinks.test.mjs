@@ -51,13 +51,13 @@ test('the icon list narrows to the names that hold what is typed, and offers abo
     assert.equal(links.iconMatches('').length, links.ICONS.length);
 });
 
-test('the address offers the Requests and Invites pages and each page of Pages, from the web client', async function () {
+test('the address offers the Requests, Invites, and Security pages and each page of Pages, from the web client', async function () {
     installPage({});
     var links = await loadScript('necto_menulinks_sections.js');
     var choices = links.addressChoices(t, [{ Slug: 'rules', Title: 'Rules' }, { Title: 'No slug' }]);
-    assert.deepEqual(choices.map(function (c) { return c.value; }), ['../requests/', '../invites/', '../pages/rules']);
-    assert.equal(choices[2].label, 'MenuLinksOptionPage:Rules');
-    assert.equal(links.addressChoices(t, null).length, 2);
+    assert.deepEqual(choices.map(function (c) { return c.value; }), ['../requests/', '../invites/', '../security/', '../pages/rules']);
+    assert.equal(choices[3].label, 'MenuLinksOptionPage:Rules');
+    assert.equal(links.addressChoices(t, null).length, 3);
 });
 
 test('a link needs a name, an http, https, or relative address, and an icon of lowercase letters, digits, and underscores', async function () {

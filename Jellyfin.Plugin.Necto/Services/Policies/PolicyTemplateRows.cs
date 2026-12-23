@@ -18,7 +18,6 @@ public static class PolicyTemplateRows
     {
         ["ManageLibraryAccess"] = new[] { nameof(AccessTemplate.EnableAllFolders), nameof(AccessTemplate.EnabledFolders) },
         ["ManageChannelAccess"] = new[] { nameof(AccessTemplate.EnableAllChannels), nameof(AccessTemplate.EnabledChannels) },
-        ["ManageDeviceAccess"] = new[] { nameof(AccessTemplate.EnableAllDevices), nameof(AccessTemplate.EnabledDevices) },
         ["ManageEnableContentDeletion"] = new[] { nameof(AccessTemplate.EnableContentDeletion), nameof(AccessTemplate.EnableContentDeletionFromFolders) },
         ["ManageMaxParentalRating"] = new[] { nameof(AccessTemplate.MaxParentalRating), nameof(AccessTemplate.MaxParentalSubRating) }
     };

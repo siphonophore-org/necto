@@ -32,6 +32,12 @@ public sealed record NectoEvent(string Key, string Title, string Body)
     /// <summary>Gets a value indicating whether a Jellyfin message for a user with no app online waits until one comes online.</summary>
     public bool Hold { get; init; } = true;
 
+    /// <summary>Gets a value indicating whether the event's users get it in their browsers whatever their group sends, such as a sign in only they can approve.</summary>
+    public bool Required { get; init; }
+
+    /// <summary>Gets a value indicating whether a browser notification is delivered at once, even to a phone that is asleep.</summary>
+    public bool Urgent { get; init; }
+
     /// <summary>Gets a value indicating whether a Jellyfin message shows on each user's most recent app only, such as a reminder.</summary>
     public bool OneDevice { get; init; }
 

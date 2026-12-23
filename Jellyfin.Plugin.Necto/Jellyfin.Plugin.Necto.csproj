@@ -31,7 +31,7 @@
       <PrivateAssets>all</PrivateAssets>
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
-    <PackageReference Include="Siphonophore.Stolon" Version="12.4.39" />
+    <PackageReference Include="Siphonophore.Stolon" Version="12.4.40" />
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
     <!-- Proxy: the reverse proxy, Let's Encrypt, and the location database. -->
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
@@ -147,7 +147,6 @@
     <JellyfinString Include="OptionAllowVideoPlaybackRemuxing" />
     <JellyfinString Include="OptionAllowVideoPlaybackTranscoding" />
     <JellyfinString Include="OptionDisableUser" />
-    <JellyfinString Include="OptionEnableAccessFromAllDevices" />
     <JellyfinString Include="OptionEnableAccessToAllChannels" />
     <JellyfinString Include="OptionEnableAccessToAllLibraries" />
     <JellyfinString Include="OptionForceRemoteSourceTranscoding" />
@@ -175,7 +174,6 @@
     <JellyfinString Include="HeaderContinueListening" Case="sentence" />
     <JellyfinString Include="HeaderContinueReading" Case="sentence" />
     <JellyfinString Include="HeaderContinueWatching" Case="sentence" />
-    <JellyfinString Include="HeaderDeviceAccess" Case="sentence" />
     <JellyfinString Include="HeaderLatestMedia" Case="sentence" />
     <JellyfinString Include="HeaderLibraryAccess" Case="sentence" />
     <JellyfinString Include="OptionAllowMediaPlaybackTranscodingHelp" />
@@ -288,6 +286,7 @@
     <JellyfinString Include="Preview" />
     <JellyfinString Include="Previous" />
     <JellyfinString Include="Profile" />
+    <JellyfinString Include="LabelQuickConnectCode" />
     <JellyfinString Include="QuickConnect" />
     <JellyfinString Include="QuickConnectNotActive" />
     <JellyfinString Include="ResetFilters" />

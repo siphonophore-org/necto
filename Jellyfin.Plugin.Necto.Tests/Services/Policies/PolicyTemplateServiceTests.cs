@@ -111,7 +111,7 @@ public class PolicyTemplateServiceTests
     {
         var rows = PolicyTemplateRows.Of(part);
         var guarded = rows.SelectMany(r => r.Values.Select(v => v.Name)).ToHashSet();
-        var values = part.GetProperties().Where(p => !p.Name.StartsWith("Manage", StringComparison.Ordinal)).Select(p => p.Name);
+        var values = part.GetProperties().Where(p => !p.Name.StartsWith("Manage", StringComparison.Ordinal) && p.Name != nameof(Jellyfin.Plugin.Necto.Configuration.Policies.AccessTemplate.WroteDevices)).Select(p => p.Name);
         Assert.All(values, v => Assert.Contains(v, guarded));
     }
 

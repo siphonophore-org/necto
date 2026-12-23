@@ -3,7 +3,7 @@ using System.IO;
 namespace Jellyfin.Plugin.Necto.Services.Requests;
 
 /// <summary>
-/// The request page's files built into the plugin, read from its own assembly.
+/// The user pages' files built into the plugin, read from its own assembly.
 /// </summary>
 internal static class EmbeddedResources
 {
@@ -25,10 +25,11 @@ internal static class EmbeddedResources
     }
 
     /// <summary>
-    /// Opens one of the request page's app icons.
+    /// Opens one of a user page's app icons.
     /// </summary>
     /// <param name="fileName">The icon's file name, such as <c>requests-192.png</c>.</param>
+    /// <param name="page">The page the icon is for, <c>requests</c>, <c>issues</c>, <c>invites</c>, or <c>security</c>.</param>
     /// <returns>Its stream, or <c>null</c> when it is not there.</returns>
-    public static Stream? OpenIcon(string fileName)
-        => typeof(Plugin).Assembly.GetManifestResourceStream(typeof(Plugin).Namespace + ".Web.necto_requests_icon_" + fileName);
+    public static Stream? OpenIcon(string fileName, string page = "requests")
+        => typeof(Plugin).Assembly.GetManifestResourceStream(typeof(Plugin).Namespace + ".Web.necto_" + page + "_icon_" + fileName);
 }

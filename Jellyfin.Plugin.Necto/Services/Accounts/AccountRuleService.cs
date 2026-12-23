@@ -7,6 +7,7 @@ using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.Necto.Configuration.Accounts;
 using Jellyfin.Plugin.Necto.Services.Configuration;
 using Jellyfin.Plugin.Necto.Services.Groups;
+using Jellyfin.Plugin.Necto.Services.Policies;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Session;
@@ -101,8 +102,7 @@ public sealed class AccountRuleService
                     {
                         if (!dto.Policy.IsDisabled)
                         {
-                            dto.Policy.IsDisabled = true;
-                            await _userManager.UpdatePolicyAsync(user.Id, dto.Policy).ConfigureAwait(false);
+                            await DisableAsync(user.Id, cancellationToken).ConfigureAwait(false);
                             await SignOutAsync(user.Id).ConfigureAwait(false);
                             expired.Add(names, user.Username, user.Id);
                             _logger.LogDebug("Disabled expired user {UserId}", user.Id);
@@ -113,8 +113,7 @@ public sealed class AccountRuleService
                         && last < now.AddDays(-days)
                         && !dto.Policy.IsDisabled)
                     {
-                        dto.Policy.IsDisabled = true;
-                        await _userManager.UpdatePolicyAsync(user.Id, dto.Policy).ConfigureAwait(false);
+                        await DisableAsync(user.Id, cancellationToken).ConfigureAwait(false);
                         await SignOutAsync(user.Id).ConfigureAwait(false);
                         inactive.Add(StolonTranslations.Format(days == 1 ? TranslationKeys.ActivityInactiveSourceOne : TranslationKeys.ActivityInactiveSourceMany, language, names, days), user.Username, user.Id);
                         _logger.LogDebug("Disabled inactive user {UserId}", user.Id);
@@ -139,6 +138,22 @@ public sealed class AccountRuleService
         progress?.Report(100);
         return new AccountRuleRun(expired.Count + inactive.Count, deleted.Count);
     }
+
+    private Task<bool> DisableAsync(Guid userId, CancellationToken cancellationToken) => PolicyWrites.ChangeAsync(
+        _userManager,
+        userId,
+        policy =>
+        {
+            // Read again here, since the user may have become an administrator meanwhile.
+            if (policy.IsAdministrator || policy.IsDisabled)
+            {
+                return false;
+            }
+
+            policy.IsDisabled = true;
+            return true;
+        },
+        cancellationToken);
 
     private async Task SignOutAsync(Guid userId)
     {

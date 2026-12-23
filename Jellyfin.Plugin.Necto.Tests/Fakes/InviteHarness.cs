@@ -5,6 +5,7 @@ using Jellyfin.Plugin.Necto.Services.Accounts;
 using Jellyfin.Plugin.Necto.Services.Groups;
 using Jellyfin.Plugin.Necto.Services.Invites;
 using Jellyfin.Plugin.Necto.Services.Policies;
+using Jellyfin.Plugin.Necto.Services.Security;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Jellyfin.Plugin.Necto.Tests.Fakes;
@@ -23,9 +24,10 @@ public sealed class InviteHarness : IDisposable
         var server = FakeServerConfig.Create();
         var enrollment = new PasswordEnrollment(Config, Users.Manager, new AccountActivity(Activity.Logger, server), NullLogger<PasswordEnrollment>.Instance);
         Templates = new PolicyTemplateService(Config, Users.Manager, Sessions.Manager, NullLogger<PolicyTemplateService>.Instance);
+        Devices = SecurityHarness.KeeperFor(Config, Users.Manager);
         Status = new InviteStatusStore(_folder.File("status.json"), null);
-        Service = new InviteService(Config, Status, Users.Manager, new FakeCrypto(), enrollment, Templates, Activity.Logger, new InviteActivity(Activity.Logger, server), Notifier, server, NullLogger<InviteService>.Instance, Time);
-        var created = new UserCreatedConsumer(Config, enrollment, Templates, Users.Manager, NullLogger<UserCreatedConsumer>.Instance);
+        Service = new InviteService(Config, Status, Users.Manager, new FakeCrypto(), enrollment, Templates, Devices, Activity.Logger, new InviteActivity(Activity.Logger, server), Notifier, server, NullLogger<InviteService>.Instance, Time);
+        var created = new UserCreatedConsumer(Config, enrollment, Templates, Devices, Users.Manager, NullLogger<UserCreatedConsumer>.Instance);
         Users.OnCreated = user =>
         {
             DisabledWhenCreated = null;
@@ -47,6 +49,8 @@ public sealed class InviteHarness : IDisposable
     public FixedTime Time { get; }
 
     public PolicyTemplateService Templates { get; }
+
+    public DeviceKeeper Devices { get; }
 
     public InviteStatusStore Status { get; }
 

@@ -1,0 +1,41 @@
+<!-- necto_security_page.html -->
+<!-- The page at /security where a signed in user approves new devices and sees their own, served by HostedPage in the -->
+<!-- web client's signed in shell. Its markup is the web client's user settings pages (src/controllers/user). -->
+<div class="padded-left padded-right padded-bottom-page padded-top">
+<div class="readOnlyContent margin-auto-x">
+
+<!-- Requests -->
+<!-- Each sign-in that waits, as a row of the web client's paper list with its decisions under it. -->
+<div class="verticalSection verticalSection-extrabottompadding" id="securityRequests" hidden>
+    <h2 class="sectionTitle" data-str="SecurityTitleWaiting">Waiting for approval</h2>
+    <div class="fieldDescription" id="securityLead"></div>
+    <div class="paperList" id="requestList" hidden></div>
+</div>
+
+<!-- Quick Connect -->
+<!-- The code a new device shows, while the viewer's new devices need approval and the server has Quick Connect on. -->
+<form class="verticalSection verticalSection-extrabottompadding" id="codeForm" novalidate hidden>
+    <h2 class="sectionTitle" data-str="QuickConnect">Quick Connect</h2>
+    <div class="inputContainer">
+        <label class="inputLabel inputLabelUnfocused" for="deviceCode" data-str="LabelQuickConnectCode">Quick Connect code</label>
+        <input is="emby-input" class="emby-input" id="deviceCode" type="text" inputmode="numeric" autocomplete="off" maxlength="12" />
+        <div class="fieldDescription" data-str="SecurityHelpCode">Enter the code your new device shows.</div>
+    </div>
+    <button is="emby-button" type="submit" class="raised button-submit block emby-button" id="findDevice"><span data-str="SecurityButtonFind">Find device</span></button>
+</form>
+
+<!-- Devices -->
+<!-- The viewer's approved devices, each with Remove but the one they are on. -->
+<div class="verticalSection verticalSection-extrabottompadding" id="securityDevices" hidden>
+    <h2 class="sectionTitle" data-str="SecurityTitleDevices">Your devices</h2>
+    <div class="fieldDescription" data-str="SecurityHelpDevices">Only these devices can sign in to your account.</div>
+    <div class="paperList" id="deviceList" hidden></div>
+    <div id="deviceEmpty" hidden></div>
+</div>
+
+<div id="securityFailed" hidden></div>
+
+</div>
+</div>
+
+<script type="module" src="web/configurationpage?name=necto_security_page.js"></script>

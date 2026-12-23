@@ -31,7 +31,6 @@ public static class PolicyTemplateNormalizer
         a.EnableContentDeletionFromFolders = Strings(a.EnableContentDeletionFromFolders);
         a.EnabledFolders = (a.EnabledFolders ?? new List<Guid>()).Where(g => g != Guid.Empty).Distinct().ToList();
         a.EnabledChannels = (a.EnabledChannels ?? new List<Guid>()).Where(g => g != Guid.Empty).Distinct().ToList();
-        a.EnabledDevices = Strings(a.EnabledDevices);
         a.BlockUnratedItems = Strings(a.BlockUnratedItems);
         a.AllowedTags = Strings(a.AllowedTags);
         a.BlockedTags = Strings(a.BlockedTags);

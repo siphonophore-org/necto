@@ -61,7 +61,8 @@ public class PolicyTemplateRowsTests
     {
         var rows = PolicyTemplateRows.Of(partType);
         var covered = rows.SelectMany(r => r.Values.Append(r.Switch)).Select(p => p.Name).ToHashSet();
-        var loose = partType.GetProperties().Select(p => p.Name).Where(n => !covered.Contains(n)).ToList();
+        // Read from a stored configuration only, so members get back every device a group took.
+        var loose = partType.GetProperties().Select(p => p.Name).Where(n => !covered.Contains(n) && n != nameof(AccessTemplate.WroteDevices)).ToList();
 
         Assert.Empty(loose);
     }

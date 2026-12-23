@@ -62,6 +62,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets the Requests settings.</summary>
     public RequestSettings Requests { get; set; } = new();
 
+    /// <summary>Gets or sets the Security settings.</summary>
+    public Security.SecuritySettings Security { get; set; } = new();
+
     /// <summary>Gets or sets the Issues settings.</summary>
     public IssueSettings Issues { get; set; } = new();
 

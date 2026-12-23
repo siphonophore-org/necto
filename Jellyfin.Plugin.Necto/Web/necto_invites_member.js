@@ -102,7 +102,7 @@ export async function start(doc) {
     var session = null;
     var started = startWebClientShell({
         translations: 'Necto/Translations',
-        menuItems: browserNotificationsItem(words, function (path, init) { return session.request(path, init); })
+        menuItems: browserNotificationsItem(words, function (path, init) { return session.request(path, init); }, 'invites/sw.js')
     });
     followSignInFrame(doc);
     t = await loadTranslations('Necto/Translations').catch(function () { return createTranslations({}); });
@@ -192,6 +192,9 @@ export async function start(doc) {
             toast(err.message || t.tr('InvitesErrorCreate'));
         }).then(function () { byId('createInvite').disabled = false; });
     });
+
+    // The worker keeps the page's copy for the installed app.
+    if (globalThis.isSecureContext && navigator.serviceWorker) navigator.serviceWorker.register(new URL('invites/sw.js', doc.baseURI).href).catch(function () { /* the page works without it */ });
 
     return load();
 }

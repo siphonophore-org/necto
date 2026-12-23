@@ -105,7 +105,7 @@ export function buildSettings(content, ctx) {
         status,
         enabled.element,
         part('LabelServerHost', 'router', [host.element, endpoint.element, port.element, subnet.element]),
-        part('WireGuardHeaderSecurity', 'key', [keyRow, psk.element, forward.element]),
+        part('TabSecurity', 'key', [keyRow, psk.element, forward.element]),
         part('WireGuardHeaderDns', 'language', [dns.element, dnsFields]),
         part('WireGuardHeaderPeerLimits', 'data_usage', [
             h('div', { class: 'fieldDescription', text: t.tr('WireGuardPeerLimitsHelp') }),

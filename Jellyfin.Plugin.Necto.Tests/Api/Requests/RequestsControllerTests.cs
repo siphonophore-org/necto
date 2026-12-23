@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Database.Implementations.Entities;
+using Jellyfin.Plugin.Necto.Api;
 using Jellyfin.Plugin.Necto.Api.Requests;
 using Jellyfin.Plugin.Necto.Configuration.Requests;
 using Jellyfin.Plugin.Necto.Services.Requests;
@@ -472,6 +473,9 @@ public sealed class RequestsControllerTests : IDisposable
         Assert.Contains("\"short_name\": \"Issues\"", manifest, StringComparison.Ordinal);
         Assert.Contains("\"name\": \"Jellyfin Issues\"", manifest, StringComparison.Ordinal);
         Assert.Contains("\"start_url\": \"./\"", manifest, StringComparison.Ordinal);
+        Assert.Contains("href=\"issues/icons/issues-180.png\"", html, StringComparison.Ordinal);
+        Assert.Contains("\"src\": \"icons/issues-192.png\"", manifest, StringComparison.Ordinal);
+        Assert.DoesNotContain("icons/requests-", manifest, StringComparison.Ordinal);
         Assert.Contains("var ISSUES = /\\/issues\\/?$/i.test(location.pathname);", Script(), StringComparison.Ordinal);
     }
 
@@ -591,7 +595,7 @@ public sealed class RequestsControllerTests : IDisposable
     {
         const string Html = "<script>a()</script><script type=\"module\" src=\"x.js\"></script><scripts></scripts>";
 
-        Assert.Equal("<script nonce=\"n\">a()</script><script nonce=\"n\" type=\"module\" src=\"x.js\"></script><scripts></scripts>", RequestsController.WithNonce(Html, "n"));
+        Assert.Equal("<script nonce=\"n\">a()</script><script nonce=\"n\" type=\"module\" src=\"x.js\"></script><scripts></scripts>", UserPageGuard.WithNonce(Html, "n"));
     }
 
     /// <summary>
@@ -848,15 +852,19 @@ public sealed class RequestsControllerTests : IDisposable
     /// True: the installed app shows its icon everywhere.
     /// False: an icon the manifest names would be missing.
     /// </summary>
-    [Fact]
-    public void AppIcon_EveryIconTheManifestNames_IsServed()
+    /// <param name="issues">Whether it is the issue page's app.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AppIcon_EveryIconTheManifestNames_IsServed(bool issues)
     {
-        var manifest = JsonNode.Parse(EmbeddedResources.Read("necto_requests_manifest.webmanifest"))!.AsObject();
-        var named = manifest["icons"]!.AsArray().Select(i => ((string?)i!["src"])!["icons/".Length..]).Append("requests-180.png");
+        var text = EmbeddedResources.Read("necto_requests_manifest.webmanifest");
+        var manifest = JsonNode.Parse(issues ? RequestsController.AsIssuesManifest(text) : text)!.AsObject();
+        var named = manifest["icons"]!.AsArray().Select(i => ((string?)i!["src"])!["icons/".Length..]).Append(issues ? "issues-180.png" : "requests-180.png");
 
         Assert.All(named, name =>
         {
-            var result = Assert.IsType<FileStreamResult>(Controller("/requests/icons/" + name).AppIcon(name));
+            var result = Assert.IsType<FileStreamResult>(Controller((issues ? "/issues/icons/" : "/requests/icons/") + name).AppIcon(name));
             Assert.Equal("image/png", result.ContentType);
             Assert.True(result.FileStream.Length > 0);
         });

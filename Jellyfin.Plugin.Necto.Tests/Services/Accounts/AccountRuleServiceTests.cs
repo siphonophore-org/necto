@@ -98,7 +98,7 @@ public class AccountRuleServiceTests
     {
         var viewer = _users.Add("viewer");
         Expires(-1, ExpiryAction.Delete, viewer.Id);
-        var consumer = new UserDeletedConsumer(_config, NullLogger<UserDeletedConsumer>.Instance);
+        var consumer = new UserDeletedConsumer(_config, SecurityHarness.KeeperFor(_config, _users.Manager), NullLogger<UserDeletedConsumer>.Instance);
         _users.OnDeleted = user => consumer.OnEvent(new UserDeletedEventArgs(user)).GetAwaiter().GetResult();
 
         var run = await Run();

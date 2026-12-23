@@ -10,6 +10,9 @@ public class GroupPermissions
     /// <summary>Gets or sets the account rules.</summary>
     public AccountRules Accounts { get; set; } = new();
 
+    /// <summary>Gets or sets who approves members' new devices.</summary>
+    public SecurityPermissions Security { get; set; } = new();
+
     /// <summary>Gets or sets what members may do in Requests.</summary>
     public RequestPermissions Requests { get; set; } = new();
 

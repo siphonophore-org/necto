@@ -428,4 +428,26 @@ public sealed class InviteRedemptionTests : IDisposable
         Assert.Contains(user.Id, family.MemberIds);
         Assert.False(_h.DisabledWhenCreated);
     }
+
+    /// <summary>
+    /// With Security on, the first device a new member signs in on needs no approval, and the next one does.
+    /// True: someone who joins by an invite can sign in at once.
+    /// False: they would wait for an approval with no device to give it on.
+    /// </summary>
+    /// <param name="on">Whether Security is on.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Redeem_SecurityOn_TrustsTheFirstDevice(bool on)
+    {
+        _h.Config.Configuration.Security.Enabled = on;
+        var (invite, _) = _h.Service.Create(new InviteRequest { Label = "Family" }, Guid.Empty, null);
+
+        Assert.True((await _h.RedeemAsync(invite!.Token)).Success);
+
+        var user = _h.Users.Manager.GetUserByName("viewer")!;
+        Assert.Equal(!on, _h.Users.Policies[user.Id].EnableAllDevices);
+        Assert.Equal(on, _h.Devices.TakeTrust(user.Id));
+        Assert.False(_h.Devices.TakeTrust(user.Id));
+    }
 }

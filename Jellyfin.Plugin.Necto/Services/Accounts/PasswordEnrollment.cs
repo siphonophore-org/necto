@@ -8,6 +8,7 @@ using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.Necto.Configuration.Accounts;
 using Jellyfin.Plugin.Necto.Services.Configuration;
 using Jellyfin.Plugin.Necto.Services.Groups;
+using Jellyfin.Plugin.Necto.Services.Policies;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -184,10 +185,10 @@ public sealed class PasswordEnrollment
     /// </summary>
     private async Task SetProviderAsync(User user, string providerId)
     {
-        // The policy is built from the account as stored, since the entity the caller holds may predate a write.
-        var current = _userManager.GetUserById(user.Id) ?? user;
-        var policy = _userManager.GetUserDto(current, string.Empty).Policy;
-        policy.AuthenticationProviderId = providerId;
-        await _userManager.UpdatePolicyAsync(user.Id, policy).ConfigureAwait(false);
+        await PolicyWrites.ChangeAsync(_userManager, user.Id, policy =>
+        {
+            policy.AuthenticationProviderId = providerId;
+            return true;
+        }).ConfigureAwait(false);
     }
 }

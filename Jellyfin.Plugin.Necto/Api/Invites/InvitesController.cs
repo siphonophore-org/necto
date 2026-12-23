@@ -38,8 +38,11 @@ public class InvitesController : ControllerBase
     {
         Frame = HostedPageFrame.WebClient,
         Translations = "Necto/Translations",
+        Title = "Invites",
         Mark = "Invites",
-        MarkIcon = "mail"
+        MarkIcon = "person_add",
+        Manifest = "invites/manifest.webmanifest",
+        TouchIcon = UserPageApp.TouchIcon("invites")
     };
 
     private readonly InviteService _invites;
@@ -231,13 +234,65 @@ public class InvitesController : ControllerBase
     /// <summary>
     /// Serves the page where a signed in member makes and shares their invites.
     /// </summary>
-    /// <returns>The page.</returns>
+    /// <returns>The page, or a redirect to the address with a trailing slash, which its app's folder is.</returns>
     [HttpGet("/invites")]
     [AllowAnonymous]
     [Produces("text/html")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status302Found)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult MemberInvites() => ToolSwitches.IsOn(ToolSwitches.Invites) ? MemberPage.Serve(this) : StatusPage.ServeWebClient(this, "necto", StatusPageScreen.NotFound);
+    public ActionResult MemberInvites()
+    {
+        if (!ToolSwitches.IsOn(ToolSwitches.Invites))
+        {
+            return StatusPage.ServeWebClient(this, "necto", StatusPageScreen.NotFound);
+        }
+
+        return Request.Path.Value?.EndsWith('/') != true
+            ? Redirect(Request.PathBase + Request.Path + "/" + Request.QueryString)
+            : UserPageGuard.Secure(this, MemberPage.Serve(this));
+    }
+
+    /// <summary>Serves the web app manifest that lets a browser install the member's page.</summary>
+    /// <returns>The file, or not found while Invites is off.</returns>
+    [HttpGet("/invites/manifest.webmanifest")]
+    [AllowAnonymous]
+    [Produces("application/manifest+json")]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult WebManifest() => ToolSwitches.IsOn(ToolSwitches.Invites) ? UserPageApp.Manifest(this, "invites", "Jellyfin Invites", "Invites", "Invite people to Jellyfin") : NotFound();
+
+    /// <summary>Serves the installed app's service worker.</summary>
+    /// <returns>The file, or not found while Invites is off.</returns>
+    [HttpGet("/invites/sw.js")]
+    [AllowAnonymous]
+    [Produces("text/javascript")]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult ServiceWorker() => ToolSwitches.IsOn(ToolSwitches.Invites) ? WebClientApp.ServeWorker(Response, WebClientApp.ServiceWorker("necto-invites")) : NotFound();
+
+    /// <summary>Serves Stolon's web push script, which the service worker loads to show notifications.</summary>
+    /// <returns>The file, or not found while Invites is off.</returns>
+    [HttpGet("/invites/push-worker.js")]
+    [AllowAnonymous]
+    [Produces("text/javascript")]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult PushWorker() => ToolSwitches.IsOn(ToolSwitches.Invites) ? UserPageApp.PushWorker(this) : NotFound();
+
+    /// <summary>Serves one of the installed app's icons.</summary>
+    /// <param name="name">The icon's file name.</param>
+    /// <returns>The file, or not found while Invites is off.</returns>
+    [HttpGet("/invites/icons/{name}")]
+    [AllowAnonymous]
+    [Produces("image/png")]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult AppIcon([FromRoute] string name) => ToolSwitches.IsOn(ToolSwitches.Invites) ? UserPageApp.Icon(this, "invites", name) : NotFound();
 
     /// <summary>
     /// Serves the signup page an invite link opens. Its script reads the invite and makes the account. While Invites is

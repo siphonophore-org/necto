@@ -96,7 +96,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         Mark = title,
         MarkIcon = icon,
         Manifest = folder + "/manifest.webmanifest",
-        TouchIcon = "requests/icons/requests-180.png"
+        TouchIcon = UserPageApp.TouchIcon(folder)
     };
 
     /// <summary>Serves the request page, or the issue page under /issues/, in the web client's signed in shell, which signs the viewer in client-side.</summary>
@@ -121,35 +121,8 @@ public partial class RequestsController : ControllerBase, IActionFilter
             ["ASSET_VERSION"] = CurrentVersion()
         });
 
-        // The page runs on Jellyfin's origin and holds the viewer's token, so only its own scripts run (each tag carrying
-        // this response's nonce, and the modules they import under it, so no other script on the server can be loaded
-        // into it), it calls only this server, and no other site can frame it. Images come from the server and the
-        // artwork hosts. Styles may come from wherever the server's custom CSS imports them.
-        var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
-        Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'nonce-" + nonce + "'; style-src 'self' 'unsafe-inline' https:; "
-            + "img-src 'self' https: data: blob:; font-src 'self' https: data:; connect-src 'self'; media-src 'self'; object-src 'none'; "
-            + "worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
-        // The page holds no one's data and no token in its address (the token is read from the web client's own
-        // storage), so instead of never being kept (no-store), it's kept by the browser alone and checked with the
-        // server each time it's opened: going back to it from a title in the web client then restores it as it was
-        // left, rather than loading it again.
-        Response.Headers["Cache-Control"] = "no-cache, private";
-        page.Content = WithNonce(page.Content ?? string.Empty, nonce);
-        return page;
+        return UserPageGuard.Secure(this, page);
     }
-
-    /// <summary>Gives every script tag on a page the response's nonce.</summary>
-    /// <param name="html">The page.</param>
-    /// <param name="nonce">The nonce.</param>
-    /// <returns>The page with each script tag carrying the nonce.</returns>
-    internal static string WithNonce(string html, string nonce)
-    {
-        ArgumentNullException.ThrowIfNull(html);
-        return ScriptTag().Replace(html, "<script nonce=\"" + nonce + "\"");
-    }
-
-    [GeneratedRegex(@"<script(?=[\s>])", RegexOptions.IgnoreCase)]
-    private static partial Regex ScriptTag();
 
     // Whether the call came in under /issues/, where the same page and assets serve the issue page.
     private bool IsIssuesPath => Request.Path.StartsWithSegments("/issues", StringComparison.OrdinalIgnoreCase);
@@ -162,7 +135,8 @@ public partial class RequestsController : ControllerBase, IActionFilter
         ArgumentNullException.ThrowIfNull(manifest);
         return manifest.Replace("\"name\": \"Jellyfin Requests\"", "\"name\": \"Jellyfin Issues\"", StringComparison.Ordinal)
             .Replace("\"short_name\": \"Requests\"", "\"short_name\": \"Issues\"", StringComparison.Ordinal)
-            .Replace("\"description\": \"Request movies and shows for Jellyfin\"", "\"description\": \"Report problems with what Jellyfin plays\"", StringComparison.Ordinal);
+            .Replace("\"description\": \"Request movies and shows for Jellyfin\"", "\"description\": \"Report problems with what Jellyfin plays\"", StringComparison.Ordinal)
+            .Replace("icons/requests-", "icons/issues-", StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -340,11 +314,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     [AllowAnonymous]
     [Produces("text/javascript")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public IActionResult PushWorker()
-    {
-        Response.Headers["X-Content-Type-Options"] = "nosniff";
-        return WebPushWorker.Serve(Response);
-    }
+    public IActionResult PushWorker() => UserPageApp.PushWorker(this);
 
     /// <summary>Serves Stolon's page script, which the request page uses for its headings' casing and browser notifications.</summary>
     /// <returns>The script.</returns>
@@ -359,9 +329,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
         return StolonPageScript.Serve(Response);
     }
 
-    internal static readonly string[] AppIcons = ["requests-180.png", "requests-192.png", "requests-512.png", "requests-maskable-512.png"];
-
-    /// <summary>Serves one of the request page's app icons.</summary>
+    /// <summary>Serves one of the request or issue page's app icons.</summary>
     /// <param name="name">The icon's file name.</param>
     /// <returns>The icon, or not found.</returns>
     [HttpGet("icons/{name}")]
@@ -370,17 +338,7 @@ public partial class RequestsController : ControllerBase, IActionFilter
     [Produces("image/png")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public IActionResult AppIcon([FromRoute] string name)
-    {
-        if (!AppIcons.Contains(name, StringComparer.Ordinal) || EmbeddedResources.OpenIcon(name) is not { } icon)
-        {
-            return NotFound();
-        }
-
-        Response.Headers["Cache-Control"] = "public, max-age=86400";
-        Response.Headers["X-Content-Type-Options"] = "nosniff";
-        return File(icon, "image/png");
-    }
+    public IActionResult AppIcon([FromRoute] string name) => UserPageApp.Icon(this, IsIssuesPath ? "issues" : "requests", name);
 
     // ------------------------------------------------------------------ signed-in users
 

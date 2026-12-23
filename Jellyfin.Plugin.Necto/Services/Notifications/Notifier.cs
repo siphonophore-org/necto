@@ -252,6 +252,7 @@ public sealed class Notifier : INotifier
         message.LinkUrl = NotificationMessages.PushLink(nectoEvent.Url, _serverConfig.GetNetworkConfiguration().BaseUrl);
         message.Values["title"] = string.IsNullOrWhiteSpace(nectoEvent.PushTitle) ? message.Values["title"] : nectoEvent.PushTitle;
         message.Values["body"] = nectoEvent.PushBody ?? message.Values["body"];
+        message.Urgent = nectoEvent.Urgent;
         foreach (var id in recipients)
         {
             message.Recipients.Add(id);

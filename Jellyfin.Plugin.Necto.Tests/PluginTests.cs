@@ -16,7 +16,7 @@ public class PluginTests
 {
     private static readonly string[] Tools =
     {
-        "dashboard", "groups", "requests", "issues", "invites", "proxy", "ddns",
+        "dashboard", "groups", "requests", "issues", "invites", "security", "proxy", "ddns",
         "wireguard", "scripts", "pages", "storage", "settings", "troubleshooting"
     };
 
@@ -117,8 +117,8 @@ public class PluginTests
 
         var hosted = new[] { "Jellyfin.Plugin.Necto.Web.necto_invite_signup.html", "Jellyfin.Plugin.Necto.Web.necto_invites_member.html" };
 
-        // The request page and its files are served by the Requests controller at /requests and /issues, not as dashboard pages.
-        var userPage = new[] { "necto_requests_page.", "necto_requests_webclient.", "necto_requests_manifest.", "necto_requests_tmdb.", "necto_requests_icon_" };
+        // The user pages' files are served by their controllers, not as dashboard pages.
+        var userPage = new[] { "necto_requests_page.", "necto_requests_webclient.", "necto_requests_manifest.", "necto_requests_tmdb.", "necto_requests_icon_", "necto_issues_icon_", "necto_invites_icon_", "necto_security_page.html", "necto_security_icon_" };
         var dashboard = files.Except(hosted).Where(f => !userPage.Any(u => f.StartsWith("Jellyfin.Plugin.Necto.Web." + u, StringComparison.Ordinal))).ToList();
 
         Assert.NotEmpty(dashboard);

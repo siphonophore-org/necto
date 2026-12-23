@@ -1,0 +1,37 @@
+<!-- necto_security.html -->
+<!-- The Security tool. It lists the sign-ins that wait to be decided and every device that was approved, denied, or ignored. -->
+
+<div id="NectoSecurityPage" data-role="page" class="page type-interior pluginConfigurationPage"
+     data-require="emby-input,emby-button,emby-select,emby-checkbox"
+     data-controller="__plugin/necto_security.js">
+    <div data-role="content">
+        <div class="content-primary">
+            <div class="verticalSection verticalSection-extrabottompadding stolon-stack">
+                <div class="fieldDescription" data-str="SecurityHelpTool">Lists the sign-ins that wait for approval and every device your users have.</div>
+
+                <!-- Feature off -->
+                <!-- Shows while Security is off in Settings. -->
+                <div id="securityOff" class="stolon-hidden"></div>
+
+                <!-- Counts -->
+                <!-- How many sign-ins wait, and how many devices are in each state. -->
+                <div id="securityStats" class="stolon-cards stolon-even"></div>
+
+                <div id="securityStatus" class="stolon-status-text" role="status"></div>
+
+                <!-- Requests -->
+                <!-- The sign-ins that wait, each with Approve, Deny, and Ignore. Hidden while none do. -->
+                <div id="securityWaiting" class="stolon-hidden"></div>
+
+                <!-- Devices -->
+                <!-- Every user's devices, with search and a state filter. -->
+                <div id="securityTable"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Styles -->
+    <link rel="stylesheet" href="configurationpage?name=necto_stolon.css">
+    <link rel="stylesheet" href="configurationpage?name=necto_shared.css">
+
+</div>

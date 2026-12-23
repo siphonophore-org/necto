@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Jellyfin.Plugin.Necto.Configuration.Groups;
+using Jellyfin.Plugin.Necto.Configuration.Security;
 using Jellyfin.Plugin.Necto.Services.Accounts;
 
 namespace Jellyfin.Plugin.Necto.Services.Groups;
@@ -38,6 +39,11 @@ public static class PermissionMerger
                 ExpiryAction = AccountRuleMerger.ExpiryActionOf(group),
                 InactiveDays = AccountRuleMerger.InactiveDays(group),
                 CleansSessions = AccountRuleMerger.CleansSessions(group)
+            },
+            Security = new SecurityPermissions
+            {
+                SignIn = p.Security.SignIn,
+                QuickConnect = p.Security.SignIn == ApprovalMode.None ? ApprovalMode.None : p.Security.QuickConnect
             },
             Requests = Requests(p.Requests),
             Issues = new IssuePermissions
@@ -86,6 +92,7 @@ public static class PermissionMerger
     {
         UserId = userId,
         IsAdministrator = true,
+        Security = new SecurityPermissions { SignIn = ApprovalMode.None, QuickConnect = ApprovalMode.None },
         Requests = new RequestPermissions
         {
             MayRequest = true, AutoApproveMovies = true, AutoApproveSeries = true, AutoApproveMusic = true, MaxOpenRequests = 0, MaySeeOthers = true, MaySeeRequesters = true, MayManage = true

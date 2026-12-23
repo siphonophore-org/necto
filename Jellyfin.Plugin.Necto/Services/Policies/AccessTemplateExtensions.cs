@@ -159,12 +159,6 @@ public static class AccessTemplateExtensions
             policy.EnabledChannels = p.EnabledChannels.ToArray();
         }
 
-        if (p.ManageDeviceAccess)
-        {
-            policy.EnableAllDevices = p.EnableAllDevices;
-            policy.EnabledDevices = p.EnabledDevices.ToArray();
-        }
-
         if (p.ManageMaxParentalRating)
         {
             policy.MaxParentalRating = p.MaxParentalRating;
