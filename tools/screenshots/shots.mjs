@@ -76,12 +76,13 @@ const TOOLS = [
 const SECTIONS = ['Requests', 'Issues', 'Invites', 'Security', 'Groups', 'Proxy', 'DDNS', 'WireGuard', 'Scripts', 'Pages', 'Storage', 'Notifications'];
 const title = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase()).replace('Ddns', 'DDNS').replace('Wireguard', 'WireGuard');
 
-// Starts a sign-in from a new device, which waits for approval while the shot is taken, and gives the path to open.
-async function whileWaiting(path) {
-  fetch(state.url + '/Users/AuthenticateByName', {
+// Starts a sign-in from a new device of each user named, which waits for approval while the shot is taken, and gives the path to open.
+const NEW_DEVICES = { jordan: ['Jellyfin Roku', 'Bedroom Roku'], sam: ['Jellyfin Android', 'Kitchen tablet'] };
+async function whileWaiting(path, users = ['jordan']) {
+  for (const user of users) fetch(state.url + '/Users/AuthenticateByName', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'MediaBrowser Client="Jellyfin Roku", Device="Bedroom Roku", DeviceId="demo-bedroom-roku", Version="1.0"' },
-    body: JSON.stringify({ Username: 'jordan', Pw: state.users.jordan.password })
+    headers: { 'Content-Type': 'application/json', Authorization: `MediaBrowser Client="${NEW_DEVICES[user][0]}", Device="${NEW_DEVICES[user][1]}", DeviceId="demo-new-${user}", Version="1.0"` },
+    body: JSON.stringify({ Username: user, Pw: state.users[user].password })
   }).catch(() => {});
   await new Promise((done) => setTimeout(done, 1000));
   return path;
@@ -161,6 +162,7 @@ shots['Sign-up Page Phone'] = { path: () => inviteToken('Cousins'), vp: PHONE, u
 shots['Member Invites'] = { path: '/invites/', vp: { width: 1280, height: 900 }, user: 'jordan', act: (p) => userPage(p, 'Member Invites.png', 1300) };
 shots['Security Page'] = { path: () => whileWaiting('/security/'), vp: { width: 1280, height: 900 }, user: 'jordan', act: (p) => userPage(p, 'Security Page.png', 1300) };
 shots['Security Page Phone'] = { path: () => whileWaiting('/security/'), vp: PHONE, user: 'jordan', act: (p) => userPage(p, 'Security Page Phone.png', 1300) };
+shots['Security Page Administrator'] = { path: () => whileWaiting('/security/', ['jordan', 'sam']), vp: { width: 1280, height: 700 }, user: 'alex', act: (p) => userPage(p, 'Security Page Administrator.png', 700) };
 shots['Custom Page'] = { path: '/pages/status', vp: { width: 1280, height: 500 }, user: 'jordan', direct: true, act: (p) => userPage(p, 'Custom Page.png', 500) };
 
 let failed = 0;

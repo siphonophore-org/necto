@@ -57,5 +57,5 @@ Each shot prints `ok`, or the errors the page logged. Look at every PNG it write
 * Notification channels are added last, after the demo events. Their made up addresses fail any later send.
 * The live updates socket cannot follow the demo address, so its errors are left out of what each shot prints.
 * The Security shots start a sign-in from a new device first, since one waits only a few minutes.
-* The sign-up, members' invites, security page, and custom page shots open as `jordan`, so the web client's header shows. The sign-up shot keeps its form empty.
+* The sign-up, members' invites, security page, and custom page shots open as `jordan`, and the security page for an administrator as `alex`, so the web client's header shows. The sign-up shot keeps its form empty.
 * A new subject is one more entry in the `shots` list of `shots.mjs`. New data goes in `seed.py`.

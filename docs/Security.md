@@ -26,7 +26,7 @@ A member's group sets who approves their new devices. See [Permissions](#permiss
 | Decision | What it does |
 | :--- | :--- |
 | **Approve** | Lets the device in, now and from then on |
-| **Deny** | Blocks the device until an administrator unblocks it. It is refused at once and asks nobody |
+| **Deny** | Blocks the device until it is unblocked. It is refused at once and asks nobody |
 | **Ignore** | Refuses the device for **Ignore for (hours)**, then it may ask again |
 
 One sign-in waits for each user at a time. Another new device of the same user is refused until the first is decided or its time is up.
@@ -42,11 +42,19 @@ The security page is at `https://jellyfin.example.com/security/`, in the web cli
 | :---: | :---: |
 | ![Security page](screenshots/Security%20Page.png) | ![Security page on a phone](screenshots/Security%20Page%20Phone.png) |
 
-* **Waiting for approval** lists the viewer's waiting sign-ins with the device, app, address, and time, and **Approve**, **Deny**, and **Ignore**. An administrator sees every user's. The list updates by itself.
-* **Deny** asks first, and suggests a new password when the viewer did not start the sign-in.
-* A sign-in that needs an administrator says "An administrator approves this sign-in." and has no buttons for the member.
-* **Quick Connect** takes the code a new device shows. It shows while the server has Quick Connect on and the viewer's devices need approval.
-* **Your devices** lists the viewer's approved devices. **Remove** signs a device out, and it needs approval to sign in again. The device the viewer is on cannot be removed.
+A member sees these sections, in this order:
+
+* **Quick Connect** takes the code a new device shows. It shows while the server has Quick Connect on and the member's devices need approval.
+* **Waiting for approval** lists the sign-ins the member can decide, with the device, app, address, and time. The check approves, the X denies, and the three dots hold **Ignore**. It is hidden while nothing waits, and updates by itself. A sign-in that needs an administrator is not listed. Each asks first, and **Deny** suggests a new password when the member did not start the sign-in.
+* **Devices** lists the member's approved devices. **Remove** signs a device out, and it needs approval to sign in again. The device the member is on cannot be removed.
+* **Blocked** lists the member's denied devices, and is hidden while there are none. **Unblock** lets one ask again. In a group where administrators approve, the list has no **Unblock**.
+
+| Security page for an administrator |
+| :---: |
+| ![Security page for an administrator](screenshots/Security%20Page%20Administrator.png) |
+
+An administrator sees only **Waiting for approval**, with every user's sign-ins for as long as they can still be approved, or "No pending approvals". Devices are in [the Security tool](#the-security-tool).
+
 * **Notifications** in the user menu turns on browser notifications, which a new sign-in reaches at once. It shows only on an HTTPS page.
 * Over HTTPS a browser can install the page as an app called **Security**. On an iPhone or iPad, notifications need the installed app.
 
@@ -67,7 +75,7 @@ On **Admin**, Jellyfin's own **Quick Connect** page may show an error when the w
 
 ## The Security Tool
 
-**Security** counts the waiting sign-ins and the devices in each state at the top. **Waiting for approval** lists every waiting sign-in with **Approve**, **Deny**, and **Ignore**. Under it, a table lists every covered member's devices, with **Search devices** and a state filter.
+**Security** counts the waiting sign-ins and the devices in each state at the top. **Waiting for approval** lists every waiting sign-in with **Approve**, **Deny**, and **Ignore**, which each ask first. Under it, a table lists every covered member's devices, with **Search devices** and a state filter.
 
 | Security | Security on a phone |
 | :---: | :---: |
@@ -128,11 +136,12 @@ An administrator can approve any member's device, whatever the group sets.
 | Route | Who | What it does |
 | :--- | :--- | :--- |
 | `GET /security/` | Anyone | The security page, which asks the viewer to sign in |
-| `GET /Security/Mine` | Signed in users | Gives the caller's waiting sign-ins and devices. An administrator gets every waiting sign-in |
+| `GET /Security/Mine` | Signed in users | Gives the sign-ins the caller can decide, and their approved and denied devices. An administrator gets every waiting sign-in |
 | `POST /Security/Requests/{id}/Approve` | Signed in users | Approves a sign-in the caller may decide |
 | `POST /Security/Requests/{id}/Deny` | Signed in users | Denies it |
 | `POST /Security/Requests/{id}/Ignore` | Signed in users | Ignores it |
 | `POST /Security/Mine/Devices/Remove` | Signed in users | Removes one of the caller's devices |
+| `POST /Security/Mine/Devices/Unblock` | Signed in users | Unblocks one of the caller's denied devices, or 403 where administrators approve |
 | `POST /Security/QuickConnect/Find` | Signed in users | Gives the device behind a Quick Connect code |
 | `POST /Security/QuickConnect/Approve` | Signed in users | Lets that device in, or asks an administrator |
 | `GET /Security/Requests` | Administrators | Lists every waiting sign-in |

@@ -21,7 +21,7 @@ artifacts:
 changelog:
   added:
   - "Security holds a new device until the member or an administrator approves it, for password sign-ins and Quick Connect. Each group sets who approves. It is off until you turn it on in Settings, and administrators are never held. Turn it off before you uninstall Necto"
-  - "The security page at /security/ lets a member approve new devices, enter a Quick Connect code, and remove devices they no longer use. It installs as an app"
+  - "The security page at /security/ lets a member enter a Quick Connect code, approve new devices, remove devices they no longer use, and see blocked ones. An administrator sees every sign-in they can approve there. It installs as an app"
   - "The Security tool lists every waiting sign-in and every device, and unblocks denied ones"
   - "The members' invites page installs as an app"
   changed:

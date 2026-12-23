@@ -169,7 +169,7 @@ def member_invites(api_class, api, state, made):
 
 
 def security(api_class, api, state):
-    """Devices the people are signed in on, which Security approves as it turns on, and one it then denies."""
+    """Devices the people are signed in on, which Security approves as it turns on, and one it then denies for casey and for jordan."""
     for who, app, name in (('jordan', 'Jellyfin iOS', "Jordan's iPhone"), ('jordan', 'Jellyfin Android TV', 'Living room TV'), ('sam', 'Jellyfin Android', 'Pixel 9'), ('riley', 'Jellyfin Web', 'Firefox'), ('casey', 'Swiftfin', 'Apple TV')):
         device = api_class(api.base, device=(app, name, 'demo-' + name.lower().replace(' ', '-').replace("'", '')))
         device.post('/Users/AuthenticateByName', {'Username': who, 'Pw': state['users'][who]['password']})
@@ -177,8 +177,9 @@ def security(api_class, api, state):
     cfg.setdefault('Security', {}).update({'Enabled': True, 'WaitSeconds': 5})
     save_config(api, cfg)
     if not (api.get('/Security/Devices?filter=Denied') or {}).get('Items'):
-        unknown = api_class(api.base, device=('Jellyfin Web', 'Edge', 'demo-unknown'))
-        unknown.post('/Users/AuthenticateByName', {'Username': 'casey', 'Pw': state['users']['casey']['password']}, ok=None)
+        for who, name in (('casey', 'Edge'), ('jordan', 'Hotel TV')):
+            unknown = api_class(api.base, device=('Jellyfin Web', name, 'demo-unknown-' + who))
+            unknown.post('/Users/AuthenticateByName', {'Username': who, 'Pw': state['users'][who]['password']}, ok=None)
         for asked in api.get('/Security/Requests'):
             api.post('/Security/Requests/%s/Deny' % asked['Id'])
     cfg = config(api)
