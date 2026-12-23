@@ -1,6 +1,6 @@
 <img src="https://raw.githubusercontent.com/siphonophore-org/siphonophore/main/brand/necto/banner.svg" alt="Necto: Part of the Siphonophore project" width="100%">
 
-A Jellyfin plugin that keeps your server reachable, secure and healthy. It brings requests and issue reports, invites, groups, a reverse proxy with certificates, DDNS, WireGuard, scripts, custom pages, storage monitoring, and notifications into one page, with every permission set on groups.
+A Jellyfin plugin that keeps your server reachable, secure and healthy. It brings requests and issue reports, invites, new device approval, groups, a reverse proxy with certificates, DDNS, WireGuard, scripts, custom pages, storage monitoring, and notifications into one page, with every permission set on groups.
 
 ## The Name
 

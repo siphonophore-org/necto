@@ -20,9 +20,9 @@ The sidecar holds the group's name, then a collapsible section for each part, cl
 | :--- | :--- |
 | **Members** | The users in the group |
 | **Account rules** | **Password requirements**, **Expiry**, **Inactivity**, **Session management**, and **Password resets**, each its own section |
-| **Access** | **Library access**, **Device access**, **Media deletion**, **Media playback**, **Live TV**, **Remote control**, **Parental control**, and **Profile**, as on Jellyfin's user pages |
+| **Access** | **Library access**, **Media deletion**, **Media playback**, **Live TV**, **Remote control**, **Parental control**, and **Profile**, as on Jellyfin's user pages |
 | **Preferences** | **Subtitles**, **Playback**, **Display**, and **Home**, as on a user's own preference pages |
-| **Requests**, **Issues**, **Invites**, **VPN**, **Pages**, **Notifications** | What members may do in each tool that is on |
+| **Requests**, **Issues**, **Invites**, **Security**, **VPN**, **Pages**, **Notifications** | What members may do in each tool that is on |
 
 A section's tile is green while the group gives members anything in it, such as a rule turned on, a row set by the group, or **Allow requests**, and gray while it gives nothing. The shelf holds **Remove** and **Save**, and the close button leaves, asking first when there are unsaved edits. **Save** asks first while the group has an expiry date and **Delete the account** as its method, since those members cannot come back. **Remove** asks first, with the group's name in the title, such as "Remove Family". Its members keep their accounts and take **Everyone**.
 
@@ -91,7 +91,7 @@ A refused change shows the reason on the password form, and writes "Password cha
 
 * Each setting is a row with **Member** and **Group**. **Member** leaves the setting as each member has it, and the row shows the group's own value dimmed. **Group** writes the row's value onto every member.
 * Each section's header counts its rows on **Group**, such as **2 set by group**, and so does the header of the part above it.
-* **Library access**, **Device access**, and **Media deletion** each start with an "all" checkbox, as Jellyfin does. Turn it off to pick libraries, channels, or devices from a list under it.
+* **Library access** and **Media deletion** each start with an "all" checkbox, as Jellyfin does. Turn it off to pick libraries or channels from a list under it.
 * **Maximum allowed parental rating** lists each rating once per score and sub score, and keeps both, as Jellyfin does.
 * **Subtitle mode** explains the picked mode under it.
 * While the group sets **Library access** to some libraries, the library order and the library lists of **Home** leave out the libraries members cannot see. A library left out keeps its place and its choices.
@@ -107,11 +107,12 @@ A refused change shows the reason on the password form, and writes "Password cha
 | **Requests** | **Allow requests**, **Movies**, **Shows**, **Music**, **Unreleased titles**, **Auto approve movies**, **Auto approve shows**, **Auto approve music**, **Open requests at once**, **Movie quota**, **Show quota**, **Music quota**, **Seasons per show**, **Movie profiles**, **Show profiles**, **Music profiles**, **See all requests**, **See requesters**, **Manage requests**. A field for one type shows only while a server for it is set up: movies with a Radarr, shows with a Sonarr, music with a Lidarr. A hidden field keeps its value. See [Requests](Requests.md#permissions) |
 | **Issues** | **Allow reports**, **Issue limit**, **Manage issues**. See [Issues](Issues.md#permissions) |
 | **Invites** | **Allow invites** and **Open invites**. A member's invites always join the group for new users. See [Invites](Invites.md#members-invites) |
+| **Security** | **Sign-in approval** and **Quick Connect approval**, each **None**, **User**, or **Admin**. See [Security](Security.md#permissions) |
 | **VPN** | **Allow peers**, **Peers per member**, **Data per member (GB)**, **Period**. See [VPN](VPN.md#permissions) |
 | **Pages** | **Permissive** for every signed in page, pages added later too, or **Restrictive** for the pages picked |
 | **Notifications** | Each event about a member, under the tool that sends it, with a **Browser** switch for browser notifications and a **Jellyfin** switch for Jellyfin messages. Events for administrators are set in **Settings > Notifications**. See [Notifications](Notifications.md#who-gets-an-event) |
 
-A new group starts with **Pages** on **Permissive**. Which users a script runs for is set on the script, in its editor's **Groups** section. See [Scripts](Scripts.md#groups).
+A new group starts with **Pages** on **Permissive** and **Sign-in approval** on **User**. Which users a script runs for is set on the script, in its editor's **Groups** section. See [Scripts](Scripts.md#groups).
 
 ## Scheduled Tasks
 

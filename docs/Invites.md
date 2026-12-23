@@ -71,7 +71,7 @@ A member's invites stop making accounts once the member is deleted or their grou
 * **Allow invites** lets members make invites.
 * **Open invites** sets how many working invites a member may have at once. 0 is no limit.
 
-A member removes only their own invites, and **Remove** asks first. A viewer who is not signed in gets the web client's sign in page. **Notifications** in the user menu opens **Browser notifications** with **Notify me in this browser**, as on the request page, so the member hears when their invites are used, as their groups allow. It shows only on an HTTPS page.
+A member removes only their own invites, and **Remove** asks first. A viewer who is not signed in gets the web client's sign in page. **Notifications** in the user menu opens **Browser notifications** with **Notify me in this browser**, as on the request page, so the member hears when their invites are used, as their groups allow. It shows only on an HTTPS page. Over HTTPS a browser can install the page as an app called **Invites**.
 
 ## Limits
 
@@ -150,7 +150,7 @@ See [Notifications](Notifications.md#events) for who gets each event.
 | `GET /Invites/Mine` | Signed in users | Gives the caller's invites and limits |
 | `POST /Invites/Mine` | Signed in users | Makes an invite for the caller, within their groups, into the group for new users |
 | `DELETE /Invites/Mine/{id}` | Signed in users | Deletes one of the caller's invites |
-| `GET /invites` | Anyone | A member's invite page, which asks the viewer to sign in |
+| `GET /invites/` | Anyone | A member's invite page, which asks the viewer to sign in |
 | `GET /invites/{token}` | Anyone | The sign-up page |
 | `GET /invites/{token}/Info` | Anyone | Says whether the invite works, its welcome message, and whether it asks for a PIN |
 | `POST /invites/{token}/Redeem` | Anyone | Makes the account |

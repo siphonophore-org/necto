@@ -313,7 +313,7 @@ Every tool page uses Jellyfin's page shell. The tool app takes the page's view o
 * A page has no title of its own. The shell's heading names it, and `setPageTitle` changes the heading when a page needs another.
 * Entry names are short, each with a Material icon.
 * Keep the list in one place, `nectoTools` in the shared module, never copied into each page. `Plugin.ToolKeys` registers the same tools in the same order.
-* Order entries with what is always on first, then the tools in the order they are used. Necto is **Dashboard**, **Groups**, **Requests**, **Issues**, **Invites**, **Proxy**, **DDNS**, **VPN**, **Scripts**, **Pages**, **Storage**, **Notifications**, **Settings**, **Troubleshooting**.
+* Order entries with what is always on first, then the tools in the order they are used. Necto is **Dashboard**, **Groups**, **Requests**, **Issues**, **Invites**, **Security**, **Proxy**, **DDNS**, **VPN**, **Scripts**, **Pages**, **Storage**, **Notifications**, **Settings**, **Troubleshooting**.
 * **Dashboard**, **Groups**, **Notifications**, **Settings**, and **Troubleshooting** are always on. Every other tool has an **Enabled** switch, the first checkbox of its section in **Settings**, listed once in `ToolSwitches.All` in C# and as each tool's `visibleWhen` in `nectoTools` in `necto_shared.js`, which a test keeps in step. Stolon's `bindTileToSwitch` colors the section's tile by the switch.
 * A tool turned off in **Settings** leaves the sidebar, the Dashboard, the group editor, and Troubleshooting.
 * A tool page holds no settings and no permissions. Settings go in the tool's section of **Settings**, and permissions go on groups.

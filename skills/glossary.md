@@ -117,6 +117,19 @@ Reported and Confirmed issues are open. The rest are closed.
 | Expired | Its expiry date has come, or its group has expired | `InviteState.Expired` |
 | Used up | It made as many accounts as it may | `InviteState.UsedUp` |
 
+## Security
+
+| Term | Meaning | In Code | Not |
+| :--- | :--- | :--- | :--- |
+| Security | The tool that holds new devices until they are approved | `ApprovalService`, `necto_security` | MFA, two factor |
+| Security page | The user page at `/security/` where users approve devices and see their own | `SecurityController`, `necto_security_page` | Portal |
+| Waiting sign-in | A new device that asked to sign in and has no answer yet | `ApprovalRequest` | Challenge |
+| Sign-in approval | Who approves a new device, **None**, **User**, or **Admin** | `SecurityPermissions.SignIn` | |
+| Quick Connect approval | Who approves a new device that signs in with a code | `SecurityPermissions.QuickConnect` | |
+| Approve | Lets a device in from then on | `DeviceVerdict.Approved` | Trust, allow |
+| Deny | Blocks a device until an administrator unblocks it | `DeviceVerdict.Denied` | Reject |
+| Ignore | Refuses a device for a while | `DeviceVerdict.Ignored` | Dismiss |
+
 ## Proxy
 
 | Term | Meaning | In Code | Not |

@@ -22,7 +22,7 @@ Each card leads with one number and the word for what it counts, such as "1 pend
 | **Error** | Red | The card could not read its tool |
 | **Offline** | Red | The proxy is on but not running |
 | **Warning** | Orange | Something needs a look soon, such as a certificate close to expiry or a disk running low |
-| **Pending** | Purple | A request waits for an administrator |
+| **Pending** | Purple | A request or a new device waits for approval |
 | **Active** | Green | The tool is doing its work |
 | **Off** | Gray | Everything the tool holds is turned off |
 | **Idle** | Gray | The tool has nothing yet |
@@ -36,6 +36,7 @@ Each card leads with one number and the word for what it counts, such as "1 pend
 | **Requests** | Requests waiting for approval | A column per day of the requests made, or a part per request state while none were made in 14 days |
 | **Issues** | Open issue reports, reported or confirmed | A part per issue state |
 | **Invites** | Active invites | A part per invite state |
+| **Security** | Approved devices | Waiting sign-ins, and a part per device state |
 | **Proxy** | Routes on HTTPS | **HTTPS**, **HTTP**, **Incomplete**, **Untrusted**, and **Off** routes. A certificate that expires within 14 days names its date in place of the line |
 | **DDNS** | Records up to date, counting each name a record follows | Up to date, not checked yet, warning, failed, and off records |
 | **VPN** | Connected rows, this server's host among them | A part per state, counted as the **VPN** tool counts its rows |

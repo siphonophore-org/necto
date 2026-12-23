@@ -41,6 +41,7 @@ Cards at the top of **Troubleshooting > Notifications** count the sends in the s
 * Any other event, such as a proxy ban or a missing disk, is for administrators only. It goes only to the administrators' channels that pick it, such as **Administrators**.
 * Every event goes to each administrators' channel that picks it, or takes every event.
 * An administrator the event is about gets it once, as a user, and not again through **Administrators**. An event can also leave people out, such as the administrator who approved a request.
+* **New device sign-in** always reaches the browsers of whoever may approve the device, whatever their group sends. So it is not in the group editor, and it is sent as urgent, so a sleeping phone shows it at once. See [Security](Security.md).
 * **Everyone** sends **Request approved**, **Request rejected**, **Request available**, and **Issue resolved** by both methods on a fresh install, so a user in no group hears about their own requests and issues. A new group starts with the same four, and can turn them off.
 
 ## Settings
@@ -131,12 +132,12 @@ Each request and issue event has its own embed color. Every other event takes it
 
 ## Browser Notifications
 
-Necto makes its VAPID key pair the first time a page needs it, and keeps the private key encrypted in the Notifications secrets file. In a browser, every user page registers one service worker, `Notifications/Push/Worker.js`, at the server's root, so a browser keeps one subscription for all of them. The request page installed as an app keeps its own worker, since a phone ties notifications to the installed app. A notification opens its page from the server's root, behind Jellyfin's base URL, whichever worker shows it. A user page shows **Turn on notifications** while the browser can take them, and **Turn off notifications** once it has. Each user keeps up to 10 browsers, and a new one replaces their oldest. A user may turn notifications on 20 times an hour, and past that the server answers `429` with "Too many tries to turn on notifications. Try again later."
+Necto makes its VAPID key pair the first time a page needs it, and keeps the private key encrypted in the Notifications secrets file. In a browser, every user page registers one service worker, `Notifications/Push/Worker.js`, at the server's root, so a browser keeps one subscription for all of them. A user page installed as an app keeps its own worker, since a phone ties notifications to the installed app. A notification opens its page from the server's root, behind Jellyfin's base URL, whichever worker shows it. A user page shows **Turn on notifications** while the browser can take them, and **Turn off notifications** once it has. Each user keeps up to 10 browsers, and a new one replaces their oldest. A user may turn notifications on 20 times an hour, and past that the server answers `429` with "Too many tries to turn on notifications. Try again later."
 
 A request's or an issue's notification shows its poster, and a newer one about the same request or issue replaces the older one on a device. Other events replace the last one of the same kind.
 
 !!! info "HTTPS"
-    Browsers allow notifications only on a page served over HTTPS, or on localhost. So every browser notifications option, **Browser notifications** and its test in **Settings > Notifications**, and **Notifications** in the user menu of the request page and the members' invites page, shows only on such a page. On an iPhone or iPad the page must be added to the home screen first.
+    Browsers allow notifications only on a page served over HTTPS, or on localhost. So every browser notifications option, **Browser notifications** and its test in **Settings > Notifications**, and **Notifications** in the user menu of the user pages, shows only on such a page. On an iPhone or iPad the page must be added to the home screen first.
 
 ## Events
 
@@ -161,6 +162,8 @@ A test checks that every key a tool sends is in a list, so no event is left out 
 | `invites.locked` | Invite locked | Yes, to the member who made the invite | Wrong PINs lock an invite |
 | `invites.expired` | Invites expired | No | The expiry task turns invites off |
 | `invites.created` | Member invite made | No | A member makes an invite |
+| `security.requested` | New device sign-in | Yes, to whoever may approve it | A new device waits for approval |
+| `security.denied` | Device denied | No | Someone denies a device |
 | `requests.created` | New request | Yes, to the requester and those who joined | Someone requests a title |
 | `requests.approved` | Request approved | Yes, to the requester and those who joined | A request is approved |
 | `requests.declined` | Request rejected | Yes, to the requester and those who joined | A request is rejected |

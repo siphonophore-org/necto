@@ -9,7 +9,7 @@ Necto is a Jellyfin plugin with tools to keep your server reachable, secure and 
 
 ## The Page
 
-Necto is one page, **Dashboard > Plugins > Necto**, with a sidebar of tools: [Dashboard](Dashboard.md), [Groups](Groups.md), [Requests](Requests.md), [Issues](Issues.md), [Invites](Invites.md), [Proxy](Proxy.md), [DDNS](DDNS.md), [VPN](VPN.md), [Scripts](Scripts.md), [Pages](Pages.md), [Storage](Storage.md), **Settings**, and **Troubleshooting**. **Dashboard** is home, with a card for each tool that is on. **Settings** holds its sections in two groups. **System** holds what applies across Necto, the Groups settings, [Notifications](Notifications.md), and [Menu links](MenuLinks.md) for the web client's side menu. **Services** holds a section for each tool. **Troubleshooting** holds a section of resets, tests, and repairs for each, in the same two groups. Each tool and each of its tabs loads behind one spinner, and shows once its data is in. The sidebar stays in view under Jellyfin's top bar while a tool scrolls, and scrolls on its own when the window is too short for every tool. On a phone the tool's title, which opens the list of tools, stays in view instead.
+Necto is one page, **Dashboard > Plugins > Necto**, with a sidebar of tools: [Dashboard](Dashboard.md), [Groups](Groups.md), [Requests](Requests.md), [Issues](Issues.md), [Invites](Invites.md), [Security](Security.md), [Proxy](Proxy.md), [DDNS](DDNS.md), [VPN](VPN.md), [Scripts](Scripts.md), [Pages](Pages.md), [Storage](Storage.md), **Settings**, and **Troubleshooting**. **Dashboard** is home, with a card for each tool that is on. **Settings** holds its sections in two groups. **System** holds what applies across Necto, the Groups settings, [Notifications](Notifications.md), and [Menu links](MenuLinks.md) for the web client's side menu. **Services** holds a section for each tool. **Troubleshooting** holds a section of resets, tests, and repairs for each, in the same two groups. Each tool and each of its tabs loads behind one spinner, and shows once its data is in. The sidebar stays in view under Jellyfin's top bar while a tool scrolls, and scrolls on its own when the window is too short for every tool. On a phone the tool's title, which opens the list of tools, stays in view instead.
 
 ## Turning Tools On and Off
 
@@ -24,6 +24,7 @@ Necto's scheduled tasks sit in Jellyfin's own groups under **Dashboard > Schedul
 | [Requests](Requests.md) | `/requests/` shows the not found page, no request can be made or approved, and the **Requests** menu link comes out |
 | [Issues](Issues.md) | `/issues/` shows the not found page, and the **Issues** menu link comes out |
 | [Invites](Invites.md) | Invite links and `/invites` show the not found page |
+| [Security](Security.md) | `/security/` shows the not found page, no new device is held, and every member has all their devices back |
 | [Proxy](Proxy.md) | Nothing listens on the proxy's ports |
 | [DDNS](DDNS.md) | No record is updated |
 | [VPN](VPN.md) | WireGuard does not run |

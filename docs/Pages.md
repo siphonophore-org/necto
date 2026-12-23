@@ -87,7 +87,7 @@ Each image has a tier of its own:
 !!! warning "Public images are cached"
     Browsers and caches may keep an **Anyone** image for five minutes. To take one down at once, delete it rather than raising its tier.
 
-Pages reuse the server's own favicon, served at `/pages/favicon.ico`.
+Pages show the server's own favicon, served at `/pages/favicon.ico`, and Jellyfin's icon when added to a phone's Home Screen. They do not install as apps, unlike the request, issue, invites, and security pages.
 
 ## System Access
 
