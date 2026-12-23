@@ -2,12 +2,12 @@
 name: "Necto"
 guid: "a8b5ecb0-fc00-428b-85e8-74b85820166d"
 imageUrl: "https://raw.githubusercontent.com/siphonophore-org/siphonophore/main/brand/necto/catalog.svg"
-version: "12.4.2.3"
+version: "12.4.3.0"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Tools to keep your Jellyfin server reachable, secure and healthy."
 description: >
-  Necto brings remote access, a reverse proxy, DDNS, a WireGuard VPN, groups and invites, requests and issues, scripts, custom pages and storage monitoring into one plugin that runs entirely inside Jellyfin, with one place for permissions and one place for notifications.
+  Necto brings remote access, a reverse proxy, DDNS, a WireGuard VPN, groups and invites, new device approval, requests and issues, scripts, custom pages and storage monitoring into one plugin that runs entirely inside Jellyfin, with one place for permissions and one place for notifications.
 category: "Administration"
 owner: "siphonophore"
 artifacts:
@@ -19,18 +19,15 @@ artifacts:
 - "Certes.dll"
 - "BouncyCastle.Cryptography.dll"
 changelog:
+  added:
+  - "Security holds a new device until the member or an administrator approves it, for password sign-ins and Quick Connect. Each group sets who approves. It is off until you turn it on in Settings, and administrators are never held. Turn it off before you uninstall Necto"
+  - "The security page at /security/ lets a member approve new devices, enter a Quick Connect code, and remove devices they no longer use. It installs as an app"
+  - "The Security tool lists every waiting sign-in and every device, and unblocks denied ones"
+  - "The members' invites page installs as an app"
   changed:
-  - "Custom page stores are kept in a database, so saving a record costs the same however full its store is. Each store moves over the first time it is read, and its old file stays beside it with .imported added to its name. An earlier version of Necto does not see the moved records"
-  - "Turning Scripts on or off takes effect at once, and Scripts costs almost nothing while it is off"
+  - "Device access is no longer part of a group's Access settings. Members limited by it get all their devices back with this update"
+  - "The installed Requests, Issues, Invites, and Security apps each have their own icon, drawn from Jellyfin's. An app that is already installed may keep its old icon until it is installed again"
   fixed:
-  - "A full list of known devices was cleared, so every device looked new and set off its notifications and scripts again. Only the device away the longest is dropped"
-  - "A certificate authority that stopped answering left a certificate request hanging. The request ends as a failed attempt"
-  - "A new HTTPS connection could wait while certificates were read from disk. Connections keep using the loaded certificates meanwhile"
-  - "Visitors, bans, and request details could fail to load on a busy server, when a list changed while it was being sorted"
-  - "Matching requests against a library that changed during the read could miss a title"
-  - "Unusually large answers from Radarr, Sonarr, Lidarr, TMDb, and script commands were read whole into memory. Each has a limit"
-  - "A location database download kept running after Jellyfin began to stop. It ends with the server"
+  - "Two changes to one user made at the same moment, such as a group save and a sign-up, could undo each other"
   developer:
-  - "Uses Siphonophore.Stolon 12.4.39, whose limiters, worker, process runner, address checks, and SQLite connections replace local copies"
-  - "The notification log is saved in batches, 2 seconds after a change and when the server stops"
-  - "The build fails on calls that block a thread and on text formatted without a culture"
+  - "Uses Siphonophore.Stolon 12.4.40, which sends urgent browser notifications and keeps shared links out of an installed app's cache"
