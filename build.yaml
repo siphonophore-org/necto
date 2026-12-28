@@ -2,7 +2,7 @@
 name: "Necto"
 guid: "a8b5ecb0-fc00-428b-85e8-74b85820166d"
 imageUrl: "https://raw.githubusercontent.com/siphonophore-org/siphonophore/main/brand/necto/catalog.svg"
-version: "12.4.4.2"
+version: "12.4.4.3"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Tools to keep your Jellyfin server reachable, secure and healthy."
@@ -19,14 +19,6 @@ artifacts:
 - "Certes.dll"
 - "BouncyCastle.Cryptography.dll"
 changelog:
-  added:
-  - "Details, Another, and Open in Jellyfin have the same look settings as the other buttons in an app, so each can be an icon, text, or both. On a phone they start as icons"
-  changed:
-  - "Play in a Featured banner and in the other blocks follows the look set for Play"
-  - "Apps open only at /app. The /apps addresses are gone, so add an app installed from one to the home screen again"
   fixed:
-  - "Jump back in had no icon in the menu that adds a block, which pushed its name aside. It has one"
-  - "The cover in a Featured banner showed the black bars in its file. Every picture in an app is drawn by the same code, so all of them fill their frame"
-  - "The preview showed Nothing here yet for a block with nothing in it. It leaves the block out, as the app does"
-  - "The lock screen showed the black bars in a cover's file. It gets a copy without them"
-  - "The tab bar and the mini player could come loose on an iPhone and stop in the middle of the screen. The page behind them no longer scrolls, only its content does"
+  - "Two editions of an audiobook in one folder showed as one book with the chapters of both. Each is its own book, and one with a mark in its file name, such as [Full Cast], shows it after the title"
+  - "An M4B was joined with others that share its album, such as the books of a series. Each is a whole book, unless its name has a part number. MP3 and MP4 files of one album are still one book"

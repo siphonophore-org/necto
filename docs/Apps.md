@@ -152,7 +152,7 @@ A name in the cast opens a page with their picture, their life, and what they ap
 The bar over the tabs shows what plays, and opens the player. **Stop** in either one ends it and keeps your place.
 
 * **Music** plays an album or a playlist in order or shuffled, and goes on while the phone is locked.
-* **Audiobooks** show their chapters, whether a book is one file or many. The player's list stays open as you pick from it, until you close it. A book keeps its place and speed on the server, skips 30 seconds ahead or 15 back, and has a sleep timer. A viewer picks other skip lengths in the app's **Settings**.
+* **Audiobooks** show their chapters, whether a book is one file or many. MP3, MP4, and other files with the same album in one folder are one book. An **M4B** is a whole book, unless its name has a part number, such as **Part 1**. Two editions in one folder are two books, and one with a mark in its file name, such as **[Full Cast]**, shows it after the title. The player's list stays open as you pick from it, until you close it. A book keeps its place and speed on the server, skips 30 seconds ahead or 15 back, and has a sleep timer. A viewer picks other skip lengths in the app's **Settings**.
 * **Films and episodes** continue where they were left, with their sound tracks, subtitles, speed, and quality to pick from. On a keyboard, the space bar pauses, the arrows skip 10 seconds, F fills the screen, and M mutes. Jellyfin converts what the phone cannot play.
 
 ### Downloads
