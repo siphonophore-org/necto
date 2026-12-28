@@ -21,7 +21,7 @@ export const BLOCK_TYPES = [
     { type: 'PosterRow', name: 'AppsBlockPosterRow', icon: 'view_carousel', color: 'purple' },
     { type: 'List', name: 'AppsBlockList', icon: 'view_list', color: 'blue' },
     { type: 'Continue', name: 'ContinueWatching', icon: 'play_circle', color: 'green' },
-    { type: 'NowPlaying', name: 'AppsBlockNowPlaying', icon: 'resume', color: 'green' },
+    { type: 'NowPlaying', name: 'AppsBlockNowPlaying', icon: 'not_started', color: 'green' },
     { type: 'Upcoming', name: 'AppsBlockUpcoming', icon: 'event', color: 'orange' },
     { type: 'Surprise', name: 'AppsBlockSurprise', icon: 'casino', color: 'red' },
     { type: 'Progress', name: 'AppsBlockProgress', icon: 'donut_large', color: 'yellow' },

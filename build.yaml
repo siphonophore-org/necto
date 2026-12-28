@@ -21,3 +21,5 @@ artifacts:
 changelog:
   changed:
   - "Apps open only at /app. The /apps addresses are gone, so add an app installed from one to the home screen again"
+  fixed:
+  - "Jump back in had no icon in the menu that adds a block, which pushed its name aside. It has one"

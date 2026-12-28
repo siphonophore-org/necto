@@ -312,6 +312,7 @@ Every tool page uses Jellyfin's page shell. The tool app takes the page's view o
 * The dashboard is the first entry. Its cards open the tool they sum up with `openTool`.
 * A page has no title of its own. The shell's heading names it, and `setPageTitle` changes the heading when a page needs another.
 * Entry names are short, each with a Material icon.
+* Take an icon's name from the Material Icons font Jellyfin ships, which is older than Material Symbols. A name the font lacks, such as `resume`, shows as nothing and pushes the label aside.
 * Keep the list in one place, `nectoTools` in the shared module, never copied into each page. `Plugin.ToolKeys` registers the same tools in the same order.
 * Order entries with what is always on first, then the tools in the order they are used. Necto is **Dashboard**, **Groups**, **Requests**, **Issues**, **Invites**, **Security**, **Proxy**, **DDNS**, **VPN**, **Scripts**, **Pages**, **Apps**, **Storage**, **Notifications**, **Settings**, **Troubleshooting**.
 * **Dashboard**, **Groups**, **Notifications**, **Settings**, and **Troubleshooting** are always on. Every other tool has an **Enabled** switch, the first checkbox of its section in **Settings**, listed once in `ToolSwitches.All` in C# and as each tool's `visibleWhen` in `nectoTools` in `necto_shared.js`, which a test keeps in step. Stolon's `bindTileToSwitch` colors the section's tile by the switch.
