@@ -149,8 +149,6 @@ public static class GroupNormalizer
         p.WireGuard ??= new WireGuardPermissions();
         var scripts = p.Scripts ??= new ScriptPermissions();
         scripts.ScriptIds = Clean(scripts.ScriptIds);
-        var pages = p.CustomPages ??= new CustomPagePermissions();
-        pages.PageIds = Clean(pages.PageIds);
         var apps = p.Apps ??= new AppPermissions();
         apps.AppIds = Clean(apps.AppIds);
         Notifications.NotificationDelivery.Complete(p.Notifications ??= new NotificationPermissions());

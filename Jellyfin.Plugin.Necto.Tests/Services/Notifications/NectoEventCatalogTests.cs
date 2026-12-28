@@ -47,7 +47,7 @@ public class NectoEventCatalogTests
             .ToList();
 
         Assert.Equal(
-            new[] { "CustomPageEvents", "DdnsEvents", "InvitesEvents", "IssueEvents", "NotificationsEvents", "ProxyEvents", "RequestEvents", "ScriptsEvents", "SecurityEvents", "StorageEvents", "WireGuardEvents" },
+            new[] { "DdnsEvents", "InvitesEvents", "IssueEvents", "NotificationsEvents", "ProxyEvents", "RequestEvents", "ScriptsEvents", "SecurityEvents", "StorageEvents", "WireGuardEvents" },
             lists.Select(x => x.Type.Name).OrderBy(n => n, StringComparer.Ordinal));
         Assert.All(lists, x => Assert.Equal(typeof(IReadOnlyList<NectoEventInfo>), x.All!.PropertyType));
         Assert.All(lists.SelectMany(x => (IReadOnlyList<NectoEventInfo>)x.All!.GetValue(null)!), e => Assert.Contains(e.Key, keys));

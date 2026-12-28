@@ -230,6 +230,130 @@
     font-weight: 600;
 }
 
+/* necto-apps-row */
+/* Buttons beside each other, with what they say. */
+/* Example: <div class="necto-apps-row"><button type="button">Test</button><div class="fieldDescription"></div></div> */
+.necto-apps-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--stolon-gap-narrow);
+}
+
+/* necto-apps-chips */
+/* The fields of an answer, each a button that writes it into a text box. */
+/* Example: <div class="necto-apps-chips"><button type="button" class="necto-apps-chip"><b>name</b><span>Glass Harbor</span></button></div> */
+.necto-apps-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--stolon-gap-narrow);
+    max-height: 14rem;
+    overflow-y: auto;
+}
+
+.necto-apps-chip {
+    display: inline-flex;
+    gap: var(--stolon-gap-narrow);
+    max-width: 100%;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--stolon-border);
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+
+.necto-apps-chip span {
+    overflow: hidden;
+    max-width: 12rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.7;
+}
+
+.necto-apps-chip:hover,
+.necto-apps-kind:hover:not(:disabled) {
+    border-color: var(--stolon-accent);
+    background: var(--stolon-accent-wash);
+}
+
+.necto-apps-chip:focus-visible,
+.necto-apps-kind:focus-visible {
+    outline: 2px solid var(--stolon-accent);
+    outline-offset: 2px;
+}
+
+/* necto-apps-answer */
+/* What a call answered, field by field. */
+/* Example: <dl class="necto-apps-answer"><dt>name</dt><dd>Glass Harbor</dd></dl> */
+.necto-apps-answer {
+    display: grid;
+    grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr);
+    gap: 0.25rem var(--stolon-gap-wide);
+    max-height: 18rem;
+    margin: 0;
+    overflow: auto;
+    font-size: 0.875rem;
+}
+
+.necto-apps-answer dt {
+    font-weight: 600;
+}
+
+.necto-apps-answer dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.necto-apps-code {
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 0.85em;
+    white-space: pre;
+}
+
+.necto-apps-bad {
+    color: var(--stolon-error);
+}
+
+/* necto-apps-kinds */
+/* The blocks to select from, each with what it is for. */
+/* Example: <div class="necto-apps-kinds"><button type="button" class="necto-apps-kind"><span class="material-icons">schedule</span><span><b>Clock</b></span></button></div> */
+.necto-apps-kinds {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    gap: var(--stolon-gap-narrow);
+}
+
+.necto-apps-kind {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--stolon-border);
+    border-radius: var(--stolon-radius-medium);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.necto-apps-kind:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.necto-apps-kind > .material-icons {
+    color: var(--stolon-accent);
+}
+
+.necto-apps-kind b,
+.necto-apps-kind .fieldDescription {
+    display: block;
+}
+
 /* necto-apps-add */
 /* The button under a list that adds to it. */
 /* Example: <div class="necto-apps-add"><button type="button">Add</button></div> */

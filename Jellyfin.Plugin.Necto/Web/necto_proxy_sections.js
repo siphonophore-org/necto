@@ -639,7 +639,7 @@ function buildTroubleshooting(content, ctx) {
     var status = h('div', { class: 'stolon-status-text', role: 'status', 'data-role': 'status' });
     // Turning the proxy off from the server itself, for when the proxy keeps the dashboard out: the file's path shows
     // under the row's help, and Copy path copies it.
-    var recovery = nectoModule.createResetRow({ icon: 'power_settings_new', label: t.tr('ProxyRecoveryLabel'), help: t.tr('ProxyRecoveryHelp'), button: t.tr('PagesCopyPath'), action: 'copy-recovery' });
+    var recovery = nectoModule.createResetRow({ icon: 'power_settings_new', label: t.tr('ProxyRecoveryLabel'), help: t.tr('ProxyRecoveryHelp'), button: t.tr('ProxyButtonCopyPath'), action: 'copy-recovery' });
     var recoveryPath = h('code', { class: 'stolon-mono', 'data-role': 'recovery-path' });
     var recoveryHelp = recovery.element.querySelector('.fieldDescription');
     if (recoveryHelp) recoveryHelp.appendChild(h('div', {}, [recoveryPath]));

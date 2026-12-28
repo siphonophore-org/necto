@@ -91,7 +91,7 @@ const artworks = new Map();
 export function artworkOf(source) {
     if (!artworks.has(source)) {
         artworks.set(source, new Promise(resolve => {
-            h('img', { onload: ({ target }) => resolve(withoutBars(target) || source), onerror: () => { artworks.delete(source); resolve(source); }, src: source });
+            h('img', { onload: async ({ target }) => resolve(withoutBars(target, await barsIn(target)) || source), onerror: () => { artworks.delete(source); resolve(source); }, src: source });
         }));
     }
     return artworks.get(source);
@@ -99,11 +99,51 @@ export function artworkOf(source) {
 
 // withoutBars
 // Copies a picture without the black bars in its file, or answers null when it has none.
-function withoutBars(image) {
-    const { top, bottom } = barsIn(image);
+function withoutBars(image, { top, bottom }) {
     if (!top) return null;
     const { naturalWidth: width, naturalHeight: height } = image;
     const canvas = h('canvas', { width, height: Math.round(height * (1 - top - bottom)) });
     canvas.getContext('2d').drawImage(image, 0, height * top, width, canvas.height, 0, 0, width, canvas.height);
     return canvas.toDataURL('image/jpeg', 0.92);
+}
+
+const MOST_PIXELS = 2000;
+
+// readPicture
+// Reads a picture from the device as a JPEG no larger than a cover needs.
+//
+// Inputs
+// file [Blob]: The picture.
+//
+// Output
+// [Promise<string>]: The picture as a data address.
+export async function readPicture(file) {
+    const picture = await createImageBitmap(file);
+    const scale = Math.min(MOST_PIXELS / Math.max(picture.width, picture.height), 1);
+    const canvas = h('canvas', { width: Math.round(picture.width * scale), height: Math.round(picture.height * scale) });
+    canvas.getContext('2d').drawImage(picture, 0, 0, canvas.width, canvas.height);
+    picture.close();
+    return canvas.toDataURL('image/jpeg', 0.9);
+}
+
+// tilePicture
+// One picture out of the sheets a film's timeline is made of.
+//
+// Inputs
+// trick [object]: What trickplayOf found.
+// at [number]: The place in the film, in seconds.
+// address [function]: Writes the address of a sheet from its number.
+//
+// Output
+// [HTMLElement]: The picture.
+export function tilePicture(trick, at, address) {
+    const index = Math.min(Math.max(Math.floor(at / trick.every), 0), Math.max(trick.count - 1, 0));
+    const whole = trick.across * trick.down;
+    const [x, y] = [index % whole % trick.across, Math.floor(index % whole / trick.across)];
+    const element = h('div', { className: 'scene-tile' });
+    element.style.aspectRatio = trick.shown.join(' / ');
+    element.style.backgroundImage = 'url("' + address(Math.floor(index / whole)) + '")';
+    element.style.backgroundSize = trick.across * 100 + '% ' + trick.down * 100 + '%';
+    element.style.backgroundPosition = (trick.across > 1 ? x / (trick.across - 1) * 100 : 0) + '% ' + (trick.down > 1 ? y / (trick.down - 1) * 100 : 0) + '%';
+    return element;
 }

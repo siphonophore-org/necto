@@ -271,7 +271,7 @@ A Settings section splits its fields into parts, each built with `createPart`: a
 
 A record's sidecar holds framed sections, always open, each led by its icon tile, such as a route's, a record's, a peer's, or an invite's. Only an editor long enough to need it, the group editor and the script editor, folds its sections instead.
 
-A tool with more than one kind of record or view uses sub-tabs under its count cards, so the cards stay put on every tab, like Pages (Pages, Images, Stores), built with `createToolTabs` over Stolon's `createSubTabs`. The first tab holds the tool's main list, and each other tab holds its own table, such as Scripts and History, Tunnels and Usage, Groups and Resets, or Routes, Visitors, and Checks. A list in a tab is a table, built with `createRowsTable` when the page holds the rows itself.
+A tool with more than one kind of record or view uses sub-tabs under its count cards, so the cards stay put on every tab, like Scripts (Scripts, History), built with `createToolTabs` over Stolon's `createSubTabs`. The first tab holds the tool's main list, and each other tab holds its own table, such as Scripts and History, Tunnels and Usage, Groups and Resets, or Routes, Visitors, and Checks. A list in a tab is a table, built with `createRowsTable` when the page holds the rows itself.
 
 While the tool is off, the page shows its intro and one line, "X is off. Turn it on in Settings to ...", and nothing else. A user page of a tool that is off, such as `/requests/` or an invite link, serves Stolon's not found screen, which counts down and goes back to Jellyfin. A signed out visitor to a tool that is on gets the sign in screen.
 
@@ -314,7 +314,7 @@ Every tool page uses Jellyfin's page shell. The tool app takes the page's view o
 * Entry names are short, each with a Material icon.
 * Take an icon's name from the Material Icons font Jellyfin ships, which is older than Material Symbols. A name the font lacks, such as `resume`, shows as nothing and pushes the label aside.
 * Keep the list in one place, `nectoTools` in the shared module, never copied into each page. `Plugin.ToolKeys` registers the same tools in the same order.
-* Order entries with what is always on first, then the tools in the order they are used. Necto is **Dashboard**, **Groups**, **Requests**, **Issues**, **Invites**, **Security**, **Proxy**, **DDNS**, **VPN**, **Scripts**, **Pages**, **Apps**, **Storage**, **Notifications**, **Settings**, **Troubleshooting**.
+* Order entries with what is always on first, then the tools in the order they are used. Necto is **Dashboard**, **Groups**, **Requests**, **Issues**, **Invites**, **Security**, **Proxy**, **DDNS**, **VPN**, **Scripts**, **Apps**, **Storage**, **Notifications**, **Settings**, **Troubleshooting**.
 * **Dashboard**, **Groups**, **Notifications**, **Settings**, and **Troubleshooting** are always on. Every other tool has an **Enabled** switch, the first checkbox of its section in **Settings**, listed once in `ToolSwitches.All` in C# and as each tool's `visibleWhen` in `nectoTools` in `necto_shared.js`, which a test keeps in step. Stolon's `bindTileToSwitch` colors the section's tile by the switch.
 * A tool turned off in **Settings** leaves the sidebar, the Dashboard, the group editor, and Troubleshooting.
 * A tool page holds no settings and no permissions. Settings go in the tool's section of **Settings**, and permissions go on groups.

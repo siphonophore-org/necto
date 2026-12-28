@@ -8,6 +8,8 @@
 * Shows items from your libraries in grids and rows, narrowed by type, genre, year, rating, and more.
 * Plays films, episodes, music, and audiobooks inside the app, and downloads them to the phone.
 * Draws each app in a style of its own, from its colors and fonts to its corners and tab bar.
+* Shows and controls other services on your network, such as a downloader, with lists, forms, and buttons.
+* Shows what plays on the server, its drives, its tasks, and its activity to administrators.
 
 An app holds no custom HTML, CSS, or scripts. It is made only of what the builder offers.
 
@@ -18,7 +20,7 @@ An app holds no custom HTML, CSS, or scripts. It is made only of what the builde
 ## Build an App
 
 1. Turn on **Enable apps** in **Settings > Apps**.
-2. Open **Apps** and select **New**. Name the app, and under **Start with** pick **Audiobooks**, **Movies and shows**, **Music**, or **Blank screen**.
+2. Open **Apps** and select **New**. Name the app, and under **Start with** pick **Audiobooks**, **Movies and shows**, **Music**, **Server status**, **Shared list**, or **Blank screen**.
 3. Set its **Address**, **Color**, and **Symbol**. It takes the [style](#style) in **Settings > Apps**, unless you give it its own.
 4. Add screens. Each one is a tab in the app, and an app holds up to 5.
 5. Add blocks to each screen, and drag them into order. A screen holds up to 30.
@@ -61,7 +63,7 @@ Text and panels follow the background, so they stay readable on any color. An ap
 
 ## Buttons
 
-**Play**, **Start over**, **Shuffle**, **Download**, **Favorite**, **Played**, **Details**, **Another**, and **Open in Jellyfin** have three settings each. A button looks the same wherever it is, on an item's page, in a **Featured** banner, or in another block. An audiobook has the same buttons as a film, and marking one as played marks each of its files in Jellyfin.
+**Play**, **Start over**, **Shuffle**, **Download**, **Favorite**, **Played**, **Details**, **Another**, **Add to queue**, and **Open in Jellyfin** have three settings each. A button looks the same wherever it is, on an item's page, in a **Featured** banner, or in another block. An audiobook has the same buttons as a film, and marking one as played marks each of its files in Jellyfin.
 
 | Setting | Choices |
 | :--- | :--- |
@@ -74,6 +76,8 @@ A **Destructive** button is red, and asks before it does anything. Deleting a do
 ## Player
 
 **Artwork** is the shape of a cover while it plays. **Auto** keeps each cover whole, whether it is a portrait, a square, or a wide picture. The others cut it to fit.
+
+**Rewind after a pause** goes back a few seconds in a book, up to 30 after a day. **Intros and recaps** shows a button to skip one, skips it by itself, or plays it. **Next episode** shows a card that counts down 10 seconds, starts right away, or stops. **Hidden player controls** leaves out the ones you pick.
 
 ## Blocks
 
@@ -96,6 +100,18 @@ A block with nothing to show is left out of its screen, heading included, in the
 | **Heading and text** | A heading, a paragraph, or both |
 | **Links** | Links to other websites |
 | **Downloads** | What the viewer downloaded on their device |
+| **Bookmarks** | The places the viewer marked in their audiobooks |
+| **Clock and countdown** | The time and the day, or the days left until a date |
+| **Who is watching** | What plays now and on which device, with pause, stop, and messages for administrators |
+| **Server status** | The server's version, the size of its libraries, and the free space on its drives |
+| **Scheduled tasks** | Jellyfin's tasks, with a way to start and stop them |
+| **Server activity** | The latest entries of the activity log |
+| **Live list** | The rows a [service](#services) answers with, as lines, cards, or a table |
+| **Form** | Fields that send something to a service |
+| **Status lights** | A light for each service, green while it answers |
+| **Values** | Single numbers from a service, each on its own tile |
+| **Chart** | Bars, a ring, or a line drawn from the rows of a service |
+| **Row of buttons** | Buttons that run something, open a screen, or open a website |
 | **Component** | One of the app's own [components](#components) |
 
 A banner shows its **Picked items** in their order, or what its filters match when none are picked. **Change by itself** moves it on every 8 seconds until someone touches it. It stays still for a viewer who asked their device for less motion. On a phone, a banner without a heading that comes first on a screen runs up behind the title.
@@ -111,6 +127,111 @@ A grid, a row, or a list filters by item type, library, genre, tag, year, rating
 **Shape** draws a block's images as posters, squares, or wide pictures. **Auto** takes the shape that suits its items. Audiobooks show as portraits when most of their covers are, and a cover of another shape shows whole. A cover padded with black bars is zoomed until it fills its frame.
 
 An item without an image shows its title on a fade of its main color with white, gray, and black around it, which also fills the room around a cover of another shape. The colors come from the item's own artwork, else from a colorful poster no other item has borrowed from, else from its name, and stay the same on that device.
+
+**Width** puts a block beside others on a wide screen, at a half or a third of it. A phone shows every block at full width. **Shows to** keeps a block or a button for administrators. **Server status**, **Scheduled tasks**, and **Server activity** are always for administrators alone.
+
+## Services
+
+A service is something else on your network that the app shows or controls. Its address and login stay on the server, so an app never sends them to a phone.
+
+1. Select **Add service** and pick **New service**, **Shared list**, or **From a file**.
+2. Enter its address and login.
+3. Add its calls, and test each one. Add a **Live list**, a **Form**, or another block for services, and pick the call it uses.
+
+**Edit as text** shows the whole service as JSON, to write or paste by hand. A body is plain JSON there, and `{name}` puts in what the viewer entered.
+
+```json
+{
+  "Name": "Printer",
+  "Login": "None",
+  "Calls": [
+    { "Name": "Jobs", "Method": "Get", "Path": "jobs", "ItemsAt": "data" },
+    { "Name": "Print", "Method": "Post", "Path": "jobs", "Body": { "file": "{link}" } }
+  ]
+}
+```
+
+**From a file** takes the services out of any exported app, and puts the blocks that show them on the open screen. These files are ready to use, and need only an address and a login.
+
+| File | Address to start from |
+| :--- | :--- |
+| [Transmission](services/transmission.json) | `http://localhost:9091/transmission/rpc` |
+| [Sonarr](services/sonarr.json) | `http://localhost:8989` |
+| [Radarr](services/radarr.json) | `http://localhost:7878` |
+| [Seerr](services/seerr.json) | `http://localhost:5055` |
+
+### Calls
+
+A call is one thing the app can ask of a service. A new service of your own needs one for each list, button, or form.
+
+| Setting | What it does |
+| :--- | :--- |
+| **Method**, **Path**, and **Body** | What is sent. The body is JSON, or a form such as `name={name}` |
+| **Where the list is** | The path to the rows inside the answer, such as `data.items` |
+| **Worked when** | What must hold in the answer for the call to count as a success |
+| **Where the error is** | The path to the service's own reason, which the viewer then reads |
+| **Run for each** | Runs the call once for each entry, such as each line of `{links\|lines}` |
+
+**Test** runs the call and lists the fields of its answer. A call that changes something asks first.
+
+### Fields in Braces
+
+A text can hold fields of the answer in braces, such as `{name}` or `{movie.title}`. **Read the fields** lists them, and selecting one writes it into the text box used last. **Fill in from an answer** picks a title, a line, a progress bar, and a symbol by itself.
+
+`{title ?? name}` takes the first that is there. A filter after a bar changes a value.
+
+| Filter | Result |
+| :--- | :--- |
+| `percent`, `bytes`, `rate`, `duration`, `round` | A number as people write it, such as `3.4 MB/s` |
+| `date`, `time`, `ago` | A day, a time, or how long ago it was |
+| `map:4='Downloading':6='Done':'Waiting'` | A name for each value, and the last one for every other |
+| `some` | Nothing for a zero, so a line leaves it out |
+| `lower`, `upper`, `trim`, `replace:a:b` | The text, changed |
+| `split:',':0`, `split:','`, `lines`, `join:', '` | One part of a text, a list, or a list as text |
+| `first`, `count`, `number`, `text` | The first entry, how many there are, or the value as a number or a text |
+| `param:dn` | A value inside an address, such as the name in a magnet link |
+| `file`, `guess:title`, `guess:author`, `guess:year` | The name of a file without its folder, or what that name says |
+| `ending:'.mp3':'.m4b'`, `folders`, `names` | The entries of a list that end this way, the folders they are in, or their names without a folder and an ending |
+
+A condition is a field alone, `!{field}`, or a comparison such as `{status} = 6`. Join two with ` and `.
+
+### Forms
+
+A button or a **Form** block can ask for text, a number, a date, a choice, a switch, or a picture first. A picture is picked, dropped, or pasted, and made small enough to send.
+
+* **Starts as** fills a field in from the row, such as `{name|guess:title}`.
+* **Ask when** shows a field only when it is needed, such as `{type} = book`. A field that is not shown is never required and sends nothing.
+* **Read the choices from** takes the options of a choice from a call, such as the quality profiles of Radarr.
+* **Put under more options** folds a field away.
+* **List** shows what a call answers with, such as the files of a download. The fields around it can read its lines.
+* **Note** shows words when they apply. Asked when `{files|ending:'.epub'|count} > 1`, it can warn about more than one book.
+
+A list of links reports on each one, and keeps only those that failed for another try.
+
+### Search a Service
+
+Turn on **The service does the searching** in a **Live list**, and write `{search}` in its call. The list then stays empty until the viewer types.
+
+### Records
+
+A call can keep a record of what each person did, so everyone sees only their own rows and administrators see all of them with their owners.
+
+| Setting | What it does |
+| :--- | :--- |
+| **Run, then save a record** | Remembers who ran it, such as who added a download |
+| **Show only rows with a record** | Leaves out the rows of other people. A record whose row is gone shows as `{gone}` |
+| **Run only for the owner** | Refuses everyone else, apart from administrators |
+| **Run, then remove the record** | The same, and forgets it after |
+| **List the records** | Shows the records alone, for a list that needs no service |
+
+Match the record by the same field the call sends. An app has its own records, or shares a list by its name with every other app.
+
+### Coming from Custom Pages
+
+Necto 12.4.4 and earlier could serve custom pages at `/pages`. An app takes their place.
+
+* **Records** are kept. Name the list after the page's store and turn on **Share with other apps**, and the app shows them.
+* **Pages**, with their code, images, and routes, are copied once to `necto/pages/pages.xml` in Jellyfin's data folder. Copy an address from it into a service, and enter the login again.
 
 ## Components
 
@@ -149,11 +270,11 @@ A name in the cast opens a page with their picture, their life, and what they ap
 
 ### Playing
 
-The bar over the tabs shows what plays, and opens the player. **Stop** in either one ends it and keeps your place.
+The bar over the tabs shows what plays, and opens the player. **Stop** in either one ends it and keeps your place. Closing the app ends it too, and when a phone closes the app without a word, the server ends it within two minutes.
 
 * **Music** plays an album or a playlist in order or shuffled, and goes on while the phone is locked.
-* **Audiobooks** show their chapters, whether a book is one file or many. MP3, MP4, and other files with the same album in one folder are one book. An **M4B** is a whole book, unless its name has a part number, such as **Part 1**. Two editions in one folder are two books, and one with a mark in its file name, such as **[Full Cast]**, shows it after the title. The player's list stays open as you pick from it, until you close it. A book keeps its place and speed on the server, skips 30 seconds ahead or 15 back, and has a sleep timer. A viewer picks other skip lengths in the app's **Settings**.
-* **Films and episodes** continue where they were left, with their sound tracks, subtitles, speed, and quality to pick from. On a keyboard, the space bar pauses, the arrows skip 10 seconds, F fills the screen, and M mutes. Jellyfin converts what the phone cannot play.
+* **Audiobooks** show their chapters, whether a book is one file or many. MP3, MP4, and other files with the same album in one folder are one book. An **M4B** is a whole book, unless its name has a part number, such as **Part 1**. Two editions in one folder are two books, and one with a mark in its file name, such as **[Full Cast]**, shows it after the title. The player's list stays open as you pick from it, until you close it. A book keeps its place and speed on the server, skips 30 seconds ahead or 15 back, and has a sleep timer. A viewer marks a place with **Bookmarks** and a note of their own. A viewer picks other skip lengths in the app's **Settings**.
+* **Films and episodes** continue where they were left, with their sound tracks, subtitles, speed, and quality to pick from. A timeline shows the chapters, and a small picture of the place under the finger when Jellyfin made them. A double tap on a side skips, and holding plays at twice the speed. On a keyboard, the space bar pauses, the arrows skip 10 seconds, F fills the screen, and M mutes. Jellyfin converts what the phone cannot play.
 
 ### Downloads
 
@@ -166,7 +287,9 @@ A viewer can download a film, an episode, a season, an album, a playlist, or a b
 
 ## Share an App
 
-**Export** saves the open app as a file, and **Import** adds an app from one. The file holds the app's name, icon, style, screens, blocks, and components. It holds no groups and no items you picked, and a library is matched by its name on the other server. Only what the builder offers is read from a file.
+**Export** saves the open app as a file, and **Import** adds an app from one. The file holds the app's name, icon, style, screens, blocks, components, and services. It holds no groups, no items you picked, and no address or login of a service, and a library is matched by its name on the other server. Only what the builder offers is read from a file.
+
+**Duplicate** starts a new app from the open one, without the logins of its services.
 
 ## While Apps Is Off
 

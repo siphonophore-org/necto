@@ -1,0 +1,14 @@
+{
+  "scope": { "name": "Glass Harbor", "status": 6, "share": 0.5, "zero": 0, "none": null, "blank": "", "gone": true, "off": false, "tags": ["a", "b"], "empty": [], "path": "/downloads/completed/books", "links": "one\n\n two \n", "magnet": "magnet:?xt=urn:btih:abc&dn=Salt+and%20Iron&tr=x", "file": "Ada Marsh - Glass Harbor", "picture": "data:image/png;base64,QUJD", "record": { "name": "Kept" }, "answer": { "torrent-added": { "id": 7 } }, "list": [{ "id": 1 }, { "id": 2 }] },
+  "fills": [
+    ["{name}", "Glass Harbor"], ["A {name} B {status}", "A Glass Harbor B 6"], ["{missing}", ""], ["{none ?? record.name}", "Kept"], ["{blank ?? 'x'}", "x"], ["{zero ?? 'x'}", "0"],
+    ["{answer.torrent-added.id}", "7"], ["{list.1.id}", "2"], ["{list.9.id}", ""], ["{name | lower}", "glass harbor"], ["{name|upper}", "GLASS HARBOR"],
+    ["{path|replace:/downloads/completed/books:/downloads}", "/downloads"], ["{name|replace:' ':'|'}", "Glass|Harbor"], ["{tags}", "a, b"], ["{tags|join:'/'}", "a/b"], ["{tags|first}", "a"], ["{tags|count}", "2"], ["{missing|count}", "0"],
+    ["{magnet|param:dn}", "Salt and Iron"], ["{name|param:dn}", ""], ["{file|split:' - ':0}", "Ada Marsh"], ["{file|split:' - ':-1}", "Glass Harbor"], ["{file|split:' - ':5}", ""], ["{picture|data}", "QUJD"], ["{gone}", "true"], ["{ }", ""], ["{'a:b'|replace:'a:b':c}", "c"], ["no fields", "no fields"], ["{links|lines|count}", "2"], ["{'12'|number}", "12"], ["{name|number}", ""]
+  ],
+  "values": [["{status}", 6], ["{tags}", ["a", "b"]], ["{links|lines}", ["one", "two"]], ["{'a, b,,c'|split:','}", ["a", "b", "c"]], ["{missing|split:','}", null], ["{missing|lower|replace:a:b}", null], ["{missing}", null], ["{share}", 0.5], ["{status} x", "6 x"], ["{off}", false], ["{'1.5'|number}", 1.5]],
+  "tests": [
+    ["", true], ["{status} = 6", true], ["{status} != 6", false], ["{status} > 5", true], ["{status} >= 7", false], ["{status} < 7 and {gone}", true], ["{status} < 7 and !{gone}", false], ["{off}", false], ["!{off}", true], ["{missing}", false], ["!{missing}", true],
+    ["{empty}", false], ["{tags}", true], ["{name} = glass harbor", true], ["{name} != other", true], ["{name} > 3", false], ["{missing} =", true], ["{zero}", false], ["{record}", true], ["{name} = {name}", true], ["{share} <= 0.5", true], ["{status} = 6.0", true]
+  ]
+}

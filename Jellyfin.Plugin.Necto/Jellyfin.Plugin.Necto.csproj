@@ -73,6 +73,19 @@
     <JellyfinString Include="Ascending" />
     <JellyfinString Include="Authors" />
     <JellyfinString Include="ButtonStop" />
+    <JellyfinString Include="ButtonSend" />
+    <JellyfinString Include="ButtonStart" />
+    <JellyfinString Include="LabelDate" />
+    <JellyfinString Include="LabelNumber" />
+    <JellyfinString Include="Lyrics" />
+    <JellyfinString Include="MediaInfoBitrate" />
+    <JellyfinString Include="MediaInfoContainer" />
+    <JellyfinString Include="MessageSent" />
+    <JellyfinString Include="Repeat" />
+    <JellyfinString Include="RepeatAll" />
+    <JellyfinString Include="RepeatOne" />
+    <JellyfinString Include="HeaderNextEpisode" Case="sentence" />
+    <JellyfinString Include="PlaybackData" Case="sentence" />
     <JellyfinString Include="ButtonWebsite" />
     <JellyfinString Include="Large" />
     <JellyfinString Include="Small" />

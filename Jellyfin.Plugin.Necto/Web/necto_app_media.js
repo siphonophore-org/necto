@@ -24,7 +24,7 @@ export function bookWork(detail, numbered) {
     const { Book } = detail;
     const list = detail.Chapters.length ? detail.Chapters : [{ Name: Book.Title, Start: 0 }];
     return {
-        id: Book.Id, kind: 'book', title: Book.Title, line: Book.Author || '', narrator: detail.Narrator || '', overview: detail.Overview || '', year: Book.Year,
+        id: Book.Id, kind: 'book', title: Book.Title, line: Book.Author || '', narrator: detail.Narrator || '', favorite: !!Book.Favorite, overview: detail.Overview || '', year: Book.Year,
         image: Book.ImageItemId ? 'Items/' + Book.ImageItemId + '/Images/Primary?maxWidth=1000&quality=90&tag=' + Book.ImageTag : null,
         ratio: Book.ImageRatio || null,
         ticks: Book.Ticks,
@@ -46,7 +46,7 @@ export function bookWork(detail, numbered) {
 export function musicWork(item, songs, image) {
     let start = 0;
     const parts = songs.map(song => {
-        const part = { id: song.Id, start, ticks: song.RunTimeTicks || 0, name: song.Name, line: song.Artists?.join(', ') || song.AlbumArtist || '' };
+        const part = { id: song.Id, start, ticks: song.RunTimeTicks || 0, name: song.Name, line: song.Artists?.join(', ') || song.AlbumArtist || '', favorite: !!song.UserData?.IsFavorite };
         start += part.ticks;
         return part;
     });
@@ -86,6 +86,42 @@ export function partAt(parts, at) {
 // Picks the later of this device's place in a book and the server's.
 export function laterPlace(own, server) {
     return own && (!server || Date.parse(own.At) >= Date.parse(server.At)) ? own : server;
+}
+
+// skipAt
+// Finds the part of a film to offer to skip at a place: its intro, its credits, or another marked part.
+export function skipAt(segments, at) {
+    return segments.find(segment => segment.type !== 'Unknown' && at >= segment.start && at < segment.end - 1) || null;
+}
+
+// trickplayOf
+// Finds the pictures along a film's timeline, in the size that is closest to what the app shows.
+//
+// Inputs
+// item [object]: The film, as the server describes it.
+// wanted [number]: The width that is shown, in pixels.
+//
+// Output
+// [object]: The media source, the width and height of a picture, how many stand on a sheet, how many there are, and the seconds between them. Null when there are none.
+export function trickplayOf(item, wanted = 320) {
+    const [source, sizes] = Object.entries(item.Trickplay || {})[0] || [];
+    const best = Object.entries(sizes || {}).sort(([a], [b]) => Math.abs(a - wanted) - Math.abs(b - wanted))[0];
+    if (!best) return null;
+    const { Width, Height, TileWidth, TileHeight, ThumbnailCount, Interval } = best[1];
+    return { source, width: Number(best[0]), shown: [Width, Height], across: TileWidth, down: TileHeight, count: ThumbnailCount, every: Interval / 1000 };
+}
+
+// rewindAfter
+// Says how many seconds of a book to hear again after a break. The longer it was, the more there is to remember.
+//
+// Inputs
+// away [number]: How long the break was, in milliseconds.
+//
+// Output
+// [number]: The seconds.
+export function rewindAfter(away) {
+    const [, seconds] = [[86400000, 30], [3600000, 20], [600000, 10], [60000, 5], [10000, 2]].find(([least]) => away >= least) || [0, 0];
+    return seconds;
 }
 
 // isBooks
@@ -267,6 +303,9 @@ export function keptProfile(kind) {
 
 const SOUNDS = ['Audio', 'MusicAlbum', 'MusicArtist', 'AudioBook'];
 
+// The blocks that never lead to something to play.
+const PLAYS_NOTHING = ['Text', 'Links', 'Downloads', 'Requests', 'Component', 'Rows', 'Form', 'Lights', 'Values', 'Chart', 'Actions', 'Sessions', 'Server', 'Tasks', 'Activity', 'Clock'];
+
 // playsIn
 // Tells what an app's blocks can play, so its settings only offer what matters there.
 //
@@ -279,7 +318,8 @@ export function playsIn(layout) {
     const blocks = [...layout.Screens.flatMap(screen => screen.Blocks), ...(layout.Components || []).flatMap(component => component.Pieces.map(piece => piece.Block).filter(Boolean))];
     const has = { films: false, books: false };
     for (const block of blocks) {
-        if (['Text', 'Links', 'Downloads', 'Requests', 'Component'].includes(block.Type)) continue;
+        if (PLAYS_NOTHING.includes(block.Type)) continue;
+        if (block.Type === 'Bookmarks') { has.books = true; continue; }
         if (block.Type === 'Browse' && ['Libraries', 'Collections'].includes(block.BrowseBy)) has.films = has.books = true;
         else if (isBooks(block) || block.Type === 'Browse' && block.BrowseBy === 'Authors') has.books = true;
         else {

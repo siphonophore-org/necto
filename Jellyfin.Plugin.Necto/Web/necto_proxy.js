@@ -550,7 +550,7 @@ export function createRouteEditor(route, ctx) {
     [mode, wildcard, challenge, record, path, keyPath, password].forEach(function (f) { certPart.appendChild(f.element); });
     [certStatus, upload, actions].forEach(function (n) { certPart.appendChild(n); });
     [
-        nectoModule.createCollapsibleSection({ title: t.tr('PagesRowRoute'), icon: 'alt_route', collapsible: false, content: routePart }),
+        nectoModule.createCollapsibleSection({ title: t.tr('ProxyHeaderRoute'), icon: 'alt_route', collapsible: false, content: routePart }),
         forwarding,
         nectoModule.createCollapsibleSection({ title: t.tr('ProxyLabelUploadFile'), icon: 'verified', collapsible: false, content: certPart })
     ].forEach(function (part) {

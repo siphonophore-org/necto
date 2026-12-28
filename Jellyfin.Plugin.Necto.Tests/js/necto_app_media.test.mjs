@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bookItem, bookWork, booksOf, chapterAt, deviceProfile, isBooks, isFilm, keptProfile, laterPlace, markOf, musicWork, partAt, playsIn, playsSound, shuffled, startOf, TICKS, trackNames } from '../../Jellyfin.Plugin.Necto/Web/necto_app_media.js';
+import { bookItem, bookWork, booksOf, chapterAt, deviceProfile, isBooks, isFilm, keptProfile, laterPlace, markOf, musicWork, partAt, playsIn, playsSound, rewindAfter, shuffled, skipAt, startOf, TICKS, trackNames, trickplayOf } from '../../Jellyfin.Plugin.Necto/Web/necto_app_media.js';
 
 const song = (id, seconds) => ({ Id: id, Name: 'Song ' + id, Type: 'Audio', RunTimeTicks: seconds * TICKS, Artists: ['Band'] });
 const block = settings => ({ Type: 'PosterGrid', ItemTypes: ['AudioBook'], Watched: 'All', Sort: 'SortName', Descending: false, ...settings });
@@ -118,4 +118,21 @@ test('jumping back in offers only the books under way, the last heard first', ()
     const files = books.map(one => ({ Id: one.PartIds[0] }));
     assert.deepEqual(booksOf(block({ Type: 'NowPlaying' }), files, books).map(one => one.Id), ['b', 'a']);
     assert.ok(isBooks(block({ Type: 'NowPlaying', ItemTypes: [], Feed: 'Listening' })));
+});
+
+test('a longer break hears more of a book again', () => {
+    assert.deepEqual([0, 9999, 10000, 60000, 600000, 3600000, 86400000].map(rewindAfter), [0, 0, 2, 5, 10, 20, 30]);
+});
+
+test('a marked part is offered while it plays, and not at its very end', () => {
+    const parts = [{ type: 'Unknown', start: 0, end: 100 }, { type: 'Intro', start: 10, end: 40 }];
+    assert.equal(skipAt(parts, 5), null);
+    assert.equal(skipAt(parts, 10).type, 'Intro');
+    assert.equal(skipAt(parts, 39.5), null);
+});
+
+test('the pictures of a timeline come in the size closest to what is shown', () => {
+    const size = Width => ({ Width, Height: Width / 2, TileWidth: 10, TileHeight: 10, ThumbnailCount: 50, Interval: 10000 });
+    assert.equal(trickplayOf({}), null);
+    assert.deepEqual(trickplayOf({ Trickplay: { m: { 160: size(160), 300: size(300), 900: size(900) } } }), { source: 'm', width: 300, shown: [300, 150], across: 10, down: 10, count: 50, every: 10 });
 });

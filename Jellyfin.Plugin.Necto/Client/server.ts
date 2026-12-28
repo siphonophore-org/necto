@@ -3,15 +3,20 @@
 
 import { Api } from '@jellyfin/sdk/lib/api';
 import type { LibraryApiGetItemsRequest, LibraryApiGetResumeItemsRequest } from '@jellyfin/sdk/lib/generated-client/api/library-api';
+import type { SessionApiGetSessionsRequest } from '@jellyfin/sdk/lib/generated-client/api/session-api';
 import type { ShowApiGetEpisodesRequest, ShowApiGetNextUpRequest, ShowApiGetUpcomingEpisodesRequest } from '@jellyfin/sdk/lib/generated-client/api/show-api';
+import type { SystemApiGetLogEntriesRequest } from '@jellyfin/sdk/lib/generated-client/api/system-api';
 import type { FilterApiGetQueryFiltersRequest } from '@jellyfin/sdk/lib/generated-client/api/filter-api';
-import type { BaseItemDto, PlaybackInfoDto, PlaybackProgressInfo, PlaybackStartInfo, PlaybackStopInfo, UpdateUserItemDataDto } from '@jellyfin/sdk/lib/generated-client/models';
+import type { BaseItemDto, MessageCommand, PlaybackInfoDto, PlaybackProgressInfo, PlaybackStartInfo, PlaybackStopInfo, PlaystateCommand, UpdateUserItemDataDto } from '@jellyfin/sdk/lib/generated-client/models';
 import { getAudioApi } from '@jellyfin/sdk/lib/utils/api/audio-api';
 import { getFilterApi } from '@jellyfin/sdk/lib/utils/api/filter-api';
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api';
 import { getLibraryStructureApi } from '@jellyfin/sdk/lib/utils/api/library-structure-api';
+import { getLyricApi } from '@jellyfin/sdk/lib/utils/api/lyric-api';
 import { getMediaInfoApi } from '@jellyfin/sdk/lib/utils/api/media-info-api';
+import { getMediaSegmentApi } from '@jellyfin/sdk/lib/utils/api/media-segment-api';
 import { getPlaylistApi } from '@jellyfin/sdk/lib/utils/api/playlist-api';
+import { getScheduledTaskApi } from '@jellyfin/sdk/lib/utils/api/scheduled-task-api';
 import { getSessionApi } from '@jellyfin/sdk/lib/utils/api/session-api';
 import { getShowApi } from '@jellyfin/sdk/lib/utils/api/show-api';
 import { getSystemApi } from '@jellyfin/sdk/lib/utils/api/system-api';
@@ -98,6 +103,20 @@ export function connect({ root, token, userId, client, refused }: Connection) {
         parts: (itemId: string) => inside(getVideoApi(api).getAdditionalPart({ itemId, userId })),
         filters: (request: FilterApiGetQueryFiltersRequest) => data(getFilterApi(api).getQueryFilters({ userId, ...request })),
         libraries: () => data(getLibraryStructureApi(api).getVirtualFolders()),
+
+        segments: async (itemId: string) => (await getMediaSegmentApi(api).getItemSegments({ itemId })).data.Items || [],
+        lyrics: async (itemId: string) => (await getLyricApi(api).getLyrics({ itemId })).data.Lyrics || [],
+
+        sessions: (request: SessionApiGetSessionsRequest) => data(getSessionApi(api).getSessions(request)),
+        control: (sessionId: string, command: PlaystateCommand) => data(getSessionApi(api).sendPlaystateCommand({ sessionId, command })),
+        message: (sessionId: string, messageCommand: MessageCommand) => data(getSessionApi(api).sendMessageCommand({ sessionId, messageCommand })),
+        systemInfo: () => data(getSystemApi(api).getSystemInfo()),
+        storage: () => data(getSystemApi(api).getSystemStorage()),
+        counts: () => data(getLibraryApi(api).getItemCounts({ userId })),
+        activity: (request: SystemApiGetLogEntriesRequest) => data(getSystemApi(api).getLogEntries(request)),
+        tasks: () => data(getScheduledTaskApi(api).getTasks({ isHidden: false })),
+        startTask: (taskId: string) => data(getScheduledTaskApi(api).startTask({ taskId })),
+        stopTask: (taskId: string) => data(getScheduledTaskApi(api).stopTask({ taskId })),
 
         setFavorite: (itemId: string, on: boolean) => data(on ? getUserDataApi(api).markFavoriteItem({ itemId, userId }) : getUserDataApi(api).unmarkFavoriteItem({ itemId, userId })),
         setPlayed: (itemId: string, on: boolean) => data(on ? getUserDataApi(api).markPlayedItem({ itemId, userId }) : getUserDataApi(api).markUnplayedItem({ itemId, userId })),

@@ -16,6 +16,7 @@ public sealed class AppStore
     private readonly string _icons;
     private readonly ILogger<AppStore> _logger;
     private readonly TimeProvider _time;
+    private readonly SecretProtector? _secrets;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AppStore"/> class.
@@ -23,12 +24,14 @@ public sealed class AppStore
     /// <param name="folder">The folder that holds the apps.</param>
     /// <param name="logger">Reports what is saved and a file that cannot be read.</param>
     /// <param name="time">The clock, which stamps each save.</param>
-    public AppStore(string folder, ILogger<AppStore> logger, TimeProvider time)
+    /// <param name="secrets">Encrypts the logins of services.</param>
+    public AppStore(string folder, ILogger<AppStore> logger, TimeProvider time, SecretProtector? secrets = null)
     {
         _file = new JsonFileStore<AppFile>(Path.Combine(folder, "apps.json"), logger);
         _icons = Path.Combine(folder, "icons");
         _logger = logger;
         _time = time;
+        _secrets = secrets;
     }
 
     /// <summary>Lists every app by name.</summary>
@@ -53,7 +56,8 @@ public sealed class AppStore
         string? found = null;
         _file.UpdateIf(file =>
         {
-            found = AppRules.Problem(kept, file.Apps);
+            kept = AppSecrets.Restore(kept, file.Apps.FirstOrDefault(a => a.Id == kept.Id), _secrets, out var refused);
+            found = AppRules.Problem(kept, file.Apps) ?? refused;
             if (found is null)
             {
                 // The icon goes first, so an app is never listed with a new version and an old icon.

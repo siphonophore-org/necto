@@ -1,8 +1,10 @@
 using System;
 using System.IO;
+using System.Net.Http;
 using MediaBrowser.Common.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Siphonophore.Stolon;
 
 namespace Jellyfin.Plugin.Necto.Services.Apps;
 
@@ -21,8 +23,18 @@ public static class AppsServices
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddSingleton(provider => new AppStore(Folder(provider), provider.GetRequiredService<ILogger<AppStore>>(), TimeProvider.System));
+        services.AddSingleton(provider => new AppStore(Folder(provider), provider.GetRequiredService<ILogger<AppStore>>(), TimeProvider.System, provider.GetRequiredService<SecretProtector>()));
         services.AddSingleton(provider => new PlaceStore(Path.Combine(Folder(provider), "places"), provider.GetRequiredService<ILogger<PlaceStore>>(), TimeProvider.System));
+        services.AddSingleton<AppCaller>();
+
+        // One instance holds each list behind its own gate, so two would drop each other's writes.
+        services.AddSingleton<IStoreService, StoreService>();
+
+        // A call never follows a redirect, so its login stays with the service it names.
+        services
+            .AddHttpClient(ServiceForwarder.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .SetHandlerLifetime(TimeSpan.FromMinutes(5));
         services.AddSingleton<CoverShapes>();
         services.AddSingleton<BookLibrary>();
     }

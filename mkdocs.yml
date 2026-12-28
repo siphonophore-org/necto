@@ -56,7 +56,6 @@ nav:
       - DDNS providers: providers/index.md
       - VPN: VPN.md
       - Scripts: Scripts.md
-      - Pages: Pages.md
       - Apps: Apps.md
       - Storage: Storage.md
   - System:

@@ -41,6 +41,9 @@ public enum ButtonKind
     /// <summary>Picks another random item.</summary>
     Another,
 
+    /// <summary>Plays a book or an album after the one that plays.</summary>
+    Queue,
+
     /// <summary>Opens the item in Jellyfin.</summary>
     Jellyfin
 }

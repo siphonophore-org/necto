@@ -104,6 +104,44 @@ public sealed class BooksController : ControllerBase
     public ActionResult UnmarkFavorite([FromRoute] Guid id)
         => Listener() is not { } user ? Forbid() : _books.SetFavorite(user, id, false) ? NoContent() : NotFound();
 
+    /// <summary>Lists the listener's bookmarks in every book.</summary>
+    /// <returns>The bookmarks, the latest first.</returns>
+    [HttpGet("Bookmarks")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public ActionResult<IReadOnlyList<Bookmark>> Bookmarks() => Listener() is { } user ? Ok(_books.Bookmarks(user)) : Forbid();
+
+    /// <summary>Saves a bookmark.</summary>
+    /// <param name="id">The bookmark, which the app picks an id for.</param>
+    /// <param name="bookmark">The book, the spot in it, and a note.</param>
+    /// <returns>The bookmark that is kept, or not found.</returns>
+    [HttpPut("Bookmarks/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<Bookmark> SaveBookmark([FromRoute] Guid id, [FromBody] Bookmark bookmark)
+    {
+        ArgumentNullException.ThrowIfNull(bookmark);
+        return Listener() is not { } user ? Forbid() : _books.Save(user, bookmark with { Id = id }) is { } kept ? Ok(kept) : NotFound();
+    }
+
+    /// <summary>Deletes a bookmark.</summary>
+    /// <param name="id">The bookmark.</param>
+    /// <returns>Nothing.</returns>
+    [HttpDelete("Bookmarks/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public ActionResult DeleteBookmark([FromRoute] Guid id)
+    {
+        if (Listener() is not { } user)
+        {
+            return Forbid();
+        }
+
+        _books.DeleteBookmark(user, id);
+        return NoContent();
+    }
+
     // The signed in listener, or null for an API key, which belongs to no one.
     private User? Listener()
         => Guid.TryParse(User.FindFirstValue(UserIdClaim), out var id) && id != Guid.Empty ? _users.GetUserById(id) : null;

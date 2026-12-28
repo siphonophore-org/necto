@@ -45,7 +45,7 @@ public sealed class AppsControllerTests : IDisposable
         var context = new DefaultHttpContext();
         context.Request.Path = path;
         context.User = new ClaimsPrincipal(new ClaimsIdentity(user is null ? [] : [new Claim("Jellyfin-UserId", user.Value.ToString("N"))]));
-        return new AppsController(_store, new PermissionService(_config, _users.Manager), _config) { ControllerContext = new ControllerContext { HttpContext = context } };
+        return new AppsController(_store, new PermissionService(_config, _users.Manager), _config, new AppCaller(InterfaceStub.Of<System.Net.Http.IHttpClientFactory>(), InterfaceStub.Of<IStoreService>(), new Siphonophore.Stolon.SecretProtector("tests", NullLogger.Instance), _users.Manager), new AppCallLimiter()) { ControllerContext = new ControllerContext { HttpContext = context } };
     }
 
     [Fact]
@@ -143,5 +143,23 @@ public sealed class AppsControllerTests : IDisposable
         var open = typeof(AppBuilderController).GetMethods().Where(m => m.IsDefined(typeof(AllowAnonymousAttribute), false)).Select(m => m.Name);
         Assert.Empty(open);
         Assert.True(typeof(AppsController).GetMethod("Layout")!.IsDefined(typeof(AuthorizeAttribute), false));
+    }
+
+    /// <summary>
+    /// What: Asks for a layout and runs a call as someone who may not open the app, and runs a call nothing uses.
+    /// True: Nobody gets a service with the layout, and neither call runs.
+    /// False: An app's services leak, or a call can be run by its id alone.
+    /// </summary>
+    [Fact]
+    public async System.Threading.Tasks.Task ACallOnlyRunsForAnAppTheViewerOpens()
+    {
+        var call = new AppCall { Id = Guid.NewGuid(), Name = "Hidden call" };
+        _store.Save(AppRulesTests.App("movies", new AppBlock()) with { Services = [new AppService { Id = Guid.NewGuid(), Name = "Hidden service", Url = "http://service.test", Calls = [call] }] }, null, out _);
+        Assert.IsType<ForbidResult>((await Controller().Call("movies", call.Id, new AppCallRequest(), default)).Result);
+        Assert.IsType<NotFoundResult>((await Controller(user: _viewer.Id).Call("none", call.Id, new AppCallRequest(), default)).Result);
+        _config.Configuration.Everyone.Permissions.Apps = new AppPermissions { AllApps = true };
+        Assert.IsType<NotFoundResult>((await Controller(user: _viewer.Id).Call("movies", call.Id, new AppCallRequest(), default)).Result);
+        var layout = Assert.IsType<OkObjectResult>(Controller(user: _viewer.Id).Layout("movies").Result).Value;
+        Assert.DoesNotContain("ervice", JsonSerializer.Serialize(layout), StringComparison.Ordinal);
     }
 }

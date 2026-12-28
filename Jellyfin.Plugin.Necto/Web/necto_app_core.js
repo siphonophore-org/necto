@@ -313,6 +313,7 @@ export async function readRights() {
     session.name = Name;
     session.image = PrimaryImageTag;
     session.canDownload = Policy.EnableContentDownloading;
+    session.isAdministrator = Policy.IsAdministrator;
     if (!session.borrowed) localStorage.setItem('necto_apps_session', JSON.stringify(session));
 }
 

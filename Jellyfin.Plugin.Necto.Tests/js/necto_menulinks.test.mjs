@@ -17,7 +17,7 @@ var VIEW = {
     Links: [
         { Name: 'Requests', Icon: 'search', Url: '../requests/', Managed: 'requests' },
         { Name: 'Wiki', Icon: 'help', Url: 'https://wiki.example.com', Managed: null },
-        { Name: 'Rules', Icon: '', Url: '../pages/rules', Managed: null }
+        { Name: 'Rules', Icon: '', Url: '../app/rules/', Managed: null }
     ],
     Path: '/srv/jellyfin/web/config.json',
     Writable: true,
@@ -32,7 +32,7 @@ async function openTool(name, answers) {
     var container = name === 'settings' ? 'settingsSections' : 'troubleshootingSections';
     var view = pageView(dom, [dom.el('div', { id: 'settingsStatus' }), dom.el('div', { id: container })]);
     dom.document.documentElement.appendChild(view);
-    routeApi(page, Object.assign({ 'GET Necto/MenuLinks': VIEW, 'GET Pages': [{ Id: 'p1', Title: 'Rules', Slug: 'rules' }] }, answers || {}));
+    routeApi(page, Object.assign({ 'GET Necto/MenuLinks': VIEW }, answers || {}));
     var mod = await loadScript('necto_' + name + '.js');
     mod.default(view);
     view.dispatchEvent(new globalThis.CustomEvent('viewshow'));
@@ -51,14 +51,12 @@ test('the icon list narrows to the names that hold what is typed, and offers abo
     assert.equal(links.iconMatches('').length, links.ICONS.length);
 });
 
-test('the address offers the Requests, Invites, and Security pages and each page of Pages and app of Apps, from the web client', async function () {
+test('the address offers the Requests, Invites, and Security pages and each app of Apps, from the web client', async function () {
     installPage({});
     var links = await loadScript('necto_menulinks_sections.js');
-    var choices = links.addressChoices(t, [{ Slug: 'rules', Title: 'Rules' }, { Title: 'No slug' }]);
-    assert.deepEqual(choices.map(function (c) { return c.value; }), ['../requests/', '../invites/', '../security/', '../pages/rules']);
-    assert.equal(choices[3].label, 'MenuLinksOptionPage:Rules');
-    assert.equal(links.addressChoices(t, null).length, 3);
-    var app = links.addressChoices(t, null, [{ Slug: 'movie-night', Name: 'Movie night' }])[3];
+    var choices = links.addressChoices(t, null);
+    assert.deepEqual(choices.map(function (c) { return c.value; }), ['../requests/', '../invites/', '../security/']);
+    var app = links.addressChoices(t, [{ Slug: 'movie-night', Name: 'Movie night' }])[3];
     assert.deepEqual([app.value, app.label], ['../app/movie-night/', 'MenuLinksOptionApp:Movie night']);
 });
 
@@ -87,7 +85,7 @@ test('Settings draws Menu links after the tools, with each link as a row with it
     assert.equal(section.querySelector('.stolon-collapsible-tile .material-icons').textContent, 'add_link');
     var rows = section.querySelectorAll('.necto-menu-link');
     assert.equal(rows.length, 3);
-    assert.deepEqual(texts(section, '.necto-menu-link-url'), ['../requests/', 'https://wiki.example.com', '../pages/rules']);
+    assert.deepEqual(texts(section, '.necto-menu-link-url'), ['../requests/', 'https://wiki.example.com', '../app/rules/']);
     assert.deepEqual(Array.prototype.map.call(rows, function (r) { return r.querySelector('.stolon-collapsible-tile .material-icons').textContent; }), ['search', 'help', 'link']);
     assert.match(rows[0].querySelector('.necto-menu-link-badge').innerHTML, /MenuLinksBadgeManaged|Managed/);
     assert.equal(rows[1].querySelector('.necto-menu-link-badge'), null);
@@ -108,7 +106,7 @@ test('moving a link down and saving puts the links in their new order to Necto/M
     await settle(50);
 
     assert.equal(puts.length, 1);
-    assert.deepEqual(puts[0].map(function (l) { return l.Url; }), ['https://wiki.example.com', '../requests/', '../pages/rules']);
+    assert.deepEqual(puts[0].map(function (l) { return l.Url; }), ['https://wiki.example.com', '../requests/', '../app/rules/']);
     assert.deepEqual(Object.keys(puts[0][0]).sort(), ['Icon', 'Name', 'Url']);
 });
 
@@ -144,7 +142,7 @@ test('the sidecar of a managed link has no Remove and keeps its address, while a
 
     clickButton(section, 'Save');
     await settle(50);
-    assert.deepEqual(puts[0], [{ Name: 'Ask', Icon: 'movie', Url: '../requests/' }, { Name: 'Rules', Icon: '', Url: '../pages/rules' }]);
+    assert.deepEqual(puts[0], [{ Name: 'Ask', Icon: 'movie', Url: '../requests/' }, { Name: 'Rules', Icon: '', Url: '../app/rules/' }]);
 });
 
 test('a config.json that cannot be written says so in Settings, and Troubleshooting has no Menu links section', async function () {

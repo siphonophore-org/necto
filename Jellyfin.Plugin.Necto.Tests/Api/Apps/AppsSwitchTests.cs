@@ -41,7 +41,7 @@ public class AppsSwitchTests
         TestPlugin.CreateWithSettings().MutateConfiguration(c => { c.Apps.Enabled = on; return false; });
         var store = new AppStore(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()), NullLogger<AppStore>.Instance, TimeProvider.System);
         var actionContext = new ActionContext(new DefaultHttpContext(), new RouteData(), new ControllerActionDescriptor { ActionName = action });
-        var controller = new AppsController(store, new PermissionService(new FakeConfigurationStore(), new FakeUsers().Manager), new FakeConfigurationStore()) { ControllerContext = new ControllerContext(actionContext) };
+        var controller = new AppsController(store, new PermissionService(new FakeConfigurationStore(), new FakeUsers().Manager), new FakeConfigurationStore(), new AppCaller(InterfaceStub.Of<System.Net.Http.IHttpClientFactory>(), InterfaceStub.Of<Jellyfin.Plugin.Necto.Services.Apps.IStoreService>(), new Siphonophore.Stolon.SecretProtector("tests", NullLogger.Instance), new FakeUsers().Manager), new Jellyfin.Plugin.Necto.Services.Apps.AppCallLimiter()) { ControllerContext = new ControllerContext(actionContext) };
         var context = new ActionExecutingContext(actionContext, new List<IFilterMetadata>(), new Dictionary<string, object?>(), controller);
 
         new AppsSwitchAttribute().OnActionExecuting(context);

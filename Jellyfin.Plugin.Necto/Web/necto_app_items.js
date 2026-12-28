@@ -4,7 +4,8 @@
 import { HttpError, ROOT, go, goBack, h, icon, server, t } from './core.js?v={{VERSION}}';
 import { openFiles, saved, withMark } from './downloads.js?v={{VERSION}}';
 import { TICKS, bookItem, bookWork, isFilm, isSong, musicWork, startOf } from './media.js?v={{VERSION}}';
-import { isPlaying, placeOf, playFilm, playWork, position } from './player.js?v={{VERSION}}';
+import { isPlaying, placeOf, playWork, position } from './player.js?v={{VERSION}}';
+import { playFilm } from './watch.js?v={{VERSION}}';
 import { art, frame } from './poster.js?v={{VERSION}}';
 import { captionOf, imageOf } from './query.js?v={{VERSION}}';
 

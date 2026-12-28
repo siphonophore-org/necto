@@ -24,8 +24,10 @@ import {
 } from './configurationpage?name=necto_shared.js';
 import {
     ALIGNS, BLOCK_TYPES, BROWSE, BUTTONS, FEEDS, GROUNDS, ITEM_TYPES, LAYOUTS, LOOKS, MOST_BLOCKS, MOST_COMPONENTS, MOST_ITEMS, MOST_PIECES, MOST_SCREENS, PIECES, PIECE_BLOCKS, PIECE_SIZES, REQUESTS, SHAPES, SLUG, SORTS, STYLES,
-    TARGETS, TEMPLATES, WATCHED, buttonsOf, copyComponent, headingOf, newApp, newBlock, newComponent, newId, newPiece, readShared, shareApp
+    TARGETS, TEMPLATES, WATCHED, buttonsOf, copyApp, copyComponent, headingOf, newApp, newBlock, newComponent, newId, newPiece, readServiceFile, readShared, shareApp
 } from './configurationpage?name=necto_apps_model.js';
+import { createLiveEditors } from './configurationpage?name=necto_apps_live.js';
+import { ADMIN_TYPES, LIVE_TYPES, MOST_SERVICES, SESSIONS, callsOf, newCall, newPlayer, newService, startList } from './configurationpage?name=necto_apps_services.js';
 import { createAppPreview, createStyleFields } from './configurationpage?name=necto_apps_style.js';
 import { presetOf, styleOf } from './configurationpage?name=necto_app_style.js';
 import { SYMBOLS, addSymbols, findSymbols, hasSymbol, symbolOn, symbolPath } from './configurationpage?name=necto_app_icons.js';
@@ -93,6 +95,8 @@ function createAppSaveBar(form, host, tracker, save) {
 
 // The open app's components, which the cards of its blocks are named after.
 let components = [];
+// The open app's services, whose calls the cards name.
+let services = [];
 
 // describeBlock
 // Writes the card a block has in the list: its heading or its kind, and what it shows.
@@ -115,6 +119,10 @@ function cardOf(block) {
     if (block.Type === 'Browse') return { icon: kind.icon, title: block.Title || t.tr(BROWSE[block.BrowseBy]), subtitle: t.tr(kind.name) };
     if (block.Type === 'Requests') return { icon: kind.icon, title: block.Title || t.tr(kind.name), subtitle: t.tr(REQUESTS[block.Requests]) };
     if (['Downloads', 'Upcoming'].includes(block.Type)) return { icon: kind.icon, title: block.Title || t.tr(kind.name), subtitle: block.Title ? t.tr(kind.name) : '' };
+    if (Object.hasOwn(LIVE_TYPES, block.Type)) {
+        const reads = callsOf(services).find(({ call }) => call.Id === (block.CallId || block.Tiles[0]?.CallId || block.Actions[0]?.CallId));
+        return { icon: kind.icon, title: block.Title || t.tr(kind.name), subtitle: [block.Title && t.tr(kind.name), block.Type === 'Sessions' ? t.tr(SESSIONS[block.Show]) : reads && t.format('RequestsTagValue', reads.service.Name, reads.call.Name)].filter(Boolean).join(' · ') };
+    }
     const parts = [block.Title && t.tr(kind.name)];
     if (block.Type === 'Links') parts.push(...block.Links.map(link => link.Title));
     if (block.Type === 'Text') parts.push(block.Text.slice(0, 80));
@@ -333,7 +341,6 @@ export default function (view) {
     let picked = null;
     let screens = null;
     let blocks = null;
-    let blockMenu = null;
     let screenButton = null;
     let preview = null;
     // How an app looks without a style of its own.
@@ -346,6 +353,12 @@ export default function (view) {
     const screenEditor = element('div');
     const blockEditor = element('div');
     const pieceEditor = element('div');
+    const serviceEditor = element('div', 'stolon-stack');
+    let serviceHandles = [];
+    let serviceCards = null;
+    let serviceMenu = null;
+    let blockButton = null;
+    let live = null;
 
     // ---- Preview
 
@@ -353,9 +366,11 @@ export default function (view) {
     // Reads the app for the preview, with the screen being edited.
     function readPreview() {
         if (!app) return null;
-        const Symbols = Object.fromEntries([...app.Screens, ...app.Components.flatMap(component => component.Pieces)].filter(item => item.Symbol && hasSymbol(item.Symbol)).map(item => [item.Symbol, symbolPath(item.Symbol)]));
+        const shownBlocks = app.Screens.flatMap(item => item.Blocks);
+        const named = [...app.Screens, ...app.Components.flatMap(component => component.Pieces), ...shownBlocks.flatMap(block => [block.Row, ...block.Tiles, ...block.Actions])];
+        const Symbols = Object.fromEntries(named.filter(item => item.Symbol && hasSymbol(item.Symbol)).map(item => [item.Symbol, symbolPath(item.Symbol)]));
         const Style = app.OwnStyle ? app.Style : sharedStyle;
-        return { app: { Name: app.Name, Color: app.Color, Screens: app.Screens, Components: app.Components, Buttons: app.Buttons, PlayerArt: app.PlayerArt, Style, Symbols }, screenId: screen?.Id, blockId: screen?.Blocks[blocks.getSelected()]?.Id };
+        return { app: { Name: app.Name, Color: app.Color, Screens: app.Screens, Components: app.Components, Buttons: app.Buttons, PlayerArt: app.PlayerArt, Player: app.Player, Style, Symbols, Whole: sentApp() }, screenId: screen?.Id, blockId: screen?.Blocks[blocks.getSelected()]?.Id };
     }
     const previewSoon = () => preview.update();
 
@@ -364,6 +379,23 @@ export default function (view) {
     function changed() {
         bar.check();
         previewSoon();
+    }
+
+    // sentApp
+    // The app as the server takes it, without when it was saved.
+    function sentApp() {
+        const { Updated: _, ...sent } = app;
+        return sent;
+    }
+
+    // tryCall
+    // Runs a call as the app is now, saved or not, and always answers with what came of it.
+    async function tryCall(CallId) {
+        try {
+            return await server.own('Necto/Apps/Try', { method: 'POST', data: { App: sentApp(), CallId }, timeout: 45000 });
+        } catch (error) {
+            return { Ok: false, Error: await errorText(error, t.tr('AppsErrorServiceUnreachable')) };
+        }
     }
 
     // ---- App
@@ -407,6 +439,16 @@ export default function (view) {
         field.input.addEventListener('change', () => {
             record[key] = field.input.checked;
             after?.();
+            changed();
+        });
+        return keep(handles, field);
+    }
+
+    function dateField(handles, record, key, label, help) {
+        const field = createInputField({ label, help, value: record[key] || '' });
+        field.input.type = 'date';
+        field.input.addEventListener('input', () => {
+            record[key] = field.input.value || null;
             changed();
         });
         return keep(handles, field);
@@ -485,7 +527,7 @@ export default function (view) {
             return group;
         }));
 
-        find('playerFields').replaceChildren(select(appHandles, app, 'PlayerArt', t.tr('AppsLabelArtwork'), choices(SHAPES)));
+        find('playerFields').replaceChildren(select(appHandles, app, 'PlayerArt', t.tr('AppsLabelArtwork'), choices(SHAPES)), ...live.playerFields(app, appHandles));
     }
 
     // drawStyle
@@ -591,16 +633,76 @@ export default function (view) {
         blocks.setItems(screen.Blocks);
         blocks.setSelected(open);
         find('blockEmpty').classList.toggle('stolon-hidden', screen.Blocks.length > 0);
-        const full = screen.Blocks.length >= MOST_BLOCKS;
-        const many = full || app.Components.length >= MOST_COMPONENTS;
+        blockButton.disabled = screen.Blocks.length >= MOST_BLOCKS;
+    }
+
+    // chooseBlock
+    // Offers every block, and the components of this app and of the others.
+    async function chooseBlock() {
+        const many = app.Components.length >= MOST_COMPONENTS;
         const made = BLOCK_TYPES.find(kind => kind.type === 'Component').icon;
-        blockMenu.setItems([
-            ...BLOCK_TYPES.filter(kind => kind.type !== 'Component').map(({ type, name, icon }) => ({ value: type, label: t.tr(name), icon, disabled: full })),
-            ...app.Components.map(component => ({ value: 'own:' + component.Id, label: component.Name, icon: made, disabled: full })),
+        const type = await live.pickBlock([
+            ...app.Components.map(component => ({ value: 'own:' + component.Id, label: component.Name, icon: made })),
             // A component of another app is copied, so an edit here never changes that app.
             ...apps.filter(other => other.Id !== app.Id).flatMap(other => (other.Components || []).map(component => ({ value: 'copy:' + component.Id, label: t.format('AppsMenuComponentFrom', component.Name, other.Name), icon: 'content_copy', disabled: many }))),
-            { value: 'new:', label: t.tr('AppsButtonNewComponent'), icon: 'add', disabled: many }
+            { value: 'new:', label: t.tr('AppsButtonNewComponent'), icon: 'add', about: t.tr('AppsAboutComponent'), disabled: many }
         ]);
+        if (type) addBlock(type);
+    }
+
+    // ---- Services
+
+    function drawServices(open) {
+        clear(serviceHandles, serviceEditor);
+        serviceCards.setSelected(null);
+        serviceCards.setItems(app.Services);
+        serviceCards.setSelected(open);
+        find('serviceEmpty').classList.toggle('stolon-hidden', app.Services.length > 0);
+        serviceMenu.element.classList.toggle('stolon-hidden', app.Services.length >= MOST_SERVICES);
+    }
+
+    function openService(index) {
+        const service = app.Services[index];
+        clear(serviceHandles, serviceEditor);
+        serviceEditor.append(...live.serviceFields(service, serviceHandles, () => patchCard(find('serviceList'), live.describeService(service)), () => drawServices(app.Services.indexOf(service))), button('close', t.tr('AppsButtonRemoveService'), 'stolon-destructive', async () => {
+            const ids = service.Calls.map(call => call.Id);
+            const used = app.Screens.some(item => item.Blocks.some(block => [block, ...block.Tiles, ...block.Actions].some(part => ids.includes(part.CallId))));
+            if (used && !await confirmDialog(t.tr('AppsConfirmRemoveService'), { title: t.format('TitleRemoveName', service.Name), confirmText: t.tr('ButtonRemove'), destructive: true })) return;
+            app.Services.splice(app.Services.indexOf(service), 1);
+            drawServices(-1);
+            drawBlocks(-1);
+            changed();
+        }));
+    }
+
+    // addService
+    // Adds an empty service, a shared list, or the services in a file, whose blocks go on the open screen.
+    async function addService(from) {
+        let made = { services: [newService(t.tr('AppsLabelService'), { Calls: [newCall(t.tr('AppsCallList'))] })], blocks: [] };
+        if (from === 'List') {
+            const { service, blocks } = startList(key => t.tr(key));
+            made = { services: [service], blocks: blocks.map(({ Type, ...settings }) => newBlock(Type, settings)) };
+        }
+        if (from === 'File') {
+            try {
+                const file = await pickJsonFile();
+                if (!file) return;
+                made = readServiceFile(file);
+            } catch (error) {
+                shared.setStatus('appStatus', error.message, true);
+                return;
+            }
+            if (!made) {
+                shared.setStatus('appStatus', t.tr('AppsErrorFileNoService'), true);
+                return;
+            }
+        }
+        const first = app.Services.length;
+        app.Services.push(...made.services.slice(0, MOST_SERVICES - first));
+        screen.Blocks.push(...made.blocks.slice(0, MOST_BLOCKS - screen.Blocks.length));
+        drawServices(first);
+        if (made.blocks.length) showScreens(app.Screens.indexOf(screen));
+        changed();
     }
 
     async function addBlock(type) {
@@ -680,12 +782,31 @@ export default function (view) {
         clear(blockHandles, blockEditor);
         const patch = () => patchCard(find('blockList'), describeBlock(block));
         const component = block.Type === 'Component' && app.Components.find(entry => entry.Id === block.ComponentId);
-        blockEditor.append(...component ? componentFields(component, blockHandles, patch) : blockFields(block, blockHandles, patch), button('close', t.tr('AppsButtonRemoveBlock'), 'stolon-destructive', () => {
+        const admin = ADMIN_TYPES.includes(block.Type);
+        const others = app.Screens.filter(item => item !== screen && item.Blocks.length < MOST_BLOCKS);
+        const place = { ScreenId: '' };
+        const copy = button('content_copy', t.tr('ScriptsButtonDuplicate'), 'stolon-secondary', () => {
+            const at = screen.Blocks.indexOf(block) + 1;
+            screen.Blocks.splice(at, 0, { ...structuredClone(block), Id: newId(), Actions: structuredClone(block.Actions).map(action => ({ ...action, Id: newId() })) });
+            drawBlocks(at);
+            screens.render();
+            changed();
+        });
+        copy.disabled = screen.Blocks.length >= MOST_BLOCKS;
+        blockEditor.append(...component ? componentFields(component, blockHandles, patch) : blockFields(block, blockHandles, patch), ...live.blockEnds(block, blockHandles, admin),
+            ...others.length ? [select(blockHandles, place, 'ScreenId', t.tr('AppsPageOnScreen'), [{ value: '', text: screen.Title }, ...others.map(item => ({ value: item.Id, text: item.Title }))], () => {
+                const target = others.find(item => item.Id === place.ScreenId);
+                if (!target) return;
+                screen.Blocks.splice(screen.Blocks.indexOf(block), 1);
+                target.Blocks.push(block);
+                drawBlocks(-1);
+                screens.render();
+            })] : [], element('div', 'necto-apps-row', copy, button('close', t.tr('AppsButtonRemoveBlock'), 'stolon-destructive', () => {
             screen.Blocks.splice(screen.Blocks.indexOf(block), 1);
             drawBlocks(-1);
             screens.render();
             changed();
-        }));
+        })));
         previewSoon();
     }
 
@@ -813,6 +934,8 @@ export default function (view) {
             patch();
         };
 
+        if (Object.hasOwn(LIVE_TYPES, block.Type)) return [...parts, ...live.liveFields(block, handles, patch, () => openBlock(screen.Blocks.indexOf(block)))];
+
         if (block.Type === 'Text') {
             const field = createTextareaField({ label: t.tr('LabelTypeText'), value: block.Text, maxLength: 4000, rows: 5 });
             field.input.addEventListener('input', () => {
@@ -916,6 +1039,7 @@ export default function (view) {
         picker.disabled = !listed.length;
         find('btnDeleteApp').disabled = !app;
         find('btnExportApp').disabled = !app;
+        find('btnCopyApp').disabled = !app;
         shared.setVisible('appBuilder', !!app);
         shared.setVisible('saveBarHost', !!app);
         shared.setVisible('appNone', !app);
@@ -925,8 +1049,9 @@ export default function (view) {
     // useApp
     // Opens a copy of an app, so an edit never reaches the list before it is saved.
     function useApp(next, icon = null) {
-        app = next ? { ...structuredClone(next), Buttons: buttonsOf(next.Buttons), Style: styleOf(next.Style), Components: structuredClone(next.Components || []) } : null;
+        app = next ? { ...structuredClone(next), Buttons: buttonsOf(next.Buttons), Style: styleOf(next.Style), Components: structuredClone(next.Components || []), Services: structuredClone(next.Services || []), Player: newPlayer(next.Player) } : null;
         components = app?.Components || [];
+        services = app?.Services || [];
         picked = icon;
         drawPicker();
         if (!app) {
@@ -936,6 +1061,7 @@ export default function (view) {
         preview.open();
         drawApp();
         drawStyle();
+        drawServices(-1);
         showScreens(0);
         bar.markClean();
         previewSoon();
@@ -953,6 +1079,16 @@ export default function (view) {
         ], { title: t.tr('AppsTitleNew'), submitText: t.tr('New') });
         const name = values?.name?.trim();
         if (name) startApp(newApp(name, apps.map(other => other.Slug), values.template, key => t.tr(key)));
+    }
+
+    async function duplicateApp() {
+        if (!await mayLeave()) return;
+        const values = await promptSidecar([{ name: 'name', label: t.tr('Name'), required: true, value: t.format('AppsValueCopyOf', app.Name), description: app.Services.length ? t.tr('AppsHelpCopyLogins') : undefined }], { title: t.tr('ScriptsButtonDuplicate'), submitText: t.tr('ScriptsButtonDuplicate') });
+        const name = values?.name?.trim().slice(0, 80);
+        if (!name) return;
+        // Its image is drawn again, since the copy has no icon on the server yet.
+        const icon = app.Symbol ? null : picked || await drawIcon(app, server.address('app/' + app.Slug + '/icon.png')).catch(() => null);
+        startApp({ ...copyApp(app, name, apps.map(other => other.Slug)), Symbol: app.Symbol || (icon ? '' : 'movie') }, icon);
     }
 
     // startApp
@@ -991,7 +1127,8 @@ export default function (view) {
             return;
         }
         startApp(found.app, found.icon);
-        if (found.missing.length) shared.setStatus('appStatus', t.format('AppsHelpLibraryMissing', found.missing.join(', ')), false, { state: 'warn', timeout: 0 });
+        if (found.app.Services.some(service => service.Calls.some(call => call.Path || call.Body))) shared.setStatus('appStatus', t.tr('AppsHelpImportServices'), false, { state: 'warn', timeout: 0 });
+        else if (found.missing.length) shared.setStatus('appStatus', t.format('AppsHelpLibraryMissing', found.missing.join(', ')), false, { state: 'warn', timeout: 0 });
     }
 
     async function deleteApp() {
@@ -1014,12 +1151,14 @@ export default function (view) {
             const kinds = app.Symbol && app.IconStyle === 'Jellyfin' ? Object.keys(LOGO_SIZES) : ['Icon'];
             for (const kind of kinds) icons[kind] = (await drawIcon(app, app.Symbol ? null : picked, kind)).split(',')[1];
         }
-        const { Updated: _, ...sent } = app;
-        const kept = await server.own('Necto/Apps/' + app.Id, { method: 'PUT', data: { App: sent, ...icons } });
+        const kept = await server.own('Necto/Apps/' + app.Id, { method: 'PUT', data: { App: sentApp(), ...icons } });
         apps = [...apps.filter(other => other.Id !== kept.Id), kept].sort((a, b) => a.Name.localeCompare(b.Name));
         // The open screen and block stay open, so only what depends on the saved app is drawn again.
         app.Updated = kept.Updated;
         app.Id = kept.Id;
+        // The server keeps each login to itself, so what was typed is not needed here any more.
+        app.Services.forEach(service => { service.Secret = kept.Services.find(other => other.Id === service.Id)?.Secret ?? service.Secret; });
+        drawServices(-1);
         picked = null;
         drawPicker();
         drawApp();
@@ -1053,8 +1192,15 @@ export default function (view) {
             });
             screenButton = button('add', t.tr('AppsButtonAddScreen'), 'stolon-secondary', addScreen);
             find('screenAdd').append(screenButton);
-            blockMenu = createOverflowMenu({ text: t.tr('AppsButtonAddBlock'), label: t.tr('AppsButtonAddBlock'), align: 'start', items: [], onSelect: value => addBlock(value) });
-            find('blockAdd').append(blockMenu.element);
+            blockButton = button('add', t.tr('AppsButtonAddBlock'), 'stolon-secondary', chooseBlock);
+            find('blockAdd').append(blockButton);
+            live = createLiveEditors({
+                t, element, labeled, button, choices, symbolPicker, keep, clear, text, select, check, dateField, patchCard, changed, newId, tryCall, app: () => app,
+                searchField: placeholder => createInputField({ label: t.tr('Search'), placeholder })
+            });
+            serviceCards = createSortableCardList(find('serviceList'), { items: [], editor: serviceEditor, render: live.describeService, onSelect: openService, onMove: () => changed() });
+            serviceMenu = live.serviceMenu(addService);
+            find('serviceAdd').append(serviceMenu.element);
 
             find('selectApp').addEventListener('change', async event => {
                 const next = apps.find(other => other.Id === event.target.value);
@@ -1065,6 +1211,7 @@ export default function (view) {
             find('btnDeleteApp').addEventListener('click', deleteApp);
             find('btnImportApp').addEventListener('click', importApp);
             find('btnExportApp').addEventListener('click', exportApp);
+            find('btnCopyApp').addEventListener('click', duplicateApp);
             preview = createAppPreview({ t, address: server.address('app/preview/'), read: readPreview });
             find('previewHost').append(preview.element);
             page.addCleanup(preview.destroy);

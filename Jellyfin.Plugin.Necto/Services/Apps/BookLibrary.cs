@@ -175,6 +175,41 @@ public sealed class BookLibrary
         return true;
     }
 
+    /// <summary>
+    /// Reads the listener's bookmarks in every book.
+    /// </summary>
+    /// <param name="user">The listener.</param>
+    /// <returns>The bookmarks, the latest first.</returns>
+    public IReadOnlyList<Bookmark> Bookmarks(User user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return _places.Bookmarks(user.Id);
+    }
+
+    /// <summary>
+    /// Saves a bookmark in a book the listener can see.
+    /// </summary>
+    /// <param name="user">The listener.</param>
+    /// <param name="bookmark">The bookmark.</param>
+    /// <returns>The bookmark that is kept, or <c>null</c> when there is no such book.</returns>
+    public Bookmark? Save(User user, Bookmark bookmark)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(bookmark);
+        return Find(user, bookmark.BookId) is var (book, _) ? _places.Save(user.Id, bookmark with { BookId = book.Id }, book.Ticks) : null;
+    }
+
+    /// <summary>
+    /// Deletes a bookmark.
+    /// </summary>
+    /// <param name="user">The listener.</param>
+    /// <param name="id">The bookmark.</param>
+    public void DeleteBookmark(User user, Guid id)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        _places.DeleteBookmark(user.Id, id);
+    }
+
     // Writes a place into the file it is in, so other Jellyfin apps continue there. A file played later stays as it is.
     private void Tell(User user, BookGroup book, Shelf shelf, Place place)
     {

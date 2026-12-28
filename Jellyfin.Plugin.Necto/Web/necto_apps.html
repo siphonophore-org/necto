@@ -22,6 +22,10 @@
                                 <span class="material-icons" aria-hidden="true">delete</span>
                                 <span data-str="Delete">Delete</span>
                             </button>
+                            <button is="emby-button" type="button" id="btnCopyApp" class="raised stolon-button stolon-secondary" title="Duplicate" data-str-title="ScriptsButtonDuplicate">
+                                <span class="material-icons" aria-hidden="true">content_copy</span>
+                                <span data-str="ScriptsButtonDuplicate">Duplicate</span>
+                            </button>
                             <button is="emby-button" type="button" id="btnImportApp" class="raised stolon-button stolon-secondary" title="Import" data-str-title="ScriptsButtonImport">
                                 <span class="material-icons" aria-hidden="true">upload</span>
                                 <span data-str="ScriptsButtonImport">Import</span>
@@ -88,6 +92,18 @@
                                 <div id="blockEmpty" class="stolon-empty-section" data-str="AppsHelpNoBlocks">This screen has no blocks.</div>
                                 <div id="blockList"></div>
                                 <div id="blockAdd" class="necto-apps-add"></div>
+                            </div>
+                        </div>
+                        <div class="stolon-collapsible-section stolon-fixed">
+                            <div class="stolon-collapsible-header">
+                                <span class="stolon-collapsible-tile" aria-hidden="true"><span class="material-icons">hub</span></span>
+                                <span class="stolon-collapsible-title" data-str="HeaderServices">Services</span>
+                            </div>
+                            <div class="stolon-collapsible-content">
+                                <div class="fieldDescription" data-str="AppsHelpServices">Other programs this app reads and controls, such as a downloader. Their logins stay on this server.</div>
+                                <div id="serviceEmpty" class="stolon-empty-section" data-str="AppsHelpNoServicesYet">This app uses no services.</div>
+                                <div id="serviceList"></div>
+                                <div id="serviceAdd" class="necto-apps-add"></div>
                             </div>
                         </div>
                         </div>

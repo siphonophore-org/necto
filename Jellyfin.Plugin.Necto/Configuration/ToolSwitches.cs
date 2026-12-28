@@ -35,9 +35,6 @@ public static class ToolSwitches
     /// <summary>The Scripts tool's key.</summary>
     public const string Scripts = "scripts";
 
-    /// <summary>The Pages tool's key.</summary>
-    public const string Pages = "pages";
-
     /// <summary>The Apps tool's key.</summary>
     public const string Apps = "apps";
 
@@ -58,7 +55,6 @@ public static class ToolSwitches
         new(Ddns, nameof(PluginConfiguration.Ddns), c => c.Ddns?.Enabled == true),
         new(WireGuard, nameof(PluginConfiguration.WireGuard), c => c.WireGuard?.Enabled == true),
         new(Scripts, nameof(PluginConfiguration.Scripts), c => c.Scripts?.Enabled == true),
-        new(Pages, nameof(PluginConfiguration.CustomPages), c => c.CustomPages?.Enabled == true),
         new(Apps, nameof(PluginConfiguration.Apps), c => c.Apps?.Enabled == true),
         new(Storage, nameof(PluginConfiguration.Storage), c => c.Storage?.Enabled == true)
     };

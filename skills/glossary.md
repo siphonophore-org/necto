@@ -217,13 +217,12 @@ Reported and Confirmed issues are open. The rest are closed.
 
 | Term | Meaning | In Code | Not |
 | :--- | :--- | :--- | :--- |
-| Page | A page Necto serves at `/pages/{slug}` | `CustomPage` | Custom page, site |
 | Slug | The last part of a page's address | `CustomPage.Slug` | |
 | Visibility | Who may open a page, **Anyone**, **Signed in**, or **Admins** | `PageVisibility` | |
 | Unpublished | A page that is off | `CustomPage.Enabled` | Draft |
 | System access | A page served without the sandbox, with the reach of the web client | `CustomPage.Unsandboxed` | Unsandboxed |
 | Server route | A fixed address a page calls through `serverFetch`, with stored credentials | `PageApiRoute` | API route |
-| Store | Records pages read and write through `pageStore` | `PageStore`, `StoreService` | Database, collection |
+| Record list | Records people keep through an app | `RecordStore`, `StoreService` | Database, collection, store |
 | Image | A file the pages show, hosted by Necto | `PageAsset` | Asset |
 
 ## Apps
@@ -245,6 +244,15 @@ Reported and Confirmed issues are open. The rest are closed.
 | Surprise me | A block with one random item and a button for another | `BlockType.Surprise` | Shuffle, roulette |
 | Your progress | A block that counts finished, started, and unstarted items | `BlockType.Progress` | Stats |
 | Upcoming episodes | A block with the episodes that air next | `BlockType.Upcoming` | Calendar |
+| Service | Something else on the network that an app shows or controls, with its address and login | `AppService` | Backend, integration, route |
+| Call | One thing an app can ask of a service | `AppCall`, `AppCaller` | Request, endpoint |
+| Field in braces | A value of an answer inside a text, such as `{name}` | `AppTemplate`, `necto_app_template.js` | Variable, placeholder |
+| Record | What the server keeps about something a viewer did, which decides whose rows are whose | `AppRecords` | Entry, row |
+| Live list | A block with the rows a service answers with | `BlockType.Rows` | Table, feed |
+| Row | One entry of a live list | `AppRow` | Record, line |
+| Status lights | A block with a light for each service | `BlockType.Lights` | Health check |
+| Who is watching | A block with what plays on the server | `BlockType.Sessions` | Sessions, now playing |
+| Shows to | Whether a block or a button is for everyone or for administrators | `AppAudience` | Permission, visibility |
 | Destructive | A red button that asks before it does anything | `ButtonStyle.Destructive` | Dangerous, warning |
 | Template | What a new app can start with, such as **Audiobooks** | `TEMPLATES` | Preset, theme |
 | Color | The app's own color, on its buttons, its open tab, and its icon | `AppDefinition.Color` | Accent |

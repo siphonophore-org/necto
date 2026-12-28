@@ -17,7 +17,7 @@ public class PluginTests
     private static readonly string[] Tools =
     {
         "dashboard", "groups", "requests", "issues", "invites", "security", "proxy", "ddns",
-        "wireguard", "scripts", "pages", "apps", "storage", "settings", "troubleshooting"
+        "wireguard", "scripts", "apps", "storage", "settings", "troubleshooting"
     };
 
     /// <summary>
@@ -119,7 +119,7 @@ public class PluginTests
 
         // The user pages' files are served by their controllers, not as dashboard pages.
         var userPage = new[] { "necto_requests_page.", "necto_requests_webclient.", "necto_requests_manifest.", "necto_requests_tmdb.", "necto_requests_icon_", "necto_issues_icon_", "necto_invites_icon_", "necto_security_page.html", "necto_security_icon_",
-            "necto_app_page.", "necto_app_default.", "necto_app_core.", "necto_app_player.", "necto_app_downloads.", "necto_app_fade.", "necto_app_items.", "necto_app_poster.", "necto_app_buttons.", "necto_app_blocks.", "necto_app_requests.", "necto_app_media.", "necto_app_query.", "necto_app_worker." };
+            "necto_app_page.", "necto_app_default.", "necto_app_core.", "necto_app_player.", "necto_app_watch.", "necto_app_downloads.", "necto_app_fade.", "necto_app_items.", "necto_app_poster.", "necto_app_buttons.", "necto_app_blocks.", "necto_app_requests.", "necto_app_template.", "necto_app_form.", "necto_app_charts.", "necto_app_services.", "necto_app_system.", "necto_app_bookmarks.", "necto_app_media.", "necto_app_query.", "necto_app_worker." };
         var dashboard = files.Except(hosted).Where(f => !userPage.Any(u => f.StartsWith("Jellyfin.Plugin.Necto.Web." + u, StringComparison.Ordinal))).ToList();
 
         Assert.NotEmpty(dashboard);

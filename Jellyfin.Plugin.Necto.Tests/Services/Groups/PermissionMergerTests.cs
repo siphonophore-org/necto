@@ -65,7 +65,6 @@ public class PermissionMergerTests
         var movies = Guid.NewGuid();
         var a = TestGroups.Make("A", p =>
         {
-            p.CustomPages.PageIds.Add("news"); p.CustomPages.PageIds.Add("rules"); p.CustomPages.PageIds.Add("news");
             p.Apps.AppIds.Add(movies.ToString()); p.Apps.AppIds.Add(movies.ToString());
             p.Invites.MayCreate = true;
             p.Notifications.ByMethod = true; p.Notifications.BrowserEventKeys = new() { "requests.created" };
@@ -73,9 +72,6 @@ public class PermissionMergerTests
 
         var merged = PermissionMerger.Merge(User, a);
 
-        Assert.Equal(new[] { "news", "rules" }, merged.CustomPages.PageIds);
-        Assert.True(merged.MayOpenPage("rules"));
-        Assert.False(merged.MayOpenPage("other"));
         Assert.Equal(new[] { movies.ToString() }, merged.Apps.AppIds);
         Assert.True(merged.MayOpenApp(movies));
         Assert.False(merged.MayOpenApp(Guid.NewGuid()));
@@ -162,7 +158,7 @@ public class PermissionMergerTests
         Assert.True(merged.Issues.MayReport && merged.Issues.MayManage);
         Assert.True(merged.WireGuard.MayHavePeers);
         Assert.Equal(0, merged.WireGuard.MaxPeers);
-        Assert.True(merged.MayOpenPage("any") && merged.GetsInBrowsers("any") && merged.Invites.MayCreate);
+        Assert.True(merged.GetsInBrowsers("any") && merged.Invites.MayCreate);
         Assert.Null(merged.Accounts.Password);
     }
 

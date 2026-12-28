@@ -1,0 +1,486 @@
+{
+  "format": "necto-app",
+  "version": 1,
+  "app": {
+    "Name": "Transmission",
+    "Color": "#aa5cc3",
+    "Symbol": "download",
+    "IconStyle": "Jellyfin",
+    "Buttons": [
+      {
+        "Button": "Play",
+        "Narrow": "Both",
+        "Wide": "Both",
+        "Style": "Primary"
+      },
+      {
+        "Button": "StartOver",
+        "Narrow": "Icon",
+        "Wide": "Both",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Shuffle",
+        "Narrow": "Icon",
+        "Wide": "Both",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Download",
+        "Narrow": "Icon",
+        "Wide": "Both",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Favorite",
+        "Narrow": "Icon",
+        "Wide": "Icon",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Played",
+        "Narrow": "Icon",
+        "Wide": "Icon",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Details",
+        "Narrow": "Icon",
+        "Wide": "Both",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Another",
+        "Narrow": "Icon",
+        "Wide": "Both",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Queue",
+        "Narrow": "Icon",
+        "Wide": "Both",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Jellyfin",
+        "Narrow": "Icon",
+        "Wide": "Both",
+        "Style": "Secondary"
+      }
+    ],
+    "PlayerArt": "Auto",
+    "OwnStyle": false,
+    "Style": {
+      "Theme": "Dark",
+      "Tint": "None",
+      "Font": "System",
+      "HeadingFont": "Same",
+      "HeadingWeight": "Bold",
+      "CardOutline": "None",
+      "CardShadow": "None",
+      "TitlePlace": "Under",
+      "TitleAlign": "Left",
+      "Progress": "Bar",
+      "Watched": "Check",
+      "MarkPlace": "TopRight",
+      "ItemPage": "Simple",
+      "ButtonRows": "Auto",
+      "TabContent": "Both",
+      "TabBar": "Solid",
+      "TabMark": "Color",
+      "PlayerBackground": "Plain",
+      "TextSize": 100,
+      "CardCorners": 8,
+      "ButtonCorners": 8,
+      "PanelCorners": 16,
+      "CardSize": 100,
+      "GridAcross": 3,
+      "CardGap": 12,
+      "ProgressSize": 4,
+      "MarkSize": 100,
+      "ShowDetails": true,
+      "ShowCount": true,
+      "ShowCast": true,
+      "ShowSimilar": true,
+      "Background": "#101010",
+      "MarkColor": ""
+    },
+    "Player": {
+      "Rewind": true,
+      "Intros": "Button",
+      "Next": "Card",
+      "Hidden": []
+    },
+    "Services": [
+      {
+        "Name": "Transmission",
+        "Login": "Password",
+        "Header": "",
+        "SessionHeader": "X-Transmission-Session-Id",
+        "Calls": [
+          {
+            "Name": "List everything",
+            "Method": "Post",
+            "Path": "",
+            "Body": "{\"method\":\"torrent-get\",\"arguments\":{\"fields\":[\"id\",\"hashString\",\"name\",\"status\",\"percentDone\",\"rateDownload\",\"rateUpload\",\"eta\",\"totalSize\",\"errorString\",\"peersConnected\",\"addedDate\"]}}",
+            "ItemsAt": "arguments.torrents",
+            "Success": "{result} = success",
+            "ErrorAt": "result",
+            "Each": "",
+            "Records": null
+          },
+          {
+            "Name": "Totals",
+            "Method": "Post",
+            "Path": "",
+            "Body": "{\"method\":\"session-stats\"}",
+            "ItemsAt": "",
+            "Success": "{result} = success",
+            "ErrorAt": "result",
+            "Each": "",
+            "Records": null
+          },
+          {
+            "Name": "Add",
+            "Method": "Post",
+            "Path": "",
+            "Body": "{\"method\":\"torrent-add\",\"arguments\":{\"filename\":\"{each}\"}}",
+            "ItemsAt": "",
+            "Success": "{result} = success",
+            "ErrorAt": "result",
+            "Each": "{links|lines}",
+            "Records": null
+          },
+          {
+            "Name": "Start",
+            "Method": "Post",
+            "Path": "",
+            "Body": "{\"method\":\"torrent-start\",\"arguments\":{\"ids\":[\"{hashString}\"]}}",
+            "ItemsAt": "",
+            "Success": "{result} = success",
+            "ErrorAt": "result",
+            "Each": "",
+            "Records": null
+          },
+          {
+            "Name": "Pause",
+            "Method": "Post",
+            "Path": "",
+            "Body": "{\"method\":\"torrent-stop\",\"arguments\":{\"ids\":[\"{hashString}\"]}}",
+            "ItemsAt": "",
+            "Success": "{result} = success",
+            "ErrorAt": "result",
+            "Each": "",
+            "Records": null
+          },
+          {
+            "Name": "Delete",
+            "Method": "Post",
+            "Path": "",
+            "Body": "{\"method\":\"torrent-remove\",\"arguments\":{\"ids\":[\"{hashString}\"],\"delete-local-data\":\"{files}\"}}",
+            "ItemsAt": "",
+            "Success": "{result} = success",
+            "ErrorAt": "result",
+            "Each": "",
+            "Records": null
+          }
+        ]
+      }
+    ],
+    "Screens": [
+      {
+        "Title": "Transmission",
+        "Symbol": "download",
+        "Blocks": [
+          {
+            "Type": "Form",
+            "Title": "Add downloads",
+            "Text": "",
+            "ItemTypes": [],
+            "Genres": [],
+            "Tags": [],
+            "YearFrom": null,
+            "YearTo": null,
+            "MinRating": null,
+            "Watched": "All",
+            "FavoritesOnly": false,
+            "Sort": "SortName",
+            "Descending": false,
+            "Limit": 12,
+            "Shape": "Auto",
+            "ShowTitles": true,
+            "Feed": "Resume",
+            "Links": [],
+            "Rotate": true,
+            "BrowseBy": "Genres",
+            "Requests": "Both",
+            "Width": "Full",
+            "Audience": "Everyone",
+            "Refresh": 0,
+            "View": "Lines",
+            "Row": {
+              "Title": "",
+              "Line": "",
+              "Note": "",
+              "Badge": "",
+              "Good": "",
+              "Bad": "",
+              "Symbol": "",
+              "Share": "",
+              "Most": "",
+              "When": "",
+              "Sort": "",
+              "Descending": false,
+              "Facts": []
+            },
+            "Searchable": false,
+            "Finds": false,
+            "Tiles": [],
+            "Actions": [
+              {
+                "Label": "Download",
+                "Symbol": "download",
+                "Style": "Primary",
+                "Does": "Call",
+                "Url": "",
+                "When": "",
+                "Ask": "",
+                "Done": "Added.",
+                "Audience": "Everyone",
+                "Fields": [
+                  {
+                    "Key": "links",
+                    "Label": "Links",
+                    "Kind": "LongText",
+                    "Required": true,
+                    "Value": "",
+                    "Help": "One on each line.",
+                    "Options": [],
+                    "When": "",
+                    "More": false,
+                    "Call": null
+                  }
+                ],
+                "Call": 2,
+                "Screen": null
+              }
+            ],
+            "Chart": "Bars",
+            "Show": "Playing",
+            "Until": null,
+            "Call": null,
+            "Library": null
+          },
+          {
+            "Type": "Rows",
+            "Title": "Downloads",
+            "Text": "Nothing is downloading.",
+            "ItemTypes": [],
+            "Genres": [],
+            "Tags": [],
+            "YearFrom": null,
+            "YearTo": null,
+            "MinRating": null,
+            "Watched": "All",
+            "FavoritesOnly": false,
+            "Sort": "SortName",
+            "Descending": false,
+            "Limit": 12,
+            "Shape": "Auto",
+            "ShowTitles": true,
+            "Feed": "Resume",
+            "Links": [],
+            "Rotate": true,
+            "BrowseBy": "Genres",
+            "Requests": "Both",
+            "Width": "Full",
+            "Audience": "Everyone",
+            "Refresh": 3,
+            "View": "Lines",
+            "Row": {
+              "Title": "{name}",
+              "Line": "{totalSize|bytes} · {rateDownload|some|rate} · {eta|duration}",
+              "Note": "{errorString}",
+              "Badge": "{status|map:0='Paused':4='Downloading':6='Done':'Waiting'}",
+              "Good": "{status} = 6",
+              "Bad": "{errorString}",
+              "Symbol": "download",
+              "Share": "{percentDone}",
+              "Most": "",
+              "When": "",
+              "Sort": "{addedDate}",
+              "Descending": true,
+              "Facts": [
+                {
+                  "Key": "Size",
+                  "Value": "{totalSize|bytes}"
+                },
+                {
+                  "Key": "Peers",
+                  "Value": "{peersConnected}"
+                },
+                {
+                  "Key": "Upload",
+                  "Value": "{rateUpload|rate}"
+                },
+                {
+                  "Key": "Added",
+                  "Value": "{addedDate|ago}"
+                }
+              ]
+            },
+            "Searchable": true,
+            "Finds": false,
+            "Tiles": [],
+            "Actions": [
+              {
+                "Label": "Pause",
+                "Symbol": "pause",
+                "Style": "Secondary",
+                "Does": "Call",
+                "Url": "",
+                "When": "{status} != 0",
+                "Ask": "",
+                "Done": "",
+                "Audience": "Everyone",
+                "Fields": [],
+                "Call": 4,
+                "Screen": null
+              },
+              {
+                "Label": "Start",
+                "Symbol": "play_arrow",
+                "Style": "Secondary",
+                "Does": "Call",
+                "Url": "",
+                "When": "{status} = 0",
+                "Ask": "",
+                "Done": "",
+                "Audience": "Everyone",
+                "Fields": [],
+                "Call": 3,
+                "Screen": null
+              },
+              {
+                "Label": "Delete",
+                "Symbol": "delete",
+                "Style": "Destructive",
+                "Does": "Call",
+                "Url": "",
+                "When": "",
+                "Ask": "",
+                "Done": "",
+                "Audience": "Everyone",
+                "Fields": [
+                  {
+                    "Key": "files",
+                    "Label": "Delete the files too",
+                    "Kind": "Switch",
+                    "Required": false,
+                    "Value": "",
+                    "Help": "",
+                    "Options": [],
+                    "When": "",
+                    "More": false,
+                    "Call": null
+                  }
+                ],
+                "Call": 5,
+                "Screen": null
+              }
+            ],
+            "Chart": "Bars",
+            "Show": "Playing",
+            "Until": null,
+            "Call": 0,
+            "Library": null
+          },
+          {
+            "Type": "Values",
+            "Title": "",
+            "Text": "",
+            "ItemTypes": [],
+            "Genres": [],
+            "Tags": [],
+            "YearFrom": null,
+            "YearTo": null,
+            "MinRating": null,
+            "Watched": "All",
+            "FavoritesOnly": false,
+            "Sort": "SortName",
+            "Descending": false,
+            "Limit": 12,
+            "Shape": "Auto",
+            "ShowTitles": true,
+            "Feed": "Resume",
+            "Links": [],
+            "Rotate": true,
+            "BrowseBy": "Genres",
+            "Requests": "Both",
+            "Width": "Full",
+            "Audience": "Everyone",
+            "Refresh": 5,
+            "View": "Lines",
+            "Row": {
+              "Title": "",
+              "Line": "",
+              "Note": "",
+              "Badge": "",
+              "Good": "",
+              "Bad": "",
+              "Symbol": "",
+              "Share": "",
+              "Most": "",
+              "When": "",
+              "Sort": "",
+              "Descending": false,
+              "Facts": []
+            },
+            "Searchable": false,
+            "Finds": false,
+            "Tiles": [
+              {
+                "Label": "Downloading",
+                "Symbol": "download",
+                "Value": "{arguments.downloadSpeed|rate}",
+                "Share": "",
+                "Most": "",
+                "Good": "",
+                "Bad": "",
+                "Call": 1
+              },
+              {
+                "Label": "Upload",
+                "Symbol": "upload",
+                "Value": "{arguments.uploadSpeed|rate}",
+                "Share": "",
+                "Most": "",
+                "Good": "",
+                "Bad": "",
+                "Call": 1
+              },
+              {
+                "Label": "Active",
+                "Symbol": "list",
+                "Value": "{arguments.activeTorrentCount}",
+                "Share": "",
+                "Most": "",
+                "Good": "",
+                "Bad": "",
+                "Call": 1
+              }
+            ],
+            "Actions": [],
+            "Chart": "Bars",
+            "Show": "Playing",
+            "Until": null,
+            "Call": null,
+            "Library": null
+          }
+        ]
+      }
+    ],
+    "Components": []
+  },
+  "icon": null
+}

@@ -24,7 +24,7 @@ public sealed class TaskGroupsTests
             .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(PluginScheduledTask).IsAssignableFrom(t))
             .ToList();
 
-        Assert.True(tasks.Count >= 16);
+        Assert.True(tasks.Count >= 15);
         foreach (var type in tasks)
         {
             var task = (PluginScheduledTask)RuntimeHelpers.GetUninitializedObject(type);

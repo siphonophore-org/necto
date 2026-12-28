@@ -25,9 +25,12 @@ public class AppPageTests
     public void EveryStringTheAppShowsExists()
     {
         var strings = AppPageStrings.For("en-us");
-        var script = string.Concat(new[] { "page", "items", "blocks", "requests", "core", "player", "downloads", "poster", "buttons" }.Select(f => Read("necto_app_" + f + ".js")));
+
+        // A key with no text comes back as the key.
+        Assert.DoesNotContain(strings.Values, v => v != "AirPlay" && Regex.IsMatch(v, "^[A-Z][a-z]+([A-Z][a-z]+)+$"));
+        var script = string.Concat(new[] { "page", "items", "blocks", "requests", "core", "player", "downloads", "poster", "buttons", "form", "charts", "services", "system", "bookmarks", "watch" }.Select(f => Read("necto_app_" + f + ".js")));
         var used = Regex.Matches(script, @"\bt\(([^;\n]*)").SelectMany(m => Regex.Matches(m.Value, @"'([A-Z][A-Za-z]+)'")).Select(m => m.Groups[1].Value)
-            .Where(k => !Enum.TryParse<BlockType>(k, out _) || strings.ContainsKey(k)).Except(["Episode", "QuotaExceededError"]).Distinct().ToList();
+            .Where(k => !Enum.TryParse<BlockType>(k, out _) || strings.ContainsKey(k)).Except(["Episode", "QuotaExceededError", "LongText", "PlayPause"]).Distinct().ToList();
         Assert.True(used.Count > 20);
         Assert.DoesNotContain(used, k => !strings.ContainsKey(k));
         Assert.DoesNotContain(strings.Keys, k => !script.Contains("'" + k + "'", StringComparison.Ordinal));
@@ -38,13 +41,17 @@ public class AppPageTests
     {
         var known = StolonTranslations.For("en-us");
         var apps = Read("necto_apps_model.js");
-        var text = string.Concat(new[] { "necto_apps.html", "necto_apps_sections.js", "necto_apps_style.js", "necto_apps.js" }.Select(Read)) + apps;
+        var services = Read("necto_apps_services.js");
+        var text = string.Concat(new[] { "necto_apps.html", "necto_apps_sections.js", "necto_apps_style.js", "necto_apps_live.js", "necto_apps.js" }.Select(Read)) + apps + services;
         var keys = Regex.Matches(text, @"data-str[a-z-]*=""([^""]+)""|\b(?:tr|format)\('([^']+)'[,)]|name: '([A-Z]\w+)', icon").Select(m => m.Groups.Cast<Group>().Skip(1).First(g => g.Success).Value)
             .Concat(new[] { "ITEM_TYPES", "SORTS", "SHAPES", "WATCHED", "FEEDS", "TEMPLATES", "BUTTONS", "LOOKS", "STYLES", "BROWSE", "REQUESTS", "PIECE_SIZES", "TARGETS", "LAYOUTS", "ALIGNS", "GROUNDS", "PIECE_BLOCKS" }.SelectMany(name => Regex.Matches(Regex.Match(apps, "const " + name + @" = \{(.*?)\};", RegexOptions.Singleline).Groups[1].Value, @": '(\w+)'").Select(m => m.Groups[1].Value)))
             .Concat(Regex.Matches(Regex.Match(Read("necto_app_icons.js"), @"SYMBOLS = \{(.*?)\};", RegexOptions.Singleline).Groups[1].Value, @"^\s+(\w)(\w+):", RegexOptions.Multiline).Select(m => "AppsSymbol" + char.ToUpperInvariant(m.Groups[1].Value[0]) + m.Groups[2].Value))
+            .Concat(new[] { "LOGINS", "RECORDS", "DOES", "FIELDS", "AUDIENCES", "WIDTHS", "VIEWS", "CHARTS", "SESSIONS", "INTROS", "NEXTS", "TOOLS" }.SelectMany(name => Regex.Matches(Regex.Match(services, "const " + name + @" = \{(.*?)\};", RegexOptions.Singleline).Groups[1].Value, @": '(\w+)'").Select(m => m.Groups[1].Value)))
+            .Concat(Regex.Matches(text, @"'(Apps[A-Z]\w+)'").Select(m => m.Groups[1].Value).Except(["AppsAbout", "AppsSymbol"]))
+            .Concat(Enum.GetNames<BlockType>().Select(type => "AppsAbout" + type))
             .Distinct().ToList();
         Assert.True(keys.Count > 100);
-        Assert.DoesNotContain(keys, k => !known.ContainsKey(k));
+        Assert.Empty(keys.Where(k => !known.ContainsKey(k)));
     }
 
     [Fact]
@@ -69,6 +76,22 @@ public class AppPageTests
         Assert.Equal(Enum.GetNames<PieceTarget>(), Table(script, "TARGETS"));
         Assert.Equal(Enum.GetNames<PieceLayout>(), Table(script, "LAYOUTS"));
         Assert.Equal(Enum.GetNames<PieceBackground>(), Table(script, "GROUNDS"));
+        var services = Read("necto_apps_services.js");
+        Assert.Equal(Enum.GetNames<ServiceLogin>(), Table(services, "LOGINS"));
+        Assert.Equal(Enum.GetNames<RecordsUse>(), Table(services, "RECORDS"));
+        Assert.Equal(Enum.GetNames<ActionDoes>(), Table(services, "DOES"));
+        Assert.Equal(Enum.GetNames<FieldKind>(), Table(services, "FIELDS"));
+        Assert.Equal(Enum.GetNames<AppAudience>(), Table(services, "AUDIENCES"));
+        Assert.Equal(Enum.GetNames<BlockWidth>(), Table(services, "WIDTHS"));
+        Assert.Equal(Enum.GetNames<RowsView>(), Table(services, "VIEWS"));
+        Assert.Equal(Enum.GetNames<ChartKind>(), Table(services, "CHARTS"));
+        Assert.Equal(Enum.GetNames<SessionsShow>(), Table(services, "SESSIONS"));
+        Assert.Equal(Enum.GetNames<IntroSkip>(), Table(services, "INTROS"));
+        Assert.Equal(Enum.GetNames<NextFilm>(), Table(services, "NEXTS"));
+        Assert.Equal(Enum.GetNames<PlayerTool>(), Table(services, "TOOLS"));
+        Assert.Contains("METHODS = ['" + string.Join("', '", Enum.GetNames<CallMethod>()) + "']", services, StringComparison.Ordinal);
+        Assert.Contains("const MOST_SERVICES = " + AppRules.MostServices, services, StringComparison.Ordinal);
+        Assert.Contains("const MOST_PARTS = " + AppRules.MostParts, services, StringComparison.Ordinal);
         Assert.All(Enum.GetNames<PieceKind>(), kind => Assert.Matches(@"\b" + kind + @": \['", script));
         Assert.Contains("const MOST_COMPONENTS = " + AppRules.MostComponents, script, StringComparison.Ordinal);
         Assert.Contains("const MOST_PIECES = " + AppRules.MostPieces, script, StringComparison.Ordinal);

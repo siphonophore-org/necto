@@ -1,9 +1,13 @@
 using System;
+using System.Collections.Concurrent;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using Jellyfin.Plugin.Necto.Services.Apps;
 using Jellyfin.Plugin.Necto.Services.Configuration;
 using Jellyfin.Plugin.Necto.Services.Groups;
@@ -35,9 +39,13 @@ public sealed class AppsController : ControllerBase
     // Necto's own version, which Jellyfin lists with the app's sign-in.
     private static readonly string _release = typeof(Plugin).Assembly.GetName().Version?.ToString() ?? string.Empty;
 
+    // The page's files as they are sent.
+    private static readonly ConcurrentDictionary<string, string> _assets = new(StringComparer.Ordinal);
     private readonly AppStore _apps;
     private readonly PermissionService _permissions;
     private readonly IConfigurationStore _configuration;
+    private readonly AppCaller _caller;
+    private readonly AppCallLimiter _limiter;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AppsController"/> class.
@@ -45,11 +53,15 @@ public sealed class AppsController : ControllerBase
     /// <param name="apps">Holds the apps.</param>
     /// <param name="permissions">Knows which apps the viewer's group opens.</param>
     /// <param name="configuration">Holds the style every app shares.</param>
-    public AppsController(AppStore apps, PermissionService permissions, IConfigurationStore configuration)
+    /// <param name="caller">Runs the calls of an app.</param>
+    /// <param name="limiter">Holds back a viewer who calls too often.</param>
+    public AppsController(AppStore apps, PermissionService permissions, IConfigurationStore configuration, AppCaller caller, AppCallLimiter limiter)
     {
         _apps = apps;
         _permissions = permissions;
         _configuration = configuration;
+        _caller = caller;
+        _limiter = limiter;
     }
 
     /// <summary>Serves an app's page, or the page the builder previews in.</summary>
@@ -92,7 +104,7 @@ public sealed class AppsController : ControllerBase
     /// <param name="slug">The app's address.</param>
     /// <param name="file">The file's name.</param>
     /// <returns>The file, or not found.</returns>
-    [HttpGet("{file:regex(^(page\\.css|(page|core|player|downloads|media|query|icons|style|fade|poster|buttons|items|blocks|requests|server)\\.js)$)}")]
+    [HttpGet("{file:regex(^(page\\.css|(page|core|player|downloads|media|query|icons|style|fade|poster|buttons|items|blocks|template|form|charts|services|system|bookmarks|watch|requests|server)\\.js)$)}")]
     [AllowAnonymous]
     [ApiExplorerSettings(IgnoreApi = true)]
     public IActionResult Asset([FromRoute] string slug, [FromRoute] string file)
@@ -102,10 +114,11 @@ public sealed class AppsController : ControllerBase
             return NotFound();
         }
 
-        Response.Headers.CacheControl = "public, max-age=3600";
+        // An address with this version always holds the same file, so a phone keeps it.
+        Response.Headers.CacheControl = Request.Query["v"] == _version ? "public, max-age=31536000, immutable" : "public, max-age=3600";
         Response.Headers.XContentTypeOptions = "nosniff";
         return Content(
-            Read("necto_app_" + file).Replace("{{VERSION}}", _version, StringComparison.Ordinal),
+            _assets.GetOrAdd(file, static name => Read("necto_app_" + name).Replace("{{VERSION}}", _version, StringComparison.Ordinal)),
             file.EndsWith(".css", StringComparison.Ordinal) ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8");
     }
 
@@ -176,7 +189,65 @@ public sealed class AppsController : ControllerBase
         }
 
         Response.Headers.CacheControl = "no-store";
-        return MayOpen(app) ? Ok(new AppLayout(app.Name, app.Color, app.Screens, app.Components ?? [], AppRules.Tidy(app.Buttons), app.PlayerArt, AppRules.Tidy(app.OwnStyle ? app.Style : _configuration.Read(static c => c.Apps?.Style)), SymbolCatalog.For(app))) : Forbid();
+        if (Viewer(app) is not { } viewer)
+        {
+            return Forbid();
+        }
+
+        var screens = AppView.Screens(app, viewer.IsAdministrator);
+        return Ok(new AppLayout(
+            app.Name,
+            app.Color,
+            screens,
+            app.Components ?? [],
+            AppRules.Tidy(app.Buttons),
+            app.PlayerArt,
+            AppRules.Tidy(app.Player),
+            AppRules.Tidy(app.OwnStyle ? app.Style : _configuration.Read(static c => c.Apps?.Style)),
+            SymbolCatalog.For(app with { Screens = screens })));
+    }
+
+    /// <summary>
+    /// Runs a call of an app for the viewer.
+    /// </summary>
+    /// <param name="slug">The app's address.</param>
+    /// <param name="id">The call.</param>
+    /// <param name="request">The row and the form it was run with.</param>
+    /// <param name="cancellationToken">Stops it when the viewer leaves.</param>
+    /// <returns>What came of it.</returns>
+    [HttpPost("call/{id:guid}")]
+    [Authorize]
+    [RequestSizeLimit(ServiceForwarder.MaxRequestBytes)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<AppCallAnswer>> Call([FromRoute] string slug, [FromRoute] Guid id, [FromBody] AppCallRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (_apps.Find(slug) is not { } app)
+        {
+            return NotFound();
+        }
+
+        if (Viewer(app) is not { } viewer)
+        {
+            return Forbid();
+        }
+
+        if (AppView.Find(app, id, viewer.IsAdministrator) is not { } found)
+        {
+            return NotFound();
+        }
+
+        if (!_limiter.TryAcquire(viewer.Id, id))
+        {
+            Response.Headers.RetryAfter = _limiter.RetryAfterSeconds(viewer.Id, id).ToString(CultureInfo.InvariantCulture);
+            return StatusCode(StatusCodes.Status429TooManyRequests);
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        return Ok(await _caller.RunAsync(app, found.Service, found.Call, request, viewer, StolonTranslations.RequestLanguage(Request), cancellationToken).ConfigureAwait(false));
     }
 
     private IActionResult ServeIcon(string slug, IconKind kind)
@@ -195,8 +266,9 @@ public sealed class AppsController : ControllerBase
     }
 
     // An API key belongs to no one, so it opens nothing.
-    private bool MayOpen(AppDefinition app)
-        => Guid.TryParse(User.FindFirstValue(UserIdClaim), out var id) && id != Guid.Empty && _permissions.For(id).MayOpenApp(app.Id);
+    private AppViewer? Viewer(AppDefinition app)
+        => Guid.TryParse(User.FindFirstValue(UserIdClaim), out var id) && id != Guid.Empty && _permissions.For(id).MayOpenApp(app.Id)
+            ? new AppViewer(id, User.Identity?.Name ?? string.Empty, User.IsInRole("Administrator")) : null;
 
     private AppDefinition? Find(string slug) => slug == AppRules.PreviewSlug ? _preview : _apps.Find(slug);
 

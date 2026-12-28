@@ -28,9 +28,6 @@ public class GroupPermissions
     /// <summary>Gets or sets the scripts that run for members.</summary>
     public ScriptPermissions Scripts { get; set; } = new();
 
-    /// <summary>Gets or sets the custom pages members may open.</summary>
-    public CustomPagePermissions CustomPages { get; set; } = new();
-
     /// <summary>Gets or sets the apps members may open.</summary>
     public AppPermissions Apps { get; set; } = new();
 

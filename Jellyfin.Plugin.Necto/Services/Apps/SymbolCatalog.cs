@@ -18,7 +18,10 @@ public static class SymbolCatalog
     /// <param name="app">The app.</param>
     /// <returns>The paths by name, without the names that are not a Material icon.</returns>
     public static IReadOnlyDictionary<string, string> For(AppDefinition app)
-        => app.Screens.Select(s => s.Symbol).Concat((app.Components ?? []).SelectMany(c => c.Pieces).Select(p => p.Symbol)).Distinct(StringComparer.Ordinal).Where(_paths.Value.ContainsKey).ToDictionary(s => s, s => _paths.Value[s], StringComparer.Ordinal);
+        => app.Screens.Select(s => s.Symbol).Concat((app.Components ?? []).SelectMany(c => c.Pieces).Select(p => p.Symbol)).Concat(app.Screens.SelectMany(s => s.Blocks).SelectMany(OfBlock)).Distinct(StringComparer.Ordinal).Where(_paths.Value.ContainsKey).ToDictionary(s => s, s => _paths.Value[s], StringComparer.Ordinal);
+
+    private static IEnumerable<string> OfBlock(AppBlock block)
+        => [block.Row?.Symbol ?? string.Empty, .. (block.Tiles ?? []).Select(t => t.Symbol), .. (block.Actions ?? []).Select(a => a.Symbol)];
 
     private static Dictionary<string, string> Read()
     {

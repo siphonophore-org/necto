@@ -41,7 +41,6 @@ Each card leads with one number and the word for what it counts, such as "1 pend
 | **DDNS** | Records up to date, counting each name a record follows | Up to date, not checked yet, warning, failed, and off records |
 | **VPN** | Connected rows, this server's host among them | A part per state, counted as the **VPN** tool counts its rows |
 | **Scripts** | Runs in the last 14 days | A column per day, red on a day with a failed run |
-| **Pages** | Published pages | Published and unpublished pages |
 | **Apps** | Apps | The screens and blocks they are built from |
 | **Storage** | Disks Jellyfin uses, as the **Storage** tool counts them | A part per disk state |
 | **Notifications** | Sends in the send log that went | **Sent**, **Skipped**, **Waiting**, and **Failed** |

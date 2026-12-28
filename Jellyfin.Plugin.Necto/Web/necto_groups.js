@@ -75,22 +75,6 @@ export function deletesOnExpiry(group) {
     return !!(expiry && expiry.ExpiresOn) && enumName(expiry.Action, EXPIRY_ACTIONS) === 'Delete';
 }
 
-// grantablePages
-// Lists the pages a group can give, the Signed in ones, as Anyone and Administrators pages ignore groups. A page
-// the group already gives stays, so a page moved to another tier keeps its grant.
-//
-// Inputs
-// pages [object[]]: The pages from the Pages route.
-// picked [string[]]: The ids the group gives now.
-//
-// Output
-// [object[]]: The pages to offer.
-export function grantablePages(pages, picked) {
-    return (pages || []).filter(function (p) {
-        return p.Visibility === 'User' || p.Visibility === 1 || (picked || []).some(function (id) { return sameId(id, p.Id); });
-    });
-}
-
 // getPath
 // Reads a value from an object by a dotted path, such as Accounts.Password.MinLength.
 //
@@ -302,13 +286,6 @@ export function sectionSpecs() {
                     { path: 'WireGuard.MaxPeers', kind: 'number', label: 'LabelMaxPeers', help: 'MaxPeersHelp', min: 0 },
                     { path: 'WireGuard.DataLimit', kind: 'gigabytes', label: 'WireGuardLabelMemberDataLimit', help: 'WireGuardMemberDataLimitHelp', min: 0 },
                     { path: 'WireGuard.DataPeriod', kind: 'select', label: 'WireGuardLabelPeriod', names: ['Hour', 'Day', 'Week', 'Month', 'Year'], options: ['WireGuardPeriodHour', 'WireGuardPeriodDay', 'WireGuardPeriodWeek', 'WireGuardPeriodMonth', 'LabelYear'] }
-                ] }
-            ]
-        },
-        {
-            key: 'pages', title: 'TabPages', icon: 'web', grants: ['CustomPages.AllPages', 'CustomPages.PageIds'], fields: [
-                { path: 'CustomPages.AllPages', kind: 'scope', label: 'PagesLabelGroupPages', allText: 'GroupsPagesPermissiveHelp', someText: 'GroupsPagesRestrictiveHelp', picks: [
-                    { path: 'CustomPages.PageIds', kind: 'pages', label: 'PagesLabelGroupPages' }
                 ] }
             ]
         },
@@ -676,20 +653,6 @@ export function createGroupEditor(group, ctx) {
             var showPicks = function () { picks.classList.toggle('stolon-hidden', scope.get() === 'all'); };
             scope.element.addEventListener('change', showPicks);
             showPicks();
-        } else if (spec.kind === 'pages') {
-            var pages = nectoModule.createCheckboxList({
-                fetchItems: function () { return shared.request('Pages').then(function (all) { return grantablePages(all, value); }).catch(function () { return []; }); },
-                idKey: 'Id',
-                value: value || [],
-                searchKeys: ['Title', 'Slug'],
-                emptyMessage: t.tr('PagesEmptyGroupPages'),
-                renderRow: function (p) { return { label: p.Title || ('/pages/' + p.Slug), sublabel: '/pages/' + p.Slug }; }
-            });
-            var pagesRow = h('div', { 'data-field': spec.path }, [pages.element, describe(spec)]);
-            into.appendChild(pagesRow);
-            handles.push(pages);
-            ready = Promise.all([ready, pages.ready]);
-            readers.push(function (out) { setPath(out.Permissions, spec.path, pages.getValue()); });
         } else if (spec.kind === 'apps') {
             var apps = nectoModule.createCheckboxList({
                 fetchItems: function () { return shared.request('Necto/Apps').catch(function () { return []; }); },
@@ -1184,7 +1147,6 @@ export function newGroup() {
         Name: '',
         MemberIds: [],
         Permissions: {
-            CustomPages: { AllPages: true, PageIds: [] },
             Apps: { AllApps: true, AppIds: [] },
             Invites: {},
             Security: { SignIn: 'User', QuickConnect: 'None' },

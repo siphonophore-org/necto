@@ -2,6 +2,9 @@
 // What an app is made of: its blocks and their choices, the templates a new app starts from, and the file that shares one.
 
 import { styleOf } from './configurationpage?name=necto_app_style.js';
+import { callsOf, newId, newLive, newPlayer, readLive, readPlayer, readServices, shareLive, shareServices, startList } from './configurationpage?name=necto_apps_services.js';
+
+export { newId };
 
 export const MOST_SCREENS = 5;
 export const MOST_BLOCKS = 30;
@@ -31,8 +34,30 @@ export const BLOCK_TYPES = [
     { type: 'Text', name: 'AppsBlockText', icon: 'text_fields', color: 'teal' },
     { type: 'Links', name: 'HeaderLinks', icon: 'link', color: 'pink' },
     { type: 'Downloads', name: 'DownloadManager', icon: 'download', color: 'yellow' },
-    { type: 'Component', name: 'AppsBlockComponent', icon: 'dashboard_customize', color: 'purple' }
+    { type: 'Component', name: 'AppsBlockComponent', icon: 'dashboard_customize', color: 'purple' },
+    { type: 'Rows', name: 'AppsBlockRows', icon: 'table_rows', color: 'blue' },
+    { type: 'Form', name: 'AppsBlockForm', icon: 'edit_note', color: 'green' },
+    { type: 'Lights', name: 'AppsBlockLights', icon: 'traffic', color: 'orange' },
+    { type: 'Values', name: 'AppsBlockValues', icon: 'speed', color: 'yellow' },
+    { type: 'Chart', name: 'AppsBlockChart', icon: 'bar_chart', color: 'purple' },
+    { type: 'Actions', name: 'AppsBlockActions', icon: 'smart_button', color: 'red' },
+    { type: 'Sessions', name: 'AppsBlockSessions', icon: 'cast_connected', color: 'green' },
+    { type: 'Server', name: 'AppsBlockServer', icon: 'dns', color: 'blue' },
+    { type: 'Tasks', name: 'HeaderScheduledTasks', icon: 'schedule', color: 'orange' },
+    { type: 'Activity', name: 'AppsBlockActivity', icon: 'history', color: 'teal' },
+    { type: 'Bookmarks', name: 'AppsPageBookmarks', icon: 'bookmark', color: 'pink' },
+    { type: 'Clock', name: 'AppsBlockClock', icon: 'alarm', color: 'red' }
 ];
+
+// GROUPS
+// The blocks in the order they are offered, under what they are for.
+export const GROUPS = {
+    AppsGroupLibrary: ['PosterRow', 'PosterGrid', 'List', 'Featured', 'Continue', 'Search', 'Browse', 'Surprise', 'Upcoming', 'Requests'],
+    AppsGroupViewer: ['NowPlaying', 'Progress', 'Bookmarks', 'Downloads'],
+    AppsGroupServer: ['Sessions', 'Server', 'Tasks', 'Activity'],
+    AppsGroupServices: ['Rows', 'Form', 'Values', 'Lights', 'Chart', 'Actions'],
+    AppsGroupPage: ['Text', 'Links', 'Clock']
+};
 
 export const BROWSE = { Genres: 'Genres', Libraries: 'HeaderLibraries', Collections: 'Collections', Authors: 'Authors' };
 export const REQUESTS = { Both: 'AppsRequestsBoth', Search: 'Search', Mine: 'RequestsMyRequests' };
@@ -68,19 +93,19 @@ export const FEEDS = { Resume: 'ContinueWatching', NextUp: 'NextUp', Listening: 
 
 // BUTTONS
 // The buttons on an item's page, with the key of each one's name.
-export const BUTTONS = { Play: 'Play', StartOver: 'AppsPageStartOver', Shuffle: 'Shuffle', Download: 'Download', Favorite: 'Favorite', Played: 'Played', Details: 'LabelDetails', Another: 'AppsPageAnother', Jellyfin: 'AppsPageOpenInJellyfin' };
+export const BUTTONS = { Play: 'Play', StartOver: 'AppsPageStartOver', Shuffle: 'Shuffle', Download: 'Download', Favorite: 'Favorite', Played: 'Played', Details: 'LabelDetails', Another: 'AppsPageAnother', Queue: 'AppsPageAddToQueue', Jellyfin: 'AppsPageOpenInJellyfin' };
 export const LOOKS = { Both: 'AppsLookBoth', Icon: 'MenuLinksLabelIcon', Text: 'LabelTypeText' };
 export const STYLES = { Primary: 'AppsStylePrimary', Secondary: 'AppsStyleSecondary', Plain: 'AppsStylePlain', Destructive: 'AppsStyleDestructive' };
 const NEW_LOOKS = {
     Play: ['Both', 'Both', 'Primary'], StartOver: ['Icon', 'Both', 'Secondary'], Shuffle: ['Icon', 'Both', 'Secondary'],
     Download: ['Icon', 'Both', 'Secondary'], Favorite: ['Icon', 'Icon', 'Secondary'], Played: ['Icon', 'Icon', 'Secondary'],
-    Details: ['Icon', 'Both', 'Secondary'], Another: ['Icon', 'Both', 'Secondary'], Jellyfin: ['Icon', 'Both', 'Secondary']
+    Details: ['Icon', 'Both', 'Secondary'], Another: ['Icon', 'Both', 'Secondary'], Queue: ['Icon', 'Both', 'Secondary'], Jellyfin: ['Icon', 'Both', 'Secondary']
 };
 
 // TEMPLATES
 // What a new app can start from, with the key of each one's name.
 export const TEMPLATES = {
-    Audiobooks: 'HeaderAudioBooks', MoviesAndShows: 'MoviesAndShows', Music: 'Music', Blank: 'AppsTemplateBlank'
+    Audiobooks: 'HeaderAudioBooks', MoviesAndShows: 'MoviesAndShows', Music: 'Music', Server: 'AppsBlockServer', SharedList: 'AppsPresetRecords', Blank: 'AppsTemplateBlank'
 };
 
 // slugFrom
@@ -98,13 +123,6 @@ export function slugFrom(name, taken) {
     let slug = base;
     for (let i = 2; used.includes(slug); i++) slug = base + '-' + i;
     return slug;
-}
-
-// newId
-// Makes an id. The browser's own way is missing on a page served without https.
-export function newId() {
-    const hex = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
-    return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 }
 
 // buttonsOf
@@ -136,7 +154,7 @@ export function newBlock(type, settings) {
     return {
         Id: newId(), Type: type, Title: '', Text: '', ItemTypes: ['PosterGrid', 'PosterRow', 'List', 'Search', 'Featured', 'Browse', 'Surprise', 'Progress'].includes(type) ? ['Movie'] : [], LibraryId: null, Genres: [], Tags: [],
         YearFrom: null, YearTo: null, MinRating: null, Watched: 'All', FavoritesOnly: false, Sort: 'SortName', Descending: false,
-        Limit: { Featured: 5, List: 6 }[type] || 12, Shape: 'Auto', ShowTitles: true, Feed: 'Resume', Links: [], ItemIds: [], Rotate: true, BrowseBy: 'Genres', Requests: 'Both', ComponentId: null, ...settings
+        Limit: { Featured: 5, List: 6 }[type] || 12, Shape: 'Auto', ShowTitles: true, Feed: 'Resume', Links: [], ItemIds: [], Rotate: true, BrowseBy: 'Genres', Requests: 'Both', ComponentId: null, ...newLive(type), ...settings
     };
 }
 
@@ -145,7 +163,7 @@ export function newBlock(type, settings) {
 export function headingOf(block, tr) {
     if (block.Type === 'Continue') return tr(FEEDS[block.Feed]);
     if (block.Type === 'Browse') return tr(BROWSE[block.BrowseBy]);
-    return ['NowPlaying', 'Upcoming', 'Surprise', 'Progress', 'Downloads'].includes(block.Type) ? tr(BLOCK_TYPES.find(kind => kind.type === block.Type).name) : '';
+    return ['NowPlaying', 'Upcoming', 'Surprise', 'Progress', 'Downloads', 'Sessions', 'Server', 'Tasks', 'Activity', 'Bookmarks'].includes(block.Type) ? tr(BLOCK_TYPES.find(kind => kind.type === block.Type).name) : '';
 }
 
 // newPiece
@@ -182,6 +200,35 @@ export function copyComponent(component, screens) {
     return copy;
 }
 
+// readServiceFile
+// Reads the services in an app's file, with the blocks that show them.
+//
+// Inputs
+// file [object]: What the file holds.
+//
+// Output
+// [object]: The services and the blocks, or null when the file holds no service.
+export function readServiceFile(file) {
+    const found = readShared(file, [], []);
+    if (!found?.app.Services.length) return null;
+    const ids = new Set(callsOf(found.app.Services).map(entry => entry.call.Id));
+    const blocks = found.app.Screens.flatMap(screen => screen.Blocks).filter(block => [block, ...block.Tiles, ...block.Actions].some(part => ids.has(part.CallId)));
+    // The screens of the file stay behind.
+    blocks.forEach(block => block.Actions.forEach(action => { action.ScreenId = null; }));
+    return { services: found.app.Services, blocks };
+}
+
+// copyApp
+// Copies an app with new ids throughout. Logins stay with the first one, since the page never sees them.
+export function copyApp(app, name, taken) {
+    const { Updated: _, ...rest } = app;
+    const ids = new Set([app, ...app.Screens, ...app.Screens.flatMap(screen => [...screen.Blocks, ...screen.Blocks.flatMap(block => block.Actions || [])]), ...(app.Components || []), ...(app.Services || []), ...callsOf(app.Services).map(entry => entry.call)].map(part => part.Id));
+    let text = JSON.stringify(rest);
+    for (const id of ids) text = text.replaceAll(id, newId());
+    const copy = JSON.parse(text);
+    return { ...copy, Name: name, Slug: slugFrom(name, taken), Services: (copy.Services || []).map(service => ({ ...service, Secret: '' })) };
+}
+
 // templateLook
 // A template's color, symbol, and screens, whose names are in the administrator's language.
 function templateLook(template, tr) {
@@ -210,6 +257,15 @@ function templateLook(template, tr) {
                 screen(tr('Albums'), 'music', all('MusicAlbum')), screen(tr('Playlists'), 'list', all('Playlist')),
                 search(['MusicAlbum', 'Audio', 'Playlist']), downloads()
             ] };
+        case 'Server':
+            return { Color: '#00b894', Symbol: 'grid', Screens: [
+                screen(tr('Home'), 'home', newBlock('Sessions'), newBlock('Server', { Width: 'Half' }), newBlock('Tasks', { Width: 'Half' }), newBlock('Activity')),
+                screen(tr('AppsBlockRecentlyAdded'), 'star', newest(['Movie', 'Series']), newBlock('Upcoming'))
+            ] };
+        case 'SharedList': {
+            const { service, blocks } = startList(tr);
+            return { Color: '#f2a600', Symbol: 'list', Services: [service], Screens: [screen(tr('Home'), 'list', ...blocks.map(({ Type, ...settings }) => newBlock(Type, settings)))] };
+        }
         default:
             return { Color: '#00a4dc', Symbol: 'movie', Screens: [screen(tr('Home'), 'home')] };
     }
@@ -227,7 +283,7 @@ function templateLook(template, tr) {
 // Output
 // [object]: The app.
 export function newApp(name, taken, template, tr) {
-    return { Id: newId(), Slug: slugFrom(name, taken), Name: name, IconStyle: 'Jellyfin', Buttons: buttonsOf(), PlayerArt: 'Auto', OwnStyle: false, Style: styleOf(), Components: [], ...templateLook(template, tr) };
+    return { Id: newId(), Slug: slugFrom(name, taken), Name: name, IconStyle: 'Jellyfin', Buttons: buttonsOf(), PlayerArt: 'Auto', OwnStyle: false, Style: styleOf(), Player: newPlayer(), Services: [], Components: [], ...templateLook(template, tr) };
 }
 
 // ---- Sharing
@@ -243,16 +299,16 @@ export function newApp(name, taken, template, tr) {
 // Output
 // [object]: What the file holds.
 export function shareApp(app, libraries, icon) {
-    const { Name, Color, Symbol, IconStyle, Buttons, PlayerArt, OwnStyle, Style } = app;
+    const { Name, Color, Symbol, IconStyle, Buttons, PlayerArt, OwnStyle, Style, Player } = app;
     const components = app.Components || [];
     const place = (all, id) => { const at = all.findIndex(entry => entry.Id === id); return at < 0 ? null : at; };
     // The items a block or a piece names are this server's own, so they stay here too.
-    const shareBlock = ({ Id: _, LibraryId, ItemIds: __, ComponentId, ...block }) => ({ ...block, Library: libraries.find(l => l.ItemId === LibraryId)?.Name || null, ...ComponentId && { Component: place(components, ComponentId) } });
+    const shareBlock = ({ Id: _, LibraryId, ItemIds: __, ComponentId, ...block }) => ({ ...shareLive(block, app), Library: libraries.find(l => l.ItemId === LibraryId)?.Name || null, ...ComponentId && { Component: place(components, ComponentId) } });
     const Screens = app.Screens.map(screen => ({ Title: screen.Title, Symbol: screen.Symbol, Blocks: screen.Blocks.map(shareBlock) }));
     const Components = components.map(({ Id: _, ItemId: __, Pieces, ...component }) => ({
         ...component, Pieces: Pieces.map(({ ItemId: ___, ScreenId, Block, ...piece }) => ({ ...piece, Screen: place(app.Screens, ScreenId), Block: Block && shareBlock(Block) }))
     }));
-    return { format: FORMAT, version: VERSION, app: { Name, Color, Symbol, IconStyle, Buttons, PlayerArt, OwnStyle, Style, Screens, Components }, icon: icon || null };
+    return { format: FORMAT, version: VERSION, app: { Name, Color, Symbol, IconStyle, Buttons, PlayerArt, OwnStyle, Style, Player, Services: shareServices(app.Services || []), Screens, Components }, icon: icon || null };
 }
 
 // readShared
@@ -271,17 +327,19 @@ export function readShared(file, libraries, taken) {
     if (!name || !list(from.Screens).length) return null;
     const missing = new Set();
     const screenIds = list(from.Screens).slice(0, MOST_SCREENS).map(newId);
+    const Services = readServices(from.Services);
+    const calls = callsOf(Services).map(entry => entry.call);
     const Components = list(from.Components).slice(0, MOST_COMPONENTS).map(component => readComponent(component, screenIds, libraries, missing));
     const Screens = list(from.Screens).slice(0, MOST_SCREENS).map((screen, at) => ({
         Id: screenIds[at], Title: line(screen?.Title) || name, Symbol: symbol(screen?.Symbol),
-        Blocks: list(screen?.Blocks).filter(block => BLOCK_TYPES.some(kind => kind.type === block?.Type)).slice(0, MOST_BLOCKS).map(block => ({ ...readBlock(block, libraries, missing), ComponentId: Components[block.Component]?.Id ?? null }))
+        Blocks: list(screen?.Blocks).filter(block => BLOCK_TYPES.some(kind => kind.type === block?.Type)).slice(0, MOST_BLOCKS).map(block => ({ ...readBlock(block, libraries, missing), ...readLive(block.Type, block, calls, screenIds), ComponentId: Components[block.Component]?.Id ?? null }))
     }));
     const icon = typeof file.icon === 'string' && file.icon.length < LONGEST_ICON && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(file.icon) ? file.icon : null;
     const look = symbol(from.Symbol);
     return {
         app: {
             Id: newId(), Slug: slugFrom(name, taken), Name: name, Color: /^#[0-9a-f]{6}$/i.test(from.Color) ? from.Color.toLowerCase() : '#00a4dc',
-            Symbol: look || (icon ? '' : 'movie'), IconStyle: from.IconStyle === 'Symbol' ? 'Symbol' : 'Jellyfin', Buttons: buttonsOf(from.Buttons), PlayerArt: one(SHAPES, from.PlayerArt, 'Auto'), OwnStyle: from.OwnStyle === true, Style: styleOf(from.Style), Screens, Components
+            Symbol: look || (icon ? '' : 'movie'), IconStyle: from.IconStyle === 'Symbol' ? 'Symbol' : 'Jellyfin', Buttons: buttonsOf(from.Buttons), PlayerArt: one(SHAPES, from.PlayerArt, 'Auto'), OwnStyle: from.OwnStyle === true, Style: styleOf(from.Style), Player: readPlayer(from.Player), Services, Screens, Components
         },
         icon: look ? null : icon,
         missing: [...missing]

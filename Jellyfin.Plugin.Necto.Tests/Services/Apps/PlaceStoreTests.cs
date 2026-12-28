@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Jellyfin.Plugin.Necto.Services.Apps;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -58,5 +59,41 @@ public sealed class PlaceStoreTests : IDisposable
         var store = Store();
         store.Save(_user, _book, new Place { Position = 5, At = Past }, 10);
         Assert.Empty(store.Get(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public void ABookmarkIsKeptInsideItsBookAndReplacedByItsId()
+    {
+        var store = Store();
+        var mark = new Bookmark { Id = Guid.NewGuid(), BookId = _book, Position = 5000, Note = "  The storm  ", At = DateTime.UtcNow.AddYears(1) };
+        var kept = store.Save(_user, mark, 1000);
+        Assert.Equal((1000, "The storm"), (kept.Position, kept.Note));
+        Assert.True(kept.At <= DateTime.UtcNow);
+        store.Save(_user, mark with { Note = "Later" }, 1000);
+        Assert.Equal("Later", Assert.Single(Store().Bookmarks(_user)).Note);
+    }
+
+    [Fact]
+    public void BookmarksStandLatestFirstAndStayWithTheirListener()
+    {
+        var store = Store();
+        var (old, late) = (new Bookmark { Id = Guid.NewGuid(), At = Past }, new Bookmark { Id = Guid.NewGuid(), At = Past.AddDays(1) });
+        store.Save(_user, old, 10);
+        store.Save(_user, late, 10);
+        Assert.Equal([late.Id, old.Id], store.Bookmarks(_user).Select(b => b.Id));
+        Assert.Empty(store.Bookmarks(Guid.NewGuid()));
+        store.DeleteBookmark(_user, late.Id);
+        store.DeleteBookmark(_user, late.Id);
+        Assert.Equal(old.Id, Assert.Single(store.Bookmarks(_user)).Id);
+    }
+
+    [Fact]
+    public void APlaceAndABookmarkNeverUndoEachOther()
+    {
+        var store = Store();
+        store.Save(_user, new Bookmark { Id = Guid.NewGuid(), BookId = _book, At = Past }, 10);
+        store.Save(_user, _book, new Place { Position = 5, At = Past }, 10);
+        Assert.Single(store.Bookmarks(_user));
+        Assert.Single(store.Get(_user));
     }
 }

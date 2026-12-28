@@ -1,0 +1,341 @@
+{
+  "format": "necto-app",
+  "version": 1,
+  "app": {
+    "Name": "Seerr",
+    "Color": "#6c5ce7",
+    "Symbol": "add",
+    "IconStyle": "Jellyfin",
+    "Buttons": [
+      {
+        "Button": "Play",
+        "Narrow": "Both",
+        "Wide": "Both",
+        "Style": "Primary"
+      },
+      {
+        "Button": "StartOver",
+        "Narrow": "Icon",
+        "Wide": "Both",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Shuffle",
+        "Narrow": "Icon",
+        "Wide": "Both",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Download",
+        "Narrow": "Icon",
+        "Wide": "Both",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Favorite",
+        "Narrow": "Icon",
+        "Wide": "Icon",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Played",
+        "Narrow": "Icon",
+        "Wide": "Icon",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Details",
+        "Narrow": "Icon",
+        "Wide": "Both",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Another",
+        "Narrow": "Icon",
+        "Wide": "Both",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Queue",
+        "Narrow": "Icon",
+        "Wide": "Both",
+        "Style": "Secondary"
+      },
+      {
+        "Button": "Jellyfin",
+        "Narrow": "Icon",
+        "Wide": "Both",
+        "Style": "Secondary"
+      }
+    ],
+    "PlayerArt": "Auto",
+    "OwnStyle": false,
+    "Style": {
+      "Theme": "Dark",
+      "Tint": "None",
+      "Font": "System",
+      "HeadingFont": "Same",
+      "HeadingWeight": "Bold",
+      "CardOutline": "None",
+      "CardShadow": "None",
+      "TitlePlace": "Under",
+      "TitleAlign": "Left",
+      "Progress": "Bar",
+      "Watched": "Check",
+      "MarkPlace": "TopRight",
+      "ItemPage": "Simple",
+      "ButtonRows": "Auto",
+      "TabContent": "Both",
+      "TabBar": "Solid",
+      "TabMark": "Color",
+      "PlayerBackground": "Plain",
+      "TextSize": 100,
+      "CardCorners": 8,
+      "ButtonCorners": 8,
+      "PanelCorners": 16,
+      "CardSize": 100,
+      "GridAcross": 3,
+      "CardGap": 12,
+      "ProgressSize": 4,
+      "MarkSize": 100,
+      "ShowDetails": true,
+      "ShowCount": true,
+      "ShowCast": true,
+      "ShowSimilar": true,
+      "Background": "#101010",
+      "MarkColor": ""
+    },
+    "Player": {
+      "Rewind": true,
+      "Intros": "Button",
+      "Next": "Card",
+      "Hidden": []
+    },
+    "Services": [
+      {
+        "Name": "Seerr",
+        "Login": "Header",
+        "Header": "X-Api-Key",
+        "SessionHeader": "",
+        "Calls": [
+          {
+            "Name": "Pending requests",
+            "Method": "Get",
+            "Path": "api/v1/request?take=50&filter=pending",
+            "Body": "",
+            "ItemsAt": "results",
+            "Success": "",
+            "ErrorAt": "",
+            "Each": "",
+            "Records": null
+          },
+          {
+            "Name": "Totals",
+            "Method": "Get",
+            "Path": "api/v1/request/count",
+            "Body": "",
+            "ItemsAt": "",
+            "Success": "",
+            "ErrorAt": "",
+            "Each": "",
+            "Records": null
+          },
+          {
+            "Name": "Approve",
+            "Method": "Post",
+            "Path": "api/v1/request/{id}/approve",
+            "Body": "",
+            "ItemsAt": "",
+            "Success": "",
+            "ErrorAt": "",
+            "Each": "",
+            "Records": null
+          },
+          {
+            "Name": "Decline",
+            "Method": "Post",
+            "Path": "api/v1/request/{id}/decline",
+            "Body": "",
+            "ItemsAt": "",
+            "Success": "",
+            "ErrorAt": "",
+            "Each": "",
+            "Records": null
+          }
+        ]
+      }
+    ],
+    "Screens": [
+      {
+        "Title": "Seerr",
+        "Symbol": "add",
+        "Blocks": [
+          {
+            "Type": "Values",
+            "Title": "",
+            "Text": "",
+            "ItemTypes": [],
+            "Genres": [],
+            "Tags": [],
+            "YearFrom": null,
+            "YearTo": null,
+            "MinRating": null,
+            "Watched": "All",
+            "FavoritesOnly": false,
+            "Sort": "SortName",
+            "Descending": false,
+            "Limit": 12,
+            "Shape": "Auto",
+            "ShowTitles": true,
+            "Feed": "Resume",
+            "Links": [],
+            "Rotate": true,
+            "BrowseBy": "Genres",
+            "Requests": "Both",
+            "Width": "Full",
+            "Audience": "Administrators",
+            "Refresh": 30,
+            "View": "Lines",
+            "Row": {
+              "Title": "",
+              "Line": "",
+              "Note": "",
+              "Badge": "",
+              "Good": "",
+              "Bad": "",
+              "Symbol": "",
+              "Share": "",
+              "Most": "",
+              "When": "",
+              "Sort": "",
+              "Descending": false,
+              "Facts": []
+            },
+            "Searchable": false,
+            "Finds": false,
+            "Tiles": [
+              {
+                "Label": "Pending requests",
+                "Symbol": "",
+                "Value": "{pending}",
+                "Share": "",
+                "Most": "",
+                "Good": "",
+                "Bad": "",
+                "Call": 1
+              },
+              {
+                "Label": "Approved",
+                "Symbol": "",
+                "Value": "{approved}",
+                "Share": "",
+                "Most": "",
+                "Good": "",
+                "Bad": "",
+                "Call": 1
+              },
+              {
+                "Label": "Available",
+                "Symbol": "",
+                "Value": "{available}",
+                "Share": "",
+                "Most": "",
+                "Good": "",
+                "Bad": "",
+                "Call": 1
+              }
+            ],
+            "Actions": [],
+            "Chart": "Bars",
+            "Show": "Playing",
+            "Until": null,
+            "Call": null,
+            "Library": null
+          },
+          {
+            "Type": "Rows",
+            "Title": "Pending requests",
+            "Text": "No requests are waiting.",
+            "ItemTypes": [],
+            "Genres": [],
+            "Tags": [],
+            "YearFrom": null,
+            "YearTo": null,
+            "MinRating": null,
+            "Watched": "All",
+            "FavoritesOnly": false,
+            "Sort": "SortName",
+            "Descending": false,
+            "Limit": 12,
+            "Shape": "Auto",
+            "ShowTitles": true,
+            "Feed": "Resume",
+            "Links": [],
+            "Rotate": true,
+            "BrowseBy": "Genres",
+            "Requests": "Both",
+            "Width": "Full",
+            "Audience": "Administrators",
+            "Refresh": 30,
+            "View": "Lines",
+            "Row": {
+              "Title": "{requestedBy.displayName}",
+              "Line": "{type|map:movie='Movie':'Show'} · TMDb {media.tmdbId} · {createdAt|ago}",
+              "Note": "",
+              "Badge": "",
+              "Good": "",
+              "Bad": "",
+              "Symbol": "add",
+              "Share": "",
+              "Most": "",
+              "When": "",
+              "Sort": "",
+              "Descending": false,
+              "Facts": []
+            },
+            "Searchable": false,
+            "Finds": false,
+            "Tiles": [],
+            "Actions": [
+              {
+                "Label": "Approve",
+                "Symbol": "done",
+                "Style": "Primary",
+                "Does": "Call",
+                "Url": "",
+                "When": "",
+                "Ask": "",
+                "Done": "",
+                "Audience": "Everyone",
+                "Fields": [],
+                "Call": 2,
+                "Screen": null
+              },
+              {
+                "Label": "Decline",
+                "Symbol": "close",
+                "Style": "Destructive",
+                "Does": "Call",
+                "Url": "",
+                "When": "",
+                "Ask": "",
+                "Done": "",
+                "Audience": "Everyone",
+                "Fields": [],
+                "Call": 3,
+                "Screen": null
+              }
+            ],
+            "Chart": "Bars",
+            "Show": "Playing",
+            "Until": null,
+            "Call": 0,
+            "Library": null
+          }
+        ]
+      }
+    ],
+    "Components": []
+  },
+  "icon": null
+}

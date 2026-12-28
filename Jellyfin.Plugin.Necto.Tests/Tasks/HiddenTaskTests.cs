@@ -3,7 +3,6 @@ using System.Runtime.CompilerServices;
 using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.Scripts;
 using Jellyfin.Plugin.Necto.Tasks.Accounts;
-using Jellyfin.Plugin.Necto.Tasks.CustomPages;
 using Jellyfin.Plugin.Necto.Tasks.Ddns;
 using Jellyfin.Plugin.Necto.Tasks.Invites;
 using Jellyfin.Plugin.Necto.Tasks.Issues;
@@ -42,7 +41,6 @@ public sealed class HiddenTaskTests
     [InlineData(typeof(CleanupRequestsTask), ToolSwitches.Requests)]
     [InlineData(typeof(CleanupIssuesTask), ToolSwitches.Issues)]
     [InlineData(typeof(InviteExpiryTask), ToolSwitches.Invites)]
-    [InlineData(typeof(StoreRetentionTask), ToolSwitches.Pages)]
     public void IsHidden_FollowsTheTool(Type type, string tool)
     {
         var plugin = TestPlugin.CreateWithSettings();
@@ -109,7 +107,6 @@ public sealed class HiddenTaskTests
             c.Ddns.Enabled = tool == ToolSwitches.Ddns;
             c.WireGuard.Enabled = tool == ToolSwitches.WireGuard;
             c.Scripts.Enabled = tool == ToolSwitches.Scripts;
-            c.CustomPages.Enabled = tool == ToolSwitches.Pages;
             c.Storage.Enabled = tool == ToolSwitches.Storage;
             return false;
         });

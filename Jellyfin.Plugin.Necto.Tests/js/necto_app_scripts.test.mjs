@@ -43,7 +43,16 @@ test('a button with a look of its own takes it everywhere', () => {
 
 test('only the view scrolls, so the tab bar and the mini player cannot drift', () => {
     const css = read('necto_app_page.css');
-    assert.match(css, /\nbody \{\s+position: fixed;\s+inset: 0;/);
+    assert.match(css, /\nbody \{\s+position: fixed;\s+inset: 0 0 var\(--low\);/);
     for (const bar of ['#tabs', '#mini', '#toast']) assert.ok(css.includes('\n' + bar + ' { position: absolute;'), bar + ' is placed in the page');
     for (const name of ['page', 'items', 'blocks', 'player', 'core']) assert.doesNotMatch(read('necto_app_' + name + '.js'), /\bscrollY\b|(?<![.\w])scrollTo\(/, name + ' scrolls the page, not the view');
+});
+
+test('an app on an iPhone home screen reaches the bottom of the screen', () => {
+    const css = read('necto_app_page.css');
+    assert.match(css, /@media \(display-mode: standalone\) \{\s+:root \{ --screen: 100lvh; --low: calc\(100% - 100lvh\); \}/);
+    assert.match(css, /\nhtml \{ height: var\(--screen\);/);
+    assert.deepEqual(css.match(/[^\n]*\b100dvh\b[^\n]*/g).map(line => line.trim()), ['--screen: 100dvh;']);
+    for (const part of ['dialog', 'dialog::backdrop']) assert.ok(css.includes('\n' + part + ' { bottom: var(--low);'), part + ' ends at the bottom of the screen');
+    assert.doesNotMatch(css, /position: fixed; inset: 0;/);
 });

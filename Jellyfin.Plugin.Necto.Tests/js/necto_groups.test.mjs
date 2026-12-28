@@ -121,7 +121,7 @@ test('a group opens in a sidecar named for it, with its sections, and Remove and
     assert.equal((sidecar.textContent.match(/administrators are never in one/g) || []).length, 1);
     assert.match(sidecar.querySelector('[data-section="members"]').textContent, /administrators are never in one/);
     assert.deepEqual(texts(sidecar, '.stolon-sidecar-body > * > .stolon-collapsible-section > .stolon-collapsible-header .stolon-collapsible-title, [data-role="group-editor"] > .stolon-collapsible-section > .stolon-collapsible-header .stolon-collapsible-title'),
-        ['Members', 'Account rules', 'Access', 'Preferences', 'Requests', 'Issues', 'Invites', 'Security', 'VPN', 'Pages', 'Apps', 'Notifications']);
+        ['Members', 'Account rules', 'Access', 'Preferences', 'Requests', 'Issues', 'Invites', 'Security', 'VPN', 'Apps', 'Notifications']);
     assert.deepEqual(texts(sidecar, '[data-section="accounts"] .stolon-collapsible-section .stolon-collapsible-title'), ['Password requirements', 'Expiry', 'Inactivity', 'Session management', 'Password resets']);
     assert.deepEqual(texts(sidecar, '[data-section="template-access"] .stolon-collapsible-section .stolon-collapsible-title').map(function (x) { return x.toLowerCase(); }),
         ['library access', 'media deletion', 'media playback', 'live tv', 'remote control', 'parental control', 'profile']);
@@ -237,8 +237,8 @@ test('grantsAny holds while a switch is on or a list holds an entry, and eventGr
     installPage({ config: allToolsOn() });
     var mod = await loadScript('necto_groups.js');
 
-    assert.equal(mod.grantsAny({ CustomPages: { AllPages: false, PageIds: [] } }, ['CustomPages.AllPages', 'CustomPages.PageIds']), false);
-    assert.equal(mod.grantsAny({ CustomPages: { AllPages: false, PageIds: ['a'] } }, ['CustomPages.AllPages', 'CustomPages.PageIds']), true);
+    assert.equal(mod.grantsAny({ Apps: { AllApps: false, AppIds: [] } }, ['Apps.AllApps', 'Apps.AppIds']), false);
+    assert.equal(mod.grantsAny({ Apps: { AllApps: false, AppIds: ['a'] } }, ['Apps.AllApps', 'Apps.AppIds']), true);
     assert.equal(mod.grantsAny({}, ['Invites.MayCreate']), false);
     var events = [
         { Key: 'storage.disk_missing', Name: 'Disk missing', Tool: 'storage' },
@@ -535,7 +535,7 @@ test('overlappingClients names a client more than one session rule covers', asyn
     assert.equal(mod.sameId(EVERYONE.toUpperCase().replace(/-/g, ''), EVERYONE), true);
 });
 
-test('a new group starts with the updates about members own requests and issues, Permissive pages, and nothing else', async function () {
+test('a new group starts with the updates about members own requests and issues, Permissive apps, and nothing else', async function () {
     installPage({ config: allToolsOn() });
     var mod = await loadScript('necto_groups.js');
     var group = mod.newGroup();
@@ -544,7 +544,7 @@ test('a new group starts with the updates about members own requests and issues,
     assert.deepEqual(group.MemberIds, []);
     assert.deepEqual(group.Permissions.Notifications.BrowserEventKeys, ['requests.approved', 'requests.declined', 'requests.available', 'issues.updated']);
     assert.deepEqual(group.Permissions.Notifications.MessageEventKeys, group.Permissions.Notifications.BrowserEventKeys);
-    assert.equal(group.Permissions.CustomPages.AllPages, true);
+    assert.equal(group.Permissions.Apps.AllApps, true);
     assert.equal(group.Permissions.Apps.AllApps, true);
     assert.equal(group.Permissions.Invites.MayCreate, undefined);
 });

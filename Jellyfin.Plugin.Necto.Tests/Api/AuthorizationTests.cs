@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using System.Reflection;
 using Jellyfin.Plugin.Necto.Api;
-using Jellyfin.Plugin.Necto.Api.CustomPages;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
@@ -11,33 +10,20 @@ using Xunit;
 namespace Jellyfin.Plugin.Necto.Tests.Api;
 
 /// <summary>
-/// Every controller asks for an administrator, apart from the ones behind user pages. Pages decide access per
-/// route, and the request, issue, and security pages sign every data call in and serve only their own files to anyone.
+/// Every controller asks for an administrator, apart from the ones behind user pages. The request, issue, and security pages sign every data call in and serve only their own files to anyone.
 /// </summary>
 public class AuthorizationTests
 {
     private static readonly Type[] Controllers = typeof(Plugin).Assembly.GetTypes().Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract).ToArray();
 
-    // The controller that serves custom pages to their visitors, which decides access per route.
-    private static readonly Type[] UserPageControllers = { typeof(CustomPagesController), typeof(Jellyfin.Plugin.Necto.Api.Requests.RequestsController), typeof(Jellyfin.Plugin.Necto.Api.Security.SecurityController), typeof(Jellyfin.Plugin.Necto.Api.Notifications.PushController), typeof(Jellyfin.Plugin.Necto.Api.Invites.MemberInvitesController), typeof(Jellyfin.Plugin.Necto.Api.Apps.AppsController), typeof(Jellyfin.Plugin.Necto.Api.Apps.BooksController) };
+    // The controllers behind user pages, which decide access per route.
+    private static readonly Type[] UserPageControllers = { typeof(Jellyfin.Plugin.Necto.Api.Requests.RequestsController), typeof(Jellyfin.Plugin.Necto.Api.Security.SecurityController), typeof(Jellyfin.Plugin.Necto.Api.Notifications.PushController), typeof(Jellyfin.Plugin.Necto.Api.Invites.MemberInvitesController), typeof(Jellyfin.Plugin.Necto.Api.Apps.AppsController), typeof(Jellyfin.Plugin.Necto.Api.Apps.BooksController) };
 
     // An app's page, scripts, and icons, which carry only its name, color, and icon. Its screens need a sign-in.
     private static readonly string[] AppFiles = { "Page", "Asset", "Manifest", "Worker", "Icon", "AppleIcon", "MaskableIcon" };
 
     // The controllers behind the request, issue, and security pages, which signed in users who are not administrators call.
     private static readonly Type[] AppPages = { typeof(Jellyfin.Plugin.Necto.Api.Requests.RequestsController), typeof(Jellyfin.Plugin.Necto.Api.Security.SecurityController) };
-
-    // The custom page routes a visitor reaches before signing in. Each checks the page's or the store's own tier.
-    private static readonly string[] OpenPageRoutes =
-    {
-        nameof(CustomPagesController.Get),
-        nameof(CustomPagesController.Favicon),
-        nameof(CustomPagesController.Asset),
-        nameof(CustomPagesController.ApiRoute),
-        nameof(CustomPagesController.StoreRead),
-        nameof(CustomPagesController.StoreWrite),
-        nameof(CustomPagesController.StoreDelete)
-    };
 
     /// <summary>
     /// Every controller requires elevation.
@@ -68,7 +54,7 @@ public class AuthorizationTests
         {
             typeof(NectoController).GetMethod(nameof(NectoController.Translations)),
             typeof(Jellyfin.Plugin.Necto.Api.Notifications.NotificationsController).GetMethod(nameof(Jellyfin.Plugin.Necto.Api.Notifications.NotificationsController.Worker))
-        }.Concat(PublicInviteRoutes()).Concat(OpenPageRoutes.Select(n => typeof(CustomPagesController).GetMethod(n))).Concat(AppFiles.Select(n => typeof(Jellyfin.Plugin.Necto.Api.Apps.AppsController).GetMethod(n))).ToList();
+        }.Concat(PublicInviteRoutes()).Concat(AppFiles.Select(n => typeof(Jellyfin.Plugin.Necto.Api.Apps.AppsController).GetMethod(n))).ToList();
 
         Assert.Equal(expected.Select(m => m!.DeclaringType!.Name + "." + m.Name).OrderBy(n => n, StringComparer.Ordinal), open.Select(m => m.DeclaringType!.Name + "." + m.Name).OrderBy(n => n, StringComparer.Ordinal));
         Assert.All(Controllers, c => Assert.Null(c.GetCustomAttribute<AllowAnonymousAttribute>()));
@@ -109,7 +95,7 @@ public class AuthorizationTests
     }
 
     /// <summary>
-    /// Every action of the custom pages controller says who may call it.
+    /// Every action of the controllers behind user pages says who may call it.
     /// True: no served route falls back to the server's default for a controller with no policy.
     /// False: a route added later could answer anyone by accident.
     /// </summary>

@@ -45,7 +45,7 @@ test('a card is drawn for each tool that is on, in sidebar order, and the map sh
     assert.deepEqual(dashboard.toolsOn({ Issues: { Enabled: true }, Proxy: { Enabled: true }, WireGuard: { Enabled: true } }),
         ['groups', 'issues', 'proxy', 'wireguard', 'notifications']);
     assert.deepEqual(dashboard.toolsOn(allToolsOn()),
-        ['groups', 'requests', 'issues', 'invites', 'security', 'proxy', 'ddns', 'wireguard', 'scripts', 'pages', 'apps', 'storage', 'notifications']);
+        ['groups', 'requests', 'issues', 'invites', 'security', 'proxy', 'ddns', 'wireguard', 'scripts', 'apps', 'storage', 'notifications']);
     assert.equal(dashboard.showsMap({}), false);
     assert.equal(dashboard.showsMap({ Proxy: { Enabled: true } }), true);
     assert.equal(dashboard.showsMap({ WireGuard: { Enabled: true } }), true);
@@ -87,8 +87,6 @@ test('a card keeps only the parts that hold anything, and always lists them unde
 
     var none = dashboard.issuesCard(t, {});
     assert.deepEqual([none.segments, none.legend, none.detail], [null, false, 'No issues yet']);
-    var one = dashboard.pagesCard(t, { CustomPages: { Pages: [{ Enabled: true }] } });
-    assert.deepEqual([one.value, one.legend, one.detail, parts(one)], [1, true, '', ['Published 1']]);
 });
 
 test('the Apps card counts the apps, with the screens and blocks they are built from', async function () {
@@ -178,7 +176,7 @@ test('the Issues card counts the open reports with the first open state as its p
 test('the Groups card counts the groups, and the users as members, in no group, and administrators', async function () {
     installPage({});
     var dashboard = await loadScript('necto_dashboard.js');
-    var config = { Groups: [{ Id: '5a1f0c7e-0000-4000-8000-000000000001' }, { Id: 'family' }], CustomPages: { Pages: [{ Enabled: true }, { Enabled: false }, {}] } };
+    var config = { Groups: [{ Id: '5a1f0c7e-0000-4000-8000-000000000001' }, { Id: 'family' }] };
     var users = [
         { IsAdministrator: true, GroupIds: [] },
         { GroupIds: ['family'] },
@@ -191,10 +189,6 @@ test('the Groups card counts the groups, and the users as members, in no group, 
     assert.equal(groups.status, 'Active');
     assert.deepEqual(parts(dashboard.groupsCard(t, config, [{ GroupIds: ['family'] }])), ['Members 1']);
     assert.equal(dashboard.groupsCard(t, config, []).detail, 'No users yet');
-    var pages = dashboard.pagesCard(t, config);
-    assert.equal(pages.value, 2);
-    assert.deepEqual([pages.detail, shown(pages)], ['', 'Published 2, Unpublished 1']);
-    assert.equal(dashboard.pagesCard(t, { CustomPages: { Pages: [{ Enabled: false }] } }).status, 'Off');
 });
 
 test('the Proxy card counts its routes by the Proxy page states and asks for attention as its first certificate nears expiry', async function () {
@@ -403,7 +397,7 @@ test('the page draws a card per tool that is on and hides the map and share card
     });
 
     var titles = texts(opened.view, '#dashboardCards .stolon-status-card-title');
-    assert.deepEqual(titles, ['Groups', 'Requests', 'Invites', 'Security', 'DDNS', 'Scripts', 'Pages', 'Apps', 'Storage', 'Notifications']);
+    assert.deepEqual(titles, ['Groups', 'Requests', 'Invites', 'Security', 'DDNS', 'Scripts', 'Apps', 'Storage', 'Notifications']);
     assert.ok(opened.view.querySelector('#dashboardMap').classList.contains('stolon-hidden'));
     assert.ok(opened.view.querySelector('#dashboardShare').classList.contains('stolon-hidden'));
     var urls = opened.page.requests.map(function (r) { return r.url; });

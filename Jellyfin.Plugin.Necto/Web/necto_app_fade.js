@@ -148,11 +148,13 @@ function recall() {
 }
 
 // forgetFades
-// Drops every color this browser keeps.
+// Drops every color and every measured picture this browser keeps.
 export function forgetFades() {
     remembered = null;
     posters.clear();
+    measured = null;
     localStorage.removeItem(KEY);
+    localStorage.removeItem(BARS_KEY);
 }
 
 // colorsFor
@@ -218,7 +220,9 @@ export function fade(element, item, keep) {
 const BLACK = 24;
 const MOST_BAR = 0.2;
 const SAMPLE = [48, 240];
-const measured = new Map();
+const BARS_KEY = 'necto_apps_bars';
+const MOST_MEASURED = 3000;
+let measured = null;
 
 // barsOf
 // Finds the black bars a cover was padded with, which end on a straight edge. A dark cover has no such edge and is left alone.
@@ -264,27 +268,84 @@ export function hideBars({ top, bottom }, share = 1) {
     return { transform: '', clipPath: 'inset(' + cut(top) + ' 0 ' + cut(bottom) + ')' };
 }
 
-// barsIn
-// Measures the black bars in a picture that has loaded.
-export function barsIn(image) {
-    let bars = measured.get(image.src);
-    if (!bars) {
-        bars = { top: 0, bottom: 0 };
+// markFor
+// A short name for a picture's address, which stays the same for the same file at the same size.
+function markFor(address) {
+    let state = 2166136261;
+    for (let i = 0; i < address.length; i++) state = Math.imul(state ^ address.charCodeAt(i), 16777619) >>> 0;
+    return state.toString(36);
+}
+
+// recallBars
+// Reads the bars this browser measured before.
+function recallBars() {
+    if (measured) return measured;
+    try {
+        measured = new Map(JSON.parse(localStorage.getItem(BARS_KEY)) || []);
+    } catch {
+        measured = new Map();
+    }
+    return measured;
+}
+
+let writing = 0;
+// keepBars
+// Remembers a picture's bars. A list full of pictures is written once.
+function keepBars(mark, bars) {
+    recallBars().set(mark, bars.top ? [bars.top, bars.bottom] : 0);
+    while (measured.size > MOST_MEASURED) measured.delete(measured.keys().next().value);
+    clearTimeout(writing);
+    writing = setTimeout(() => {
         try {
-            const [width, height] = SAMPLE;
+            localStorage.setItem(BARS_KEY, JSON.stringify([...measured]));
+        } catch { /* they are measured again the next time */ }
+    }, 1000);
+}
+
+let line = Promise.resolve();
+
+// barsIn
+// Measures the black bars in a picture that has loaded, one picture at a time. The browser reads it small and away from
+// the page, since reading a whole cover here holds up a list that scrolls.
+//
+// Inputs
+// image [HTMLImageElement]: The picture.
+//
+// Output
+// [object|Promise<object>]: The bars, at once for a picture measured before.
+export function barsIn(image) {
+    const { src } = image;
+    const mark = markFor(src);
+    const known = recallBars().get(mark);
+    if (known !== undefined) return known ? { top: known[0], bottom: known[1] } : { top: 0, bottom: 0 };
+    const measure = async () => {
+        const [width, height] = SAMPLE;
+        try {
+            // The page may not fetch a download kept on the device, which is read from the picture itself.
+            const from = src.startsWith('http') ? await (await fetch(src)).blob() : image;
+            const small = await createImageBitmap(from, { resizeWidth: width, resizeHeight: height });
             const context = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
-            context.drawImage(image, 0, 0, width, height);
-            bars = barsOf(context.getImageData(0, 0, width, height).data, width, height);
+            context.drawImage(small, 0, 0);
+            small.close();
+            const bars = barsOf(context.getImageData(0, 0, width, height).data, width, height);
+            if (src.startsWith('http')) keepBars(mark, bars);
+            return bars;
         } catch {
             // A picture that cannot be read shows as it is.
+            return { top: 0, bottom: 0 };
         }
-        measured.set(image.src, bars);
-    }
-    return bars;
+    };
+    const mine = line.then(() => (image.isConnected || !image.dataset.framed ? measure() : { top: 0, bottom: 0 }));
+    line = mine;
+    return mine;
 }
 
 // fillFrame
 // Draws a picture without the black bars in its file.
 export function fillFrame(image, share) {
-    Object.assign(image.style, hideBars(barsIn(image), share));
+    image.dataset.framed = '';
+    const bars = barsIn(image);
+    const { src } = image;
+    if (bars instanceof Promise) bars.then(found => image.src === src && found.top && Object.assign(image.style, hideBars(found, share)));
+    else Object.assign(image.style, hideBars(bars, share));
 }

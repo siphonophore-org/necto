@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using Jellyfin.Plugin.Necto.Configuration;
-using Jellyfin.Plugin.Necto.Configuration.CustomPages;
 using Jellyfin.Plugin.Necto.Configuration.Ddns;
 using Jellyfin.Plugin.Necto.Configuration.Invites;
 using Jellyfin.Plugin.Necto.Configuration.Notifications;
@@ -51,7 +50,6 @@ public sealed class KeptSecretConverterTests : IDisposable
         config.Proxy.Routes.Add(new ProxyRoute { Host = "media.example.com", Certificate = new ProxyCertificateSettings { Password = Secret("proxy-certificate-password") } });
         config.Requests.TmdbApiKey = Secret("tmdb-api-key");
         config.Requests.ArrServers.Add(new ArrServer { Url = "http://localhost:7878", ApiKey = Secret("radarr-api-key") });
-        config.CustomPages.Pages.Add(new CustomPage { Slug = "status", ApiRoutes = { new PageApiRoute { Name = "api", Url = "https://api.example.com", Password = Secret("route-password") } } });
         config.Scripts.Scripts.Add(new ScriptDefinition { Secrets = { new ScriptSecret { Name = "TOKEN", Value = Secret("script-secret") } } });
         config.Invites.Add(new Invite { Id = Guid.NewGuid(), Token = "token", PinHash = Secret("$PBKDF2-SHA512$iterations=1$pin-hash") });
 
@@ -110,7 +108,6 @@ public sealed class KeptSecretConverterTests : IDisposable
         Assert.Equal(config.Ddns.Records[0].Password, copy.Ddns.Records[0].Password);
         Assert.Equal(config.Proxy.Routes[0].Certificate.Password, copy.Proxy.Routes[0].Certificate.Password);
         Assert.Equal(config.Requests.ArrServers[0].ApiKey, copy.Requests.ArrServers[0].ApiKey);
-        Assert.Equal(config.CustomPages.Pages[0].ApiRoutes[0].Password, copy.CustomPages.Pages[0].ApiRoutes[0].Password);
         Assert.Equal(config.Invites[0].PinHash, copy.Invites[0].PinHash);
         Assert.Equal(config.Notifications.PushPrivateKey, copy.Notifications.PushPrivateKey);
     }

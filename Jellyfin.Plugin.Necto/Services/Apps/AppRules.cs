@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Siphonophore.Stolon;
 
@@ -30,6 +32,12 @@ public static partial class AppRules
     /// <summary>The most pieces a component holds.</summary>
     public const int MostPieces = 20;
 
+    /// <summary>The most services an app holds, and the most calls one of them has.</summary>
+    public const int MostServices = 20;
+
+    /// <summary>The most values, buttons, fields, or facts one block or button holds.</summary>
+    public const int MostParts = 30;
+
     private const int MostPicked = 20;
     private const int MostLinks = 30;
     private const int MostValues = 50;
@@ -56,6 +64,7 @@ public static partial class AppRules
         new(ButtonKind.Played, ButtonLook.Icon, ButtonLook.Icon, ButtonStyle.Secondary),
         new(ButtonKind.Details, ButtonLook.Icon, ButtonLook.Both, ButtonStyle.Secondary),
         new(ButtonKind.Another, ButtonLook.Icon, ButtonLook.Both, ButtonStyle.Secondary),
+        new(ButtonKind.Queue, ButtonLook.Icon, ButtonLook.Both, ButtonStyle.Secondary),
         new(ButtonKind.Jellyfin, ButtonLook.Icon, ButtonLook.Both, ButtonStyle.Secondary)
     ];
 
@@ -105,6 +114,11 @@ public static partial class AppRules
             return TranslationKeys.AppsErrorComponent;
         }
 
+        if (ServiceProblem(app) is { } problem)
+        {
+            return problem;
+        }
+
         return app.Screens.SelectMany(s => s.Blocks).SelectMany(b => b.Links).All(l => IsWebAddress(l.Url) && l.Title.Length > 0)
             && app.Components.SelectMany(c => c.Pieces).All(p => p.Kind != PieceKind.Button || p.Target != PieceTarget.Link || IsWebAddress(p.Url))
             ? null
@@ -130,9 +144,139 @@ public static partial class AppRules
             Components = Each(app.Components, Tidy),
             Buttons = Tidy(app.Buttons),
             PlayerArt = Enum.IsDefined(app.PlayerArt) ? app.PlayerArt : CardShape.Auto,
-            Style = Tidy(app.Style)
+            Style = Tidy(app.Style),
+            Services = Each(app.Services, Tidy),
+            Player = Tidy(app.Player)
         };
     }
+
+    /// <summary>
+    /// Brings what the players offer into its range.
+    /// </summary>
+    /// <param name="player">The choices as they were sent or kept, or <c>null</c> for a new app's.</param>
+    /// <returns>The choices to use.</returns>
+    public static AppPlayer Tidy(AppPlayer? player)
+        => player is null ? new AppPlayer() : player with { Intros = Known(player.Intros), Next = Known(player.Next), Hidden = List(player.Hidden).Where(Enum.IsDefined).Distinct().ToList() };
+
+    /// <summary>
+    /// Tells whether a body is JSON, whose fields each stay in their own place.
+    /// </summary>
+    /// <param name="body">The body.</param>
+    /// <param name="json">What it holds.</param>
+    /// <returns><c>true</c> for an object or a list.</returns>
+    internal static bool IsJson(string body, out JsonNode? json)
+    {
+        json = null;
+        if (body.Length == 0 || body[0] is not ('{' or '['))
+        {
+            return false;
+        }
+
+        try
+        {
+            json = JsonNode.Parse(body);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string? ServiceProblem(AppDefinition app)
+    {
+        if (app.Services.Count > MostServices || app.Services.Any(s => s.Name.Length == 0 || s.Calls.Count > MostServices || s.Calls.Any(c => c.Name.Length == 0)))
+        {
+            return TranslationKeys.AppsErrorService;
+        }
+
+        if (app.Services.Any(s => s.Url.Length > 0 && !IsWebAddress(s.Url)))
+        {
+            return TranslationKeys.AppsErrorServiceAddress;
+        }
+
+        var calls = app.Services.SelectMany(s => s.Calls).ToList();
+        if (calls.Any(c => c.Body.Length > 0 && c.Body[0] is '{' or '[' && !IsJson(c.Body, out _)))
+        {
+            return TranslationKeys.AppsErrorCallBody;
+        }
+
+        return calls.Any(c => c.Records is { } r && !StorePattern().IsMatch(r.Store)) ? TranslationKeys.AppsErrorRecordsName : null;
+    }
+
+    private static AppService Tidy(AppService service) => service with
+    {
+        Id = service.Id == Guid.Empty ? Guid.NewGuid() : service.Id,
+        Name = Line(service.Name, LongestTitle),
+        Url = Plain(service.Url, LongestUrl),
+        Login = Known(service.Login),
+        Username = Plain(service.Username, LongestUrl),
+        Header = Header(service.Header),
+        Secret = service.Secret ?? string.Empty,
+        SessionHeader = Header(service.SessionHeader),
+        Calls = Each(service.Calls, Tidy)
+    };
+
+    private static AppCall Tidy(AppCall call) => call with
+    {
+        Id = call.Id == Guid.Empty ? Guid.NewGuid() : call.Id,
+        Name = Line(call.Name, LongestTitle),
+        Method = Known(call.Method),
+        Path = Plain(call.Path, LongestUrl),
+        Body = Plain(call.Body, LongestText * 4),
+        ItemsAt = Plain(call.ItemsAt, LongestTitle),
+        Success = Plain(call.Success, LongestUrl),
+        ErrorAt = Plain(call.ErrorAt, LongestTitle),
+        Each = Plain(call.Each, LongestUrl),
+        Records = call.Records is null ? null : call.Records with
+        {
+            Store = Plain(call.Records.Store, LongestTitle).ToLowerInvariant(),
+            Use = Known(call.Records.Use),
+            Key = Plain(call.Records.Key, LongestTitle),
+            Match = Plain(call.Records.Match, LongestUrl),
+            Label = Plain(call.Records.Label, LongestUrl),
+            Data = Pairs(call.Records.Data)
+        }
+    };
+
+    private static AppAction Tidy(AppAction action) => action with
+    {
+        Id = action.Id == Guid.Empty ? Guid.NewGuid() : action.Id,
+        Label = Line(action.Label, LongestTitle),
+        Symbol = Symbol(action.Symbol),
+        Style = Enum.IsDefined(action.Style) ? action.Style : ButtonStyle.Secondary,
+        Does = Known(action.Does),
+        CallId = Picked(action.CallId),
+        ScreenId = Picked(action.ScreenId),
+        Url = Plain(action.Url, LongestUrl),
+        When = Plain(action.When, LongestUrl),
+        Ask = Plain(action.Ask, LongestUrl),
+        Done = Plain(action.Done, LongestUrl),
+        Fields = Each(action.Fields, f => f with
+        {
+            Key = Plain(f.Key, LongestTitle), Label = Line(f.Label, LongestTitle), Kind = Known(f.Kind), Value = Plain(f.Value, LongestText), Help = Plain(f.Help, LongestText), When = Plain(f.When, LongestUrl), CallId = Picked(f.CallId), Options = Pairs(f.Options, 200)
+        }).Where(f => f.Key.Length > 0).Take(MostParts).ToList(),
+        Audience = Known(action.Audience)
+    };
+
+    private static AppTile Tidy(AppTile tile) => tile with
+    {
+        Label = Line(tile.Label, LongestTitle), Symbol = Symbol(tile.Symbol), CallId = Picked(tile.CallId), Value = Plain(tile.Value, LongestUrl), Share = Plain(tile.Share, LongestUrl),
+        Most = Plain(tile.Most, LongestUrl), Good = Plain(tile.Good, LongestUrl), Bad = Plain(tile.Bad, LongestUrl)
+    };
+
+    private static AppRow Tidy(AppRow? row) => row is null ? new AppRow() : row with
+    {
+        Title = Plain(row.Title, LongestUrl), Line = Plain(row.Line, LongestUrl), Note = Plain(row.Note, LongestUrl), Badge = Plain(row.Badge, LongestUrl), Good = Plain(row.Good, LongestUrl), Bad = Plain(row.Bad, LongestUrl),
+        Symbol = Symbol(row.Symbol), Share = Plain(row.Share, LongestUrl), Most = Plain(row.Most, LongestUrl), When = Plain(row.When, LongestUrl), Sort = Plain(row.Sort, LongestUrl), Facts = Pairs(row.Facts)
+    };
+
+    private static List<AppPair> Pairs(IReadOnlyList<AppPair>? pairs, int most = MostParts)
+        => Each(pairs, p => new AppPair(Plain(p.Key, LongestUrl), Plain(p.Value, LongestUrl))).Where(p => p.Key.Length > 0).Take(most).ToList();
+
+    private static string Header(string? name) => HeaderPattern().IsMatch(name ?? string.Empty) ? name! : string.Empty;
+
+    private static string Plain(string? text, int longest) => Cut((text ?? string.Empty).Trim(), longest);
 
     /// <summary>
     /// Lists every button once in its own order, with the look of a new app for one that is missing or not known.
@@ -255,6 +399,16 @@ public static partial class AppRules
             YearTo = to,
             MinRating = block.MinRating is > 0 ? Math.Round(Math.Min(block.MinRating.Value, 10), 1) : null,
             Limit = Math.Clamp(block.Limit, 1, MostItems),
+            Width = Known(block.Width),
+            Audience = Known(block.Audience),
+            CallId = Picked(block.CallId),
+            Refresh = block.Refresh <= 0 ? 0 : Math.Clamp(block.Refresh, 2, 3600),
+            View = Known(block.View),
+            Row = Tidy(block.Row),
+            Tiles = Each(block.Tiles, Tidy).Take(MostParts).ToList(),
+            Actions = Each(block.Actions, Tidy).Take(MostParts).ToList(),
+            Chart = Known(block.Chart),
+            Show = Known(block.Show),
             Links = Each(block.Links, l => new AppLink(Line(l.Title, LongestTitle), Cut((l.Url ?? string.Empty).Trim(), LongestUrl))).Take(MostLinks).ToList()
         };
     }
@@ -305,4 +459,10 @@ public static partial class AppRules
 
     [GeneratedRegex("^[a-z0-9_]{1,60}\\z")]
     private static partial Regex SymbolPattern();
+
+    [GeneratedRegex("^[A-Za-z0-9-]{1,80}\\z")]
+    private static partial Regex HeaderPattern();
+
+    [GeneratedRegex("^[a-z0-9]([a-z0-9-]{0,18}[a-z0-9])?\\z")]
+    private static partial Regex StorePattern();
 }

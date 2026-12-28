@@ -82,4 +82,43 @@ public sealed record AppBlock
 
     /// <summary>Gets the component a Component block shows.</summary>
     public Guid? ComponentId { get; init; }
+
+    /// <summary>Gets how much of a wide screen it takes.</summary>
+    public BlockWidth Width { get; init; }
+
+    /// <summary>Gets who sees it.</summary>
+    public AppAudience Audience { get; init; }
+
+    /// <summary>Gets the call it reads.</summary>
+    public Guid? CallId { get; init; }
+
+    /// <summary>Gets how many seconds pass before it is read again, or 0 for never.</summary>
+    public int Refresh { get; init; }
+
+    /// <summary>Gets how a live list is drawn.</summary>
+    public RowsView View { get; init; }
+
+    /// <summary>Gets how each row is drawn.</summary>
+    public AppRow Row { get; init; } = new();
+
+    /// <summary>Gets a value indicating whether a live list has a search box.</summary>
+    public bool Searchable { get; init; }
+
+    /// <summary>Gets a value indicating whether the service does the searching. Its call then reads what was typed as <c>{search}</c>.</summary>
+    public bool Finds { get; init; }
+
+    /// <summary>Gets the values or lights.</summary>
+    public IReadOnlyList<AppTile> Tiles { get; init; } = [];
+
+    /// <summary>Gets the buttons, on each row of a live list.</summary>
+    public IReadOnlyList<AppAction> Actions { get; init; } = [];
+
+    /// <summary>Gets how a chart is drawn.</summary>
+    public ChartKind Chart { get; init; }
+
+    /// <summary>Gets which sessions are shown.</summary>
+    public SessionsShow Show { get; init; }
+
+    /// <summary>Gets the day a Clock block counts down to.</summary>
+    public DateOnly? Until { get; init; }
 }

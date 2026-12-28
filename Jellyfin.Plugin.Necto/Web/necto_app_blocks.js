@@ -1,7 +1,7 @@
 // necto_app_blocks.js
 // The blocks a screen is made of. Each is drawn from its settings, with a refresh that reads what it shows again.
 
-import { HttpError, PREVIEW, ROOT, appear, go, h, icon, iconButton, isStill, layout, length, progressBar, server, session, size, t } from './core.js?v={{VERSION}}';
+import { HttpError, PREVIEW, ROOT, appear, bus, go, h, icon, iconButton, isStill, layout, length, progressBar, server, session, size, t } from './core.js?v={{VERSION}}';
 import { deleteDownload, isRunning, isWaiting, resumeDownload, saved, stateOf } from './downloads.js?v={{VERSION}}';
 import { TICKS, bookItem, booksOf, isBooks, shuffled } from './media.js?v={{VERSION}}';
 import { placeOf } from './player.js?v={{VERSION}}';
@@ -11,6 +11,8 @@ import { appButton, askDelete, asking, filled } from './buttons.js?v={{VERSION}}
 import { blank, card, failed, prepareToPlay, setOffline, waiting } from './items.js?v={{VERSION}}';
 import { IMAGES, PAGE_SIZE, backdropOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, safeLink, shapeOf, startsWith } from './query.js?v={{VERSION}}';
 import { drawRequests } from './requests.js?v={{VERSION}}';
+import { drawActions, drawChartBlock, drawFormBlock, drawLights, drawRows, drawValues } from './services.js?v={{VERSION}}';
+import { drawActivity, drawBookmarks, drawClock, drawServer, drawSessions, drawTasks } from './system.js?v={{VERSION}}';
 
 // blockHead
 // A block's heading, which opens the full list when there is one. A block without a title has none.
@@ -20,6 +22,12 @@ export function blockHead(block, more) {
     return more ? h('a', { className: 'head', href: '#/list/' + block.Id }, heading, icon('right')) : h('div', { className: 'head' }, heading);
 }
 
+// The blocks that are drawn under a heading of their own.
+const HEADED = {
+    Rows: drawRows, Form: drawFormBlock, Lights: drawLights, Values: drawValues, Chart: drawChartBlock, Actions: drawActions,
+    Sessions: drawSessions, Server: drawServer, Tasks: drawTasks, Activity: drawActivity, Bookmarks: drawBookmarks, Clock: drawClock
+};
+
 // The preview's blocks by their settings.
 const drawn = new Map();
 const MOST_DRAWN = 60;
@@ -28,10 +36,10 @@ const MOST_DRAWN = 60;
 // Draws a block and answers with its element and a refresh that reads its items again.
 export function drawBlock(block) {
     const component = block.Type === 'Component' && layout.Components?.find(entry => entry.Id === block.ComponentId);
-    const key = PREVIEW && JSON.stringify([block, component]);
+    const key = PREVIEW && JSON.stringify([block, component, block.Tiles?.length || block.CallId || block.Actions?.length ? layout.Whole?.Services : null]);
     if (key && drawn.has(key)) return drawn.get(key);
     const draw = { NowPlaying: drawNowPlaying, List: drawList, Surprise: drawSurprise, Progress: drawProgress, Upcoming: drawUpcoming, PosterGrid: drawItems, PosterRow: drawItems, Continue: drawItems, Search: drawSearch, Text: drawText, Links: drawLinks, Downloads: drawDownloads, Featured: drawFeatured, Browse: drawBrowse, Requests: drawRequests, Component: drawComponent }[block.Type];
-    const made = draw ? draw(block) : { element: h('section', { hidden: true }), refresh: async () => undefined };
+    const made = HEADED[block.Type] ? HEADED[block.Type](block, blockHead(block)) : draw ? draw(block) : { element: h('section', { hidden: true }), refresh: async () => undefined };
     if (!key) return made;
     // An edit draws the whole screen again, so the blocks it left alone are used again and not read again.
     let ready = null;
@@ -63,11 +71,25 @@ function drawLinks(block) {
     };
 }
 
+const SHARED = 2000;
+let shelf = null;
+
+// readShelf
+// Reads every book with its place. The blocks of a screen that ask at the same time share one answer.
+function readShelf() {
+    if (!shelf || shelf.server !== server || Date.now() - shelf.at > SHARED) {
+        const mine = shelf = { server, at: Date.now(), books: server.own('Necto/Books') };
+        mine.books.catch(() => { if (shelf === mine) shelf = null; });
+    }
+    return shelf.books;
+}
+bus.addEventListener('played', () => { shelf = null; });
+
 // readBooks
 // Reads the audiobooks a block matches, with the files of a split book put together.
 export async function readBooks(block, term) {
     const query = { ...itemsQuery({ ...block, ItemTypes: ['AudioBook'], Watched: 'All' }, { whole: true }), limit: undefined, enableImages: false, enableUserData: false };
-    const [files, books] = await Promise.all([server.items(query), server.own('Necto/Books')]);
+    const [files, books] = await Promise.all([server.items(query), readShelf()]);
     return booksOf(block, files.Items, books.map(book => ({ ...book, Place: placeOf(book.Id, book.Place) })), term).filter(book => !block.Author || book.Author === block.Author).filter(book => !block.Letter || startsWith(book.Title, block.Letter)).map(bookItem);
 }
 
@@ -90,14 +112,20 @@ function drawItems(block) {
     const problem = h('div', { className: 'problem', hidden: true });
     const element = h('section', { className: 'block' }, blockHead(block, block.Type !== 'Continue'), items, problem);
     let read = false;
+    let last = '';
     const made = { element, refresh, state: 'waiting', error: null };
     async function refresh() {
         try {
             const found = await readItems(block);
-            const fitted = fittedShape(block, found);
-            items.className = (row ? 'row ' : 'grid ') + fitted;
-            learnPosters(found);
-            items.replaceChildren(...found.map(item => card(item, fitted, titles)));
+            const now = JSON.stringify(found);
+            // Cards that are the same stay, so a list never blinks or loses its place.
+            if (now !== last) {
+                const fitted = fittedShape(block, found);
+                items.className = (row ? 'row ' : 'grid ') + fitted;
+                learnPosters(found);
+                items.replaceChildren(...found.map(item => card(item, fitted, titles)));
+            }
+            last = now;
             if (!read) appear(items);
             read = true;
             items.hidden = !found.length;
@@ -192,7 +220,7 @@ async function readFeatured(block) {
     if (!block.ItemIds?.length) return isBooks(block) ? (await readBooks(block)).slice(0, block.Limit) : (await server.items({ ...itemsQuery(block), ...images })).Items;
     const { Items } = await server.items({ ids: block.ItemIds, ...images });
     // A picked audiobook may be one file of a split book, which shows as the whole book.
-    const books = Items.some(item => item.Type === 'AudioBook') ? await server.own('Necto/Books') : [];
+    const books = Items.some(item => item.Type === 'AudioBook') ? await readShelf() : [];
     const plain = id => id.replaceAll('-', '');
     return block.ItemIds.map(id => Items.find(item => plain(item.Id) === plain(id))).filter(Boolean).map(item => {
         const book = item.Type === 'AudioBook' && books.find(entry => entry.PartIds.some(part => plain(part) === plain(item.Id)));
@@ -319,7 +347,7 @@ async function readTiles(block) {
         case 'Collections':
             return (await server.items({ ...itemsQuery({ ...block, ItemTypes: ['BoxSet'], Sort: 'SortName', Watched: 'All', Genres: [], Tags: [] }), limit: undefined })).Items.map(item => ({ Id: item.Id, Name: item.Name, ImageBlurHashes: item.ImageBlurHashes, href: '#/item/' + item.Id, image: imageOf(item, 'wide') }));
         case 'Authors':
-            return [...new Set((await server.own('Necto/Books')).map(book => book.Author).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map(name => ({ Id: name, Name: name, href: '#/author/' + encodeURIComponent(name), image: null }));
+            return [...new Set((await readShelf()).map(book => book.Author).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map(name => ({ Id: name, Name: name, href: '#/author/' + encodeURIComponent(name), image: null }));
         default:
             return ((await server.filters({ recursive: true, includeItemTypes: block.ItemTypes.length ? block.ItemTypes : ['Movie', 'Series'], parentId: block.LibraryId || undefined })).Genres || []).map(({ Name }) => ({ Id: Name, Name, href: into(Name, Name), image: null }));
     }

@@ -1,24 +1,25 @@
 // necto_app_player.js
-// Plays inside the app: books and music with their own player and the lock screen, and films with one set of controls on every device.
+// Plays books and music inside the app, with their own player, a bar over the tabs, and the lock screen.
 
-import { HttpError, IS_IOS, ROOT, choices, clock, go, goBack, h, icon, iconButton, isStill, length, menuSheet, pop, progressBar, readJson, server, session, settings, sheet, shown, t, tell, toast } from './core.js?v={{VERSION}}';
+import { HttpError, IS_IOS, ROOT, bus, choices, clock, go, goBack, h, icon, iconButton, isStill, layout, length, menuSheet, pop, progressBar, readJson, saveSettings, server, session, settings, sheet, shown, t, tell, toast } from './core.js?v={{VERSION}}';
 import { artworkOf, frame } from './poster.js?v={{VERSION}}';
-import { appButton } from './buttons.js?v={{VERSION}}';
-import { coverOf, dropMark, fileOf, keepMark, openFiles, saved, withMark } from './downloads.js?v={{VERSION}}';
-import { TICKS, chapterAt, deviceProfile, laterPlace, markOf, partAt, startOf, trackNames } from './media.js?v={{VERSION}}';
+import { bookmarkList, bookmarksOf, saveBookmark } from './bookmarks.js?v={{VERSION}}';
+import { createForm } from './form.js?v={{VERSION}}';
+import { coverOf, fileOf } from './downloads.js?v={{VERSION}}';
+import { TICKS, chapterAt, laterPlace, partAt, rewindAfter, shuffled } from './media.js?v={{VERSION}}';
+import { stopFilm, watching } from './watch.js?v={{VERSION}}';
 
 const SAVE_EVERY = 10000;
-const STEP = 10;
-const HIDE_AFTER = 3000;
-const SPEEDS = [0.75, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
-const SLEEPS = [5, 10, 15, 30, 45, 60];
-export const QUALITIES = [8, 4, 2, 1];
+export const SPEEDS = [0.75, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
+const SLOWEST = 0.5;
+const FASTEST = 3;
+const SLEEPS = [5, 10, 15, 30, 45, 60, 90, 120];
+// The sound fades away over the last seconds of the sleep timer.
+const FADES = 15000;
 // How far the buttons in a book skip, in seconds, which the listener picks.
 export const SKIPS = [10, 15, 30, 45, 60];
 export const backBy = () => settings().back || 15;
 export const forwardBy = () => settings().forward || 30;
-const FRESH = 600000;
-
 const mini = document.getElementById('mini');
 const audio = new Audio();
 audio.preload = 'metadata';
@@ -84,8 +85,16 @@ export async function markBook(id, on) {
 
 // ---- Books and music
 
-const nothing = () => ({ work: null, part: -1, target: null, last: 0, speed: 1, started: false, broken: false, chapter: -1, sleepAt: 0, sleepChapter: -1, reported: null, converted: new Set() });
+const nothing = () => ({ work: null, part: -1, target: null, last: 0, speed: 1, started: false, broken: false, chapter: -1, sleepAt: 0, sleepChapter: -1, reported: null, converted: new Set(), pausedAt: 0 });
 const now = { savedAt: 0, retriedAt: 0, ...nothing() };
+// The books and albums that play after this one.
+let queue = [];
+// What an album does at its end: Off, All, or One for the song.
+let repeats = 'Off';
+
+// has
+// Tells whether the app's player offers a tool.
+export const has = tool => !layout?.Player?.Hidden?.includes(tool);
 
 const total = () => now.work.ticks / TICKS;
 const startsAt = part => part.start / TICKS;
@@ -116,14 +125,47 @@ function sourceOf(part) {
 // playWork
 // Makes a book or an album the one that plays, from a place in seconds. One that plays already moves there, or goes on.
 export function playWork(work, at) {
-    if (now.work?.id === work.id && now.work.parts.every((part, i) => part.id === work.parts[i]?.id)) {
-        if (at !== undefined) seek(at);
+    if (now.work?.id === work.id && at === undefined) {
         resume();
         return;
     }
-    stop();
-    Object.assign(now, { work, speed: (work.kind === 'book' && placeOf(work.id, work.place)?.Speed) || 1 });
-    loadPart(at || 0, true);
+    if (now.work?.id === work.id && now.work.parts.every((part, i) => part.id === work.parts[i]?.id)) {
+        seek(at);
+        resume();
+        return;
+    }
+    stop(true);
+    stopFilm();
+    const place = work.kind === 'book' && placeOf(work.id, work.place);
+    Object.assign(now, { work, speed: place?.Speed || 1 });
+    // A listener who comes back to a book hears a little of what came before.
+    const back = place && at > 0 && Math.abs(place.Position / TICKS - at) < 2 ? rewinding(Date.now() - Date.parse(place.At)) : 0;
+    audio.volume = loudness();
+    loadPart(Math.max((at || 0) - back, 0), true);
+}
+
+const rewinding = away => (isBook() && layout?.Player?.Rewind !== false ? rewindAfter(away) : 0);
+const loudness = () => settings().volume ?? 1;
+
+// queueWork
+// Puts a book or an album after what plays, or plays it when nothing does.
+export function queueWork(work) {
+    if (!now.work) {
+        playWork(work, 0);
+        return;
+    }
+    queue = [...queue.filter(next => next.id !== work.id), work];
+    toast(t('Queued', work.title));
+    drawPlaying();
+}
+
+// playQueued
+// Plays the next book or album in line, a book from where the listener was.
+function playQueued(index = 0) {
+    const [next] = queue.splice(0, index + 1).slice(-1);
+    if (!next) return;
+    const place = next.kind === 'book' && placeOf(next.id, next.place);
+    playWork(next, place && !place.Finished ? place.Position / TICKS : 0);
 }
 
 // loadPart
@@ -152,6 +194,9 @@ export function resume() {
         loadPart(0, true);
         return;
     }
+    const back = now.pausedAt ? rewinding(Date.now() - now.pausedAt) : 0;
+    now.pausedAt = 0;
+    if (back && audio.readyState) audio.currentTime = Math.max(audio.currentTime - back, 0);
     audio.play().catch(() => drawPlaying());
 }
 
@@ -200,7 +245,12 @@ function skipChapter(step) {
 // advance
 // Goes on to the next file, or finishes after the last one.
 function advance() {
-    const next = now.work.parts[now.part + 1];
+    if (!isBook() && repeats === 'One') {
+        report('Stopped');
+        loadPart(startsAt(now.work.parts[now.part]), true);
+        return;
+    }
+    const next = now.work.parts[now.part + 1] || (!isBook() && repeats === 'All' && now.work.parts[0]);
     if (next) {
         now.last = startsAt(next);
         loadPart(now.last, true);
@@ -210,13 +260,23 @@ function advance() {
     now.target = null;
     save(true);
     report('Stopped');
+    // A sleep timer that waits for the end of the chapter ends here too.
+    if (queue.length && now.sleepChapter < 0) {
+        now.started = false;
+        playQueued();
+        return;
+    }
     pause();
     drawPlaying();
 }
 
 // stop
 // Stops, saves the place, and closes the player.
-export function stop() {
+//
+// Inputs
+// keeps [boolean]: Whether what waits in line stays, since something else plays next.
+export function stop(keeps = false) {
+    if (keeps !== true) queue = [];
     if (!now.work) return;
     if (now.started) save();
     report('Stopped');
@@ -225,6 +285,18 @@ export function stop() {
     audio.removeAttribute('src');
     audio.load();
     drawPlaying();
+}
+
+// leave
+// Saves the place as the app goes out of sight. A phone can end an app it no longer shows, so what is paused stops on
+// the server, and starts again once it plays.
+//
+// Inputs
+// closes [boolean]: Whether the page closes, which ends what plays too.
+export function leave(closes) {
+    if (!now.work) return;
+    save();
+    if (closes || audio.paused) report('Stopped', true);
 }
 
 // failed
@@ -245,6 +317,7 @@ function failed() {
         return;
     }
     pause();
+    report('Stopped');
     toast(t('PlayFailed'));
     drawPlaying();
 }
@@ -259,20 +332,51 @@ export function save(finished = false) {
 }
 
 // send
-// Tells Jellyfin what is playing, so its dashboard and other apps follow along.
-function send(kind, body) {
-    const tellIt = { Started: server.started, Progress: server.progress, Stopped: server.stopped }[kind];
-    return tellIt({ CanSeek: true, ...body });
+// Tells Jellyfin what is playing, so its dashboard and other apps follow along. One is told after the other, since a
+// place that arrives after the end would have Jellyfin count on. A page that closes cannot wait for its turn.
+//
+// Inputs
+// kind [string]: Started, Progress, or Stopped.
+// body [object]: What plays and where.
+// closing [boolean]: Whether the page may be gone in a moment.
+//
+// Output
+// [Promise]: Settles once the server answered.
+export function send(kind, body, closing = false) {
+    const to = server;
+    if (!to) return Promise.reject(new Error('No session'));
+    const tellIt = () => ({ Started: to.started, Progress: to.progress, Stopped: to.stopped })[kind]({ CanSeek: true, ...line.body });
+    // Of the places that wait their turn, only the last one matters.
+    if (kind === 'Progress' && waiting && !closing) {
+        waiting.body = body;
+        return waiting.told;
+    }
+    const line = { body };
+    if (closing && waiting) waiting.dropped = true;
+    waiting = kind === 'Progress' && !closing ? line : null;
+    line.told = closing ? tellIt() : lastTold.then(() => {
+        if (waiting === line) waiting = null;
+        if (line.dropped) throw new Error('Told already');
+        return tellIt();
+    });
+    lastTold = Promise.allSettled([lastTold, line.told]);
+    return line.told;
 }
+let waiting = null;
+let lastTold = Promise.resolve();
+
+// allTold
+// Waits until the server heard everything about what played.
+export const allTold = () => lastTold;
 
 // report
 // Tells Jellyfin what plays and where.
-function report(kind) {
+function report(kind, closing) {
     const part = now.work?.parts[now.part];
     if (!part || (kind !== 'Started' && now.reported !== part.id)) return;
     now.reported = kind === 'Stopped' ? null : part.id;
     const at = Math.min(Math.max(Math.round(position() * TICKS) - part.start, 0), part.ticks);
-    send(kind, { ItemId: part.id, MediaSourceId: part.id, PositionTicks: at, IsPaused: audio.paused, PlayMethod: now.converted.has(part.id) ? 'Transcode' : 'DirectPlay' })
+    send(kind, { ItemId: part.id, MediaSourceId: part.id, PositionTicks: at, IsPaused: audio.paused, PlayMethod: now.converted.has(part.id) ? 'Transcode' : 'DirectPlay' }, closing)
         .then(() => kind === 'Stopped' && tell('played')).catch(() => undefined);
 }
 
@@ -289,7 +393,11 @@ function tick() {
         tell('playing');
         if (passed) sleep();
     }
-    if (now.sleepAt && Date.now() >= now.sleepAt) sleep();
+    if (now.sleepAt) {
+        const left = now.sleepAt - Date.now();
+        if (left <= 0) sleep();
+        else if (left < FADES) audio.volume = loudness() * left / FADES;
+    }
     if (playing() && Date.now() - now.savedAt > SAVE_EVERY) {
         now.savedAt = Date.now();
         save();
@@ -304,6 +412,7 @@ function sleep() {
     now.sleepAt = 0;
     now.sleepChapter = -1;
     pause();
+    audio.volume = loudness();
     drawPlaying();
 }
 
@@ -313,10 +422,11 @@ const coverSource = work => coverOf(work.id) || (work.image && ROOT + work.image
 const lineOf = () => (isBook() ? now.work.title : now.work.parts[now.part].line || now.work.title);
 
 let artwork = {};
+export const forgetArtwork = () => { artwork = {}; };
 
 // announce
 // Gives the lock screen what plays and its cover, which follows once it is ready.
-function announce(details, source) {
+export function announce(details, source) {
     const show = () => { navigator.mediaSession.metadata = new MediaMetadata({ ...details, artwork: artwork.address ? [{ src: artwork.address }] : [] }); };
     if (artwork.source !== source) {
         artwork = { source };
@@ -366,7 +476,7 @@ function takeControls() {
 
 // setHandlers
 // Connects the phone's own controls.
-function setHandlers(handlers) {
+export function setHandlers(handlers) {
     for (const [action, handler] of Object.entries(handlers)) {
         try {
             navigator.mediaSession?.setActionHandler(action, handler);
@@ -405,8 +515,9 @@ audio.addEventListener('playing', () => {
 });
 audio.addEventListener('pause', () => {
     if (!now.work || audio.ended) return;
+    now.pausedAt = Date.now();
     save();
-    report('Progress');
+    report(document.hidden ? 'Stopped' : 'Progress', document.hidden);
     describePosition();
     drawPlaying();
 });
@@ -446,30 +557,200 @@ let dragging = false;
 export function playerView() {
     const { work } = now;
     const book = isBook();
+    const tool = (name, act) => has(name) && h('button', { type: 'button', onclick: act });
     parts = {
         chapter: h('h1'), line: h('p', { className: 'quiet' }), at: h('span'), left: h('span'), whole: h('p', { className: 'quiet small' }),
+        all: book && work.chapters.length > 1 && progressBar(0),
         slider: h('input', {
             type: 'range', min: 0, step: 1, 'aria-label': t('Seek'),
             oninput: event => { dragging = true; parts.at.textContent = clock(Number(event.target.value)); paintSlider(parts.slider); },
             onchange: event => { dragging = false; seek(now.work.chapters[now.chapter].start + Number(event.target.value)); }
         }),
         play: iconButton(playing() ? 'pause' : 'play', t(playing() ? 'Pause' : 'Play'), toggle, 'play'),
-        speed: h('button', { type: 'button', onclick: openSpeed }), sleep: h('button', { type: 'button', onclick: openSleep })
+        favorite: has('Favorite') && iconButton('heart', t('AddFavorite'), toggleFavorite),
+        speed: book && tool('Speed', openSpeed), sleep: tool('Sleep', openSleep),
+        mark: book && tool('Bookmarks', openBookmarks), repeat: !book && tool('Repeat', () => { repeats = { Off: 'All', All: 'One', One: 'Off' }[repeats]; drawPlaying(); }),
+        volume: has('Volume') && !IS_IOS && volumeSlider(() => audio.volume, value => { audio.volume = value; })
     };
     dragging = false;
+    const chapters = has('Chapters') && h('button', { type: 'button', onclick: openChapters }, icon('list'), t(book ? 'Chapters' : 'Songs'));
     const element = h('div', { className: 'player' },
         frame(h('div', { className: 'glow' }), {}, coverSource(work), { loading: 'eager', colors: false }),
-        h('div', { className: 'top' }, iconButton('down', t('Close'), goBack), h('span', { className: 'gap' }), iconButton('stop', t('StopPlaying'), () => { stop(); goBack(); })),
+        h('div', { className: 'top' }, iconButton('down', t('Close'), goBack), h('span', { className: 'gap' }), parts.favorite, iconButton('more', t('More'), openMore)),
         h('div', { className: 'cover' }, cover(work)),
         h('div', { className: 'titles' }, parts.chapter, parts.line),
-        h('div', {}, parts.slider, h('div', { className: 'times small quiet' }, parts.at, parts.whole, parts.left)),
+        h('div', { className: 'seeking' }, parts.slider, h('div', { className: 'times small quiet' }, parts.at, parts.whole, parts.left), parts.all),
         h('div', { className: 'controls' },
-            iconButton('previous', t(book ? 'PreviousChapter' : 'Previous'), () => skipChapter(-1)),
+            has('Skip') && iconButton('previous', t(book ? 'PreviousChapter' : 'Previous'), () => skipChapter(-1)),
             book && skipButton('back', t('SkipBack', backBy()), backBy(), () => seek(position() - backBy())), parts.play, book && skipButton('forward', t('SkipForward', forwardBy()), forwardBy(), () => seek(position() + forwardBy())),
-            iconButton('next', t(book ? 'NextChapter' : 'Next'), () => skipChapter(1))),
-        h('div', { className: 'tools' }, book && parts.speed, parts.sleep, h('button', { type: 'button', onclick: openChapters }, icon('list'), t(book ? 'Chapters' : 'Songs'))));
+            has('Skip') && iconButton('next', t(book ? 'NextChapter' : 'Next'), () => skipChapter(1))),
+        parts.volume,
+        h('div', { className: 'tools' }, parts.speed, parts.repeat, parts.sleep, parts.mark, chapters));
+    if (parts.all) parts.all.classList.add('whole-bar');
+    closeOnSwipe(element);
     drawPlaying();
     return element;
+}
+
+// volumeSlider
+// A volume for a device whose own buttons do not set it for the page.
+export function volumeSlider(read, write) {
+    const input = h('input', { type: 'range', min: 0, max: 1, step: 0.05, className: 'volume', 'aria-label': t('Volume'), value: read(), oninput: () => { write(Number(input.value)); saveSettings({ volume: Number(input.value) }); paintSlider(input); } });
+    paintSlider(input);
+    return h('div', { className: 'loudness' }, icon('volume'), input);
+}
+
+const PULL = 110;
+
+// closeOnSwipe
+// Has the player follow a finger that pulls it down, and close when it is let go far enough.
+function closeOnSwipe(element) {
+    let from = null;
+    let pulled = 0;
+    const move = by => { element.style.translate = by ? '0 ' + by + 'px' : ''; };
+    element.addEventListener('touchstart', event => { from = event.touches.length === 1 && !event.target.closest('input') ? [event.touches[0].clientX, event.touches[0].clientY] : null; pulled = 0; }, { passive: true });
+    element.addEventListener('touchmove', event => {
+        if (!from) return;
+        const [across, down] = [event.touches[0].clientX - from[0], event.touches[0].clientY - from[1]];
+        // A finger that goes sideways first is not pulling.
+        if (!pulled && Math.abs(across) > Math.max(down, 8)) from = null;
+        else if (down > 8 || pulled) move(pulled = Math.max(down, 0));
+    }, { passive: true });
+    for (const name of ['touchend', 'touchcancel']) element.addEventListener(name, () => {
+        if (from && name === 'touchend' && pulled > PULL) goBack();
+        else if (pulled) {
+            if (!isStill()) element.animate([{ translate: '0 ' + pulled + 'px' }, { translate: '0 0' }], { duration: 200, easing: 'ease-out' });
+            move(0);
+        }
+        from = null;
+    });
+}
+
+// ---- Favorites
+
+const songNow = () => now.work.parts[now.part];
+const isFavorite = () => !!(isBook() ? now.work.favorite : songNow()?.favorite);
+
+// toggleFavorite
+// Makes the book or the song that plays a favorite, or no longer one.
+async function toggleFavorite() {
+    const [book, on, what] = [isBook(), !isFavorite(), isBook() ? now.work : songNow()];
+    try {
+        if (book) await server.own('Necto/Books/' + what.id + '/Favorite', { method: on ? 'PUT' : 'DELETE' });
+        else await server.setFavorite(what.id, on);
+        what.favorite = on;
+        drawPlaying();
+        tell('marked');
+    } catch {
+        if (session) toast(t('SaveFailed'));
+    }
+}
+
+// ---- Bookmarks
+
+// openBookmarks
+// The bookmarks in the book that plays, with a way to add one where it is.
+function openBookmarks() {
+    const { work } = now;
+    const at = position();
+    sheet(t('Bookmarks'), close => {
+        const list = h('div', {});
+        const draw = () => list.replaceChildren(bookmarkList(bookmarksOf(work.id), false, draw, mark => seek(mark.Position / TICKS)));
+        const fields = createForm([{ Key: 'note', Label: t('BookmarkNote', clock(at)), Kind: 'Text', Value: '', Options: [] }], {});
+        draw();
+        return h('div', { className: 'sheet-form' }, h('form', {
+            onsubmit: event => {
+                event.preventDefault();
+                saveBookmark({ BookId: work.id, Position: Math.round(at * TICKS), Note: fields.values().note || '' });
+                close();
+                toast(t('BookmarkAdded'));
+                tell('playing');
+            }
+        }, fields.element, h('div', { className: 'actions' }, h('button', { type: 'submit', className: 'button primary' }, icon('mark'), h('span', {}, t('AddBookmark'))))), list);
+    }, true);
+}
+
+// ---- More
+
+// openMore
+// What the player offers besides its buttons.
+function openMore() {
+    const { work } = now;
+    const book = isBook();
+    const song = !book && songNow();
+    menuSheet(book ? work.title : song.name || work.title, [
+        { icon: book ? 'book' : 'music', label: t(book ? 'BookPage' : 'AlbumPage'), select: () => go((book ? '#/book/' : '#/item/') + work.id) },
+        has('Queue') && queue.length > 0 && { icon: 'queue', label: t('UpNext'), value: String(queue.length), select: openQueue },
+        !book && work.parts.length > 1 && { icon: 'shuffle', label: t('Shuffle'), select: shuffleRest },
+        song && { icon: 'lyrics', label: t('Lyrics'), select: () => openLyrics(song) },
+        book && { icon: 'back', label: t('SkipBackBy'), value: t('Seconds', backBy()), options: SKIPS.map(n => [t('Seconds', n), n === backBy(), () => setSkip({ back: n })]) },
+        book && { icon: 'forward', label: t('SkipForwardBy'), value: t('Seconds', forwardBy()), options: SKIPS.map(n => [t('Seconds', n), n === forwardBy(), () => setSkip({ forward: n })]) },
+        has('Stop') && { icon: 'stop', label: t('StopPlaying'), select: () => { stop(); if (location.hash === '#/player') goBack(); } }
+    ].filter(Boolean));
+}
+
+// setSkip
+// Changes how far a button skips, and draws the player with it.
+function setSkip(changed) {
+    saveSettings(changed);
+    bar = null;
+    takeControls();
+    if (parts) document.querySelector('.player')?.replaceWith(playerView());
+}
+
+// openQueue
+// What plays after this, each with a way to play it now or take it out.
+function openQueue() {
+    sheet(t('UpNext'), close => {
+        const list = h('div', { className: 'entries lines' });
+        const draw = () => list.replaceChildren(...queue.map((next, i) => h('div', { className: 'entry-row' },
+            h('button', { type: 'button', className: 'open', onclick: () => { close(); playQueued(i); if (parts) document.querySelector('.player')?.replaceWith(playerView()); } }, h('div', { className: 'text' }, h('b', {}, next.title), h('span', { className: 'quiet small' }, [next.line, length(next.ticks / TICKS)].filter(Boolean).join(' · ')))),
+            h('div', { className: 'row-tools' }, i > 0 && iconButton('up', t('MoveUp'), () => { [queue[i - 1], queue[i]] = [queue[i], queue[i - 1]]; draw(); }), iconButton('close', t('Remove'), () => { queue.splice(i, 1); if (queue.length) draw(); else close(); })))));
+        draw();
+        return list;
+    }, true);
+}
+
+// shuffleRest
+// Mixes the songs that have not played yet, behind the one that does.
+function shuffleRest() {
+    const { work, part } = now;
+    const order = [...work.parts.slice(0, part + 1), ...shuffled(work.parts.slice(part + 1))];
+    let start = 0;
+    work.parts = order.map(song => { const placed = { ...song, start }; start += song.ticks; return placed; });
+    work.chapters = work.parts.map(song => ({ name: song.name, start: song.start / TICKS, end: (song.start + song.ticks) / TICKS }));
+    toast(t('Shuffled'));
+}
+
+// openLyrics
+// The words of a song. The line that is sung is marked, and a tap goes to it.
+async function openLyrics(song) {
+    const lines = await server.lyrics(song.id).catch(() => []);
+    if (!lines.length) {
+        toast(t('NoLyrics'));
+        return;
+    }
+    const timed = lines.some(line => line.Start > 0);
+    const rows = lines.map(line => (timed && line.Text ? h('button', { type: 'button', onclick: () => seek(song.start / TICKS + line.Start / TICKS) }, line.Text) : h('p', {}, line.Text || '\u00a0')));
+    const body = h('div', { className: 'lyrics' + (timed ? ' timed' : '') }, rows);
+    let last = -1;
+    const follow = () => {
+        if (!body.isConnected) {
+            audio.removeEventListener('timeupdate', follow);
+            return;
+        }
+        const at = songNow()?.id === song.id ? lines.findLastIndex(line => line.Start <= audio.currentTime * TICKS + 2000000) : -1;
+        if (at === last) return;
+        rows[last]?.removeAttribute('aria-current');
+        rows[at]?.setAttribute('aria-current', 'true');
+        rows[at]?.scrollIntoView({ block: 'center', behavior: isStill() ? 'auto' : 'smooth' });
+        last = at;
+    };
+    sheet(song.name || t('Lyrics'), () => body, true);
+    if (timed) {
+        audio.addEventListener('timeupdate', follow);
+        follow();
+    }
 }
 
 // closePlayer
@@ -478,17 +759,33 @@ export function closePlayer() {
     parts = null;
 }
 
+// setSpeed
+// Changes how fast a book is read, which it keeps.
+function setSpeed(speed) {
+    now.speed = Math.round(Math.min(Math.max(speed, SLOWEST), FASTEST) * 20) / 20;
+    audio.defaultPlaybackRate = now.speed;
+    audio.playbackRate = now.speed;
+    describePosition();
+    drawPlaying();
+}
+
 // openSpeed
-// Lists the speeds.
+// The speed, in small steps or one of the usual ones.
 function openSpeed() {
-    sheet(t('Speed'), close => choices(SPEEDS.map(speed => [speed + '×', speed === now.speed, () => {
-        now.speed = speed;
-        audio.defaultPlaybackRate = speed;
-        audio.playbackRate = speed;
-        describePosition();
-        save();
-        drawPlaying();
-    }]), close));
+    sheet(t('Speed'), () => {
+        const shownSpeed = h('b', { className: 'figure' });
+        const slider = h('input', { type: 'range', min: SLOWEST, max: FASTEST, step: 0.05, 'aria-label': t('Speed'), oninput: () => pick(Number(slider.value)), onchange: () => save() });
+        const chips = SPEEDS.map(speed => h('button', { type: 'button', className: 'chip', onclick: () => { pick(speed); save(); } }, speed + '×'));
+        const draw = () => {
+            shownSpeed.textContent = now.speed + '×';
+            slider.value = now.speed;
+            slider.style.setProperty('--fill', (now.speed - SLOWEST) / (FASTEST - SLOWEST) * 100 + '%');
+            chips.forEach((chip, i) => chip.classList.toggle('on', SPEEDS[i] === now.speed));
+        };
+        const pick = speed => { setSpeed(speed); draw(); };
+        draw();
+        return h('div', { className: 'speeds' }, shownSpeed, slider, h('div', { className: 'chips' }, chips));
+    }, true);
 }
 
 // openSleep
@@ -497,6 +794,7 @@ function openSleep() {
     const set = (minutes, chapter) => {
         now.sleepAt = minutes ? Date.now() + minutes * 60000 : 0;
         now.sleepChapter = chapter ? now.chapter : -1;
+        audio.volume = loudness();
         drawPlaying();
     };
     sheet(t('SleepTimer'), close => choices([
@@ -523,7 +821,7 @@ function openChapters() {
 
 // skipButton
 // A round arrow with the seconds it skips inside it.
-function skipButton(name, label, seconds, onclick) {
+export function skipButton(name, label, seconds, onclick) {
     const button = iconButton(name, label, () => {
         onclick();
         if (!isStill()) button.querySelector('svg').animate([{ rotate: (name === 'back' ? -50 : 50) + 'deg' }, { rotate: '0deg' }], { duration: 350, easing: 'ease-out' });
@@ -534,8 +832,18 @@ function skipButton(name, label, seconds, onclick) {
 
 // paintSlider
 // Fills a slider up to its value.
-function paintSlider(slider) {
+export function paintSlider(slider) {
     slider.style.setProperty('--fill', (slider.max > 0 ? slider.value / slider.max * 100 : 0) + '%');
+}
+
+// swapIcon
+// Gives a button another symbol and name, and leaves it alone when they are the ones it has.
+export function swapIcon(button, name, label) {
+    if (button.title === label) return;
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.replaceChildren(icon(name));
+    pop(button.firstChild);
 }
 
 // drawClock
@@ -564,7 +872,8 @@ function drawClock() {
     }
     const minutes = now.sleepAt ? Math.max(1, Math.ceil((now.sleepAt - Date.now()) / 60000)) : 0;
     const chapter = now.sleepChapter >= 0;
-    setTool(parts.sleep, 'moon', minutes ? t('SleepMinutes', minutes) : t(!chapter ? 'SleepTimer' : isBook() ? 'SleepChapter' : 'SleepSong'), minutes || chapter);
+    if (parts.all) parts.all.firstChild.style.width = at / total() * 100 + '%';
+    if (parts.sleep) setTool(parts.sleep, 'moon', minutes ? t('SleepMinutes', minutes) : t(!chapter ? 'SleepTimer' : isBook() ? 'SleepChapter' : 'SleepSong'), minutes || chapter);
 }
 
 // setTool
@@ -579,10 +888,16 @@ function setTool(button, name, label, on) {
 // drawPlaying
 // Shows whether something plays, on the player, in the bar, and to the view that is open.
 function drawPlaying() {
-    if ('mediaSession' in navigator && !film) navigator.mediaSession.playbackState = !now.work ? 'none' : playing() ? 'playing' : 'paused';
+    if ('mediaSession' in navigator && !watching()) navigator.mediaSession.playbackState = !now.work ? 'none' : playing() ? 'playing' : 'paused';
     if (parts && now.work) {
         swapIcon(parts.play, playing() ? 'pause' : 'play', t(playing() ? 'Pause' : 'Play'));
-        setTool(parts.speed, 'speed', now.speed + '×', now.speed !== 1);
+        if (parts.speed) setTool(parts.speed, 'speed', now.speed + '×', now.speed !== 1);
+        if (parts.mark) setTool(parts.mark, 'mark', t('Bookmark'), false);
+        if (parts.repeat) setTool(parts.repeat, repeats === 'One' ? 'once' : 'repeat', t({ Off: 'Repeat', All: 'RepeatAll', One: 'RepeatOne' }[repeats]), repeats !== 'Off');
+        if (parts.favorite) {
+            parts.favorite.classList.toggle('on', isFavorite());
+            swapIcon(parts.favorite, isFavorite() ? 'favorite' : 'heart', t(isFavorite() ? 'RemoveFavorite' : 'AddFavorite'));
+        }
     }
     drawMini();
     tell('playing');
@@ -608,461 +923,20 @@ export function drawMini() {
     drawClock();
 }
 
-// ---- Films
+// ---- Keys
 
-const video = h('video', { playsInline: true, preload: 'auto', 'x-webkit-airplay': 'allow' });
-let film = null;
-let prepared = null;
-
-const can = type => !!video.canPlayType(type);
-
-// readSource
-// Asks Jellyfin how this device plays a film, or finds its download. A download the device cannot play only opens when the server is out of reach.
-//
-// Inputs
-// item [object]: The film.
-// options [object]: The sound track, the subtitles, and the most megabits a second that the viewer picked, and convert after the file itself failed.
-// at [number]: Where it starts, in seconds.
-//
-// Output
-// [Promise<object>]: Its address, its media source, its subtitles, and the play session.
-async function readSource(item, options, at) {
-    const record = saved.get(item.Id);
-    if (record?.complete && !options.convert && (record.plays || !await server.publicInfo().catch(() => null))) {
-        await openFiles(item.Id);
-        const source = { Id: item.Id, MediaStreams: [] };
-        return { url: fileOf(item.Id), local: true, source, subtitle: options.subtitle ?? -1, tracks: record.subtitles.map(s => ({ index: s.index, label: s.label, language: s.language, url: URL.createObjectURL(new Blob([s.text], { type: 'text/vtt' })) })) };
-    }
-    const answer = await server.playbackInfo(item.Id, {
-        DeviceProfile: deviceProfile(can, IS_IOS, options.megabits && options.megabits * 1000000), MaxStreamingBitrate: options.megabits ? options.megabits * 1000000 : 120000000,
-        StartTimeTicks: Math.round(at * TICKS), AudioStreamIndex: options.audio, SubtitleStreamIndex: options.subtitle, MediaSourceId: options.audio === undefined && options.subtitle === undefined ? undefined : item.Id,
-        EnableDirectPlay: !options.convert, EnableDirectStream: true, EnableTranscoding: true, AutoOpenLiveStream: false
-    });
-    const source = answer.MediaSources[0];
-    const direct = source?.SupportsDirectPlay && !options.convert;
-    const subtitles = source?.MediaStreams.filter(s => s.Type === 'Subtitle') || [];
-    const names = trackNames(subtitles);
-    return {
-        source, play: answer.PlaySessionId, direct,
-        subtitle: options.subtitle ?? source?.DefaultSubtitleStreamIndex ?? -1,
-        url: direct ? server.mediaAddress('Videos/' + item.Id + '/stream', { static: true, mediaSourceId: source.Id }) : source?.TranscodingUrl ? server.address(source.TranscodingUrl.replace(/^\//, '')) : null,
-        tracks: subtitles.filter(s => s.DeliveryMethod === 'External').map(s => ({ index: s.Index, label: names.get(s.Index), language: s.Language || '', url: server.address(s.DeliveryUrl.replace(/^\//, '')) }))
-    };
-}
-
-// chosen
-// How a film starts, in the quality the viewer chose.
-const chosen = () => ({ megabits: settings().megabits });
-
-// readOwnFile
-// Reads a film's own file, whatever quality the viewer chose to play in.
-export const readOwnFile = item => readSource(item, {}, 0);
-
-// prepareFilm
-// Reads how a film plays before it is tapped, since a phone only starts it inside the tap.
-export function prepareFilm(item) {
-    const at = startOf(item);
-    if (prepared?.item.Id === item.Id && prepared.at === at && Date.now() - prepared.since < FRESH) return prepared.promise;
-    const mine = { item, at, since: Date.now(), info: null };
-    mine.promise = readSource(item, chosen(), at).then(info => { mine.info = info; return info; });
-    mine.promise.catch(() => { if (prepared === mine) prepared = null; });
-    prepared = mine;
-    return mine.promise;
-}
-
-// forgetPrepared
-// Drops the film that was made ready to play.
-export function forgetPrepared() {
-    prepared = null;
-}
-
-// playFilm
-// Plays a film from a place in seconds, and what follows it.
-//
-// Inputs
-// item [object]: The film.
-// at [number]: Where it starts.
-// queue [Array<object>]: The films after it. The next episode follows an episode without one.
-export function playFilm(item, at, queue = []) {
-    stop();
-    stopFilm();
-    film = { item, queue, options: chosen(), at, started: false, savedAt: 0, info: null, next: null, failed: false };
-    video.defaultPlaybackRate = video.playbackRate = 1;
-    setBusy(true);
-    const mine = film;
-    const ready = prepared?.item.Id === item.Id && prepared.info;
-    if (ready) startFilm(ready, at);
-    else prepareFilm(item).then(info => film === mine && startFilm(info, at)).catch(() => film === mine && filmFailed());
-    prepared = null;
-    findNext(mine);
-    if (location.hash !== '#/watch') go('#/watch');
-    else drawWatch();
-}
-
-// findNext
-// Finds what follows: the film's other parts, the rest of its list, or the next episode.
-async function findNext(mine) {
-    const { item, queue } = mine;
-    try {
-        if (item.PartCount > 1) queue.unshift(...await server.parts(item.Id));
-        else if (!queue.length && item.Type === 'Episode' && item.SeriesId) queue.push(...(await server.episodes({ seriesId: item.SeriesId, startItemId: item.Id, limit: 2, isMissing: false })).slice(1, 2));
-    } catch {
-        // Without the server, the film ends on its own.
-    }
-    mine.next = queue[0] || null;
-    if (film === mine) drawWatch();
-}
-
-// startFilm
-// Starts a film at a place, once the server has said how to play it.
-function startFilm(info, at) {
-    film.info = info;
-    film.at = at;
-    film.failed = !info.url;
-    drawWatch();
-    if (!info.url) return;
-    film.target = at;
-    video.replaceChildren(...info.tracks.map(track => h('track', { kind: 'subtitles', src: track.url, label: track.label, srclang: track.language, default: track.index === info.subtitle })));
-    video.src = info.url;
-    setBusy(true);
-    // A phone may refuse to start on its own, and then the play button waits.
-    video.play().catch(() => setBusy(false));
-    if ('mediaSession' in navigator) {
-        const { item } = film;
-        const image = coverOf(item.Id);
-        setHandlers({
-            seekbackward: detail => seekFilm(filmAt() - (detail.seekOffset || STEP)), seekforward: detail => seekFilm(filmAt() + (detail.seekOffset || STEP)), seekto: detail => seekFilm(detail.seekTime),
-            previoustrack: null, nexttrack: null, play: () => video.play(), pause: () => video.pause()
-        });
-        announce({ title: item.Name, artist: item.SeriesName || '' }, image);
-    }
-}
-
-// restartFilm
-// Reads a film again with other options, at the same place.
-async function restartFilm(options) {
-    const mine = film;
-    const at = film.at;
-    tellFilm('Stopped');
-    Object.assign(film.options, options);
-    video.pause();
-    try {
-        const info = await readSource(film.item, film.options, at);
-        if (film === mine) startFilm(info, at);
-    } catch {
-        if (film === mine) filmFailed();
-    }
-}
-
-// filmFailed
-// Says that a film could not play here.
-function filmFailed() {
-    film.failed = true;
-    setBusy(false);
-    drawWatch();
-}
-
-// tellFilm
-// Tells Jellyfin where a film is, or keeps it on the device while the server is out of reach.
-function tellFilm(kind) {
-    if (!film?.started) return;
-    const { item, info, at } = film;
-    if (kind === 'Stopped') film.started = false;
-    film.savedAt = Date.now();
-    const whole = item.RunTimeTicks ? item.RunTimeTicks / TICKS : video.duration;
-    const mark = markOf(at, whole, new Date().toISOString());
-    // A phone can end the app at any time, so the place is kept here first and dropped once the server has it.
-    keepMark(item.Id, mark);
-    send(kind, {
-        ItemId: item.Id, MediaSourceId: info.source.Id, PlaySessionId: info.play, PositionTicks: Math.round(at * TICKS), IsPaused: video.paused,
-        PlayMethod: info.direct || info.local ? 'DirectPlay' : 'Transcode', AudioStreamIndex: film.options.audio ?? info.source.DefaultAudioStreamIndex, SubtitleStreamIndex: info.subtitle
-    }).then(() => {
-        dropMark(item.Id);
-        if (kind === 'Stopped') tell('played');
-    }).catch(() => kind === 'Stopped' && tell('played'));
-}
-
-// stopFilm
-// Ends the film, when its view closes or another one starts.
-export function stopFilm() {
-    if (!film) return;
-    tellFilm('Stopped');
-    film.info?.local && film.info.tracks.forEach(track => URL.revokeObjectURL(track.url));
-    film = null;
-    clearTimeout(hideTimer);
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
-    video.pause();
-    video.replaceChildren();
-    video.removeAttribute('src');
-    video.load();
-    artwork = {};
-    if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
-}
-
-export const saveFilm = () => tellFilm('Progress');
-export const watching = () => !!film;
-
-// playNext
-// Plays the next film in the queue.
-function playNext() {
-    const { next, queue } = film;
-    playFilm(withMark(next), startOf(withMark(next)), queue.slice(1));
-}
-
-video.addEventListener('loadedmetadata', () => {
-    if (film?.target > 0.5) video.currentTime = film.target;
-    else if (film) film.target = null;
-});
-video.addEventListener('seeked', () => { if (film) film.target = null; setBusy(false); });
-video.addEventListener('timeupdate', () => {
-    if (!film?.started || film.target != null) return;
-    film.at = video.currentTime;
-    if (!video.paused && Date.now() - film.savedAt > SAVE_EVERY) tellFilm('Progress');
-});
-video.addEventListener('playing', () => {
-    if (!film) return;
-    setBusy(false);
-    showPanel();
-    const kind = film.started ? 'Progress' : 'Started';
-    film.started = true;
-    tellFilm(kind);
-});
-video.addEventListener('pause', () => film && !video.ended && tellFilm('Progress'));
-video.addEventListener('ended', () => {
-    if (!film) return;
-    film.at = Number.isFinite(video.duration) ? video.duration : film.at;
-    if (film.next) playNext();
-    else goBack();
-});
-video.addEventListener('error', () => {
-    if (!film || !video.getAttribute('src')) return;
-    // The file itself can hold something the browser cannot play, and Jellyfin can still convert it.
-    if (film.info.direct || film.info.local) restartFilm({ convert: true });
-    else filmFailed();
-});
-
-// ---- The film's controls
-
-const watch = h('div', { className: 'watch' });
-const showsFull = document.fullscreenEnabled || IS_IOS;
-let hideTimer = 0;
-let draggingFilm = false;
-
-const filmAt = () => film?.target ?? video.currentTime;
-const filmLength = () => Number.isFinite(video.duration) && video.duration > 0 ? video.duration : (film?.item.RunTimeTicks || 0) / TICKS;
-
-// seekFilm
-// Moves a film to a place.
-function seekFilm(to) {
-    if (!film?.info) return;
-    film.target = Math.min(Math.max(to, 0), Math.max(filmLength() - 1, 0));
-    // Without the film's details yet, it starts there once they arrive.
-    if (video.readyState) video.currentTime = film.target;
-    drawFilm();
-}
-
-// toggleFilm
-// Plays or pauses a film.
-function toggleFilm() {
-    if (!film?.info?.url) return;
-    if (video.paused) video.play().catch(() => undefined);
-    else video.pause();
-}
-
-// toggleFull
-// Fills the screen with the controls too, or with the phone's own player on an iPhone, which allows nothing else.
-function toggleFull() {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else if (watch.requestFullscreen) watch.requestFullscreen().catch(() => undefined);
-    else video.webkitEnterFullscreen?.();
-}
-
-// togglePicture
-// Moves a film into its own small window, or back.
-function togglePicture() {
-    if (video.webkitSetPresentationMode) video.webkitSetPresentationMode(video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
-    else if (document.pictureInPictureElement) document.exitPictureInPicture();
-    else video.requestPictureInPicture().catch(() => undefined);
-}
-
-const panel = {
-    title: h('div', { className: 'text' }),
-    next: iconButton('next', t('Next'), () => playNext()),
-    tune: iconButton('tune', t('Settings'), () => openOptions()),
-    play: iconButton('play', t('Play'), toggleFilm, 'play'),
-    at: h('span'),
-    whole: h('span', { className: 'quiet' }),
-    slider: h('input', {
-        type: 'range', min: 0, step: 1, 'aria-label': t('Seek'),
-        oninput: () => { draggingFilm = true; drawFilm(); showPanel(); },
-        onchange: event => { draggingFilm = false; seekFilm(Number(event.target.value)); }
-    }),
-    mute: iconButton('volume', t('Mute'), () => { video.muted = !video.muted; }),
-    volume: h('input', { type: 'range', min: 0, max: 1, step: 0.05, className: 'volume', 'aria-label': t('Volume'), oninput: event => { video.muted = false; video.volume = Number(event.target.value); } }),
-    airplay: iconButton('airplay', t('AirPlay'), () => video.webkitShowPlaybackTargetPicker()),
-    picture: iconButton('picture', t('PictureInPicture'), togglePicture),
-    full: iconButton('full', t('Fullscreen'), toggleFull)
-};
-panel.airplay.hidden = true;
-panel.full.hidden = !showsFull;
-watch.append(video, h('div', { className: 'panel' },
-    h('div', { className: 'top' }, iconButton('close', t('Close'), goBack), panel.title, panel.next, panel.tune),
-    h('div', { className: 'controls' },
-        skipButton('back', t('SkipBack', STEP), STEP, () => seekFilm(filmAt() - STEP)), panel.play,
-        skipButton('forward', t('SkipForward', STEP), STEP, () => seekFilm(filmAt() + STEP))),
-    h('div', { className: 'under' }, panel.slider,
-        h('div', { className: 'line' }, h('div', { className: 'clock small' }, panel.at, ' / ', panel.whole), panel.mute, panel.volume, panel.airplay, panel.picture, panel.full))));
-
-// setBusy
-// Shows or hides the mark that a film is loading.
-function setBusy(busy) {
-    watch.classList.toggle('busy', busy);
-}
-
-// swapIcon
-// Gives a button another symbol and name, and leaves it alone when they are the ones it has.
-function swapIcon(button, name, label) {
-    if (button.title === label) return;
-    button.title = label;
-    button.setAttribute('aria-label', label);
-    button.replaceChildren(icon(name));
-    pop(button.firstChild);
-}
-
-// drawFilm
-// Moves the clock and the slider, and matches the buttons to the film.
-function drawFilm() {
-    if (!film) return;
-    const { slider } = panel;
-    slider.max = Math.max(Math.floor(filmLength()), 1);
-    if (!draggingFilm) slider.value = filmAt();
-    paintSlider(slider);
-    panel.at.textContent = clock(draggingFilm ? Number(slider.value) : filmAt());
-    panel.whole.textContent = clock(filmLength());
-    slider.setAttribute('aria-valuetext', panel.at.textContent);
-    swapIcon(panel.play, video.paused ? 'play' : 'pause', t(video.paused ? 'Play' : 'Pause'));
-    const silent = video.muted || !video.volume;
-    swapIcon(panel.mute, silent ? 'muted' : 'volume', t(silent ? 'Unmute' : 'Mute'));
-    panel.volume.value = video.muted ? 0 : video.volume;
-    panel.volume.style.setProperty('--fill', panel.volume.value * 100 + '%');
-    swapIcon(panel.full, document.fullscreenElement ? 'small' : 'full', t(document.fullscreenElement ? 'ExitFullscreen' : 'Fullscreen'));
-}
-
-// showPanel
-// Shows the controls, and hides them again after a moment without a touch.
-function showPanel() {
-    watch.classList.remove('idle');
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => {
-        if (!film || video.paused) return;
-        if (draggingFilm || document.querySelector('dialog[open]')) showPanel();
-        else watch.classList.add('idle');
-    }, HIDE_AFTER);
-}
-
-let pointer = 'mouse';
-watch.addEventListener('pointerdown', event => { pointer = event.pointerType; });
-watch.addEventListener('pointermove', event => event.pointerType === 'mouse' && showPanel());
-watch.addEventListener('focusin', showPanel);
-watch.addEventListener('click', event => {
-    if (event.target.closest('button, input, a')) {
-        showPanel();
-    } else if (pointer === 'mouse') {
-        toggleFilm();
-        showPanel();
-    } else if (watch.classList.contains('idle')) {
-        showPanel();
-    } else {
-        // A tap beside the buttons clears them away, also while paused.
-        clearTimeout(hideTimer);
-        watch.classList.add('idle');
-    }
-});
 document.addEventListener('keydown', event => {
-    if (!film || !watch.isConnected || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
-    showPanel();
+    if (!now.work || !parts || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
     const { key, target } = event;
     // A focused button or slider answers these keys itself.
-    if ((key === ' ' && target.closest('button, a')) || (key.startsWith('Arrow') && target.closest('input'))) return;
+    if (target.closest('input, textarea, select') || (key === ' ' && target.closest('button, a'))) return;
+    const [back, forward] = isBook() ? [backBy(), forwardBy()] : [10, 10];
     const act = {
-        ' ': toggleFilm, k: toggleFilm, ArrowLeft: () => seekFilm(filmAt() - STEP), ArrowRight: () => seekFilm(filmAt() + STEP),
-        f: () => showsFull && toggleFull(), m: () => { video.muted = !video.muted; }, Escape: () => document.fullscreenElement || goBack()
+        ' ': toggle, k: toggle, ArrowLeft: () => seek(position() - back), ArrowRight: () => seek(position() + forward), n: () => skipChapter(1), p: () => skipChapter(-1),
+        '[': () => isBook() && setSpeed(now.speed - 0.05), ']': () => isBook() && setSpeed(now.speed + 0.05), m: () => { audio.muted = !audio.muted; }, Escape: goBack
     }[key];
     if (!act) return;
     event.preventDefault();
     act();
 });
-for (const name of ['timeupdate', 'durationchange', 'play', 'pause', 'seeking', 'seeked', 'volumechange']) video.addEventListener(name, drawFilm);
-video.addEventListener('pause', showPanel);
-video.addEventListener('waiting', () => setBusy(true));
-video.addEventListener('webkitplaybacktargetavailabilitychanged', event => { panel.airplay.hidden = event.availability !== 'available'; });
-document.addEventListener('fullscreenchange', drawFilm);
-
-// watchView
-// The full screen view a film plays in.
-export function watchView() {
-    drawWatch();
-    showPanel();
-    return watch;
-}
-
-// drawWatch
-// Names the film and shows what it offers, or why it does not play. The video itself never moves, since that would stop it.
-function drawWatch() {
-    if (!film) return;
-    const { item, info, next, failed } = film;
-    const place = item.Type === 'Episode' && item.IndexNumber != null ? 'S' + item.ParentIndexNumber + ':E' + item.IndexNumber + ' ' : '';
-    panel.title.replaceChildren(...shown([h('b', {}, item.SeriesName || item.Name), item.SeriesName && h('span', { className: 'quiet small' }, place + item.Name)]));
-    panel.next.hidden = !next;
-    panel.tune.hidden = !info?.url;
-    panel.picture.hidden = !(document.pictureInPictureEnabled || video.webkitSupportsPresentationMode?.('picture-in-picture'));
-    watch.classList.toggle('failed', failed);
-    watch.querySelector('.problem')?.remove();
-    if (failed) {
-        watch.append(h('div', { className: 'problem' }, h('p', {}, t('FilmFailed')),
-            h('div', { className: 'actions' },
-                h('button', { type: 'button', className: 'button main', onclick: () => { film.failed = false; restartFilm({}); } }, t('Retry')),
-                jellyfinLink(item))));
-    }
-    drawFilm();
-}
-
-// jellyfinLink
-// A button that opens an item in Jellyfin itself.
-export function jellyfinLink(item) {
-    return appButton('Jellyfin', 'outside', t('OpenInJellyfin'), ROOT + 'web/#/details?id=' + item.Id + '&serverId=' + item.ServerId);
-}
-
-// setSubtitle
-// Shows other subtitles. Those Jellyfin draws into the picture need the film converted again.
-function setSubtitle(index) {
-    const { info } = film;
-    const text = i => i < 0 || info.tracks.some(track => track.index === i);
-    if (!text(index) || !text(info.subtitle)) {
-        restartFilm({ subtitle: index });
-        return;
-    }
-    info.subtitle = index;
-    film.options.subtitle = index;
-    [...video.textTracks].forEach((track, i) => { track.mode = info.tracks[i]?.index === index ? 'showing' : 'disabled'; });
-}
-
-// openOptions
-// The sound track, the subtitles, the speed, and the quality of the film.
-function openOptions() {
-    const { info, options } = film;
-    const streams = info.source.MediaStreams;
-    const sounds = streams.filter(s => s.Type === 'Audio');
-    const named = trackNames(sounds);
-    const written = streams.filter(s => s.Type === 'Subtitle');
-    const subtitles = info.local ? new Map(info.tracks.map(track => [track.index, track.label])) : trackNames(written);
-    const sound = options.audio ?? info.source.DefaultAudioStreamIndex ?? sounds[0]?.Index;
-    const setSpeed = speed => { video.defaultPlaybackRate = video.playbackRate = speed; };
-    const megabits = m => (m ? m + ' Mbps' : t('Auto'));
-    menuSheet(t('Settings'), [
-        sounds.length > 1 && { icon: 'volume', label: t('Audio'), value: named.get(sound), options: [...named].map(([index, name]) => [name, index === sound, () => restartFilm({ audio: index })]) },
-        subtitles.size > 0 && { icon: 'subtitles', label: t('Subtitles'), value: subtitles.get(info.subtitle) || t('Off'), options: [[t('Off'), !subtitles.has(info.subtitle), () => setSubtitle(-1)], ...[...subtitles].map(([index, name]) => [name, index === info.subtitle, () => setSubtitle(index)])] },
-        { icon: 'speed', label: t('Speed'), value: video.playbackRate + '×', options: SPEEDS.map(speed => [speed + '×', speed === video.playbackRate, () => setSpeed(speed)]) },
-        !info.local && { icon: 'quality', label: t('Quality'), value: megabits(options.megabits), options: [null, ...QUALITIES].map(m => [megabits(m), (options.megabits || null) === m, () => restartFilm({ megabits: m })]) }
-    ].filter(Boolean));
-}
+bus.addEventListener('signedOut', () => { queue = []; });

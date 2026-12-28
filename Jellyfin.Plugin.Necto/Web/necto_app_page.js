@@ -6,12 +6,15 @@ import { addSymbols, textOn } from './icons.js?v={{VERSION}}';
 import { APP, HttpError, PREVIEW, ROOT, appear, ask, bus, choices, connect, deviceId, go, goBack, h, icon, iconButton, isStill, keepSession, layout, length, menuSheet, openSession, pop, progressBar, readJson, readRights, saveSettings, server, session, setLayout, settings, sheet, shown as present, size, t, toast } from './core.js?v={{VERSION}}';
 import { clearDevice, coverOf, deleteAll, deleteDownload, download, filmJob, hasMarks, isRunning, isWaiting, openDownloads, openFiles, percentOf, resumeDownload, saved, syncMarks, withMark, workJob } from './downloads.js?v={{VERSION}}';
 import { playsIn, TICKS, bookItem, isBooks, isFilm, musicWork, shuffled, startOf } from './media.js?v={{VERSION}}';
-import { QUALITIES, SKIPS, backBy, chapterList, clearPlaces, closePlayer, drawMini, forgetPrepared, forwardBy, hasPlaces, isPlaying, jellyfinLink, markBook, pause, placeOf, playFilm, playWork, playerView, prepareFilm, readOwnFile, save, saveFilm, stop, stopFilm, syncPlaces, watchView, watching } from './player.js?v={{VERSION}}';
+import { SKIPS, allTold, backBy, chapterList, clearPlaces, closePlayer, drawMini, forwardBy, has, hasPlaces, isPlaying, leave, markBook, pause, placeOf, playWork, playerView, queueWork, stop, syncPlaces } from './player.js?v={{VERSION}}';
+import { QUALITIES, forgetPrepared, jellyfinLink, leaveFilm, playFilm, prepareFilm, readOwnFile, stopFilm, watchView, watching } from './watch.js?v={{VERSION}}';
 import { applyStyle } from './style.js?v={{VERSION}}';
 import { forgetFades, learnPosters } from './fade.js?v={{VERSION}}';
 import { art, frame, logoOf } from './poster.js?v={{VERSION}}';
 import { appButton, askDelete, filled, stackWhenTight } from './buttons.js?v={{VERSION}}';
 import { blank, card, failed, loading, notice, personCard, placeIn, placeName, portrait, readBook, readItem, isOffline, setOffline, settle, targetOf, waiting } from './items.js?v={{VERSION}}';
+import { bookmarkList, bookmarksOf, hasBookmarks, syncBookmarks } from './bookmarks.js?v={{VERSION}}';
+import { speak } from './template.js?v={{VERSION}}';
 import { drawBlock, readBooks } from './blocks.js?v={{VERSION}}';
 import { IMAGES, PAGE_SIZE, backdropOf, blockOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, shapeOf } from './query.js?v={{VERSION}}';
 
@@ -32,10 +35,11 @@ let moving = null;
 async function signOut() {
     if (PREVIEW || !await ask(t('AskFirst', t('SignOut')), saved.size ? t('SignOutDownloads') : '', t('SignOut'))) return;
     stop();
-    await Promise.all([syncPlaces(), syncMarks()]);
+    await Promise.all([syncPlaces(), syncMarks(), allTold()]);
     if (!session.borrowed) await server.signOut().catch(() => undefined);
     await clearDevice();
     clearPlaces();
+    localStorage.removeItem('necto_apps_bookmarks_' + session.userId);
     forgetFades();
     Object.keys(localStorage).filter(key => key.startsWith('necto_apps_layout_')).forEach(key => localStorage.removeItem(key));
     localStorage.removeItem('necto_apps_session');
@@ -114,7 +118,10 @@ function screenView(screen) {
     const instead = h('div', { className: 'problem', hidden: blocks.length > 0 }, !blocks.length && blank('empty', t('EmptyScreen')));
     async function refresh() {
         await Promise.all(blocks.map(b => b.refresh()));
-        if (!blocks.length) return;
+        arrange();
+    }
+    function arrange() {
+        if (!blocks.length || blocks.some(b => b.state === 'waiting')) return;
         const all = state => blocks.every(b => b.state === state);
         const none = all('empty') || (blocks.length > 1 && all('failed'));
         // A block with nothing to show is passed over, heading and all.
@@ -122,9 +129,14 @@ function screenView(screen) {
         instead.hidden = !none;
         instead.replaceChildren(...none ? [all('empty') ? blank('empty', t('EmptyScreen'), t('EmptyScreenHint')) : failed(blocks[0].error, refresh)] : []);
     }
+    const wide = screen.Blocks.some(block => block.Width && block.Width !== 'Full');
+    const element = h('div', { className: 'page' + (wide ? ' columns' : '') }, top(screen.Title), notice(), blocks.map(b => b.element), instead);
+    screen.Blocks.forEach((block, i) => { if (block.Width) blocks[i].element.dataset.width = block.Width; });
+    // A block that reads itself again can become empty, or stop being so, at any time.
+    element.addEventListener('blockchange', arrange);
     return {
         blocks: new Map(screen.Blocks.map((block, i) => [block.Id, blocks[i].element])),
-        element: h('div', { className: 'page' }, top(screen.Title), notice(), blocks.map(b => b.element), instead),
+        element,
         refresh,
         update: () => blocks.forEach(b => b.update?.())
     };
@@ -423,8 +435,15 @@ function playButtons(item, target) {
     const { work, songs } = target;
     return [
         appButton('Play', 'play', t('Play'), () => { playWork(work, isPlaying(work.id) ? undefined : 0); go('#/player'); }),
-        songs?.length > 1 && appButton('Shuffle', 'shuffle', t('Shuffle'), () => { playWork(musicWork(item, shuffled(songs), work.image), 0); go('#/player'); })
+        songs?.length > 1 && appButton('Shuffle', 'shuffle', t('Shuffle'), () => { playWork(musicWork(item, shuffled(songs), work.image), 0); go('#/player'); }),
+        queueButton(work)
     ];
+}
+
+// queueButton
+// Puts a book or an album after the one that plays. Nothing plays before it when there is none, or when this is it.
+function queueButton(work) {
+    return isPlaying() && !isPlaying(work.id) && has('Queue') && appButton('Queue', 'queue', t('AddToQueue'), () => queueWork(work));
 }
 
 // downloadButtons
@@ -572,6 +591,7 @@ function bookView(id) {
         const place = placeOf(work.id, work.place);
         const own = isPlaying(work.id);
         const at = placeIn(work);
+        const marks = bookmarksOf(work.id);
         const whole = work.ticks / TICKS;
         const item = { ...work.item, UserData: { ...work.item.UserData, Played: !own && !!place?.Finished, PlayedPercentage: at / whole * 100 } };
         const listen = to => {
@@ -586,8 +606,10 @@ function bookView(id) {
                 stackWhenTight(h('div', { className: 'actions' },
                     at > 0 ? filled(play, at / whole) : play,
                     at > 0 && appButton('StartOver', 'replay', t('StartOver'), () => listen(0)),
+                    queueButton(work),
                     downloadButtons({ ...work.item, Id: work.id }, { work }),
                     marksOf(item, setFavorite, setPlayed))), work.overview),
+            marks.length > 0 && h('section', { className: 'block' }, h('div', { className: 'head' }, h('h2', {}, t('Bookmarks'))), bookmarkList(marks, false, update, mark => listen(mark.Position / TICKS))),
             h('section', { className: 'block' }, h('div', { className: 'head' }, h('h2', {}, t('Chapters'))), chapterList(work, listen, at || null))]);
     }
     async function refresh() {
@@ -841,6 +863,7 @@ async function readLayout() {
         useLayout(next);
         syncPlaces();
         syncMarks();
+        syncBookmarks().catch(() => undefined);
         readRights().then(() => { drawAvatars(); shown?.update?.(); }).catch(() => undefined);
     } catch (error) {
         if (!session) return;
@@ -907,12 +930,12 @@ addEventListener('popstate', event => { swiped = !!event.hasUAVisualTransition; 
 addEventListener('online', () => session && !PREVIEW && readLayout());
 // What was played away from the server is sent as soon as it answers again.
 setInterval(() => {
-    if (session && !PREVIEW && navigator.onLine && (isOffline() || hasPlaces() || hasMarks())) readLayout();
+    if (session && !PREVIEW && navigator.onLine && (isOffline() || hasPlaces() || hasMarks() || hasBookmarks())) readLayout();
 }, CATCH_UP);
 addEventListener('pagehide', () => {
     if (!session) return;
-    save();
-    saveFilm();
+    leave(true);
+    leaveFilm(true);
 });
 bus.addEventListener('signedOut', () => {
     pause();
@@ -930,8 +953,8 @@ bus.addEventListener('played', () => {
 document.addEventListener('visibilitychange', () => {
     if (!session || PREVIEW) return;
     if (document.hidden) {
-        save();
-        saveFilm();
+        leave(false);
+        leaveFilm(false);
         return;
     }
     // Something may have been played in Jellyfin since.
@@ -944,6 +967,7 @@ document.addEventListener('visibilitychange', () => {
     readLayout();
 });
 
+speak(document.documentElement.lang);
 history.scrollRestoration = 'manual';
 if (!PREVIEW) navigator.serviceWorker?.register('sw.js', { scope: './' }).catch(() => undefined);
 applyStyle(null, APP.color, textOn);

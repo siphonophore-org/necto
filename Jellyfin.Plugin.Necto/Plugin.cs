@@ -38,7 +38,6 @@ public sealed class Plugin : PluginBase<Plugin, PluginConfiguration>
         "ddns",
         "wireguard",
         "scripts",
-        "pages",
         "apps",
         "storage",
         "settings",
@@ -53,6 +52,8 @@ public sealed class Plugin : PluginBase<Plugin, PluginConfiguration>
     public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
         : base(applicationPaths, xmlSerializer)
     {
+        // The settings file loses what this version has no name for the next time it is saved.
+        Services.Apps.CustomPagesCopy.Keep(ConfigurationFilePath, applicationPaths?.DataPath);
     }
 
     /// <inheritdoc />
@@ -87,7 +88,6 @@ public sealed class Plugin : PluginBase<Plugin, PluginConfiguration>
         incoming.WireGuard = WireGuardValidator.Saving(incoming.WireGuard, stored?.WireGuard ?? new());
         incoming.Scripts = ScriptSettingsSaving.Saving(incoming.Scripts, stored?.Scripts ?? new(), ApplicationPaths);
         Services.Storage.AlertOrder.Normalize(incoming.Storage ??= new Configuration.Storage.StorageConfiguration());
-        Services.CustomPages.CustomPagesSaving.Apply(incoming, stored, ApplicationPaths);
 
         RequestSettingsNormalizer.Normalize(incoming, stored ?? new PluginConfiguration(), RequestSecrets.Current);
 
@@ -173,12 +173,12 @@ public sealed class Plugin : PluginBase<Plugin, PluginConfiguration>
         {
             "necto_wireguard_sections.js", "necto_wireguard_common.js",
             "necto_scripts_sections.js", "necto_scripts_common.js",
-            "necto_storage_sections.js", "necto_pages_sections.js",
+            "necto_storage_sections.js",
             "necto_notifications_sections.js", "necto_invites_sections.js", "necto_groups_templates.js",
-            "necto_invite_signup.js", "necto_invites_member.js", "necto_security_page.js", "necto_pages_loader.js",
+            "necto_invite_signup.js", "necto_invites_member.js", "necto_security_page.js",
             "necto_netfields.js", "necto_ddns_sections.js", "necto_proxy_sections.js",
             "necto_requests_sections.js", "necto_security_sections.js", "necto_menulinks_sections.js",
-            "necto_apps_model.js", "necto_apps_style.js", "necto_apps_sections.js", "necto_app_icons.js", "necto_app_style.js", "necto_app_server.js", "necto_app_symbols.json"
+            "necto_apps_model.js", "necto_apps_services.js", "necto_apps_live.js", "necto_apps_style.js", "necto_apps_sections.js", "necto_app_icons.js", "necto_app_style.js", "necto_app_server.js", "necto_app_symbols.json"
         })
         {
             yield return new PluginPageInfo { Name = name, EmbeddedResourcePath = $"{ns}.Web.{name}" };

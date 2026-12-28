@@ -16,6 +16,10 @@ public sealed class PlaceStore
     /// <summary>The most books a listener's file holds. The ones not played for longest go first.</summary>
     internal const int MostPlaces = 5000;
 
+    /// <summary>The most bookmarks a listener's file holds. The oldest go first.</summary>
+    internal const int MostBookmarks = 1000;
+
+    private const int LongestNote = 500;
     private const double SlowestSpeed = 0.5;
     private const double FastestSpeed = 3;
 
@@ -85,6 +89,52 @@ public sealed class PlaceStore
 
         return kept;
     }
+
+    /// <summary>
+    /// Reads every bookmark of a listener.
+    /// </summary>
+    /// <param name="userId">The listener.</param>
+    /// <returns>The bookmarks, the latest first.</returns>
+    public IReadOnlyList<Bookmark> Bookmarks(Guid userId) => FileOf(userId).Load().Bookmarks.Values.OrderByDescending(b => b.At).ToList();
+
+    /// <summary>
+    /// Saves a bookmark in place of the one with its id.
+    /// </summary>
+    /// <param name="userId">The listener.</param>
+    /// <param name="bookmark">The bookmark.</param>
+    /// <param name="length">The book's length, which the bookmark is kept inside.</param>
+    /// <returns>The bookmark that is kept.</returns>
+    public Bookmark Save(Guid userId, Bookmark bookmark, long length)
+    {
+        ArgumentNullException.ThrowIfNull(bookmark);
+        var now = _time.GetUtcNow().UtcDateTime;
+        var at = UtcTime.AsUtc(bookmark.At);
+        var note = (bookmark.Note ?? string.Empty).Trim();
+        var kept = bookmark with
+        {
+            At = at > now ? now : at,
+            Position = Math.Clamp(bookmark.Position, 0, Math.Max(length, 0)),
+            Note = note.Length > LongestNote ? note[..LongestNote] : note
+        };
+        FileOf(userId).UpdateIf(file =>
+        {
+            file.Bookmarks[kept.Id] = kept;
+            foreach (var old in file.Bookmarks.OrderByDescending(b => b.Value.At).Skip(MostBookmarks).Select(b => b.Key).ToList())
+            {
+                file.Bookmarks.Remove(old);
+            }
+
+            return true;
+        });
+        return kept;
+    }
+
+    /// <summary>
+    /// Deletes a bookmark. One that is already gone is left at that.
+    /// </summary>
+    /// <param name="userId">The listener.</param>
+    /// <param name="id">The bookmark.</param>
+    public void DeleteBookmark(Guid userId, Guid id) => FileOf(userId).UpdateIf(file => file.Bookmarks.Remove(id));
 
     private JsonFileStore<PlaceFile> FileOf(Guid userId)
         => _files.GetOrAdd(userId, id => new JsonFileStore<PlaceFile>(Path.Combine(_folder, id.ToString("N") + ".json"), _logger));

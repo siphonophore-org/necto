@@ -54,5 +54,41 @@ public enum BlockType
     Progress,
 
     /// <summary>The episodes that air next.</summary>
-    Upcoming
+    Upcoming,
+
+    /// <summary>What a call answers with, row by row, read again as it changes.</summary>
+    Rows,
+
+    /// <summary>A form that runs a call.</summary>
+    Form,
+
+    /// <summary>A light for each service, green while it answers.</summary>
+    Lights,
+
+    /// <summary>Single values out of what calls answer with.</summary>
+    Values,
+
+    /// <summary>A chart of what a call answers with.</summary>
+    Chart,
+
+    /// <summary>A row of buttons.</summary>
+    Actions,
+
+    /// <summary>Who is using Jellyfin, with controls for an administrator.</summary>
+    Sessions,
+
+    /// <summary>The state of the server and how much is in its libraries.</summary>
+    Server,
+
+    /// <summary>The scheduled tasks, with a button to run each.</summary>
+    Tasks,
+
+    /// <summary>What happened on the server lately.</summary>
+    Activity,
+
+    /// <summary>The places the listener marked in their books.</summary>
+    Bookmarks,
+
+    /// <summary>The time and the day, or the days until a date.</summary>
+    Clock
 }

@@ -51,7 +51,7 @@ A version number belongs in docs only when the reader needs it to act, such as t
 
 * Write a label exactly as the page shows it, in bold. **Update every (minutes)**.
 * Write a path through the UI with `>` between the steps, in bold. **Dashboard > Plugins > Necto > Settings**.
-* Write a tool as its sidebar name, in bold. **Proxy**, **DDNS**, **Pages**, **Settings**.
+* Write a tool as its sidebar name, in bold. **Proxy**, **DDNS**, **Settings**.
 * Quote activity log names and on-screen messages in double quotes. "Route saved."
 * Write routes, files, settings keys, and values in code. `GET /Necto/Translations`.
 
@@ -70,7 +70,7 @@ Keep the nav in this order.
 3. **Tools**. One page per tool, in sidebar order.
 4. **Reference**. Groups and permissions, and the API.
 
-Name page files in PascalCase with no spaces, such as `CustomPages.md`.
+Name page files in PascalCase with no spaces, such as `MenuLinks.md`.
 
 ### Page Templates
 

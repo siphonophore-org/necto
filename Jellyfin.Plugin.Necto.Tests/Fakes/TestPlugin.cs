@@ -66,10 +66,6 @@ public static class TestPlugin
             scripts.Enabled = true;
         }
 
-        if (config.CustomPages is { } pages)
-        {
-            pages.Enabled = true;
-        }
 
         if (config.Storage is { } storage)
         {

@@ -110,8 +110,6 @@ validate_resources() {
         "$PROJECT_DIR/Web/necto_wireguard.js"
         "$PROJECT_DIR/Web/necto_scripts.html"
         "$PROJECT_DIR/Web/necto_scripts.js"
-        "$PROJECT_DIR/Web/necto_pages.html"
-        "$PROJECT_DIR/Web/necto_pages.js"
         "$PROJECT_DIR/Web/necto_apps.html"
         "$PROJECT_DIR/Web/necto_apps.js"
         "$PROJECT_DIR/Web/necto_app_page.html"

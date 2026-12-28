@@ -11,7 +11,7 @@ globalThis.clearTimeout = function () {};
 globalThis.setInterval = function () { return 1; };
 globalThis.clearInterval = function () {};
 
-var TOOLS = ['Groups', 'Notifications', 'Requests', 'Issues', 'Invites', 'Security', 'Proxy', 'DDNS', 'VPN', 'Scripts', 'Pages', 'Storage'];
+var TOOLS = ['Groups', 'Notifications', 'Requests', 'Issues', 'Invites', 'Security', 'Proxy', 'DDNS', 'VPN', 'Scripts', 'Storage'];
 var FAMILY = '11111111-2222-3333-4444-555555555555';
 
 // openTool
@@ -222,7 +222,7 @@ test('each tool with a switch has Enable and its name as its first checkbox, a l
     var config = allToolsOn();
     config.Storage.Enabled = false;
     var opened = await openTool('settings', { config: config, answers: { 'GET Ddns/Settings': { Enabled: true }, 'GET Proxy/Defaults': {}, 'GET Proxy/Settings': { Enabled: true } } });
-    var labels = { requests: 'Enable requests', issues: 'Enable issues', invites: 'Enable invites', proxy: 'Enable proxy', ddns: 'Enable DDNS', wireguard: 'Enable VPN', scripts: 'Enable scripts', pages: 'Enable pages', storage: 'Enable storage' };
+    var labels = { requests: 'Enable requests', issues: 'Enable issues', invites: 'Enable invites', proxy: 'Enable proxy', ddns: 'Enable DDNS', wireguard: 'Enable VPN', scripts: 'Enable scripts', storage: 'Enable storage' };
     Object.keys(labels).forEach(function (key) {
         var section = opened.section(key);
         var box = section.querySelector('input[type="checkbox"]');

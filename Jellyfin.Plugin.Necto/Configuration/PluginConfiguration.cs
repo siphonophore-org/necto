@@ -39,9 +39,6 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets the Storage settings.</summary>
     public Storage.StorageConfiguration Storage { get; set; } = new();
 
-    /// <summary>Gets or sets the Pages settings: pages, images, and stores.</summary>
-    public CustomPages.CustomPagesSettings CustomPages { get; set; } = new();
-
     /// <summary>Gets or sets the Apps settings. The apps themselves are kept in the data folder.</summary>
     public Apps.AppsSettings Apps { get; set; } = new();
 

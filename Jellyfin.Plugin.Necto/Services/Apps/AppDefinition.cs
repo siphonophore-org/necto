@@ -44,6 +44,12 @@ public sealed record AppDefinition
     /// <summary>Gets how it looks when it has a style of its own.</summary>
     public AppStyle Style { get; init; } = new();
 
+    /// <summary>Gets the programs it calls through the server.</summary>
+    public IReadOnlyList<AppService> Services { get; init; } = [];
+
+    /// <summary>Gets what its players offer.</summary>
+    public AppPlayer Player { get; init; } = new();
+
     /// <summary>Gets when it was last saved.</summary>
     public DateTime Updated { get; init; }
 }

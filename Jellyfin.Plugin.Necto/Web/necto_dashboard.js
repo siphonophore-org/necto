@@ -57,7 +57,7 @@ var MAP_LAYERS = [
 // Notifications carry the event's key, such as Necto.proxy.banned, so the tool names are matched in any case.
 var TYPE_TOOLS = [
     ['necto.proxy', 'proxy'], ['necto.ddns', 'ddns'], ['necto.scripts', 'scripts'], ['necto.storage', 'storage'],
-    ['necto.pages', 'pages'], ['necto.invite', 'invites'], ['necto.security', 'security'], ['necto.notifications', 'notifications'],
+    ['necto.invite', 'invites'], ['necto.security', 'security'], ['necto.notifications', 'notifications'],
     ['necto.wireguard', 'wireguard'], ['necto.requests', 'requests'], ['necto.issues', 'issues'],
     ['requests.issue', 'issues'], ['requests', 'requests'], ['wireguard', 'wireguard'], ['storage', 'storage'],
     ['scripts', 'scripts'], ['necto.', 'groups']
@@ -559,29 +559,6 @@ export function dayBars(labels, good, bad, label) {
     return bars;
 }
 
-// pagesCard
-// Sums up the custom pages: the published ones as the number, beside the unpublished ones.
-//
-// Inputs
-// t [object]: The strings.
-// config [object]: The plugin configuration.
-//
-// Output
-// [object]: The status card's options, with tool for the tool it opens.
-export function pagesCard(t, config) {
-    var card = toolCard('pages');
-    var pages = (config && config.CustomPages && config.CustomPages.Pages) || [];
-    var on = pages.filter(function (p) { return p.Enabled !== false; }).length;
-    card.value = on;
-    card.valueLabel = t.tr('PagesLabelPublished').toLowerCase();
-    withBar(card, t, [
-        { label: t.tr('PagesLabelPublished'), value: on, color: 'green' },
-        { label: t.tr('PagesStatusUnpublished'), value: pages.length - on, color: 'gray' }
-    ], 'DashboardEmptyPages');
-    if (on > 0) return setState(card, t, 'active');
-    return setState(card, t, pages.length ? 'off' : 'idle');
-}
-
 // appsCard
 // Sums up the apps: how many there are, and the screens and blocks they are built from.
 //
@@ -760,7 +737,6 @@ function buildCard(key, t, shared, config, answer, map, now) {
         case 'ddns': return ddnsCard(t, answer);
         case 'wireguard': return wireGuardCard(t, map);
         case 'scripts': return scriptsCard(t, answer);
-        case 'pages': return pagesCard(t, config);
         case 'apps': return appsCard(t, answer);
         case 'storage': return storageCard(t, answer);
         default: return notificationsCard(t, answer);

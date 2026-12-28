@@ -8,13 +8,16 @@ import { readFileSync } from 'node:fs';
 const read = file => readFileSync(new URL('../../Jellyfin.Plugin.Necto/Web/' + file, import.meta.url), 'utf8');
 const address = script => 'data:text/javascript;base64,' + Buffer.from(script).toString('base64');
 // A script made from its text cannot import by a path, so the one the model takes from is put in its place.
-const load = file => import(address(read(file).replace('./configurationpage?name=necto_app_style.js', () => address(read('necto_app_style.js')))));
+const load = file => import(address(['necto_app_style.js', 'necto_apps_services.js'].reduce((script, other) => script.replace('./configurationpage?name=' + other, () => address(read(other))), read(file))));
 const { BLOCK_TYPES, ITEM_TYPES, MOST_SCREENS, SLUG, TEMPLATES, buttonsOf, copyComponent, headingOf, newApp, newBlock, newComponent, newId, newPiece, readShared, shareApp, slugFrom } = await load('necto_apps_model.js');
+const { copyApp, readServiceFile } = await load('necto_apps_model.js');
+const { guessRow, listsOf, newCall, newService, pathsOf, readServiceText, serviceText } = await load('necto_apps_services.js');
 const { SYMBOLS } = await load('necto_app_icons.js');
 
 const tr = key => key;
 const libraries = [{ Name: 'Films', ItemId: 'f1' }, { Name: 'Kids', ItemId: 'k1' }];
-const guid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+// The server writes an id without dashes, and the builder finds what it saved by it.
+const guid = /^[0-9a-f]{32}$/;
 const copy = value => JSON.parse(JSON.stringify(value));
 
 test('every template is an app the server keeps, with symbols that exist', () => {
@@ -167,4 +170,95 @@ test('a new block says what it shows, and one an administrator filters does not'
     assert.equal(screens[1].Blocks[0].Title, 'HeaderContinueListening');
     // Downloads are alone on their screen, which already names them.
     assert.equal(screens.at(-1).Blocks[0].Title, '');
+});
+
+const fileOf = name => JSON.parse(readFileSync(new URL('../../docs/services/' + name + '.json', import.meta.url), 'utf8'));
+const loads = () => readShared(fileOf('transmission'), [], []).app;
+
+test('every service file in the docs gives services, and blocks that run only their calls', () => {
+    for (const name of ['transmission', 'sonarr', 'radarr', 'seerr']) {
+        const { services: [service], blocks } = readServiceFile(fileOf(name));
+        const ids = service.Calls.map(call => call.Id);
+        assert.deepEqual([service.Url, service.Secret, new Set(ids).size], ['', '', ids.length]);
+        for (const { Body } of service.Calls) if (Body) JSON.parse(Body);
+        assert.ok(blocks.length > 1, name);
+        for (const block of blocks) {
+            assert.deepEqual(Object.keys(block).sort(), Object.keys(newBlock(block.Type)).sort());
+            for (const id of [block.CallId, ...block.Tiles.map(tile => tile.CallId), ...block.Actions.map(action => action.CallId)].filter(Boolean)) assert.ok(ids.includes(id), name);
+        }
+    }
+    assert.equal(readServiceFile({}), null);
+});
+
+test('a service written by hand keeps its address, its login, and the calls its blocks run', () => {
+    const service = newService('Printer', { Url: 'http://a.b', Username: 'someone', Secret: 'hush', Calls: [newCall('Jobs', { Path: 'jobs' }), newCall('Print', { Method: 'Post', Body: '{"file":"{link}"}' })] });
+    const [jobs, print] = service.Calls.map(call => call.Id);
+    const written = JSON.parse(serviceText(service));
+    assert.deepEqual([written.Calls[1].Body, 'Url' in written, 'Secret' in written], [{ file: '{link}' }, false, false]);
+    written.Calls[0].Name = 'Queue';
+    written.Calls[1].Body.copies = 2;
+    readServiceText(service, JSON.stringify({ ...written, Calls: [written.Calls[1], written.Calls[0], { Name: 'Cancel' }], Url: 'http://elsewhere' }));
+    assert.deepEqual([service.Url, service.Username, service.Secret], ['http://a.b', 'someone', 'hush']);
+    assert.deepEqual(service.Calls.map(call => call.Name), ['Print', 'Queue', 'Cancel']);
+    assert.equal(service.Calls[0].Id, print);
+    assert.deepEqual(JSON.parse(service.Calls[0].Body), { file: '{link}', copies: 2 });
+    assert.equal(new Set(service.Calls.map(call => call.Id)).size, 3);
+    assert.throws(() => readServiceText(service, '{ not json'));
+    assert.equal(service.Calls.length, 3, 'a text that cannot be read changes nothing');
+    readServiceText(service, serviceText(service));
+    assert.equal(service.Calls[0].Id, print);
+    const plain = newService('A', { Calls: [newCall('One'), newCall('Two')] });
+    const [one] = plain.Calls.map(call => call.Id);
+    readServiceText(plain, JSON.stringify({ Name: 'A', Calls: [{ Name: 'First' }, { Name: 'Two' }] }));
+    assert.equal(plain.Calls[0].Id, one, 'a call with a new name keeps its place');
+    assert.ok(jobs);
+});
+
+test('a shared app takes its services with it, without where they are or how to sign in', () => {
+    const app = loads();
+    Object.assign(app.Services[0], { Url: 'http://private.example:9091', Username: 'someone', Secret: 'hush' });
+    app.Player = { Rewind: false, Intros: 'Auto', Next: 'Off', Hidden: ['Sleep'] };
+    const text = JSON.stringify(shareApp(app, libraries, null));
+    for (const secret of ['private.example', 'someone', 'hush', app.Services[0].Id, app.Services[0].Calls[0].Id]) assert.ok(!text.includes(secret), secret);
+    const { app: back } = readShared(JSON.parse(text), [], []);
+    const [form, rows] = back.Screens[0].Blocks;
+    const calls = back.Services[0].Calls;
+    assert.deepEqual([form.Actions[0].CallId, rows.CallId], [calls[2].Id, calls[0].Id]);
+    assert.deepEqual([back.Services[0].Url, back.Services[0].Secret, back.Player], ['', '', app.Player]);
+    const plain = value => JSON.parse(JSON.stringify(value, (key, v) => (/Id$/.test(key) ? undefined : v)));
+    assert.deepEqual(plain(back.Screens), plain(app.Screens));
+    assert.deepEqual(plain(back.Services[0].Calls), plain(app.Services[0].Calls));
+});
+
+test('what does not belong in a live block or a service is dropped', () => {
+    const file = copy(shareApp(newApp('Mine', [], 'Blank', tr), [], null));
+    file.app.Services = [{ Name: 'S', Url: 'http://evil', Secret: 'x', Login: 'constructor', Calls: [{ Name: 'C', Method: 'TRACE', Script: 1, Records: { Use: 'toString', Data: 'no' } }, null] }, 7];
+    file.app.Screens = [{ Title: 'S', Blocks: [{ Type: 'Rows', Call: 0, Width: 'x', Refresh: -5, Row: { Title: 5, Symbol: '../a', Facts: [{ Key: 1 }] }, Actions: [{ Label: 'Go', Call: 99, Does: 'Script', Url: 'javascript:alert(1)', Fields: [{ Kind: 'File' }, { Key: 'k', Kind: 'File' }] }, null] }] }];
+    const { app } = readShared(file, [], []);
+    const [service] = app.Services;
+    assert.deepEqual([service.Url, service.Secret, service.Login, service.Calls[0].Method, service.Calls[0].Records.Use, service.Calls[0].Records.Data], ['', '', 'None', 'Get', 'Read', []]);
+    const [block] = app.Screens[0].Blocks;
+    assert.deepEqual([block.CallId, block.Width, block.Refresh, block.Row.Title, block.Row.Symbol, block.Row.Facts], [service.Calls[0].Id, 'Full', 10, '', '', []]);
+    const [action] = block.Actions;
+    assert.deepEqual([action.CallId, action.Does, action.Url, action.Fields.map(field => field.Kind)], [null, 'Call', '', ['Text']]);
+});
+
+test('a copied app shares no id with the first, and takes no login', () => {
+    const app = loads();
+    app.Services[0].Secret = 'kept';
+    const made = copyApp({ ...app, Updated: 'x' }, 'Loads 2', ['loads']);
+    const ids = value => JSON.stringify(value).match(/[0-9a-f]{32}/g);
+    assert.ok(!ids(made).some(id => ids(app).includes(id)));
+    assert.deepEqual([made.Slug, made.Services[0].Secret, 'Updated' in made], ['loads-2', '', false]);
+    assert.equal(made.Screens[0].Blocks[1].CallId, made.Services[0].Calls[0].Id);
+});
+
+test('a list finds its own look from one row', () => {
+    const row = guessRow({ id: 4, name: 'Glass Harbor', percentDone: 0.4, totalSize: 4e8, status: 'busy', eta: 90, meta: { name: 'inner' }, peersConnected: 3 });
+    assert.deepEqual([row.Title, row.Line, row.Badge, row.Share, row.Most], ['{name}', '{totalSize|bytes} · {eta|duration}', '{status}', '{percentDone}', '']);
+    assert.deepEqual(row.Facts.find(fact => fact.Value === '{peersConnected}'), { Key: 'Peers connected', Value: '{peersConnected}' });
+    assert.equal(guessRow({ title: 'x', progress: 55 }).Most, '100');
+    assert.equal(guessRow({}).Title, '');
+    assert.deepEqual(listsOf({ a: { b: [{ c: 1 }, { c: 2 }] }, tags: ['x'] }), [{ path: 'a.b', count: 2 }]);
+    assert.deepEqual(pathsOf({ a: { b: 1 }, 'x.y': 2, c: [1] }), [{ path: 'a.b', value: 1 }, { path: 'c', value: [1] }]);
 });
