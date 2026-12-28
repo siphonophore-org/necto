@@ -71,16 +71,6 @@ public sealed class AppsControllerTests : IDisposable
     }
 
     [Fact]
-    public void TheEarlierAddressLeadsToTheApp()
-    {
-        var moved = new AppsMovedController { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
-        Assert.Equal("/app/movies/", Assert.IsType<RedirectResult>(moved.Moved("movies", null)).Url);
-        moved.Request.QueryString = new QueryString("?v=1");
-        Assert.Equal("/app/movies/icon.png?v=1", Assert.IsType<RedirectResult>(moved.Moved("movies", "icon.png")).Url);
-        Assert.Contains("unregister", Assert.IsType<ContentResult>(moved.EndWorker()).Content!, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void TheManifestNamesTheApp()
     {
         _store.Save(AppRulesTests.App(), new AppIcons(AppStoreTests.Png()), out _);

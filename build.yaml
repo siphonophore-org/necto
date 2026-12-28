@@ -26,7 +26,7 @@ changelog:
   - "Skip lengths for audiobooks in an app's Settings. Video quality shows only in apps that play films"
   - "Resumable in the Watched filter of every block and full list, for what the viewer started and has not finished, so a Featured banner can offer it"
   changed:
-  - "Apps open at /app instead of /apps. The earlier addresses lead to the new ones, and an installed app may have to be added to the home screen again"
+  - "Apps open at /app instead of /apps. Add an app a phone has installed to the home screen again"
   - "Downloads are kept in a format the device plays. Jellyfin converts what it cannot play"
   - "The place in a downloaded item reaches the server while it plays, and a place kept offline is sent when the server is back"
   - "Jellyfin's device list shows each app by its own name and with Necto's version. The app icon has a white symbol, which an app takes when it is saved again"

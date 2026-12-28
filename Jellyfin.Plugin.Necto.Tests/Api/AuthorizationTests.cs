@@ -19,13 +19,10 @@ public class AuthorizationTests
     private static readonly Type[] Controllers = typeof(Plugin).Assembly.GetTypes().Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract).ToArray();
 
     // The controller that serves custom pages to their visitors, which decides access per route.
-    private static readonly Type[] UserPageControllers = { typeof(CustomPagesController), typeof(Jellyfin.Plugin.Necto.Api.Requests.RequestsController), typeof(Jellyfin.Plugin.Necto.Api.Security.SecurityController), typeof(Jellyfin.Plugin.Necto.Api.Notifications.PushController), typeof(Jellyfin.Plugin.Necto.Api.Invites.MemberInvitesController), typeof(Jellyfin.Plugin.Necto.Api.Apps.AppsController), typeof(Jellyfin.Plugin.Necto.Api.Apps.AppsMovedController), typeof(Jellyfin.Plugin.Necto.Api.Apps.BooksController) };
+    private static readonly Type[] UserPageControllers = { typeof(CustomPagesController), typeof(Jellyfin.Plugin.Necto.Api.Requests.RequestsController), typeof(Jellyfin.Plugin.Necto.Api.Security.SecurityController), typeof(Jellyfin.Plugin.Necto.Api.Notifications.PushController), typeof(Jellyfin.Plugin.Necto.Api.Invites.MemberInvitesController), typeof(Jellyfin.Plugin.Necto.Api.Apps.AppsController), typeof(Jellyfin.Plugin.Necto.Api.Apps.BooksController) };
 
     // An app's page, scripts, and icons, which carry only its name, color, and icon. Its screens need a sign-in.
     private static readonly string[] AppFiles = { "Page", "Asset", "Manifest", "Worker", "Icon", "AppleIcon", "MaskableIcon" };
-
-    // What an earlier address answers, which only leads to the same file under the app's own address.
-    private static readonly string[] MovedFiles = { "Moved", "EndWorker" };
 
     // The controllers behind the request, issue, and security pages, which signed in users who are not administrators call.
     private static readonly Type[] AppPages = { typeof(Jellyfin.Plugin.Necto.Api.Requests.RequestsController), typeof(Jellyfin.Plugin.Necto.Api.Security.SecurityController) };
@@ -71,8 +68,7 @@ public class AuthorizationTests
         {
             typeof(NectoController).GetMethod(nameof(NectoController.Translations)),
             typeof(Jellyfin.Plugin.Necto.Api.Notifications.NotificationsController).GetMethod(nameof(Jellyfin.Plugin.Necto.Api.Notifications.NotificationsController.Worker))
-        }.Concat(PublicInviteRoutes()).Concat(OpenPageRoutes.Select(n => typeof(CustomPagesController).GetMethod(n))).Concat(AppFiles.Select(n => typeof(Jellyfin.Plugin.Necto.Api.Apps.AppsController).GetMethod(n)))
-            .Concat(MovedFiles.Select(n => typeof(Jellyfin.Plugin.Necto.Api.Apps.AppsMovedController).GetMethod(n))).ToList();
+        }.Concat(PublicInviteRoutes()).Concat(OpenPageRoutes.Select(n => typeof(CustomPagesController).GetMethod(n))).Concat(AppFiles.Select(n => typeof(Jellyfin.Plugin.Necto.Api.Apps.AppsController).GetMethod(n))).ToList();
 
         Assert.Equal(expected.Select(m => m!.DeclaringType!.Name + "." + m.Name).OrderBy(n => n, StringComparer.Ordinal), open.Select(m => m.DeclaringType!.Name + "." + m.Name).OrderBy(n => n, StringComparer.Ordinal));
         Assert.All(Controllers, c => Assert.Null(c.GetCustomAttribute<AllowAnonymousAttribute>()));

@@ -4,7 +4,7 @@
 
 ## What It Does
 
-* Serves each app at `/app/{address}/`, for the groups that give it. An address that starts with `/apps/` leads to the same app.
+* Serves each app at `/app/{address}/`, for the groups that give it.
 * Shows items from your libraries in grids and rows, narrowed by type, genre, year, rating, and more.
 * Plays films, episodes, music, and audiobooks inside the app, and downloads them to the phone.
 * Draws each app in a style of its own, from its colors and fonts to its corners and tab bar.
