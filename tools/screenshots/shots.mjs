@@ -33,7 +33,7 @@ async function main(p, file, max) { await element(p, await $(p, '.stolon-tool-sh
 // A user page's content.
 async function userPage(p, file, max = 1400) {
   const width = await p.evaluate(() => document.documentElement.clientWidth);
-  const height = await p.evaluate(() => document.documentElement.scrollHeight);
+  const height = await p.evaluate(() => Math.max(document.documentElement.scrollHeight, document.getElementById('view')?.scrollHeight || 0));
   mkdirSync(dirname(OUT + file), { recursive: true });
   await p.screenshot({ path: OUT + file, fullPage: true, clip: { x: 0, y: 0, width, height: Math.min(height, max) } });
 }

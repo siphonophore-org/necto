@@ -27,3 +27,6 @@ changelog:
   fixed:
   - "Jump back in had no icon in the menu that adds a block, which pushed its name aside. It has one"
   - "The cover in a Featured banner showed the black bars in its file. Every picture in an app is drawn by the same code, so all of them fill their frame"
+  - "The preview showed Nothing here yet for a block with nothing in it. It leaves the block out, as the app does"
+  - "The lock screen showed the black bars in a cover's file. It gets a copy without them"
+  - "The tab bar and the mini player could come loose on an iPhone and stop in the middle of the screen. The page behind them no longer scrolls, only its content does"

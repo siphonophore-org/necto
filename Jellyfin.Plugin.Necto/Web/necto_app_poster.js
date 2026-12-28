@@ -4,7 +4,7 @@
 
 import { ROOT, appear, h, icon, progressBar, shown, t } from './core.js?v={{VERSION}}';
 import { coverOf } from './downloads.js?v={{VERSION}}';
-import { fade, fillFrame } from './fade.js?v={{VERSION}}';
+import { barsIn, fade, fillFrame } from './fade.js?v={{VERSION}}';
 import { imageOf, progressOf } from './query.js?v={{VERSION}}';
 
 // The pictures that were on screen before, which show at once the next time.
@@ -75,4 +75,35 @@ export function logoOf(item, title) {
     return item.ImageTags?.Logo && h('img', {
         className: 'logo', src: ROOT + 'Items/' + item.Id + '/Images/Logo?maxWidth=800&quality=90&tag=' + encodeURIComponent(item.ImageTags.Logo), alt: title, onerror: event => event.target.replaceWith(title)
     });
+}
+
+// The lock screen's covers, by the address each was made from.
+const artworks = new Map();
+
+// artworkOf
+// Makes a cover for the lock screen, which draws a file as it is. One with black bars in its file is copied without them.
+//
+// Inputs
+// source [string]: The cover's address.
+//
+// Output
+// [Promise<string>]: The address to give to the phone.
+export function artworkOf(source) {
+    if (!artworks.has(source)) {
+        artworks.set(source, new Promise(resolve => {
+            h('img', { onload: ({ target }) => resolve(withoutBars(target) || source), onerror: () => { artworks.delete(source); resolve(source); }, src: source });
+        }));
+    }
+    return artworks.get(source);
+}
+
+// withoutBars
+// Copies a picture without the black bars in its file, or answers null when it has none.
+function withoutBars(image) {
+    const { top, bottom } = barsIn(image);
+    if (!top) return null;
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const canvas = h('canvas', { width, height: Math.round(height * (1 - top - bottom)) });
+    canvas.getContext('2d').drawImage(image, 0, height * top, width, canvas.height, 0, 0, width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.92);
 }

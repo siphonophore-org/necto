@@ -183,7 +183,8 @@ export function drawRequests(block) {
             const me = await server.own('Requests/Me');
             const may = me.RequestsEnabled && me.CanRequest;
             element.hidden = !may && !PREVIEW;
-            made.state = may ? 'shown' : 'empty';
+            // The preview says why there is nothing to request.
+            made.state = may || PREVIEW ? 'shown' : 'empty';
             if (!may) {
                 problem.replaceChildren(blank('nothing', t('RequestsOff')));
                 return;
@@ -198,7 +199,7 @@ export function drawRequests(block) {
             if (!session) return;
             // The account is not let in to requests at all.
             if (error instanceof HttpError && (error.status === 403 || error.status === 404)) {
-                made.state = 'empty';
+                made.state = PREVIEW ? 'shown' : 'empty';
                 element.hidden = !PREVIEW;
                 problem.replaceChildren(blank('nothing', t('RequestsOff')));
                 return;

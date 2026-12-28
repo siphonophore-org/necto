@@ -301,6 +301,7 @@ The plugin runs in Jellyfin's process. Its threads, memory, disk, and database a
 * Keep a download by copying its bytes with `arrayBuffer()` first. Safari stores a `blob.slice()` in IndexedDB with the wrong bytes, so the file never plays.
 * Ask Jellyfin for a whole converted file with a transcoding profile of `Protocol: 'http'` and `Context: 'Streaming'`. `Static` returns no address.
 * Pin a sheet's heading with a negative `top` as large as the sheet's padding. A sticky element stops at the padding, so rows show above it otherwise.
+* An app's page never scrolls, only `#view` does. Place a bar in the page with `position: absolute`, never fixed over something that scrolls, or an iPhone can leave it mid-screen.
 * Test downloads and playing in a phone's Safari too, with the server stopped. Chromium keeps files Safari does not.
 * Read a cover's shape from its file with `CoverShapes`. Jellyfin keeps the size of the first cover after it is replaced.
 

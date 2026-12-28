@@ -2,7 +2,7 @@
 // Plays inside the app: books and music with their own player and the lock screen, and films with one set of controls on every device.
 
 import { HttpError, IS_IOS, ROOT, choices, clock, go, goBack, h, icon, iconButton, isStill, length, menuSheet, pop, progressBar, readJson, server, session, settings, sheet, shown, t, tell, toast } from './core.js?v={{VERSION}}';
-import { frame } from './poster.js?v={{VERSION}}';
+import { artworkOf, frame } from './poster.js?v={{VERSION}}';
 import { appButton } from './buttons.js?v={{VERSION}}';
 import { coverOf, dropMark, fileOf, keepMark, openFiles, saved, withMark } from './downloads.js?v={{VERSION}}';
 import { TICKS, chapterAt, deviceProfile, laterPlace, markOf, partAt, startOf, trackNames } from './media.js?v={{VERSION}}';
@@ -312,18 +312,27 @@ function sleep() {
 const coverSource = work => coverOf(work.id) || (work.image && ROOT + work.image);
 const lineOf = () => (isBook() ? now.work.title : now.work.parts[now.part].line || now.work.title);
 
+let artwork = {};
+
+// announce
+// Gives the lock screen what plays and its cover, which follows once it is ready.
+function announce(details, source) {
+    const show = () => { navigator.mediaSession.metadata = new MediaMetadata({ ...details, artwork: artwork.address ? [{ src: artwork.address }] : [] }); };
+    if (artwork.source !== source) {
+        artwork = { source };
+        const mine = artwork;
+        if (source) artworkOf(source).then(address => { mine.address = address; if (artwork === mine) mine.show(); });
+    }
+    artwork.show = show;
+    show();
+}
+
 // describe
 // Names what plays on the lock screen, with its own chapter or song as the length to seek in.
 function describe() {
     if (!('mediaSession' in navigator)) return;
     const { work } = now;
-    const cover = coverSource(work);
-    navigator.mediaSession.metadata = new MediaMetadata({
-        title: work.chapters[now.chapter].name,
-        artist: isBook() ? work.line || work.title : now.work.parts[now.part].line,
-        album: work.title,
-        artwork: cover ? [{ src: cover, sizes: '600x600' }] : []
-    });
+    announce({ title: work.chapters[now.chapter].name, artist: isBook() ? work.line || work.title : now.work.parts[now.part].line, album: work.title }, coverSource(work));
     describePosition();
 }
 
@@ -725,7 +734,7 @@ function startFilm(info, at) {
             seekbackward: detail => seekFilm(filmAt() - (detail.seekOffset || STEP)), seekforward: detail => seekFilm(filmAt() + (detail.seekOffset || STEP)), seekto: detail => seekFilm(detail.seekTime),
             previoustrack: null, nexttrack: null, play: () => video.play(), pause: () => video.pause()
         });
-        navigator.mediaSession.metadata = new MediaMetadata({ title: item.Name, artist: item.SeriesName || '', artwork: image ? [{ src: image }] : [] });
+        announce({ title: item.Name, artist: item.SeriesName || '' }, image);
     }
 }
 
@@ -786,6 +795,7 @@ export function stopFilm() {
     video.replaceChildren();
     video.removeAttribute('src');
     video.load();
+    artwork = {};
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
 }
 

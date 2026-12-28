@@ -77,6 +77,8 @@ A **Destructive** button is red, and asks before it does anything. Deleting a do
 
 ## Blocks
 
+A block with nothing to show is left out of its screen, heading included, in the app and in the preview. The screen says it is empty only when none of its blocks have anything.
+
 | Block | Shows |
 | :--- | :--- |
 | **Featured banner** | One item at a time over its artwork, with **Play** |

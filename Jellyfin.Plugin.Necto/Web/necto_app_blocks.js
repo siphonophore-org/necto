@@ -34,8 +34,13 @@ export function drawBlock(block) {
     const made = draw ? draw(block) : { element: h('section', { hidden: true }), refresh: async () => undefined };
     if (!key) return made;
     // An edit draws the whole screen again, so the blocks it left alone are used again and not read again.
-    made.ready = null;
-    const once = { element: made.element, refresh: () => made.ready ??= made.refresh(), update: made.update };
+    let ready = null;
+    const once = {
+        element: made.element, update: made.update,
+        get state() { return made.state; },
+        get error() { return made.error; },
+        refresh: () => (ready && made.state !== 'failed' ? ready : ready = made.refresh())
+    };
     if (drawn.size >= MOST_DRAWN) drawn.delete(drawn.keys().next().value);
     drawn.set(key, once);
     return once;
@@ -96,9 +101,8 @@ function drawItems(block) {
             if (!read) appear(items);
             read = true;
             items.hidden = !found.length;
-            problem.hidden = !!found.length;
-            problem.replaceChildren(...found.length ? [] : [blank('empty', t('EmptyScreen'), t('NothingMatches'))]);
-            element.hidden = !found.length && !PREVIEW;
+            problem.hidden = true;
+            element.hidden = !found.length;
             made.state = found.length ? 'shown' : 'empty';
         } catch (error) {
             if (!session) return;
@@ -272,10 +276,9 @@ function drawFeatured(block) {
         try {
             const found = await readFeatured(block);
             made.state = found.length ? 'shown' : 'empty';
-            element.hidden = !found.length && !PREVIEW;
+            element.hidden = !found.length;
             element.children[element.children.length - 2].hidden = !found.length;
-            problem.hidden = !!found.length;
-            problem.replaceChildren(...found.length ? [] : [blank('empty', t('EmptyScreen'), t('NothingMatches'))]);
+            problem.hidden = true;
             const now = JSON.stringify(found);
             if (now !== last) {
                 last = now;
@@ -338,9 +341,8 @@ function drawBrowse(block) {
             if (!read) appear(items);
             read = true;
             items.hidden = !found.length;
-            problem.hidden = !!found.length;
-            problem.replaceChildren(...found.length ? [] : [blank('empty', t('EmptyScreen'), t('NothingMatches'))]);
-            element.hidden = !found.length && !PREVIEW;
+            problem.hidden = true;
+            element.hidden = !found.length;
             made.state = found.length ? 'shown' : 'empty';
         } catch (error) {
             if (!session) return;
@@ -387,9 +389,8 @@ function drawFrom(className, heading, read, draw) {
                 if (first) appear(host);
             }
             host.hidden = !some;
-            problem.hidden = some;
-            problem.replaceChildren(...some ? [] : [blank('empty', t('EmptyScreen'), t('NothingMatches'))]);
-            element.hidden = !some && !PREVIEW;
+            problem.hidden = true;
+            element.hidden = !some;
             made.state = some ? 'shown' : 'empty';
         } catch (error) {
             if (!session) return;
@@ -605,7 +606,7 @@ function drawPiece(piece) {
 function drawComponent(block) {
     const component = layout.Components?.find(entry => entry.Id === block.ComponentId);
     const pieces = (component?.Pieces || []).map(drawPiece).filter(piece => piece.element);
-    if (!pieces.length) return { element: h('section', { className: 'block', hidden: !PREVIEW }, PREVIEW && blank('grid', t('ComponentEmpty'))), refresh: async () => undefined, state: 'empty' };
+    if (!pieces.length) return { element: h('section', { className: 'block', hidden: !PREVIEW }, PREVIEW && blank('grid', t('ComponentEmpty'))), refresh: async () => undefined, state: PREVIEW ? 'shown' : 'empty' };
     const pictured = component.Background === 'Picture' && component.ItemId;
     const scene = pictured && h('div', { className: 'backing' });
     const body = h('div', { className: 'component ' + component.Layout.toLowerCase() + ' ' + component.Align.toLowerCase() + ' on-' + (component.Background === 'Picture' && !pictured ? 'panel' : component.Background.toLowerCase()) }, scene, h('div', { className: 'pieces' }, pieces.map(piece => piece.element)));

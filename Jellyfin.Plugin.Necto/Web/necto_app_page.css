@@ -54,16 +54,20 @@
 :root:has(#mini:not([hidden])) { --mini: 4.25rem; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-/* The page never moves past its ends, so the tabs stay where they are. */
-html { min-height: 100%; background: linear-gradient(var(--top), var(--bg) 24rem) no-repeat var(--bg); overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
+/* The page itself never scrolls, only the view inside it. A phone can leave a bar behind that is fixed over a scrolling
+   page, so the bars are placed in the page and have nothing to drift from. */
+html { height: 100%; overflow: hidden; background: var(--bg); overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 body {
+    position: fixed;
+    inset: 0;
     margin: 0;
-    min-height: 100dvh;
-    padding-left: var(--rail);
+    overflow: hidden;
+    overflow: clip;
     color: var(--text);
     font: 1rem/1.4 var(--font);
     -webkit-tap-highlight-color: transparent;
 }
+#view { position: relative; isolation: isolate; height: 100%; padding-left: var(--rail); overflow: hidden auto; overscroll-behavior-y: none; background: linear-gradient(var(--top), var(--bg) 24rem) no-repeat local var(--bg); outline: none; }
 h1, h2, p { margin: 0; }
 h1, h2 { font-family: var(--heading-font); font-weight: var(--heading-weight); }
 h1 { font-size: 1.5rem; overflow-wrap: anywhere; }
@@ -105,7 +109,7 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 
 /* tabs */
 /* The bar along the bottom edge that opens each screen. */
-#tabs { position: fixed; inset: auto 0 0; z-index: 3; display: flex; justify-content: center; background: var(--surface); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#tabs { position: absolute; inset: auto 0 0; z-index: 3; display: flex; justify-content: center; background: var(--surface); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 #tabs a { flex: 1 1 0; max-width: 10rem; min-width: 0; height: 3.5rem; display: grid; place-items: center; align-content: center; gap: 0.125rem; color: var(--quiet); font-size: 0.6875rem; font-weight: 600; }
 #tabs a[aria-current] { color: var(--accent); }
 @media (min-width: 48rem) {
@@ -632,7 +636,7 @@ input[type="range"]::-moz-range-thumb { width: 1.125rem; height: 1.125rem; borde
 
 /* mini */
 /* The bar over the tabs that shows what plays. */
-#mini { position: fixed; inset: auto 0 0 var(--rail); z-index: 2; background: var(--surface); padding: 0 var(--edge) calc(env(safe-area-inset-bottom) + var(--tabs)); }
+#mini { position: absolute; inset: auto 0 0 var(--rail); z-index: 2; background: var(--surface); padding: 0 var(--edge) calc(env(safe-area-inset-bottom) + var(--tabs)); }
 #mini .bar { margin: 0 calc(-1 * var(--edge)); height: 0.25rem; background: rgba(0, 0, 0, 0.6); }
 #mini .bar i { display: block; height: 100%; background: var(--accent); }
 #mini .line { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0; max-width: 90rem; margin: 0 auto; }
@@ -712,6 +716,6 @@ dialog h2 .icon { margin: -0.5rem 0.25rem -0.5rem -0.625rem; }
 .choices svg { color: var(--accent); }
 @media (hover: hover) { .options > button:hover, .choices button:hover { background: var(--line); } }
 
-#toast { position: fixed; z-index: 5; inset: auto 1rem calc(env(safe-area-inset-bottom) + 1rem + var(--tabs) + var(--mini)) calc(1rem + var(--rail)); margin: 0 auto; width: fit-content; max-width: 26rem; padding: 0.75rem 1rem; border-radius: var(--radius); background: #333; color: #fff; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+#toast { position: absolute; z-index: 5; inset: auto 1rem calc(env(safe-area-inset-bottom) + 1rem + var(--tabs) + var(--mini)) calc(1rem + var(--rail)); margin: 0 auto; width: fit-content; max-width: 26rem; padding: 0.75rem 1rem; border-radius: var(--radius); background: #333; color: #fff; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
 #toast.shown { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }

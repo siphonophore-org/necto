@@ -264,9 +264,9 @@ export function hideBars({ top, bottom }, share = 1) {
     return { transform: '', clipPath: 'inset(' + cut(top) + ' 0 ' + cut(bottom) + ')' };
 }
 
-// fillFrame
-// Draws a picture without the black bars in its file.
-export function fillFrame(image, share) {
+// barsIn
+// Measures the black bars in a picture that has loaded.
+export function barsIn(image) {
     let bars = measured.get(image.src);
     if (!bars) {
         bars = { top: 0, bottom: 0 };
@@ -280,5 +280,11 @@ export function fillFrame(image, share) {
         }
         measured.set(image.src, bars);
     }
-    Object.assign(image.style, hideBars(bars, share));
+    return bars;
+}
+
+// fillFrame
+// Draws a picture without the black bars in its file.
+export function fillFrame(image, share) {
+    Object.assign(image.style, hideBars(barsIn(image), share));
 }

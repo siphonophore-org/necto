@@ -40,3 +40,10 @@ test('a button with a look of its own takes it everywhere', () => {
     for (const [, kind] of model.matchAll(/(\w+):/g)) assert.ok(scripts.includes("appButton('" + kind + "'") || ['Favorite', 'Played'].includes(kind), kind);
     assert.doesNotMatch(scripts, /className: 'button[^']*' ?[^}]*\}, (?:icon\('\w+'\), )?(?:h\('span', \{\}, )?t\('(?:Play|Resume|Details|Another|OpenInJellyfin)'\)/);
 });
+
+test('only the view scrolls, so the tab bar and the mini player cannot drift', () => {
+    const css = read('necto_app_page.css');
+    assert.match(css, /\nbody \{\s+position: fixed;\s+inset: 0;/);
+    for (const bar of ['#tabs', '#mini', '#toast']) assert.ok(css.includes('\n' + bar + ' { position: absolute;'), bar + ' is placed in the page');
+    for (const name of ['page', 'items', 'blocks', 'player', 'core']) assert.doesNotMatch(read('necto_app_' + name + '.js'), /\bscrollY\b|(?<![.\w])scrollTo\(/, name + ' scrolls the page, not the view');
+});

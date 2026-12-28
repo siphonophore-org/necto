@@ -114,9 +114,10 @@ function screenView(screen) {
     const instead = h('div', { className: 'problem', hidden: blocks.length > 0 }, !blocks.length && blank('empty', t('EmptyScreen')));
     async function refresh() {
         await Promise.all(blocks.map(b => b.refresh()));
-        if (PREVIEW || !blocks.length) return;
+        if (!blocks.length) return;
         const all = state => blocks.every(b => b.state === state);
         const none = all('empty') || (blocks.length > 1 && all('failed'));
+        // A block with nothing to show is passed over, heading and all.
         blocks.forEach(b => { if (b.state) b.element.hidden = none || b.state === 'empty'; });
         instead.hidden = !none;
         instead.replaceChildren(...none ? [all('empty') ? blank('empty', t('EmptyScreen'), t('EmptyScreenHint')) : failed(blocks[0].error, refresh)] : []);
@@ -168,7 +169,7 @@ function listView(block) {
         turn++;
         [start, total, books, busy] = [0, Infinity, null, false];
         drawTools();
-        scrollTo({ top: 0 });
+        view.scrollTo({ top: 0 });
         more();
     }
 
@@ -248,7 +249,7 @@ function listView(block) {
     new IntersectionObserver(entries => {
         near = entries.at(-1).isIntersecting;
         if (near && !broken) more();
-    }, { rootMargin: '800px' }).observe(end);
+    }, { root: view, rootMargin: '800px' }).observe(end);
     return { element: page, refresh: async () => undefined };
 }
 
@@ -750,7 +751,7 @@ function move() {
 function route() {
     if (!session || !layout?.Screens.length) return;
     document.querySelector('dialog[open]')?.close();
-    if (shown) shown.scroll = scrollY;
+    if (shown) shown.scroll = view.scrollTop;
     if (location.hash !== '#/watch') stopFilm();
     closePlayer();
     const full = { '#/player': isPlaying() && playerView, '#/watch': watching() && watchView }[location.hash];
@@ -759,7 +760,7 @@ function route() {
         shown = { full: true, player: location.hash === '#/player', refresh: async () => undefined };
         tabs.hidden = true;
         view.replaceChildren(full());
-        scrollTo(0, 0);
+        view.scrollTo(0, 0);
         drawMini();
         return;
     }
@@ -775,14 +776,17 @@ function route() {
     }
     shown = entry;
     view.replaceChildren(entry.element);
+    // The bars take their room first, since the place in a view depends on how wide it is.
+    drawTabs(next.screen);
+    drawMini();
     // A new item opens at its top, and a view that was open before returns to where it was.
-    scrollTo(0, entry.scroll);
+    view.scrollTo(0, entry.scroll);
+    // The arrow keys scroll the view. The preview never takes the keyboard from the builder.
+    if (!PREVIEW) view.focus({ preventScroll: true });
     if (fresh || entry.stale) {
         entry.stale = false;
         entry.ready = entry.refresh();
     } else entry.update?.();
-    drawTabs(next.screen);
-    drawMini();
 }
 
 // drawTabs
@@ -797,7 +801,7 @@ function drawTabs(current) {
         onclick: event => {
             if (shown?.screen !== screen) return;
             event.preventDefault();
-            scrollTo({ top: 0, behavior: 'smooth' });
+            view.scrollTo({ top: 0, behavior: 'smooth' });
         }
     }, icon(screen.Symbol || 'grid'), h('span', {}, screen.Title))));
 }
@@ -870,13 +874,13 @@ async function begin() {
     addEventListener('message', async event => {
         if (event.origin !== location.origin || event.source !== window.parent || !event.data?.nectoApp) return;
         const { app, screenId, blockId } = event.data.nectoApp;
-        const before = scrollY;
+        const before = view.scrollTop;
         // An item opened in the preview stays open until another screen is edited.
         const same = opened === screenId;
         opened = screenId;
         if (screenId && !same) history.replaceState(null, '', '#/screen/' + screenId);
         useLayout(app);
-        if (same) scrollTo(0, before);
+        if (same) view.scrollTo(0, before);
         else if (screenId) route();
         // The block just opened comes into view once its items have given it its height.
         if (blockId === followed) return;
@@ -896,6 +900,8 @@ addEventListener('hashchange', () => {
     sessionStorage.removeItem('necto_apps_inside');
     move();
 });
+// A phone moves the page to make room for its keyboard, and does not always move it back.
+document.addEventListener('focusout', () => window.scrollTo(0, 0));
 // A swipe back that the browser animates itself is not animated again.
 addEventListener('popstate', event => { swiped = !!event.hasUAVisualTransition; });
 addEventListener('online', () => session && !PREVIEW && readLayout());
