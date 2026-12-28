@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="{{LANGUAGE}}">
+<head>
+    <meta charset="utf-8">
+    <title>{{NAME}}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#101010">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="{{NAME}}">
+    <link rel="manifest" href="manifest.webmanifest?v={{ICON}}">
+    <link rel="apple-touch-icon" href="icon-apple.png?v={{ICON}}">
+    <link rel="icon" href="icon.png?v={{ICON}}">
+    <link rel="stylesheet" href="page.css?v={{VERSION}}">
+    <!-- The page's imports, named here so the worker keeps them too. -->
+    <link rel="modulepreload" href="server.js?v={{VERSION}}">
+    <link rel="modulepreload" href="core.js?v={{VERSION}}">
+    <link rel="modulepreload" href="downloads.js?v={{VERSION}}">
+    <link rel="modulepreload" href="media.js?v={{VERSION}}">
+    <link rel="modulepreload" href="player.js?v={{VERSION}}">
+    <link rel="modulepreload" href="query.js?v={{VERSION}}">
+    <link rel="modulepreload" href="icons.js?v={{VERSION}}">
+    <link rel="modulepreload" href="style.js?v={{VERSION}}">
+    <link rel="modulepreload" href="fade.js?v={{VERSION}}">
+    <link rel="modulepreload" href="items.js?v={{VERSION}}">
+    <link rel="modulepreload" href="blocks.js?v={{VERSION}}">
+    <link rel="modulepreload" href="requests.js?v={{VERSION}}">
+</head>
+<body data-app="{{ID}}" data-name="{{NAME}}" data-color="{{COLOR}}" data-icon="icon.png?v={{ICON}}">
+    <!-- The strings the script shows, in the reader's language. -->
+    <script type="application/json" id="strings">{{STRINGS}}</script>
+    <main id="view"></main>
+    <!-- What plays, over the tabs. -->
+    <div id="mini" hidden></div>
+    <!-- The app's screens, on every view but the sign-in and the players. -->
+    <nav id="tabs" hidden></nav>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="page.js?v={{VERSION}}"></script>
+</body>
+</html>

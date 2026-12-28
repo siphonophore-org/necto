@@ -46,6 +46,9 @@ public sealed class EffectivePermissions
     /// <summary>Gets or sets the custom pages the user may open.</summary>
     public CustomPagePermissions CustomPages { get; set; } = new();
 
+    /// <summary>Gets or sets the apps the user may open.</summary>
+    public AppPermissions Apps { get; set; } = new();
+
     /// <summary>Gets or sets the events the user receives.</summary>
     public NotificationPermissions Notifications { get; set; } = new();
 
@@ -55,6 +58,13 @@ public sealed class EffectivePermissions
     /// <param name="pageId">The page.</param>
     /// <returns><c>true</c> when an administrator, when any group gives every page, or when any group names it.</returns>
     public bool MayOpenPage(string pageId) => IsAdministrator || CustomPages.AllPages || CustomPages.PageIds.Contains(pageId);
+
+    /// <summary>
+    /// Works out whether the user may open an app.
+    /// </summary>
+    /// <param name="appId">The app.</param>
+    /// <returns><c>true</c> when an administrator, when any group gives every app, or when any group names it.</returns>
+    public bool MayOpenApp(Guid appId) => IsAdministrator || Apps.AllApps || Apps.AppIds.Contains(appId.ToString());
 
     /// <summary>
     /// Works out whether the user gets an event in their browsers.

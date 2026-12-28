@@ -34,6 +34,12 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # The apps' client is bundled with Node as the plugin builds.
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
       - name: Build
         env:
           GITHUB_ACTOR: ${{ github.actor }}

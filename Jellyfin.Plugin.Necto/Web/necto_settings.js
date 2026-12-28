@@ -8,6 +8,7 @@ import './configurationpage?name=necto_wireguard_sections.js';
 import './configurationpage?name=necto_scripts_sections.js';
 import './configurationpage?name=necto_storage_sections.js';
 import './configurationpage?name=necto_pages_sections.js';
+import './configurationpage?name=necto_apps_sections.js';
 import './configurationpage?name=necto_notifications_sections.js';
 import './configurationpage?name=necto_invites_sections.js';
 import './configurationpage?name=necto_security_sections.js';

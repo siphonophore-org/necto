@@ -1,0 +1,415 @@
+// necto_app_blocks.js
+// The blocks a screen is made of. Each is drawn from its settings, with a refresh that reads what it shows again.
+
+import { HttpError, PREVIEW, ROOT, appear, go, h, icon, iconButton, isStill, layout, server, session, size, t } from './core.js?v={{VERSION}}';
+import { deleteDownload, isRunning, isWaiting, resumeDownload, saved, stateOf } from './downloads.js?v={{VERSION}}';
+import { bookItem, booksOf, isBooks } from './media.js?v={{VERSION}}';
+import { placeOf } from './player.js?v={{VERSION}}';
+import { fade, learnPosters } from './fade.js?v={{VERSION}}';
+import { art, askDelete, asking, blank, card, failed, prepareToPlay, setOffline, waiting } from './items.js?v={{VERSION}}';
+import { IMAGES, PAGE_SIZE, backdropOf, captionOf, fittedShape, imageOf, itemsQuery, safeLink, shapeOf, startsWith } from './query.js?v={{VERSION}}';
+import { drawRequests } from './requests.js?v={{VERSION}}';
+
+// blockHead
+// A block's heading, which opens the full list when there is one.
+export function blockHead(block, more, fallback) {
+    const title = block.Title || fallback;
+    if (!title) return null;
+    const heading = h('h2', {}, title);
+    return more ? h('a', { className: 'head', href: '#/list/' + block.Id }, heading, icon('right')) : h('div', { className: 'head' }, heading);
+}
+
+// isAlone
+// Whether a block has a screen to itself, whose name then says enough.
+const isAlone = block => layout.Screens.some(screen => screen.Blocks.length === 1 && screen.Blocks[0].Id === block.Id);
+
+// The preview's blocks by their settings.
+const drawn = new Map();
+const MOST_DRAWN = 60;
+
+// drawBlock
+// Draws a block and answers with its element and a refresh that reads its items again.
+export function drawBlock(block) {
+    const component = block.Type === 'Component' && layout.Components?.find(entry => entry.Id === block.ComponentId);
+    const key = PREVIEW && JSON.stringify([block, isAlone(block), component]);
+    if (key && drawn.has(key)) return drawn.get(key);
+    const draw = { PosterGrid: drawItems, PosterRow: drawItems, Continue: drawItems, Search: drawSearch, Text: drawText, Links: drawLinks, Downloads: drawDownloads, Featured: drawFeatured, Browse: drawBrowse, Requests: drawRequests, Component: drawComponent }[block.Type];
+    const made = draw ? draw(block) : { element: h('section', { hidden: true }), refresh: async () => undefined };
+    if (!key) return made;
+    // An edit draws the whole screen again, so the blocks it left alone are used again and not read again.
+    made.ready = null;
+    const once = { element: made.element, refresh: () => made.ready ??= made.refresh(), update: made.update };
+    if (drawn.size >= MOST_DRAWN) drawn.delete(drawn.keys().next().value);
+    drawn.set(key, once);
+    return once;
+}
+
+// drawText
+// A heading and a text.
+function drawText(block) {
+    return { element: h('section', { className: 'block words' }, blockHead(block), block.Text && h('p', {}, block.Text)), refresh: async () => undefined };
+}
+
+// drawLinks
+// A list of links that open in the browser.
+function drawLinks(block) {
+    const links = block.Links.filter(link => safeLink(link.Url));
+    return {
+        element: h('section', { className: 'block' }, blockHead(block), h('div', { className: 'links' },
+            links.map(link => h('a', { href: safeLink(link.Url), target: '_blank', rel: 'noopener noreferrer' }, h('span', {}, link.Title), icon('right'))))),
+        refresh: async () => undefined
+    };
+}
+
+// readBooks
+// Reads the audiobooks a block matches, with the files of a split book put together.
+export async function readBooks(block, term) {
+    const query = { ...itemsQuery({ ...block, ItemTypes: ['AudioBook'], Watched: 'All' }, { whole: true }), limit: undefined, enableImages: false, enableUserData: false };
+    const [files, books] = await Promise.all([server.items(query), server.own('Necto/Books')]);
+    return booksOf(block, files.Items, books.map(book => ({ ...book, Place: placeOf(book.Id, book.Place) })), term).filter(book => !block.Author || book.Author === block.Author).filter(book => !block.Letter || startsWith(book.Title, block.Letter)).map(bookItem);
+}
+
+// readItems
+// Reads the items a block shows on its screen.
+async function readItems(block) {
+    if (isBooks(block)) return (await readBooks(block)).slice(0, block.Limit);
+    if (block.Type !== 'Continue') return (await server.items(itemsQuery(block))).Items;
+    const query = { limit: block.Limit, enableImageTypes: IMAGES, parentId: block.LibraryId || undefined };
+    return block.Feed === 'NextUp' ? server.nextUp({ enableResumable: false, ...query }) : server.resumable(query);
+}
+
+// drawItems
+// A grid or a row of items. An empty one hides itself, except in the builder's preview, where it says so. Its state tells the screen.
+function drawItems(block) {
+    const shape = shapeOf(block);
+    const row = block.Type !== 'PosterGrid';
+    const titles = block.Type === 'Continue' || block.ShowTitles;
+    const items = h('div', { className: (row ? 'row ' : 'grid ') + shape }, waiting(Math.min(block.Limit, 6), titles));
+    const problem = h('div', { className: 'problem', hidden: true });
+    const element = h('section', { className: 'block' }, blockHead(block, block.Type !== 'Continue', block.Type === 'Continue' && t({ Resume: 'Continue', NextUp: 'NextUp', Listening: 'Listening' }[block.Feed])), items, problem);
+    let read = false;
+    const made = { element, refresh, state: 'waiting', error: null };
+    async function refresh() {
+        try {
+            const found = await readItems(block);
+            const fitted = fittedShape(block, found);
+            items.className = (row ? 'row ' : 'grid ') + fitted;
+            learnPosters(found);
+            items.replaceChildren(...found.map(item => card(item, fitted, titles)));
+            if (!read) appear(items);
+            read = true;
+            items.hidden = !found.length;
+            problem.hidden = !!found.length;
+            problem.replaceChildren(...found.length ? [] : [blank('empty', t('EmptyScreen'), t('NothingMatches'))]);
+            element.hidden = !found.length && !PREVIEW;
+            made.state = found.length ? 'shown' : 'empty';
+        } catch (error) {
+            if (!session) return;
+            if (!(error instanceof HttpError)) setOffline(true);
+            if (read) return;
+            items.hidden = true;
+            problem.hidden = false;
+            problem.replaceChildren(failed(error, refresh));
+            element.hidden = false;
+            made.state = 'failed';
+            made.error = error;
+        }
+    }
+    return made;
+}
+
+// drawSearch
+// A search box with its results under it. Only the latest search's answer is shown.
+function drawSearch(block) {
+    const shape = shapeOf(block);
+    const items = h('div', { className: 'grid ' + shape });
+    const problem = h('div', { className: 'problem' }, blank('search', t('SearchHint')));
+    let turn = 0;
+    let timer = 0;
+    async function search() {
+        const mine = ++turn;
+        const term = input.value.trim();
+        if (!term) {
+            items.replaceChildren();
+            problem.replaceChildren(blank('search', t('SearchHint')));
+            return;
+        }
+        try {
+            const found = isBooks(block) ? await readBooks(block, term) : (await server.items(itemsQuery(block, { term, limit: PAGE_SIZE }))).Items;
+            if (mine !== turn) return;
+            const fitted = fittedShape(block, found);
+            items.className = 'grid ' + fitted;
+            learnPosters(found);
+            items.replaceChildren(...found.map(item => card(item, fitted, true)));
+            problem.replaceChildren(...found.length ? [] : [blank('nothing', t('NothingMatchesTerm', term), t('SearchAgainHint'))]);
+        } catch (error) {
+            if (mine !== turn || !session) return;
+            items.replaceChildren();
+            problem.replaceChildren(failed(error, search));
+        }
+    }
+    const input = h('input', {
+        className: 'field', type: 'search', placeholder: t('Search'), 'aria-label': block.Title || t('Search'), enterKeyHint: 'search', autocomplete: 'off',
+        oninput: () => { clearTimeout(timer); timer = setTimeout(search, 300); },
+        onkeydown: event => event.key === 'Enter' && input.blur()
+    });
+    input.style.marginBottom = '1rem';
+    return { element: h('section', { className: 'block' }, blockHead(block), input, items, problem), refresh: async () => { if (input.value.trim()) await search(); } };
+}
+
+// drawDownloads
+// What is downloaded on this device, which plays without the server.
+function drawDownloads(block) {
+    const items = h('div', { className: 'saved' });
+    const note = h('div', { className: 'problem' });
+    function update() {
+        const records = [...saved.values()].sort((a, b) => (a.item.SeriesName || a.item.Name).localeCompare(b.item.SeriesName || b.item.Name) || (a.item.IndexNumber ?? 0) - (b.item.IndexNumber ?? 0));
+        const used = records.reduce((sum, record) => sum + record.bytes, 0);
+        items.hidden = !records.length;
+        note.replaceChildren(PREVIEW || !records.length ? blank('download', t('NoDownloads'), t(PREVIEW ? 'DownloadsPreview' : 'DownloadsHint')) : h('p', { className: 'quiet' }, t('SpaceUsed', size(used))));
+        items.replaceChildren(...records.map(record => {
+            const [title, line] = captionOf(record.item);
+            return h('div', { className: 'line' },
+                h('a', { href: (record.kind === 'book' ? '#/book/' : '#/item/') + record.id }, art({ ...record.item, UserData: null }, record.kind === 'film' ? 'wide' : 'square'),
+                    h('div', { className: 'text' }, h('b', {}, title), line && h('span', { className: 'quiet small' }, line), h('span', { className: 'quiet small' }, stateOf(record)))),
+                !record.complete && !isRunning(record.id) && !isWaiting(record.id) && iconButton('download', t('ResumeDownload'), () => resumeDownload(record.id)),
+                iconButton('trash', t('DeleteDownload'), () => askDelete(record, deleteDownload)));
+        }));
+    }
+    update();
+    return { element: h('section', { className: 'block' }, blockHead(block, false, !isAlone(block) && t('Downloads')), items, note), refresh: async () => update(), update };
+}
+
+// ---- Featured
+
+const TURN = 8000;
+
+// readFeatured
+// Reads the items of a banner: the ones picked by hand, in their order, or what its filters match.
+async function readFeatured(block) {
+    const images = { fields: ['PrimaryImageAspectRatio', 'Overview', 'Genres'], enableImageTypes: [...IMAGES, 'Logo'] };
+    if (!block.ItemIds?.length) return isBooks(block) ? (await readBooks(block)).slice(0, block.Limit) : (await server.items({ ...itemsQuery(block), ...images })).Items;
+    const { Items } = await server.items({ ids: block.ItemIds, ...images });
+    // A picked audiobook may be one file of a split book, which shows as the whole book.
+    const books = Items.some(item => item.Type === 'AudioBook') ? await server.own('Necto/Books') : [];
+    const plain = id => id.replaceAll('-', '');
+    return block.ItemIds.map(id => Items.find(item => plain(item.Id) === plain(id))).filter(Boolean).map(item => {
+        const book = item.Type === 'AudioBook' && books.find(entry => entry.PartIds.some(part => plain(part) === plain(item.Id)));
+        return book ? bookItem({ ...book, Place: placeOf(book.Id, book.Place) }) : item;
+    });
+}
+
+// slide
+// One item of a banner over its artwork. An item without a wide picture shows its cover, whole, on its own colors.
+function slide(item) {
+    const [title, line] = captionOf(item);
+    const wide = backdropOf(item);
+    const cover = !wide && imageOf(item, 'poster', 800);
+    const image = wide || cover;
+    const page = (item.Type === 'AudioBook' ? '#/book/' : '#/item/') + item.Id;
+    const logo = item.ImageTags?.Logo && h('img', { className: 'logo', src: ROOT + 'Items/' + item.Id + '/Images/Logo?maxWidth=800&quality=90&tag=' + encodeURIComponent(item.ImageTags.Logo), alt: title, onerror: event => event.target.replaceWith(title) });
+    let start = null;
+    const prepare = () => { start ??= prepareToPlay(item).catch(() => () => go(page)); start.then(play => { element.play = play; }); };
+    const facts = [line, ...(item.Genres || []).slice(0, 2)].filter(Boolean).join(' · ');
+    const element = h('article', { className: 'slide' + (wide ? '' : ' cover'), 'aria-label': title },
+        fade(h('div', { className: 'backing' }, image && h('img', { src: ROOT + image, alt: '', onerror: event => event.target.remove() })), item, !image),
+        h('div', { className: 'words' },
+            h('h2', {}, h('a', { href: page }, logo || title)),
+            facts && h('p', { className: 'small' }, facts),
+            item.Overview && h('p', { className: 'blurb small' }, item.Overview),
+            h('div', { className: 'actions' },
+                h('button', { type: 'button', className: 'button primary', onclick: () => { if (element.play) element.play(); else { prepare(); start.then(play => play()); } } }, icon('play'), h('span', {}, t(item.UserData?.PlayedPercentage > 0 ? 'Resume' : 'Play'))),
+                h('a', { className: 'button', href: page }, h('span', {}, t('Details'))))));
+    element.prepare = prepare;
+    return element;
+}
+
+// drawFeatured
+// A banner that shows one item at a time. It moves on by itself until someone touches it, and never for a viewer who asked for less motion.
+function drawFeatured(block) {
+    const track = h('div', { className: 'slides' }, h('div', { className: 'slide waiting' }, h('div', { className: 'art' })));
+    const dots = h('div', { className: 'dots', hidden: true });
+    const problem = h('div', { className: 'problem', hidden: true });
+    const element = h('section', { className: 'block featured' }, blockHead(block), h('div', { className: 'frame' }, track, dots), problem);
+    const made = { element, refresh, update: start, state: 'waiting', error: null };
+    let slides = [];
+    let timer = 0;
+    let touched = false;
+    let last = '';
+    const current = () => Math.round(track.scrollLeft / Math.max(track.clientWidth, 1));
+    const show = index => track.scrollTo({ left: index * track.clientWidth, behavior: isStill() ? 'auto' : 'smooth' });
+    function mark() {
+        const at = Math.min(current(), slides.length - 1);
+        [...dots.children].forEach((dot, i) => dot.toggleAttribute('aria-current', i === at));
+        slides[at]?.prepare();
+    }
+    function start() {
+        clearTimeout(timer);
+        if (!block.Rotate || touched || slides.length < 2 || isStill()) return;
+        timer = setTimeout(() => {
+            // A banner that left the screen stops, and starts again when its screen opens.
+            if (!element.isConnected) return;
+            if (!document.hidden) show((current() + 1) % slides.length);
+            start();
+        }, TURN);
+    }
+    const stop = () => { touched = true; clearTimeout(timer); };
+    for (const name of ['pointerdown', 'wheel', 'focusin']) element.addEventListener(name, stop, { passive: true });
+    let settling = 0;
+    track.addEventListener('scroll', () => { clearTimeout(settling); settling = setTimeout(mark, 80); }, { passive: true });
+    async function refresh() {
+        try {
+            const found = await readFeatured(block);
+            made.state = found.length ? 'shown' : 'empty';
+            element.hidden = !found.length && !PREVIEW;
+            element.children[element.children.length - 2].hidden = !found.length;
+            problem.hidden = !!found.length;
+            problem.replaceChildren(...found.length ? [] : [blank('empty', t('EmptyScreen'), t('NothingMatches'))]);
+            const now = JSON.stringify(found);
+            if (now !== last) {
+                last = now;
+                slides = found.map(slide);
+                track.replaceChildren(...slides);
+                appear(track);
+                dots.hidden = slides.length < 2;
+                dots.replaceChildren(...found.map((item, i) => h('button', { type: 'button', 'aria-label': captionOf(item)[0], onclick: () => show(i) })));
+                if (slides.length) mark();
+            }
+            start();
+        } catch (error) {
+            if (!session) return;
+            if (!(error instanceof HttpError)) setOffline(true);
+            made.state = 'failed';
+            made.error = error;
+            if (slides.length) return;
+            element.children[element.children.length - 2].hidden = true;
+            problem.hidden = false;
+            problem.replaceChildren(failed(error, refresh));
+        }
+    }
+    return made;
+}
+
+// ---- Browse
+
+// The items a library's tile opens, by the kind of library.
+const LIBRARY_TYPES = { movies: 'Movie', tvshows: 'Series', music: 'MusicAlbum', books: 'AudioBook', boxsets: 'BoxSet', playlists: 'Playlist', musicvideos: 'MusicVideo', homevideos: 'Video' };
+
+// readTiles
+// Reads what a Browse block has a tile for, each with its name, the address it opens, and its image or nothing.
+async function readTiles(block) {
+    const into = (value, name, type = '') => ['#/in', block.Id, ...[value, name, type].map(encodeURIComponent)].join('/');
+    switch (block.BrowseBy) {
+        case 'Libraries':
+            return (await server.views()).map(view => ({ Id: view.Id, Name: view.Name, href: into(view.Id, view.Name, LIBRARY_TYPES[view.CollectionType] || ''), image: imageOf(view, 'wide') }));
+        case 'Collections':
+            return (await server.items({ ...itemsQuery({ ...block, ItemTypes: ['BoxSet'], Sort: 'SortName', Watched: 'All', Genres: [], Tags: [] }), limit: undefined })).Items.map(item => ({ Id: item.Id, Name: item.Name, ImageBlurHashes: item.ImageBlurHashes, href: '#/item/' + item.Id, image: imageOf(item, 'wide') }));
+        case 'Authors':
+            return [...new Set((await server.own('Necto/Books')).map(book => book.Author).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map(name => ({ Id: name, Name: name, href: '#/author/' + encodeURIComponent(name), image: null }));
+        default:
+            return ((await server.filters({ recursive: true, includeItemTypes: block.ItemTypes.length ? block.ItemTypes : ['Movie', 'Series'], parentId: block.LibraryId || undefined })).Genres || []).map(({ Name }) => ({ Id: Name, Name, href: into(Name, Name), image: null }));
+    }
+}
+
+// drawBrowse
+// A tile for each genre, library, collection, or author, which opens everything in it.
+function drawBrowse(block) {
+    const items = h('div', { className: 'tiles' }, Array.from({ length: 6 }, () => h('div', { className: 'waiting' }, h('div', { className: 'art' }))));
+    const problem = h('div', { className: 'problem', hidden: true });
+    const element = h('section', { className: 'block' }, blockHead(block, false, !isAlone(block) && t({ Genres: 'Genres', Libraries: 'Libraries', Collections: 'Collections', Authors: 'Authors' }[block.BrowseBy])), items, problem);
+    let read = false;
+    const made = { element, refresh, state: 'waiting', error: null };
+    async function refresh() {
+        try {
+            const found = await readTiles(block);
+            items.replaceChildren(...found.map(tile => h('a', { className: 'tile', href: tile.href },
+                fade(h('div', { className: 'art' + (tile.image ? ' pictured' : '') }, tile.image && h('img', { src: ROOT + tile.image, alt: '', loading: 'lazy', onerror: event => event.target.remove() }), h('b', {}, tile.Name)), tile, false))));
+            if (!read) appear(items);
+            read = true;
+            items.hidden = !found.length;
+            problem.hidden = !!found.length;
+            problem.replaceChildren(...found.length ? [] : [blank('empty', t('EmptyScreen'), t('NothingMatches'))]);
+            element.hidden = !found.length && !PREVIEW;
+            made.state = found.length ? 'shown' : 'empty';
+        } catch (error) {
+            if (!session) return;
+            if (!(error instanceof HttpError)) setOffline(true);
+            if (read) return;
+            items.hidden = true;
+            problem.hidden = false;
+            problem.replaceChildren(failed(error, refresh));
+            made.state = 'failed';
+            made.error = error;
+        }
+    }
+    return made;
+}
+
+// ---- Components
+
+// pieceImage
+// Reads an item's artwork into an image piece, or behind a component.
+async function pieceImage(host, id, shape, width) {
+    try {
+        const item = await server.item(id);
+        const address = (shape === 'scene' && backdropOf(item)) || imageOf(item, shape === 'scene' ? 'wide' : shape, width);
+        fade(host, item, !address);
+        host.replaceChildren(...address ? [h('img', { src: ROOT + address, alt: shape === 'scene' ? '' : item.Name, onerror: event => event.target.remove() })] : shape === 'scene' ? [] : [item.Name]);
+    } catch (error) {
+        if (!session) return;
+        if (!(error instanceof HttpError)) setOffline(true);
+        host.hidden = true;
+    }
+}
+
+// drawPiece
+// Draws one piece of a component, and answers with its element and what reads it again.
+function drawPiece(piece) {
+    const size = piece.Size.toLowerCase();
+    const still = element => ({ element, refresh: async () => undefined });
+    switch (piece.Kind) {
+        case 'Heading': return still(piece.Text ? h('h2', { className: 'piece heading ' + size }, piece.Text) : null);
+        case 'Text': return still(piece.Text ? h('p', { className: 'piece text-piece ' + size }, piece.Text) : null);
+        case 'Symbol': return still(piece.Symbol ? h('div', { className: 'piece symbol ' + size }, icon(piece.Symbol)) : null);
+        case 'Divider': return still(h('hr', { className: 'piece' }));
+        case 'Image': {
+            const shape = piece.Shape === 'Auto' ? 'poster' : piece.Shape.toLowerCase();
+            const art = h('div', { className: 'art ' + shape });
+            const link = piece.ItemId ? h('a', { className: 'piece image ' + size + ' ' + shape, href: '#/item/' + piece.ItemId }, art) : PREVIEW ? h('div', { className: 'piece image ' + size + ' ' + shape }, art) : null;
+            return { element: link, refresh: async () => piece.ItemId && pieceImage(art, piece.ItemId, shape, 600) };
+        }
+        case 'Button': {
+            const href = { Screen: layout.Screens.some(screen => screen.Id === piece.ScreenId) && '#/screen/' + piece.ScreenId, Item: piece.ItemId && '#/item/' + piece.ItemId, Link: safeLink(piece.Url) }[piece.Target];
+            if (!piece.Text && !piece.Symbol) return still(null);
+            // A button with nowhere to go shows only while it is being made.
+            if (!href && !PREVIEW) return still(null);
+            const open = () => { if (piece.Target === 'Link') window.open(href, '_blank', 'noopener,noreferrer'); else if (href) go(href); };
+            const label = piece.Text || layout.Screens.find(screen => screen.Id === piece.ScreenId)?.Title || t('Open');
+            return still(h('button', { type: 'button', className: 'piece button ' + piece.Style.toLowerCase(), 'aria-label': label, onclick: piece.Style === 'Destructive' ? asking(label, open) : open }, piece.Symbol && icon(piece.Symbol), piece.Text && h('span', {}, piece.Text)));
+        }
+        case 'Items': {
+            if (!piece.Block) return still(null);
+            const made = drawBlock(piece.Block);
+            made.element.classList.add('piece');
+            return made;
+        }
+        default: return still(null);
+    }
+}
+
+// drawComponent
+// One of the app's own components, from its pieces.
+function drawComponent(block) {
+    const component = layout.Components?.find(entry => entry.Id === block.ComponentId);
+    const pieces = (component?.Pieces || []).map(drawPiece).filter(piece => piece.element);
+    if (!pieces.length) return { element: h('section', { className: 'block', hidden: !PREVIEW }, PREVIEW && blank('grid', t('ComponentEmpty'))), refresh: async () => undefined, state: 'empty' };
+    const pictured = component.Background === 'Picture' && component.ItemId;
+    const scene = pictured && h('div', { className: 'backing' });
+    const body = h('div', { className: 'component ' + component.Layout.toLowerCase() + ' ' + component.Align.toLowerCase() + ' on-' + (component.Background === 'Picture' && !pictured ? 'panel' : component.Background.toLowerCase()) }, scene, h('div', { className: 'pieces' }, pieces.map(piece => piece.element)));
+    return {
+        element: h('section', { className: 'block' }, blockHead(block), body),
+        state: 'shown',
+        refresh: async () => { await Promise.all([scene && pieceImage(scene, component.ItemId, 'scene', 1280), ...pieces.map(piece => piece.refresh())]); },
+        update: () => pieces.forEach(piece => piece.update?.())
+    };
+}

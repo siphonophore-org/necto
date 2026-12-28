@@ -1,0 +1,637 @@
+/* necto_app_page.css */
+/* An app's page. The app's style sets data attributes and custom properties on the root, and what is here is a new app's. */
+:root {
+    color-scheme: dark;
+    --bg: #101010;
+    --surface: #202020;
+    --raised: #2c2c2c;
+    --text: rgba(255, 255, 255, 0.92);
+    --quiet: rgba(255, 255, 255, 0.64);
+    --line: rgba(255, 255, 255, 0.08);
+    --edging: rgba(255, 255, 255, 0.22);
+    --accent: #00a4dc;
+    --on-accent: #000;
+    --mark: var(--accent);
+    --on-mark: var(--on-accent);
+    --font: sans-serif;
+    --heading-font: var(--font);
+    --heading-weight: 700;
+    --error: #f28b82;
+    --danger: #c62828;
+    --edge: max(1rem, env(safe-area-inset-left));
+    --radius: 0.5rem;
+    --card-radius: 0.5rem;
+    --panel-radius: 1rem;
+    --card-size: 1;
+    --gap: 0.75rem;
+    --progress: 0.25rem;
+    --mark-size: 1;
+    --top: var(--bg);
+    --tabs: 0rem;
+    --mini: 0rem;
+    --rail: 0rem;
+    /* Quick to start and soft to land, for whatever travels across the screen. */
+    --glide: cubic-bezier(0.32, 0.72, 0, 1);
+}
+/* theme */
+/* The colors of each theme. A custom background gets panels mixed from it, so text on them always reads. */
+[data-theme="Black"] { --bg: #000; --surface: #161616; --raised: #242424; }
+[data-tone="light"] { color-scheme: light; --bg: #f7f7f7; --surface: #ffffff; --raised: #e4e4e4; --text: rgba(0, 0, 0, 0.88); --quiet: rgba(0, 0, 0, 0.62); --line: rgba(0, 0, 0, 0.1); --edging: rgba(0, 0, 0, 0.22); --error: #b3261e; }
+[data-theme="Custom"] { --surface: color-mix(in srgb, var(--bg) 92%, #fff); --raised: color-mix(in srgb, var(--bg) 82%, #fff); }
+[data-theme="Custom"][data-tone="light"] { --surface: color-mix(in srgb, var(--bg) 94%, #000); --raised: color-mix(in srgb, var(--bg) 86%, #000); }
+[data-tint="Soft"] { --top: color-mix(in srgb, var(--accent) 18%, var(--bg)); }
+[data-tint="Strong"] { --top: color-mix(in srgb, var(--accent) 42%, var(--bg)); }
+/* The tab bar's height, only while it shows. */
+:root:has(#tabs:not([hidden])) { --tabs: 3.5rem; }
+:root[data-tab-bar="Floating"]:has(#tabs:not([hidden])) { --tabs: 4.75rem; }
+/* On a wide screen the tabs stand along the left edge instead. */
+@media (min-width: 48rem) {
+    :root:has(#tabs:not([hidden])), :root[data-tab-bar="Floating"]:has(#tabs:not([hidden])) { --tabs: 0rem; --rail: calc(5.5rem + env(safe-area-inset-left)); }
+}
+/* The height of the bar that shows what plays, only while it shows. */
+:root:has(#mini:not([hidden])) { --mini: 4.25rem; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+/* The page never moves past its ends, so the tabs stay where they are. */
+html { min-height: 100%; background: linear-gradient(var(--top), var(--bg) 24rem) no-repeat var(--bg); overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
+body {
+    margin: 0;
+    min-height: 100dvh;
+    padding-left: var(--rail);
+    color: var(--text);
+    font: 1rem/1.4 var(--font);
+    -webkit-tap-highlight-color: transparent;
+}
+h1, h2, p { margin: 0; }
+h1, h2 { font-family: var(--heading-font); font-weight: var(--heading-weight); }
+h1 { font-size: 1.5rem; overflow-wrap: anywhere; }
+h2 { font-size: 1.125rem; }
+a { color: inherit; text-decoration: none; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
+button:disabled { opacity: 0.35; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: none; }
+.quiet { color: var(--quiet); }
+.small { font-size: 0.875rem; }
+
+/* page */
+/* A view's column, clear of the notch above and the tab bar below when it shows. */
+.page { max-width: 90rem; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 0.75rem) var(--edge) calc(max(env(safe-area-inset-bottom), 1rem) + var(--tabs) + var(--mini)); }
+.top { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+.top :is(h1, .gap) { flex: 1; min-width: 0; }
+.icon { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 50%; flex: none; }
+.top .icon:first-child { margin-left: -0.625rem; }
+.top .icon:last-child { margin-right: -0.625rem; }
+/* A bar that stays while its view scrolls. Without a title only its button shows, over whatever is under it. */
+.top.pinned { position: sticky; top: 0; z-index: 2; margin: calc(-0.75rem - env(safe-area-inset-top)) calc(-1 * var(--edge)) 0; padding: calc(env(safe-area-inset-top) + 0.75rem) var(--edge) 0.5rem; pointer-events: none; }
+.top.pinned > * { pointer-events: auto; }
+.top.pinned.solid { background: var(--top); }
+.top.pinned:not(.solid) .icon { margin-left: -0.375rem; background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.notice { margin-top: 0.75rem; padding: 0.625rem 0.875rem; background: var(--surface); border-radius: min(var(--panel-radius), 1rem); }
+
+/* account */
+/* The viewer's picture, and the menu under it. */
+/* The button is wider than the picture, whose edge lines up with the page's. */
+.top .account:last-child { margin-right: -0.375rem; }
+.avatar { position: relative; width: 2rem; height: 2rem; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.menu { position: fixed; inset: auto var(--edge) auto auto; min-width: 12rem; margin: 0; padding: 0.375rem; border: 0; border-radius: min(var(--panel-radius), 1.25rem); background: var(--raised); color: var(--text); box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.5); }
+.menu p { padding: 0.5rem 0.75rem; overflow-wrap: anywhere; }
+.menu button { width: 100%; min-height: 2.75rem; padding: 0 0.75rem; display: flex; align-items: center; gap: 0.75rem; border-radius: var(--radius); text-align: left; }
+.menu svg { width: 1.375rem; height: 1.375rem; color: var(--quiet); }
+@media (hover: hover) { .menu button:hover { background: var(--line); } }
+
+/* tabs */
+/* The bar along the bottom edge that opens each screen. */
+#tabs { position: fixed; inset: auto 0 0; z-index: 3; display: flex; justify-content: center; background: var(--surface); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#tabs a { flex: 1 1 0; max-width: 10rem; min-width: 0; height: 3.5rem; display: grid; place-items: center; align-content: center; gap: 0.125rem; color: var(--quiet); font-size: 0.6875rem; font-weight: 600; }
+#tabs a[aria-current] { color: var(--accent); }
+@media (min-width: 48rem) {
+    #tabs { inset: 0 auto 0 0; width: var(--rail); flex-direction: column; justify-content: flex-start; gap: 0.25rem; padding: calc(env(safe-area-inset-top) + 0.75rem) 0 env(safe-area-inset-bottom) env(safe-area-inset-left); overflow-y: auto; }
+    #tabs a { flex: none; max-width: none; height: 4rem; }
+}
+/* The style's tab bars, what a tab shows, and how the open one stands out. */
+[data-tab-bar="Glass"] #tabs { background: color-mix(in srgb, var(--surface) 72%, transparent); backdrop-filter: blur(1.25rem); -webkit-backdrop-filter: blur(1.25rem); }
+[data-tab-bar="Floating"] #tabs { inset: auto 0.75rem calc(env(safe-area-inset-bottom) + 0.625rem); max-width: 30rem; margin: 0 auto; padding: 0; border-radius: var(--panel-radius); background: var(--raised); box-shadow: 0 0.375rem 1.25rem rgba(0, 0, 0, 0.35); overflow: hidden; }
+@media (min-width: 48rem) {
+    [data-tab-bar="Floating"] #tabs { inset: calc(env(safe-area-inset-top) + 0.75rem) auto calc(env(safe-area-inset-bottom) + 0.75rem) calc(env(safe-area-inset-left) + 0.5rem); width: 4.75rem; height: fit-content; max-height: calc(100dvh - 1.5rem); margin: 0; overflow-y: auto; }
+}
+[data-tab-content="Icons"] #tabs span { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
+[data-tab-content="Names"] #tabs svg { display: none; }
+[data-tab-content="Names"] #tabs a { font-size: 0.8125rem; }
+[data-tab-mark="Pill"] #tabs svg { width: 3.25rem; height: 1.75rem; padding: 0.125rem 0; border-radius: 1rem; }
+[data-tab-mark="Pill"]:not([data-tab-content="Names"]) #tabs a[aria-current] svg { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+[data-tab-mark="Pill"][data-tab-content="Names"] #tabs a[aria-current] span { padding: 0.25rem 0.75rem; border-radius: 1rem; background: color-mix(in srgb, var(--accent) 24%, transparent); }
+[data-tab-mark="Line"] #tabs a[aria-current] { box-shadow: inset 0 0.1875rem var(--accent); }
+@media (min-width: 48rem) { [data-tab-mark="Line"] #tabs a[aria-current] { box-shadow: inset 0.1875rem 0 var(--accent); } }
+#tabs span { max-width: 100%; padding: 0 0.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* button */
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1.25rem; border-radius: var(--radius); background: var(--raised); font-weight: 600; }
+.button.main, .button.primary { background: var(--accent); color: var(--on-accent); }
+.button.plain { background: none; }
+.button.destructive { background: var(--danger); color: #fff; }
+.button.toggle.on { color: var(--accent); }
+/* A mark takes the app's color only while it is on. */
+.button.toggle.primary:not(.on) { background: var(--raised); color: inherit; }
+.button.toggle.primary.on { color: var(--on-accent); }
+/* A download's percentage takes the room of an icon, so the buttons beside it stay where they are. */
+.button.count { width: 2.75rem; padding: 0; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.button.count:disabled { opacity: 1; }
+/* A button filled as far as an item was played. Its label is white over both parts, on any color. */
+:root:not([data-progress="None"]) .filled { --done: color-mix(in srgb, var(--accent) 35%, var(--raised)); --rest: var(--raised); background: linear-gradient(to right, var(--done) var(--share), var(--rest) 0); }
+:root:not([data-progress="None"]) .filled.primary { --done: var(--accent-deep); --rest: color-mix(in srgb, var(--accent-deep) 45%, #121212); color: #fff; }
+@media (max-width: 47.99rem) {
+    .narrow-text svg, .narrow-icon span { display: none; }
+    .button.narrow-icon { width: 2.75rem; padding: 0; }
+}
+@media (min-width: 48rem) {
+    .wide-text svg, .wide-icon span { display: none; }
+    .button.wide-icon { width: 2.75rem; padding: 0; }
+}
+/* A press pushes a button in at once and lets it spring back. */
+@media (prefers-reduced-motion: no-preference) {
+    .button, .icon, .tools button, #tabs svg { transition: scale 0.3s cubic-bezier(0.3, 1.8, 0.5, 1), filter 0.2s, background-color 0.2s, color 0.2s; }
+    :is(.button, .icon, .tools button):active:not(:disabled), #tabs a:active svg { transition-duration: 0.06s; }
+    .button:active:not(:disabled) { scale: 0.95; }
+    :is(.icon, .tools button):active:not(:disabled), #tabs a:active svg { scale: 0.86; }
+}
+.button:active:not(:disabled) { filter: brightness(0.9); }
+.options > button:active, .choices button:active { background: var(--line); }
+@media (hover: hover) {
+    .button:hover:not(:disabled, :active) { filter: brightness(1.12); }
+    [data-tone="light"] .button:hover:not(:disabled, :active) { filter: brightness(0.95); }
+}
+.field { width: 100%; min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid transparent; border-radius: var(--radius); background: var(--surface); }
+
+/* sign in */
+/* Stolon's sign-in in the middle of the screen. */
+.signin { min-height: 100dvh; padding: 2rem var(--edge); display: flex; flex-direction: column; justify-content: center; }
+
+/* blank */
+/* What stands in for items when there are none, in the middle of the room its page has left. */
+.page:has(.blank) { min-height: 100dvh; display: flex; flex-direction: column; }
+.page:has(.blank) > * { flex: none; min-width: 0; }
+.page > .blank, .page > :has(.blank), .problem:has(> .blank) { flex: 1 0 auto; display: flex; flex-direction: column; }
+.page > :has(.blank) > * { flex: none; }
+.page > :has(.blank) > .problem:has(> .blank), .page > :has(.blank) > .blank { flex: 1 0 auto; }
+.blank { flex: 1 0 auto; width: 100%; max-width: 24rem; margin: 0 auto; padding: 1.5rem 0 max(1.5rem, 8vh); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.375rem; text-align: center; overflow-wrap: anywhere; }
+.blank .emblem { width: 4.5rem; height: 4.5rem; margin-bottom: 0.75rem; display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--quiet); }
+.blank .emblem svg { width: 2.25rem; height: 2.25rem; }
+.blank b { font-size: 1.125rem; font-weight: 600; }
+.blank .button { margin-top: 1rem; }
+.spinner { width: 2.25rem; height: 2.25rem; border: 3px solid var(--raised); border-top-color: var(--accent); border-radius: 50%; animation: turning 0.9s linear infinite; }
+/* A short wait shows no spinner at all. */
+.blank:has(.spinner) { animation: arriving 0.2s 0.3s both; }
+@keyframes arriving { from { opacity: 0; } }
+/* The message says the server is out of reach, so the line at the top does not repeat it. */
+.page:has(.blank.offline) .notice { display: none; }
+/* A phone's keyboard covers the lower half, so a search's message stays above it. */
+@media (hover: none) { .page:has(input:focus) .blank { justify-content: flex-start; } }
+
+/* block */
+/* One block, its heading, and its items. */
+.block { margin-top: 1.5rem; scroll-margin-top: calc(env(safe-area-inset-top) + 1rem); }
+.top + .block { margin-top: 0.75rem; }
+.head { display: flex; align-items: center; gap: 0.25rem; margin-bottom: 0.75rem; min-height: 1.5rem; }
+.head svg { width: 1.25rem; height: 1.25rem; color: var(--quiet); }
+.words p { white-space: pre-line; overflow-wrap: anywhere; color: var(--quiet); }
+.words .head + p { margin-top: -0.5rem; }
+.links { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
+.links a { display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; padding: 0.5rem 1rem; background: var(--surface); border-radius: var(--radius); }
+.links span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* items */
+/* A grid that fits the screen, and a row that scrolls sideways past both edges. */
+.grid { display: grid; gap: calc(var(--gap) + 0.5rem) var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5rem * var(--card-size)), 1fr)); }
+.grid.wide { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem * var(--card-size)), 1fr)); }
+.row { display: grid; grid-auto-flow: column; grid-auto-columns: calc(7.5rem * var(--card-size)); gap: var(--gap); overflow-x: auto; margin: 0 calc(-1 * var(--edge)); padding: 0.25rem var(--edge) 0.5rem; scroll-padding: 0 var(--edge); scrollbar-width: none; }
+.row.wide { grid-auto-columns: min(85vw, 14rem * var(--card-size)); }
+.row::-webkit-scrollbar { display: none; }
+@media (min-width: 48rem) {
+    .grid { grid-template-columns: repeat(auto-fill, minmax(calc(9rem * var(--card-size)), 1fr)); }
+    .grid.wide { grid-template-columns: repeat(auto-fill, minmax(calc(15rem * var(--card-size)), 1fr)); }
+    .row { grid-auto-columns: calc(9.5rem * var(--card-size)); }
+    .row.wide { grid-auto-columns: calc(18rem * var(--card-size)); }
+}
+.item { display: grid; align-content: start; gap: 0.125rem; min-width: 0; }
+.item b, .item .quiet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item b { font-weight: 600; font-size: 0.875rem; margin-top: 0.375rem; }
+.item .quiet { font-size: 0.8125rem; }
+[data-title-align="Center"] .item { text-align: center; }
+[data-show-details="false"] .item .quiet { display: none; }
+/* A title over its image, on a shade that keeps it readable. */
+[data-title-place="Over"] .item { grid-template: 1fr auto auto / minmax(0, 1fr); gap: 0; }
+[data-title-place="Over"] .item .art { grid-area: 1 / 1 / 4 / 2; }
+[data-title-place="Over"] .item:has(b) .art::after { content: ""; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, rgba(0, 0, 0, 0.85)); }
+[data-title-place="Over"] .item b, [data-title-place="Over"] .item .quiet { z-index: 1; margin: 0; padding: 0 0.5rem; color: #fff; }
+[data-title-place="Over"] .item b { grid-area: 2 / 1; }
+[data-title-place="Over"] .item .quiet { grid-area: 3 / 1; color: rgba(255, 255, 255, 0.75); }
+[data-title-place="Over"] .item > :last-child:not(.art) { padding-bottom: calc(var(--progress) + 0.375rem); }
+
+/* art */
+/* An item's image in its shape, or its title when it has none. */
+.art { position: relative; aspect-ratio: 2 / 3; border-radius: var(--card-radius); overflow: hidden; background: var(--raised); display: grid; place-items: center; padding: 0.5rem; text-align: center; font-size: 0.875rem; color: var(--quiet); overflow-wrap: anywhere; }
+.square .art, .art.square { aspect-ratio: 1; }
+.wide .art, .art.wide { aspect-ratio: 16 / 9; }
+.art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.art img.whole { object-fit: contain; }
+/* The colors are kept dark enough for a white title, which goes once an image that leaves room is in. */
+.art.fade { color: #ffffff; font-weight: 600; text-shadow: 0 1px 0.25rem rgba(0, 0, 0, 0.5); }
+.art.fade:has(> img.whole) { color: transparent; text-shadow: none; }
+.art .mark, .art .bar { text-shadow: none; }
+.art .bar { position: absolute; z-index: 1; inset: auto 0 0; height: var(--progress); background: rgba(0, 0, 0, 0.6); }
+.art .bar i { display: block; height: 100%; background: var(--mark); }
+/* A round corner pushes a mark in, so it is never cut. */
+.art .mark { --in: max(0.375rem, var(--card-radius) * 0.35); --size: calc(1.5rem * var(--mark-size)); position: absolute; z-index: 1; top: var(--in); right: var(--in); min-width: var(--size); height: var(--size); padding: 0 calc(0.25rem * var(--mark-size)); border-radius: var(--size); background: var(--mark); color: var(--on-mark); display: grid; place-items: center; font-size: calc(0.75rem * var(--mark-size)); font-weight: 700; }
+.art .mark svg { width: calc(1rem * var(--mark-size)); height: calc(1rem * var(--mark-size)); }
+[data-mark-place$="Left"] .art .mark { right: auto; left: var(--in); }
+[data-mark-place^="Bottom"] .art .mark { top: auto; bottom: calc(var(--in) + var(--progress)); }
+[data-mark-place^="Bottom"][data-title-place="Over"] .item:has(b) .mark { bottom: 3.25rem; }
+[data-watched="Dot"] .art .mark.done { --size: calc(0.75rem * var(--mark-size)); padding: 0; }
+[data-watched="Dot"] .art .mark.done svg, [data-watched="Dim"] .art .mark.done, [data-watched="None"] .art .mark.done, [data-show-count="false"] .art .mark:not(.done) { display: none; }
+[data-watched="Dim"] .art:has(.mark.done) img { filter: brightness(0.4) saturate(0.6); }
+/* Progress in the corner across from the marks, on images with the room for it. */
+[data-progress="None"] .art .bar { display: none; }
+[data-progress="Ring"] .item .bar, [data-progress="Ring"] .about .bar, [data-progress="Percent"] .item .bar, [data-progress="Percent"] .about .bar { --in: max(0.375rem, var(--card-radius) * 0.35); --size: calc(1.75rem * var(--mark-size)); inset: auto var(--in) var(--in) auto; height: var(--size); }
+[data-progress="Ring"] .item .bar i, [data-progress="Ring"] .about .bar i, [data-progress="Percent"] .item .bar i, [data-progress="Percent"] .about .bar i { display: none; }
+[data-progress="Ring"] .item .bar, [data-progress="Ring"] .about .bar { width: var(--size); border-radius: 50%; background: radial-gradient(closest-side, #1c1c1c 58%, transparent 60%), conic-gradient(var(--mark) calc(var(--share) * 1%), rgba(0, 0, 0, 0.6) 0); }
+[data-progress="Percent"] .item .bar, [data-progress="Percent"] .about .bar { display: grid; place-items: center; padding: 0 calc(0.4rem * var(--mark-size)); border-radius: var(--size); background: var(--mark); color: var(--on-mark); font-size: calc(0.75rem * var(--mark-size)); font-weight: 700; }
+[data-progress="Percent"] .item .bar::after, [data-progress="Percent"] .about .bar::after { counter-reset: share var(--share); content: counter(share) "%"; }
+[data-mark-place^="Bottom"]:is([data-progress="Ring"], [data-progress="Percent"]) :is(.item, .about) .bar, [data-title-place="Over"]:is([data-progress="Ring"], [data-progress="Percent"]) .item:has(b) .bar { bottom: auto; top: var(--in); }
+[data-mark-place="TopRight"][data-title-place="Over"]:is([data-progress="Ring"], [data-progress="Percent"]) .item:has(b) .bar { right: auto; left: var(--in); }
+/* The line around an image, over the picture, and its shadow. */
+[data-card-outline="Thin"] .art::before, [data-card-outline="Accent"] .art::before { content: ""; position: absolute; z-index: 1; inset: 0; border: 1px solid var(--edging); border-radius: inherit; pointer-events: none; }
+[data-card-outline="Accent"] .art::before { border: 2px solid var(--accent); }
+[data-card-shadow="Soft"] .art { box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.3); }
+[data-card-shadow="Strong"] .art { box-shadow: 0 0.375rem 1.125rem rgba(0, 0, 0, 0.6); }
+.waiting .art { animation: waiting 1.2s ease-in-out infinite alternate; }
+@keyframes waiting { to { background: var(--surface); } }
+@media (prefers-reduced-motion: reduce) { .waiting .art { animation: none; } }
+
+/* featured */
+/* One item at a time across the screen, over its artwork. */
+.featured .frame { position: relative; margin: 0 calc(-1 * var(--edge)); }
+.slides { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.slides::-webkit-scrollbar { display: none; }
+.slide { position: relative; height: clamp(20rem, 58vh, 30rem); overflow: hidden; scroll-snap-align: start; scroll-snap-stop: always; display: flex; align-items: flex-end; }
+.slide.waiting .art { position: absolute; inset: 0; border-radius: 0; aspect-ratio: auto; }
+.backing { position: absolute; inset: 0; }
+.slide .backing { mask-image: linear-gradient(#000 60%, transparent); -webkit-mask-image: linear-gradient(#000 60%, transparent); }
+.backing::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 20%, rgba(0, 0, 0, 0.8)); }
+.backing img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
+.slide.cover .backing img { inset: 1rem 0 auto; height: 52%; object-fit: contain; filter: drop-shadow(0 0.5rem 1rem rgba(0, 0, 0, 0.5)); }
+.slide .words { position: relative; width: 100%; padding: 1rem var(--edge) 2.25rem; display: grid; gap: 0.5rem; justify-items: center; text-align: center; color: #fff; text-shadow: 0 1px 0.375rem rgba(0, 0, 0, 0.6); }
+.slide .words p { color: rgba(255, 255, 255, 0.85); }
+.slide h2 { font-size: 1.75rem; line-height: 1.2; overflow-wrap: anywhere; }
+.slide .logo { display: block; max-width: min(18rem, 70vw); max-height: 6rem; object-fit: contain; }
+.slide .blurb { display: none; }
+.slide .button { text-shadow: none; }
+.slide .button:not(.primary) { background: rgba(255, 255, 255, 0.2); color: #fff; backdrop-filter: blur(0.5rem); -webkit-backdrop-filter: blur(0.5rem); }
+.dots { position: absolute; inset: auto 0 0.25rem; display: flex; justify-content: center; }
+.dots button { width: 1.5rem; height: 1.75rem; display: grid; place-items: center; }
+.dots button::before { content: ""; width: 0.4375rem; height: 0.4375rem; border-radius: 1rem; background: rgba(255, 255, 255, 0.45); transition: width 0.25s var(--glide), background-color 0.25s; }
+.dots button[aria-current]::before { width: 1.125rem; background: #fff; }
+[data-tone="light"] .dots button::before { background: rgba(0, 0, 0, 0.3); }
+[data-tone="light"] .dots button[aria-current]::before { background: rgba(0, 0, 0, 0.75); }
+@media (min-width: 48rem) {
+    .featured .frame { margin: 0; border-radius: var(--panel-radius); overflow: hidden; }
+    .slide .backing { mask-image: none; -webkit-mask-image: none; }
+    .slide .backing::after { background: linear-gradient(to right, rgba(0, 0, 0, 0.75), transparent 70%), linear-gradient(transparent 50%, rgba(0, 0, 0, 0.5)); }
+    .slide .words { width: min(34rem, 65%); padding: 2rem 2rem 2.5rem; justify-items: start; text-align: left; }
+    .slide .blurb { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .slide.cover .backing img { inset: 1.5rem 2rem 1.5rem auto; width: 40%; height: calc(100% - 3rem); object-position: right center; }
+    .dots button::before, [data-tone="light"] .dots button::before { background: rgba(255, 255, 255, 0.45); }
+    [data-tone="light"] .dots button[aria-current]::before { background: #fff; }
+}
+@media (prefers-reduced-motion: reduce) { .dots button::before { transition: none; } }
+
+/* tiles */
+/* The tiles of a Browse block, each with its name over its colors or its image. */
+.tiles { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem * var(--card-size)), 1fr)); }
+.tiles .art { aspect-ratio: 16 / 9; }
+.tiles b { z-index: 1; font-size: 1rem; }
+.tiles .pictured::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); }
+@media (min-width: 48rem) { .tiles { grid-template-columns: repeat(auto-fill, minmax(calc(12rem * var(--card-size)), 1fr)); } }
+
+/* component */
+/* One of the app's own components. Its background is behind its pieces, which stand under or beside each other. */
+.component { position: relative; isolation: isolate; border-radius: var(--panel-radius); overflow: hidden; }
+.component:not(.on-none) > .pieces { padding: 1.25rem; }
+.on-none { border-radius: 0; overflow: visible; }
+.on-panel { background: var(--surface); }
+.on-color { background: var(--accent); color: var(--on-accent); }
+.on-color .button.primary { background: var(--on-accent); color: var(--accent); }
+.on-color :is(.text-piece, .item .quiet) { color: inherit; opacity: 0.85; }
+.on-color .art .bar i { background: var(--on-accent); }
+.on-picture { color: #fff; }
+.on-picture .backing { z-index: -1; }
+.on-picture .backing::after { background: rgba(0, 0, 0, 0.55); }
+.on-picture :is(.text-piece, .item .quiet) { color: rgba(255, 255, 255, 0.85); }
+.pieces { display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; }
+.side > .pieces { flex-flow: row wrap; align-items: center; }
+.center > .pieces { align-items: center; justify-content: center; text-align: center; }
+.piece { max-width: 100%; }
+.pieces > .block { width: 100%; margin: 0; text-align: left; }
+/* A row inside a component ends where its panel does. */
+.pieces .row { margin: 0 -1.25rem; padding-inline: 1.25rem; scroll-padding: 0 1.25rem; }
+.on-none .row { margin: 0 calc(-1 * var(--edge)); padding-inline: var(--edge); }
+.pieces hr { width: 100%; height: 1px; margin: 0.25rem 0; border: 0; background: currentColor; opacity: 0.2; }
+.heading { overflow-wrap: anywhere; }
+.heading.small { font-size: 1rem; }
+.heading.medium { font-size: 1.25rem; }
+.heading.large { font-size: 1.75rem; line-height: 1.2; }
+.text-piece { white-space: pre-line; overflow-wrap: anywhere; color: var(--quiet); }
+.text-piece.medium { font-size: 1rem; }
+.text-piece.large { font-size: 1.1875rem; }
+.symbol.small svg { width: 1.5rem; height: 1.5rem; }
+.symbol.medium svg { width: 2.5rem; height: 2.5rem; }
+.symbol.large svg { width: 4rem; height: 4rem; }
+.image.small { width: 6rem; }
+.image.medium { width: 10rem; }
+.image.large { width: 16rem; }
+.image.wide.small { width: 10rem; }
+.image.wide.medium { width: 18rem; }
+.image.wide.large { width: 100%; }
+
+/* cast */
+/* The people of a film, and one person's page. */
+.people { grid-auto-columns: 6rem; text-align: center; }
+.person .art, .someone .art { border-radius: 50%; font-size: 1.25rem; }
+.someone .overview { grid-column: 1 / -1; }
+@media (min-width: 48rem) {
+    .people { grid-auto-columns: 7.5rem; }
+    .someone { grid-template-columns: 10rem 1fr; align-items: center; }
+    .someone .art { width: 10rem; grid-row: auto; }
+}
+
+/* sorting */
+/* The buttons over a full list, and the letters along its edge. */
+.sorting { display: flex; gap: 0.5rem; margin-top: 0.5rem; overflow-x: auto; scrollbar-width: none; }
+.sorting::-webkit-scrollbar { display: none; }
+.chip { flex: none; min-height: 2.25rem; padding: 0 0.875rem 0 0.625rem; display: flex; align-items: center; gap: 0.375rem; border-radius: 2rem; background: var(--raised); font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+.chip.round { width: 2.25rem; padding: 0; justify-content: center; }
+.chip.on { background: var(--accent); color: var(--on-accent); }
+.chip svg { width: 1.125rem; height: 1.125rem; }
+.letters { position: fixed; z-index: 1; right: 0; top: calc(env(safe-area-inset-top) + 4.25rem); bottom: calc(env(safe-area-inset-bottom) + var(--tabs) + var(--mini) + 0.5rem); width: 1.5rem; display: flex; flex-direction: column; justify-content: center; }
+.letters button { flex: 0 1 1.375rem; min-height: 0; width: 100%; display: grid; place-items: center; font-size: 0.6875rem; font-weight: 700; color: var(--quiet); line-height: 1; }
+.letters [aria-pressed="true"] { color: var(--accent); }
+.lettered { padding-right: 1.75rem; }
+
+/* requests */
+/* Finding something to ask for, and what was asked for. */
+.shelf { margin-top: 1rem; }
+.requests .found { margin-top: 1rem; }
+:root:not([data-title-align="Center"]) .title { text-align: left; }
+.asked { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
+.asked button { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; text-align: left; border-radius: var(--radius); background: var(--surface); }
+.asked .art { flex: none; width: 3rem; padding: 0.125rem; font-size: 0.5rem; }
+.asked .text { flex: 1; min-width: 0; display: grid; gap: 0.125rem; }
+.asked b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asked .bar { height: 0.25rem; margin-top: 0.25rem; border-radius: 1rem; background: var(--raised); overflow: hidden; }
+.asked .bar i { display: block; height: 100%; background: var(--accent); }
+.summary { display: grid; grid-template-columns: 6rem 1fr; gap: 1rem; align-items: start; }
+.summary > div:last-child { display: grid; gap: 0.5rem; }
+.seasons { margin-top: 0.75rem; }
+.seasons label { min-height: 2.75rem; display: flex; align-items: center; gap: 0.75rem; }
+.seasons input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--accent); }
+
+/* details */
+/* One item's page. Its backdrop fades into the page behind the title. */
+.backdrop { position: absolute; inset: 0 0 auto; height: 45vh; z-index: -1; background-size: cover; background-position: center top; mask-image: linear-gradient(#000 20%, transparent); -webkit-mask-image: linear-gradient(#000 20%, transparent); opacity: 0.55; }
+.about { display: grid; gap: 1rem; }
+.about .art { width: min(12rem, 45vw); margin: 0 auto; }
+.about .art.wide { width: min(24rem, 100%); }
+/* A book's cover sets --own, so its page shows it whole. */
+.about .art.square { aspect-ratio: var(--own, 1); }
+.facts { display: grid; gap: 0.25rem; text-align: center; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
+.overview { white-space: pre-line; overflow-wrap: anywhere; }
+.chapters { list-style: none; margin: 0; padding: 0; }
+.chapters button { width: 100%; min-height: 3rem; display: flex; align-items: center; gap: 1rem; text-align: left; border-bottom: 1px solid var(--line); }
+.chapters span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 0.5rem 0; }
+.chapters small { display: block; }
+.chapters .quiet { font-variant-numeric: tabular-nums; }
+.chapters [aria-current] { color: var(--accent); font-weight: 600; }
+@media (min-width: 48rem) {
+    .about { grid-template-columns: auto 1fr; column-gap: 1.5rem; align-items: start; }
+    .about .art { width: 14rem; grid-row: 1 / span 3; }
+    .about .art.wide { width: 22rem; }
+    .facts { text-align: left; }
+    .actions { justify-content: flex-start; }
+}
+
+/* button rows */
+/* Play on a row of its own, and the rest sharing the width under it. */
+[data-button-rows="Two"] :is(.about, .cinema) .actions { width: min(100%, 24rem); margin: 0 auto; }
+[data-button-rows="Two"] :is(.about, .cinema) .actions .button { flex: 1 1 auto; min-height: 3.25rem; }
+[data-button-rows="Two"] :is(.about, .cinema) .actions .button:first-child { flex-basis: 100%; }
+@media (max-width: 47.99rem) {
+    :root:not([data-button-rows="One"]) .cinema .actions { width: min(100%, 24rem); margin: 0 auto; }
+    :root:not([data-button-rows="One"]) .cinema .actions .button { flex: 1 1 auto; min-height: 3.25rem; }
+    :root:not([data-button-rows="One"]) .cinema .actions .button:first-child { flex-basis: 100%; }
+}
+@media (min-width: 48rem) { [data-button-rows="Two"] :is(.about, .cinema) .actions { margin: 0; } }
+
+/* cinema */
+/* The cinematic layout of an item's page. The artwork fills --hero from the top edge, and the title stands where it fades out. */
+.cinema { --hero: 62svh; --above: calc(4rem + env(safe-area-inset-top)); }
+.cinema.cover { --hero: min(100vw / var(--own, 1), 68svh); }
+.hero { position: absolute; inset: 0 0 auto; height: var(--hero); z-index: -1; overflow: hidden; mask-image: linear-gradient(#000 35%, rgba(0, 0, 0, 0.25) 72%, transparent); -webkit-mask-image: linear-gradient(#000 35%, rgba(0, 0, 0, 0.25) 72%, transparent); }
+.hero img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
+.cinema.cover .hero { mask-image: linear-gradient(#000 60%, transparent); -webkit-mask-image: linear-gradient(#000 60%, transparent); }
+.cinema .art { display: none; }
+.cinema .words { display: grid; gap: 1rem; }
+.cinema .facts { min-height: calc(var(--hero) - var(--above)); align-content: end; }
+.cinema.cover .facts { min-height: calc(var(--hero) - var(--above) + 3rem); }
+.cinema h1 { font-size: 2rem; line-height: 1.15; text-wrap: balance; }
+.cinema .logo { display: block; width: auto; max-width: min(18rem, 80%); max-height: 7rem; margin: 0 auto 0.5rem; object-fit: contain; }
+.heard .bar { height: var(--progress); border-radius: var(--progress); overflow: hidden; background: var(--raised); }
+.heard .bar i { display: block; height: 100%; background: var(--mark); }
+/* A filled button already shows it. */
+[data-progress="None"] .heard, .words:has(.filled) .heard { display: none; }
+@media (min-width: 48rem) {
+    .cinema { --hero: 80svh; display: grid; align-items: end; min-height: calc(var(--hero) - var(--above)); }
+    .cinema.cover { --hero: 64svh; grid-template-columns: 16rem 1fr; column-gap: 2rem; }
+    .cinema .words { max-width: 44rem; }
+    .cinema .facts, .cinema.cover .facts { min-height: 0; }
+    .cinema h1 { font-size: 2.75rem; }
+    .cinema .logo { max-width: min(26rem, 100%); max-height: 9rem; margin: 0 0 0.75rem; }
+    .heard { max-width: 24rem; }
+    .hero { left: var(--rail); }
+    /* The side the words are on is dimmed, so they read over any picture. */
+    .cinema.scene .hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to right, color-mix(in srgb, var(--bg) 80%, transparent), transparent 70%); }
+    /* A cover is too small for a wide screen, so it is out of focus behind the one beside the title. */
+    .cinema.cover .hero { opacity: 0.6; }
+    .cinema.cover .hero img { filter: blur(3rem); transform: scale(1.3); }
+    .cinema .art { display: grid; box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, 0.45); }
+    .cinema .art.square { aspect-ratio: var(--own, 1); }
+    .cinema .art :is(.bar, .mark) { display: none; }
+}
+
+/* saved */
+/* The downloads, one to a line. */
+.saved { display: grid; gap: 0.5rem; margin-bottom: 0.75rem; }
+.saved .line { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
+.saved a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.75rem; }
+.saved .art { flex: none; height: 3.5rem; font-size: 0.5rem; border-radius: min(var(--card-radius), 0.5rem); }
+.text { min-width: 0; display: grid; }
+.text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* player */
+/* The full screen player. The cover gives up its room first on a short screen. */
+.player { height: 100dvh; max-width: 30rem; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 0.5rem) 1.5rem calc(env(safe-area-inset-bottom) + 1rem); display: flex; flex-direction: column; gap: 1rem; }
+.player .cover { flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; }
+.player .cover .art { --shape: var(--own, 1); aspect-ratio: var(--shape); width: min(100cqw, 100cqh * var(--shape)); font-size: 1.25rem; }
+[data-art="Poster"] .player .cover .art { --shape: 0.6667; }
+[data-art="Square"] .player .cover .art { --shape: 1; }
+[data-art="Wide"] .player .cover .art { --shape: 1.7778; }
+/* What the style puts behind the player: the app's color, or its cover out of focus. */
+.player .glow { display: none; position: fixed; inset: 0; z-index: -1; grid-area: auto; }
+[data-player-background="Fade"] .player .glow { display: block; background: linear-gradient(color-mix(in srgb, var(--accent) 55%, var(--bg)), var(--bg) 75%); }
+[data-player-background="Cover"] .player .glow { display: block; overflow: hidden; }
+[data-player-background="Cover"] .player .glow img { width: 100%; height: 100%; object-fit: cover; filter: blur(3rem); transform: scale(1.3); opacity: 0.45; }
+[data-player-background="Fade"] .player .glow img { display: none; }
+.player .titles { text-align: center; }
+.player .titles h1 { font-size: 1.25rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* The cover stands beside the controls where there is more width than height. */
+@media (min-width: 48rem) and (orientation: landscape), (orientation: landscape) and (max-height: 30rem) {
+    .player { max-width: 72rem; display: grid; grid-template: auto 1fr auto auto auto auto 1fr / 1fr 1fr; gap: 1rem clamp(1.5rem, 5vw, 4rem); padding-left: max(1.5rem, env(safe-area-inset-left)); padding-right: max(1.5rem, env(safe-area-inset-right)); }
+    .player > * { grid-column: 2; min-width: 0; }
+    .player .top { grid-column: 1 / -1; }
+    .player .cover { grid-column: 1; grid-row: 2 / -1; }
+    .player .titles { grid-row: 3; }
+    .player .titles + div { grid-row: 4; }
+    .player .controls { grid-row: 5; }
+    .player .tools { grid-row: 6; }
+}
+@media (orientation: landscape) and (max-height: 30rem) {
+    .player { gap: 0.25rem 1.5rem; }
+}
+.times { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.controls { display: flex; align-items: center; justify-content: space-evenly; }
+.controls .icon { width: 3.25rem; height: 3.25rem; }
+.controls .icon svg { width: 2.25rem; height: 2.25rem; }
+.controls .play { width: 4.5rem; height: 4.5rem; background: var(--accent); color: var(--on-accent); }
+.skip { position: relative; }
+.skip small { position: absolute; font-size: 0.625rem; font-weight: 700; top: 50%; left: 50%; transform: translate(-50%, -35%); }
+.tools { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.tools button { min-height: 3rem; display: grid; place-items: center; font-size: 0.8125rem; gap: 0.125rem; }
+.tools .on { color: var(--accent); }
+input[type="range"] { appearance: none; -webkit-appearance: none; width: 100%; height: 2rem; margin: 0; background: none; touch-action: none; }
+input[type="range"]::-webkit-slider-runnable-track { height: 0.3rem; border-radius: 1rem; background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--raised) var(--fill, 0%)); }
+input[type="range"]::-moz-range-track { height: 0.3rem; border-radius: 1rem; background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--raised) var(--fill, 0%)); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 1.125rem; height: 1.125rem; margin-top: -0.4rem; border-radius: 50%; background: var(--accent); }
+input[type="range"]::-moz-range-thumb { width: 1.125rem; height: 1.125rem; border: 0; border-radius: 50%; background: var(--accent); }
+
+/* watch */
+/* The view a film plays in, with its controls over the picture until they are left alone. */
+.watch { --text: rgba(255, 255, 255, 0.92); --quiet: rgba(255, 255, 255, 0.64); --surface: #202020; --raised: #2c2c2c; position: fixed; inset: 0; z-index: 4; background: #000; color: var(--text); }
+.watch video { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Subtitles move up while the controls show. */
+.watch video::-webkit-media-text-track-container { transition: transform 0.2s; }
+.watch:not(.idle) video::-webkit-media-text-track-container { transform: translateY(calc(-5.5rem - env(safe-area-inset-bottom))); }
+.watch.failed video, .watch.failed .controls, .watch.failed .under { display: none; }
+.watch .panel { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; transition: opacity 0.2s; background: linear-gradient(rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.3) 25%, rgba(0, 0, 0, 0.3) 65%, rgba(0, 0, 0, 0.8));
+    padding: calc(env(safe-area-inset-top) + 0.25rem) max(0.75rem, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 0.5rem) max(0.75rem, env(safe-area-inset-left)); }
+.watch.idle .panel { opacity: 0; pointer-events: none; }
+.watch.idle { cursor: none; }
+.watch .top .icon { margin: 0; }
+.watch .text { flex: 1; }
+.watch .controls { position: absolute; inset: 50% 0 auto; transform: translateY(-50%); justify-content: center; gap: clamp(1.5rem, 8vw, 4rem); pointer-events: none; }
+.watch .controls > * { pointer-events: auto; }
+.watch .play { position: relative; }
+.watch.busy .play::after { content: ""; position: absolute; inset: -0.375rem; border: 3px solid transparent; border-top-color: var(--text); border-radius: 50%; animation: turning 0.9s linear infinite; }
+@keyframes turning { to { transform: rotate(1turn); } }
+.watch .under { padding: 0 0.25rem; }
+.watch .under input { --raised: rgba(255, 255, 255, 0.3); display: block; }
+.watch .line { display: flex; align-items: center; }
+.watch .clock { flex: 1; font-variant-numeric: tabular-nums; }
+.watch .under .volume { width: 6rem; margin-right: 0.5rem; }
+/* A phone's volume has its own buttons. */
+@media (hover: none) { .watch .under .volume { display: none; } }
+.watch .problem { position: absolute; inset: 0; display: grid; place-content: center; gap: 1rem; padding: 1rem; text-align: center; pointer-events: none; }
+.watch .problem .actions { pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .watch .panel { transition: none; } .watch.busy .play::after { animation-duration: 4s; } }
+
+/* mini */
+/* The bar over the tabs that shows what plays. */
+#mini { position: fixed; inset: auto 0 0 var(--rail); z-index: 2; background: var(--surface); padding: 0 var(--edge) calc(env(safe-area-inset-bottom) + var(--tabs)); }
+#mini .bar { margin: 0 calc(-1 * var(--edge)); height: 0.25rem; background: rgba(0, 0, 0, 0.6); }
+#mini .bar i { display: block; height: 100%; background: var(--accent); }
+#mini .line { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0; max-width: 90rem; margin: 0 auto; }
+#mini .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.75rem; text-align: left; }
+#mini .art { width: calc(3rem * min(var(--own, 1), 1)); aspect-ratio: var(--own, 1); flex: none; font-size: 0.5rem; border-radius: min(var(--card-radius), 0.5rem); }
+
+/* It slides in from the bottom edge and back out. The full player moves it along instead. */
+@media (prefers-reduced-motion: no-preference) {
+    #mini { transition: translate 0.35s var(--glide), display 0.35s allow-discrete; }
+    #mini[hidden] { translate: 0 100%; }
+    @starting-style { #mini:not([hidden]) { translate: 0 100%; } }
+    [data-moving] #mini { transition: none; }
+}
+
+/* moving */
+/* The full player rises over the view under it and sinks back, and the cover travels between it and the bar. */
+[data-moving][data-carry] :is(#mini, .player .cover) .art { view-transition-name: playing; }
+/* A tap goes through to the page while it moves, and the cover keeps pace with the player. */
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation-duration: 0.4s; animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); }
+:is([data-moving="open"], [data-moving="close"])::view-transition-old(root), :is([data-moving="open"], [data-moving="close"])::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+[data-moving="open"]::view-transition-new(root) { animation: rising 0.4s cubic-bezier(0.32, 0.72, 0, 1) both; }
+[data-moving="close"]::view-transition-old(root) { z-index: 1; animation: sinking 0.4s cubic-bezier(0.32, 0.72, 0, 1) both; }
+/* The two pictures of the cover are the same, so neither fades. */
+::view-transition-old(playing) { display: none; }
+::view-transition-new(playing) { animation: none; }
+/* Any other view fades into the next. What both have, such as the tabs, stays as it is. */
+[data-moving="view"]::view-transition-old(root), [data-moving="view"]::view-transition-new(root) { animation-duration: 0.18s; animation-timing-function: ease-out; }
+@keyframes sinking { to { transform: translateY(100%); } }
+@keyframes rising { from { transform: translateY(100%); } }
+
+/* sheet */
+/* A list of choices that rises from the bottom. */
+dialog { width: min(100%, 30rem); max-width: none; max-height: 75dvh; margin: auto auto 0; padding: 1rem var(--edge) calc(env(safe-area-inset-bottom) + 1rem); border: 0; border-radius: var(--panel-radius) var(--panel-radius) 0 0; background: var(--surface); color: var(--text); overflow-y: auto; }
+@media (min-width: 48rem) { dialog { margin: auto; padding: 1.25rem; border-radius: var(--panel-radius); } }
+dialog:focus { outline: none; }
+dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+@media (prefers-reduced-motion: no-preference) {
+    dialog, dialog::backdrop { transition: translate 0.35s var(--glide), scale 0.25s var(--glide), opacity 0.2s, display 0.35s allow-discrete, overlay 0.35s allow-discrete; }
+    dialog:not([open]) { translate: 0 100%; }
+    dialog:not([open])::backdrop { opacity: 0; }
+    @starting-style {
+        dialog[open] { translate: 0 100%; }
+        dialog[open]::backdrop { opacity: 0; }
+    }
+    /* In the middle of the screen it grows into place instead. */
+    dialog.ask:not([open]) { translate: none; scale: 0.94; opacity: 0; }
+    @starting-style { dialog.ask[open] { translate: none; scale: 0.94; opacity: 0; } }
+    @media (min-width: 48rem) {
+        dialog:not([open]) { translate: none; scale: 0.96; opacity: 0; }
+        @starting-style { dialog[open] { translate: none; scale: 0.96; opacity: 0; } }
+    }
+    .menu { transition: scale 0.18s var(--glide), opacity 0.15s, display 0.18s allow-discrete, overlay 0.18s allow-discrete; transform-origin: top right; }
+    .menu:not(:popover-open) { scale: 0.92; opacity: 0; }
+    @starting-style { .menu:popover-open { scale: 0.92; opacity: 0; } }
+}
+/* ask */
+/* The question before something that cannot be taken back, in the middle of the screen. */
+dialog.ask { width: min(calc(100% - 2rem), 22rem); margin: auto; padding: 1.25rem; border-radius: var(--panel-radius); }
+.answers { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.25rem; }
+.answers .button { flex: 1 1 auto; }
+dialog h2 { margin-bottom: 0.5rem; min-height: 1.75rem; display: flex; align-items: center; }
+dialog h2 .icon { margin: -0.5rem 0.25rem -0.5rem -0.625rem; }
+/* The rows reach a little past the heading, so their text lines up with it. */
+.options > button, .choices button { width: calc(100% + 1.5rem); min-height: 3rem; margin: 0 -0.75rem; padding: 0.5rem 0.75rem; display: flex; align-items: center; gap: 1rem; text-align: left; border-radius: var(--radius); }
+.options > button span:first-of-type { flex: none; }
+.options > button .quiet { flex: 1; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.options > button svg:last-child:not(:first-child) { margin-left: -0.75rem; color: var(--quiet); }
+.choices { list-style: none; margin: 0; padding: 0; }
+.choices span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.choices [aria-current] { font-weight: 600; }
+.choices svg { color: var(--accent); }
+@media (hover: hover) { .options > button:hover, .choices button:hover { background: var(--line); } }
+
+#toast { position: fixed; z-index: 5; inset: auto 1rem calc(env(safe-area-inset-bottom) + 1rem + var(--tabs) + var(--mini)) calc(1rem + var(--rail)); margin: 0 auto; width: fit-content; max-width: 26rem; padding: 0.75rem 1rem; border-radius: var(--radius); background: #333; color: #fff; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+#toast.shown { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }

@@ -66,7 +66,7 @@ export {
     createSecretField, readNumber, readLines, WEB_SPINNER, webSelectOptions, webSettingsCheckbox,
     copyToClipboard, createSignIn, createUnauthorized, createErrorScreen, createNotFound, showScreen, BADGE_STATES, stopWebClientShell, webConfirm,
     openWebDialog, webEmptyState, badgeHtml, createMatrixGrid, createUserChip, createKeyValueEditor,
-    createFolderPicker, relativeText
+    createFolderPicker, relativeText, createColorPicker, createImagePicker, createOverflowMenu, debounce, errorText, validateAll
 } from './configurationpage?name=necto_stolon.js';
 
 var PLUGIN_ID = 'a8b5ecb0-fc00-428b-85e8-74b85820166d';
@@ -203,6 +203,7 @@ export function nectoTools() {
         { key: 'wireguard', name: tabName('TabWireGuard', 'VPN'), icon: 'vpn_lock', page: 'necto_wireguard', visibleWhen: switchOn('WireGuard') },
         { key: 'scripts', name: tabName('TabScripts', 'Scripts'), icon: 'code', page: 'necto_scripts', visibleWhen: switchOn('Scripts') },
         { key: 'pages', name: tabName('TabPages', 'Pages'), icon: 'web', page: 'necto_pages', visibleWhen: switchOn('CustomPages') },
+        { key: 'apps', name: tabName('TabApps', 'Apps'), icon: 'apps', page: 'necto_apps', visibleWhen: switchOn('Apps') },
         { key: 'storage', name: tabName('TabStorage', 'Storage'), icon: 'storage', page: 'necto_storage', visibleWhen: switchOn('Storage') },
         { key: 'settings', name: tabName('Settings', 'Settings'), icon: 'settings', page: 'necto_settings' },
         { key: 'troubleshooting', name: tabName('HeaderTroubleshooting', 'Troubleshooting'), icon: 'bug_report', page: 'necto_troubleshooting' }

@@ -75,3 +75,164 @@
 /* Example: <div class="necto-row-aside"><span class="stolon-badge stolon-green">Active</span><button class="stolon-row-btn"></button></div> */
 .necto-row-aside { display: flex; align-items: center; justify-content: flex-end; gap: var(--stolon-gap-narrow); }
 
+
+/* necto-apps-builder */
+/* The settings beside the phone preview, which goes under them where the page is narrow. */
+/* Example: <div class="necto-apps-builder"><div class="necto-apps-columns"><div></div><div class="necto-apps-phone"></div></div></div> */
+.necto-apps-builder {
+    container-type: inline-size;
+}
+
+.necto-apps-builder .stolon-selector-actions {
+    align-items: center;
+}
+
+/* Jellyfin hides what overflows here, and that would stop the preview from staying in view. */
+.pluginConfigurationPage:has(.necto-apps-builder) > [data-role="content"] {
+    overflow: clip;
+}
+
+.necto-apps-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--stolon-gap-wide);
+    align-items: start;
+}
+
+/* necto-apps-phone */
+/* The preview, the size of a phone's screen, which stays in view beside the settings. */
+/* Example: <div class="necto-apps-phone"><iframe title="Preview"></iframe></div> */
+.necto-apps-phone iframe {
+    display: block;
+    width: 100%;
+    max-width: 24rem;
+    height: 44rem;
+    margin: 0 auto;
+    border: 1px solid var(--stolon-border);
+    border-radius: 2rem;
+    background: #101010;
+}
+
+@container (min-width: 58rem) {
+    .necto-apps-columns {
+        grid-template-columns: minmax(0, 1fr) 24rem;
+    }
+
+    .necto-apps-phone {
+        position: sticky;
+        top: 5rem;
+    }
+
+    .necto-apps-phone iframe {
+        height: min(44rem, calc(100vh - 11rem));
+    }
+}
+
+/* necto-apps-screen */
+/* What holds the preview. A wide screen is drawn at its full size and shrunk to fit. */
+/* Example: <div class="necto-apps-screen necto-apps-wide"><iframe title="Preview"></iframe></div> */
+.necto-apps-screen.necto-apps-wide {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border: 1px solid var(--stolon-border);
+    border-radius: var(--stolon-radius-medium);
+}
+
+.necto-apps-phone .necto-apps-screen.necto-apps-wide iframe {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 1024px;
+    max-width: none;
+    height: 768px;
+    border: 0;
+    border-radius: 0;
+    transform-origin: 0 0;
+}
+
+/* necto-apps-symbols */
+/* The symbols to select from, each a radio button drawn as a tile. */
+/* Example: <div class="necto-apps-symbols" role="radiogroup"><label><input type="radio"><svg></svg></label></div> */
+.necto-apps-symbols {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--stolon-gap-narrow);
+}
+
+.necto-apps-symbols label {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 1px solid var(--stolon-border);
+    border-radius: var(--stolon-radius-medium);
+    cursor: pointer;
+}
+
+.necto-apps-symbols label input[type="radio"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.necto-apps-symbols svg {
+    width: 1.5rem;
+    height: 1.5rem;
+    fill: currentColor;
+}
+
+.necto-apps-symbols label:has(:checked) {
+    border-color: var(--stolon-accent);
+    background: var(--stolon-accent-wash);
+    color: var(--stolon-accent);
+}
+
+.necto-apps-symbols label:has(:focus-visible) {
+    outline: 2px solid var(--stolon-accent);
+    outline-offset: 2px;
+}
+
+/* necto-apps-field */
+/* A control that is not a plain text box or select, with its label over it and its help under it. */
+/* Example: <div class="necto-apps-field"><div class="necto-apps-label">Genres</div><div></div></div> */
+.necto-apps-field {
+    margin: 0 0 var(--stolon-gap-wide);
+}
+
+.necto-apps-label {
+    margin: 0 0 var(--stolon-gap-narrow);
+}
+
+/* necto-apps-pair */
+/* Two short fields side by side, such as the first and last year. */
+/* Example: <div class="necto-apps-pair"><div class="inputContainer"></div><div class="inputContainer"></div></div> */
+.necto-apps-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    column-gap: var(--stolon-gap-wide);
+}
+
+/* necto-apps-trio */
+/* Three short selects side by side at any width: a button on a narrow screen, on a wide one, and its style. */
+/* Example: <div class="necto-apps-trio"><div class="selectContainer"></div><div class="selectContainer"></div><div class="selectContainer"></div></div> */
+.necto-apps-trio {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--stolon-gap-narrow);
+}
+
+.necto-apps-field[role="group"] > .necto-apps-label {
+    font-weight: 600;
+}
+
+/* necto-apps-add */
+/* The button under a list that adds to it. */
+/* Example: <div class="necto-apps-add"><button type="button">Add</button></div> */
+.necto-apps-add {
+    margin-top: var(--stolon-gap-wide);
+}

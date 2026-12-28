@@ -22,7 +22,7 @@ The sidecar holds the group's name, then a collapsible section for each part, cl
 | **Account rules** | **Password requirements**, **Expiry**, **Inactivity**, **Session management**, and **Password resets**, each its own section |
 | **Access** | **Library access**, **Media deletion**, **Media playback**, **Live TV**, **Remote control**, **Parental control**, and **Profile**, as on Jellyfin's user pages |
 | **Preferences** | **Subtitles**, **Playback**, **Display**, and **Home**, as on a user's own preference pages |
-| **Requests**, **Issues**, **Invites**, **Security**, **VPN**, **Pages**, **Notifications** | What members may do in each tool that is on |
+| **Requests**, **Issues**, **Invites**, **Security**, **VPN**, **Pages**, **Apps**, **Notifications** | What members may do in each tool that is on |
 
 A section's tile is green while the group gives members anything in it, such as a rule turned on, a row set by the group, or **Allow requests**, and gray while it gives nothing. The shelf holds **Remove** and **Save**, and the close button leaves, asking first when there are unsaved edits. **Save** asks first while the group has an expiry date and **Delete the account** as its method, since those members cannot come back. **Remove** asks first, with the group's name in the title, such as "Remove Family". Its members keep their accounts and take **Everyone**.
 
@@ -110,9 +110,10 @@ A refused change shows the reason on the password form, and writes "Password cha
 | **Security** | **Sign-in approval** and **Quick Connect approval**, each **None**, **User**, or **Admin**. See [Security](Security.md#permissions) |
 | **VPN** | **Allow peers**, **Peers per member**, **Data per member (GB)**, **Period**. See [VPN](VPN.md#permissions) |
 | **Pages** | **Permissive** for every signed in page, pages added later too, or **Restrictive** for the pages picked |
+| **Apps** | **Permissive** for every app, apps added later too, or **Restrictive** for the apps picked. See [Apps](Apps.md#who-may-open-an-app) |
 | **Notifications** | Each event about a member, under the tool that sends it, with a **Browser** switch for browser notifications and a **Jellyfin** switch for Jellyfin messages. Events for administrators are set in **Settings > Notifications**. See [Notifications](Notifications.md#who-gets-an-event) |
 
-A new group starts with **Pages** on **Permissive** and **Sign-in approval** on **User**. Which users a script runs for is set on the script, in its editor's **Groups** section. See [Scripts](Scripts.md#groups).
+A new group starts with **Pages** and **Apps** on **Permissive** and **Sign-in approval** on **User**. Which users a script runs for is set on the script, in its editor's **Groups** section. See [Scripts](Scripts.md#groups).
 
 ## Scheduled Tasks
 

@@ -8,12 +8,12 @@ import { installPage, loadScript, pageView, settle, sidebar } from './support.mj
 globalThis.setTimeout = function () { return 1; };
 globalThis.clearTimeout = function () {};
 
-var KEYS = ['dashboard', 'groups', 'requests', 'issues', 'invites', 'security', 'proxy', 'ddns', 'wireguard', 'scripts', 'pages', 'storage', 'settings', 'troubleshooting'];
-var NAMES = ['Dashboard', 'Groups', 'Requests', 'Issues', 'Invites', 'Security', 'Proxy', 'DDNS', 'VPN', 'Scripts', 'Pages', 'Storage', 'Settings', 'Troubleshooting'];
-var ICONS = ['dashboard', 'groups', 'movie_filter', 'report_problem', 'mail', 'lock', 'security', 'dns', 'vpn_lock', 'code', 'web', 'storage', 'settings', 'bug_report'];
+var KEYS = ['dashboard', 'groups', 'requests', 'issues', 'invites', 'security', 'proxy', 'ddns', 'wireguard', 'scripts', 'pages', 'apps', 'storage', 'settings', 'troubleshooting'];
+var NAMES = ['Dashboard', 'Groups', 'Requests', 'Issues', 'Invites', 'Security', 'Proxy', 'DDNS', 'VPN', 'Scripts', 'Pages', 'Apps', 'Storage', 'Settings', 'Troubleshooting'];
+var ICONS = ['dashboard', 'groups', 'movie_filter', 'report_problem', 'mail', 'lock', 'security', 'dns', 'vpn_lock', 'code', 'web', 'apps', 'storage', 'settings', 'bug_report'];
 
 // The config sections of the tools with a switch, as the plugin's ToolSwitches lists them.
-var SECTIONS = { requests: 'Requests', issues: 'Issues', invites: 'InviteSettings', security: 'Security', proxy: 'Proxy', ddns: 'Ddns', wireguard: 'WireGuard', scripts: 'Scripts', pages: 'CustomPages', storage: 'Storage' };
+var SECTIONS = { requests: 'Requests', issues: 'Issues', invites: 'InviteSettings', security: 'Security', proxy: 'Proxy', ddns: 'Ddns', wireguard: 'WireGuard', scripts: 'Scripts', pages: 'CustomPages', apps: 'Apps', storage: 'Storage' };
 
 // allOn
 // Gives a config with every tool turned on, but the ones named off.
@@ -34,11 +34,11 @@ async function openApp(config) {
     return view;
 }
 
-test('nectoTools lists the 14 tools in sidebar order, each with its icon and its own page', async function () {
+test('nectoTools lists the 15 tools in sidebar order, each with its icon and its own page', async function () {
     installPage({});
     var shared = await loadScript('necto_shared.js');
     var tools = shared.nectoTools();
-    assert.equal(tools.length, 14);
+    assert.equal(tools.length, 15);
     assert.deepEqual(tools.map(function (tool) { return tool.key; }), KEYS);
     assert.deepEqual(tools.map(function (tool) { return tool.name; }), NAMES);
     assert.deepEqual(tools.map(function (tool) { return tool.icon; }), ICONS);

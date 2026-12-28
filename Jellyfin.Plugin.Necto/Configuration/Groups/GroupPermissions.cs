@@ -31,6 +31,9 @@ public class GroupPermissions
     /// <summary>Gets or sets the custom pages members may open.</summary>
     public CustomPagePermissions CustomPages { get; set; } = new();
 
+    /// <summary>Gets or sets the apps members may open.</summary>
+    public AppPermissions Apps { get; set; } = new();
+
     /// <summary>Gets or sets the events members receive.</summary>
     public NotificationPermissions Notifications { get; set; } = new();
 }

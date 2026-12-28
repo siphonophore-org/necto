@@ -70,10 +70,10 @@ async function section(p, title) {
 
 const TOOLS = [
   ['Dashboard', 'dashboard'], ['Requests', 'requests'], ['Issues', 'issues'], ['Invites', 'invites'], ['Security', 'security'], ['Groups', 'groups'],
-  ['Proxy', 'proxy'], ['DDNS', 'ddns'], ['WireGuard', 'wireguard'], ['Scripts', 'scripts'], ['Pages', 'pages'],
+  ['Proxy', 'proxy'], ['DDNS', 'ddns'], ['WireGuard', 'wireguard'], ['Scripts', 'scripts'], ['Pages', 'pages'], ['Apps', 'apps'],
   ['Storage', 'storage']
 ];
-const SECTIONS = ['Requests', 'Issues', 'Invites', 'Security', 'Groups', 'Proxy', 'DDNS', 'WireGuard', 'Scripts', 'Pages', 'Storage', 'Notifications'];
+const SECTIONS = ['Requests', 'Issues', 'Invites', 'Security', 'Groups', 'Proxy', 'DDNS', 'WireGuard', 'Scripts', 'Pages', 'Apps', 'Storage', 'Notifications'];
 const title = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase()).replace('Ddns', 'DDNS').replace('Wireguard', 'WireGuard');
 
 // Starts a sign-in from a new device of each user named, which waits for approval while the shot is taken, and gives the path to open.
@@ -138,8 +138,8 @@ shots['Script Steps'] = {
 };
 for (const s of SECTIONS) {
   shots[`settings/${title(s)}`] = { path: tool('settings'), vp: { width: 800, height: 1200 }, act: async (p) => alone(await section(p, s === 'WireGuard' ? 'VPN' : s), `settings/${title(s)}.png`) };
-  // Security has nothing to troubleshoot.
-  if (s !== 'Security') shots[`troubleshooting/${title(s)}`] = { path: tool('troubleshooting'), vp: { width: 800, height: 1200 }, act: async (p) => alone(await section(p, s === 'WireGuard' ? 'VPN' : s), `troubleshooting/${title(s)}.png`) };
+  // Security and Apps have nothing to troubleshoot.
+  if (!['Security', 'Apps'].includes(s)) shots[`troubleshooting/${title(s)}`] = { path: tool('troubleshooting'), vp: { width: 800, height: 1200 }, act: async (p) => alone(await section(p, s === 'WireGuard' ? 'VPN' : s), `troubleshooting/${title(s)}.png`) };
 }
 // The Pages tool's Images and Stores tabs.
 for (const tab of ['Images', 'Stores']) {
@@ -163,6 +163,13 @@ shots['Member Invites'] = { path: '/invites/', vp: { width: 1280, height: 900 },
 shots['Security Page'] = { path: () => whileWaiting('/security/'), vp: { width: 1280, height: 900 }, user: 'jordan', act: (p) => userPage(p, 'Security Page.png', 1300) };
 shots['Security Page Phone'] = { path: () => whileWaiting('/security/'), vp: PHONE, user: 'jordan', act: (p) => userPage(p, 'Security Page Phone.png', 1300) };
 shots['Security Page Administrator'] = { path: () => whileWaiting('/security/', ['jordan', 'sam']), vp: { width: 1280, height: 700 }, user: 'alex', act: (p) => userPage(p, 'Security Page Administrator.png', 700) };
+shots['App Phone'] = { path: '/apps/movie-night/', vp: PHONE, user: 'alex', act: async (p) => {
+  // The test films have a test card for a picture, so the app draws its own covers.
+  await p.route(/\/Images\//, (route) => route.abort());
+  await p.reload();
+  await p.waitForTimeout(4000);
+  await userPage(p, 'App Phone.png', 900);
+} };
 shots['Custom Page'] = { path: '/pages/status', vp: { width: 1280, height: 500 }, user: 'jordan', direct: true, act: (p) => userPage(p, 'Custom Page.png', 500) };
 
 let failed = 0;

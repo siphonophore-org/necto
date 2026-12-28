@@ -312,6 +312,13 @@ export function sectionSpecs() {
                 ] }
             ]
         },
+        {
+            key: 'apps', title: 'TabApps', icon: 'apps', grants: ['Apps.AllApps', 'Apps.AppIds'], fields: [
+                { path: 'Apps.AllApps', kind: 'scope', label: 'AppsLabelGroupApps', allText: 'GroupsAppsPermissiveHelp', someText: 'GroupsAppsRestrictiveHelp', picks: [
+                    { path: 'Apps.AppIds', kind: 'apps', label: 'AppsLabelGroupApps' }
+                ] }
+            ]
+        },
         { key: 'notifications', title: 'TabNotifications', icon: 'notifications', grants: ['Notifications.BrowserEventKeys', 'Notifications.MessageEventKeys'], fields: [
             { path: 'Notifications', kind: 'delivery', help: 'NotificationsGroupDeliveryHelp' }
         ] }
@@ -683,6 +690,19 @@ export function createGroupEditor(group, ctx) {
             handles.push(pages);
             ready = Promise.all([ready, pages.ready]);
             readers.push(function (out) { setPath(out.Permissions, spec.path, pages.getValue()); });
+        } else if (spec.kind === 'apps') {
+            var apps = nectoModule.createCheckboxList({
+                fetchItems: function () { return shared.request('Necto/Apps').catch(function () { return []; }); },
+                idKey: 'Id',
+                value: value || [],
+                searchKeys: ['Name', 'Slug'],
+                emptyMessage: t.tr('AppsEmptyGroupApps'),
+                renderRow: function (a) { return { label: a.Name, sublabel: '/apps/' + a.Slug + '/' }; }
+            });
+            into.appendChild(h('div', { 'data-field': spec.path }, [apps.element, describe(spec)]));
+            handles.push(apps);
+            ready = Promise.all([ready, apps.ready]);
+            readers.push(function (out) { setPath(out.Permissions, spec.path, apps.getValue()); });
         }
 
         // Fields a checkbox hides while it is on, such as the scripts a group runs while it runs every script.
@@ -1155,7 +1175,7 @@ var OWN_UPDATES = ['requests.approved', 'requests.declined', 'requests.available
 
 // newGroup
 // Starts a new group. Its members hear what happens to their own requests and issue reports, as Everyone's do on a
-// fresh install. Pages and Invite groups start Permissive, and it gives nothing else until it is set.
+// fresh install. Pages, Apps, and Invite groups start Permissive, and it gives nothing else until it is set.
 //
 // Output
 // [object]: The group the editor opens with.
@@ -1165,6 +1185,7 @@ export function newGroup() {
         MemberIds: [],
         Permissions: {
             CustomPages: { AllPages: true, PageIds: [] },
+            Apps: { AllApps: true, AppIds: [] },
             Invites: {},
             Security: { SignIn: 'User', QuickConnect: 'None' },
             Notifications: { ByMethod: true, BrowserEventKeys: OWN_UPDATES.slice(), MessageEventKeys: OWN_UPDATES.slice() }

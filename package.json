@@ -1,0 +1,21 @@
+{
+  "name": "necto-client",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "description": "Type checks and bundles the client that Necto's apps call Jellyfin with.",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "bundle": "bash scripts/bundle.sh",
+    "pretest": "npm run bundle",
+    "test": "node --test Jellyfin.Plugin.Necto.Tests/js/*.test.mjs"
+  },
+  "dependencies": {
+    "@jellyfin/sdk": "1.0.2",
+    "axios": "1.23.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

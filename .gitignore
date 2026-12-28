@@ -39,3 +39,7 @@ packages/
 # Docs build output
 site/
 
+
+# The apps' client, bundled at build time
+node_modules/
+Jellyfin.Plugin.Necto/Web/necto_app_server.js

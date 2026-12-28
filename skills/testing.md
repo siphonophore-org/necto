@@ -79,10 +79,10 @@ dotnet test
 JS tests run on node's own test runner with Stolon's fake DOM and no dependencies. `support.mjs` installs the fake DOM and the Jellyfin globals, serves the plugin's US English strings at `Necto/Translations`, and `loader.mjs` maps each `./configurationpage?name=` import to its file.
 
 ```js
-test('nectoTools lists the 14 tools in sidebar order, each with its icon and its own page', async function () {
+test('nectoTools lists the 15 tools in sidebar order, each with its icon and its own page', async function () {
     installPage({});
     var shared = await loadScript('necto_shared.js');
-    assert.equal(shared.nectoTools().length, 14);
+    assert.equal(shared.nectoTools().length, 15);
 });
 ```
 
@@ -90,6 +90,7 @@ test('nectoTools lists the 14 tools in sidebar order, each with its icon and its
 node --test 'Jellyfin.Plugin.Necto.Tests/js/*.test.mjs'
 ```
 
+* The scripts an app's page loads, `necto_app_*.js`, are plain modules. Their tests import them from their text and need no fake DOM.
 * Name each test as a sentence about the behavior.
 * Test logic, not layout. Move logic out of event handlers into exported functions so a test can call them.
 * The tests load Stolon's bundle from `../stolon/dist/`, or from `STOLON_ROOT` when it is set. Keep that checkout on the Stolon version the csproj names.

@@ -1,0 +1,114 @@
+<!-- necto_apps.html -->
+<!-- The Apps tool. It builds each app from screens and blocks beside a live preview. -->
+
+<div id="NectoAppsPage" data-role="page" class="page type-interior pluginConfigurationPage"
+     data-require="emby-input,emby-button,emby-select,emby-checkbox"
+     data-controller="__plugin/necto_apps.js">
+    <div data-role="content">
+        <div class="content-primary">
+            <form id="NectoAppsForm">
+                <div class="verticalSection verticalSection-extrabottompadding necto-apps-builder">
+                    <div class="fieldDescription" data-str="AppsHelpApps">Builds apps from screens and blocks, which people add to their home screen. Groups set who may open each one.</div>
+
+                    <!-- App picker -->
+                    <div class="stolon-selector">
+                        <select is="emby-select" id="selectApp" class="stolon-selector-dropdown" aria-label="App" data-str-label="HeaderApp"></select>
+                        <div class="stolon-selector-actions">
+                            <button is="emby-button" type="button" id="btnNewApp" class="raised stolon-button stolon-primary" title="New" data-str-title="New">
+                                <span class="material-icons" aria-hidden="true">add</span>
+                                <span data-str="New">New</span>
+                            </button>
+                            <button is="emby-button" type="button" id="btnDeleteApp" class="raised stolon-button stolon-destructive" title="Delete" data-str-title="Delete">
+                                <span class="material-icons" aria-hidden="true">delete</span>
+                                <span data-str="Delete">Delete</span>
+                            </button>
+                            <button is="emby-button" type="button" id="btnImportApp" class="raised stolon-button stolon-secondary" title="Import" data-str-title="ScriptsButtonImport">
+                                <span class="material-icons" aria-hidden="true">upload</span>
+                                <span data-str="ScriptsButtonImport">Import</span>
+                            </button>
+                            <button is="emby-button" type="button" id="btnExportApp" class="raised stolon-button stolon-secondary" title="Export" data-str-title="ScriptsButtonExport">
+                                <span class="material-icons" aria-hidden="true">download</span>
+                                <span data-str="ScriptsButtonExport">Export</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="appStatus" class="stolon-status-text" role="status"></div>
+
+                    <div id="appNone" class="stolon-empty-section stolon-hidden" data-str="AppsHelpNoApps">No apps yet. Select New to build one.</div>
+
+                    <div id="appBuilder" class="necto-apps-columns stolon-hidden">
+                        <div>
+                        <div class="stolon-collapsible-section stolon-fixed">
+                            <div class="stolon-collapsible-header">
+                                <span class="stolon-collapsible-tile" aria-hidden="true"><span class="material-icons">apps</span></span>
+                                <span class="stolon-collapsible-title" data-str="HeaderApp">App</span>
+                            </div>
+                            <div class="stolon-collapsible-content">
+                                <div id="appFields"></div>
+                                <div class="necto-apps-label" data-str="AppsHeaderStyle">Style</div>
+                                <div id="styleFields" class="stolon-stack"></div>
+                            </div>
+                        </div>
+                        <div class="stolon-collapsible-section stolon-fixed">
+                            <div class="stolon-collapsible-header">
+                                <span class="stolon-collapsible-tile" aria-hidden="true"><span class="material-icons">smart_button</span></span>
+                                <span class="stolon-collapsible-title" data-str="AppsHeaderButtons">Buttons</span>
+                            </div>
+                            <div class="stolon-collapsible-content">
+                                <div class="fieldDescription" data-str="AppsHelpButtons">What each button shows on a narrow and a wide screen. Open an item in the preview to see them.</div>
+                                <div id="buttonFields"></div>
+                            </div>
+                        </div>
+                        <div class="stolon-collapsible-section stolon-fixed">
+                            <div class="stolon-collapsible-header">
+                                <span class="stolon-collapsible-tile" aria-hidden="true"><span class="material-icons">play_circle</span></span>
+                                <span class="stolon-collapsible-title" data-str="AppsHeaderPlayer">Player</span>
+                            </div>
+                            <div class="stolon-collapsible-content">
+                                <div class="fieldDescription" data-str="AppsHelpArtwork">The shape of a cover while it plays. Auto keeps each cover whole.</div>
+                                <div id="playerFields"></div>
+                            </div>
+                        </div>
+                        <div class="stolon-collapsible-section stolon-fixed">
+                            <div class="stolon-collapsible-header">
+                                <span class="stolon-collapsible-tile" aria-hidden="true"><span class="material-icons">smartphone</span></span>
+                                <span class="stolon-collapsible-title" data-str="AppsHeaderScreens">Screens</span>
+                            </div>
+                            <div class="stolon-collapsible-content">
+                                <div id="screenList"></div>
+                                <div id="screenAdd" class="necto-apps-add"></div>
+                            </div>
+                        </div>
+                        <div class="stolon-collapsible-section stolon-fixed">
+                            <div class="stolon-collapsible-header">
+                                <span class="stolon-collapsible-tile" aria-hidden="true"><span class="material-icons">widgets</span></span>
+                                <span class="stolon-collapsible-title" id="blockTitle" data-str="AppsHeaderBlocks">Blocks</span>
+                            </div>
+                            <div class="stolon-collapsible-content">
+                                <div id="blockEmpty" class="stolon-empty-section" data-str="AppsHelpNoBlocks">This screen has no blocks.</div>
+                                <div id="blockList"></div>
+                                <div id="blockAdd" class="necto-apps-add"></div>
+                            </div>
+                        </div>
+                        </div>
+                        <div class="necto-apps-phone">
+                        <div class="stolon-collapsible-section stolon-fixed">
+                            <div class="stolon-collapsible-header">
+                                <span class="stolon-collapsible-tile" aria-hidden="true"><span class="material-icons">preview</span></span>
+                                <span class="stolon-collapsible-title" data-str="AppsHeaderLivePreview">Live preview</span>
+                            </div>
+                            <div class="stolon-collapsible-content">
+                                <div id="previewHost"></div>
+                            </div>
+                        </div>
+                        </div>
+                    </div>
+                    <div id="saveBarHost" class="stolon-hidden"></div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <link rel="stylesheet" href="configurationpage?name=necto_stolon.css">
+    <link rel="stylesheet" href="configurationpage?name=necto_shared.css">
+</div>

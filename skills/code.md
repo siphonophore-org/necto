@@ -285,6 +285,21 @@ The plugin runs in Jellyfin's process. Its threads, memory, disk, and database a
 * Reference `Jellyfin.*` and `Microsoft.Extensions.*` packages for compiling only, with `ExcludeAssets` set to `runtime`. Jellyfin already loads them, and a second copy can clash with the server's.
 * Ship no assembly, tool, or font that nothing uses.
 
+### Apps' Pages
+
+* An app's page loads only `necto_app_*.js` and its stylesheet, never Stolon, which only its sign-in takes. Every call to Jellyfin goes through `Client/server.ts` on Jellyfin's TypeScript SDK.
+* The build needs Node.js. `scripts/bundle.sh` type checks and bundles `Client/server.ts` into `Web/necto_app_server.js`, which is never committed.
+* An app never holds HTML, CSS, or a script an administrator wrote. Add a choice or a range instead.
+* A style setting goes in `AppStyle`, `StyleChoices`, and `AppRules.Tidy`, and with the same names and limits in `necto_app_style.js`. A test compares them. Its field goes in `createStyleFields`, which Settings and the builder share. Its first choice looks like a new app.
+* Style an app's page with the custom properties at the top of `necto_app_page.css`, never a fixed color, so every theme reads.
+* `necto_app_page.js` holds the views and their addresses, `necto_app_items.js` how an item is drawn and played, `necto_app_blocks.js` the blocks, and `necto_app_requests.js` the Requests block. A new file also goes in the worker's list, the controller's list, the page's preloads, and `PluginTests`.
+* Ask with `ask` before anything that cannot be taken back, never with the browser's `confirm`. A **Destructive** button gets it through `asking`.
+* Move things with `--glide`, and give whatever moves together one duration. Fade in what was just read with `appear`. Every motion stops for a viewer who asked for less of it.
+* Change the parts of a control that changed, never the control. A button replaced under a finger loses the tap.
+* Fill an empty or failed place with `blank` or `failed`, which center a symbol, a sentence, what helps, and a button. Never leave a bare line of text or a blank screen.
+* Paint behind an item's image with `fade`, never a flat color. It keeps its colors dark enough for a white title.
+* Read a cover's shape from its file with `CoverShapes`. Jellyfin keeps the size of the first cover after it is replaced.
+
 ### Pages
 
 * Poll only while the page is shown and the browser tab is visible. Slow the poll down when nothing changes.

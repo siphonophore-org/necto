@@ -36,16 +36,17 @@ export function iconMatches(query) {
 }
 
 // addressChoices
-// Lists the addresses the Address field offers: the Requests, Invites, and Security user pages, and each page of Pages. They are
+// Lists the addresses the Address field offers: the Requests, Invites, and Security user pages, each page of Pages, and each app of Apps. They are
 // written from the web client's own address, /web/, so they work under a base path too.
 //
 // Inputs
 // t [object]: The strings.
 // pages [object[]]: What Pages answered, each with Slug and Title, or null.
+// apps [object[]]: What Necto/Apps answered, each with Slug and Name, or null.
 //
 // Output
 // [object[]]: Each choice's value and label.
-export function addressChoices(t, pages) {
+export function addressChoices(t, pages, apps) {
     var list = [
         { value: '../requests/', label: t.tr('MenuLinksOptionRequests') },
         { value: '../invites/', label: t.tr('MenuLinksOptionInvites') },
@@ -55,6 +56,9 @@ export function addressChoices(t, pages) {
         var slug = p && (p.Slug || p.slug);
         if (!slug) return;
         list.push({ value: '../pages/' + slug, label: t.format('MenuLinksOptionPage', p.Title || p.title || slug) });
+    });
+    (Array.isArray(apps) ? apps : []).forEach(function (app) {
+        list.push({ value: '../apps/' + app.Slug + '/', label: t.format('MenuLinksOptionApp', app.Name) });
     });
     return list;
 }
@@ -161,7 +165,7 @@ function openLinkEditor(ctx) {
     var name = h('input', { is: 'emby-input', type: 'text', id: nameId, 'data-field': 'Name', maxlength: '100' });
     name.value = link.Name || '';
     var icon = createIconPicker({ id: iconId, value: link.Icon || '', placeholder: t.tr('MenuLinksPlaceholderIcon'), label: t.tr('MenuLinksLabelIcon') });
-    var address = nectoModule.createComboBox({ value: link.Url || '', suggestions: addressChoices(t, ctx.pages), placeholder: 'https://example.com' });
+    var address = nectoModule.createComboBox({ value: link.Url || '', suggestions: addressChoices(t, ctx.pages, ctx.apps), placeholder: 'https://example.com' });
     address.input.setAttribute('aria-label', t.tr('LabelAddress'));
     address.input.setAttribute('data-field', 'Url');
     if (link.Managed) address.input.disabled = true;
@@ -274,6 +278,7 @@ function buildSettings(content, ctx) {
     var t = shared.t;
     var links = [];
     var pages = null;
+    var apps = null;
     var writable = true;
     var problem = h('div', { class: 'stolon-warn stolon-hidden', role: 'status', 'data-role': 'problem' });
     var empty = h('div', { 'data-role': 'empty' });
@@ -321,6 +326,7 @@ function buildSettings(content, ctx) {
             page: ctx.page,
             link: index >= 0 ? links[index] : null,
             pages: pages,
+            apps: apps,
             onDone: function (link) {
                 if (index >= 0) links[index] = link; else links.push(link);
                 draw();
@@ -351,6 +357,7 @@ function buildSettings(content, ctx) {
     return {
         load: function () {
             shared.request('Pages').then(function (list) { pages = list; }, function () { pages = []; });
+            shared.request('Necto/Apps').then(function (list) { apps = list; }, function () { apps = []; });
             return shared.request(MENU_LINKS_ROUTE).then(show).catch(function (err) {
                 return shared.errorText(err, t.tr('MenuLinksErrorLoad')).then(function (text) {
                     writable = false;

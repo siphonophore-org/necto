@@ -1,0 +1,90 @@
+// necto_app_media.test.mjs
+// Checks the timeline books and albums share, how files become books, and what a device is said to play.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { bookItem, bookWork, booksOf, chapterAt, deviceProfile, isBooks, isFilm, laterPlace, markOf, musicWork, partAt, shuffled, startOf, TICKS, trackNames } from '../../Jellyfin.Plugin.Necto/Web/necto_app_media.js';
+
+const song = (id, seconds) => ({ Id: id, Name: 'Song ' + id, Type: 'Audio', RunTimeTicks: seconds * TICKS, Artists: ['Band'] });
+const block = settings => ({ Type: 'PosterGrid', ItemTypes: ['AudioBook'], Watched: 'All', Sort: 'SortName', Descending: false, ...settings });
+const book = (id, title, place, ticks = 100) => ({ Id: id, Title: title, Author: 'Writer ' + id, Ticks: ticks, PartIds: [id + '1', id + '2'], Place: place });
+const at = (when, position = 10, finished = false) => ({ At: '2026-01-0' + when + 'T00:00:00Z', Position: position, Finished: finished });
+const books = [book('b', 'Beta', at(1)), book('a', 'Alpha', at(3), 300), book('c', 'Gamma', at(2, 100, true), 200), book('d', 'Delta', null, 50)];
+const files = books.flatMap(b => b.PartIds.map(id => ({ Id: id })));
+const titles = (settings, term) => booksOf(block(settings), files, books, term).map(b => b.Title);
+
+test('an album is laid out like a book, one chapter for each song', () => {
+    const work = musicWork({ Id: 'x', Name: 'Album' }, [song('1', 60), song('2', 30)], null);
+    assert.deepEqual(work.chapters, [{ name: 'Song 1', start: 0, end: 60 }, { name: 'Song 2', start: 60, end: 90 }]);
+    assert.equal(chapterAt(work.chapters, 59), 0);
+    assert.equal(chapterAt(work.chapters, 60), 1);
+    assert.equal(partAt(work.parts, 60), 1);
+    assert.equal(partAt(work.parts, 500), 1);
+});
+
+test('a book without chapters is one chapter, and a chapter without a name is numbered', () => {
+    const Book = { Id: 'x', Title: 'Log', Ticks: 90 * TICKS };
+    const parts = [{ Id: 'p', Start: 0, Ticks: 90 * TICKS }];
+    assert.deepEqual(bookWork({ Book, Parts: parts, Chapters: [] }, n => 'Chapter ' + n).chapters, [{ name: 'Log', start: 0, end: 90 }]);
+    assert.deepEqual(bookWork({ Book, Parts: parts, Chapters: [{ Name: 'One', Start: 0 }, { Start: 30 * TICKS }] }, n => 'Chapter ' + n).chapters.map(c => [c.name, c.end]), [['One', 30], ['Chapter 2', 90]]);
+});
+
+test('the files a block matches become their books once each', () => {
+    assert.deepEqual(titles(), ['Alpha', 'Beta', 'Delta', 'Gamma']);
+    assert.deepEqual(titles({ Descending: true }), ['Gamma', 'Delta', 'Beta', 'Alpha']);
+    assert.deepEqual(titles({ Sort: 'DateCreated' }), ['Beta', 'Alpha', 'Gamma', 'Delta']);
+    assert.deepEqual(titles({ Sort: 'Runtime' }), ['Delta', 'Beta', 'Gamma', 'Alpha']);
+    assert.deepEqual(titles({ Watched: 'Played' }), ['Gamma']);
+    assert.deepEqual(titles({ Watched: 'Unplayed' }), ['Alpha', 'Beta', 'Delta']);
+    assert.deepEqual(titles({}, 'writer D'), ['Delta']);
+    assert.deepEqual(titles({ Type: 'Continue', Feed: 'Listening' }), ['Alpha', 'Beta']);
+    assert.deepEqual(booksOf(block(), files.slice(0, 1), books).map(b => b.Title), ['Beta']);
+});
+
+test('only a block of audiobooks alone shows whole books', () => {
+    assert.ok(isBooks(block()));
+    assert.ok(isBooks({ Type: 'Continue', Feed: 'Listening' }));
+    assert.ok(!isBooks({ Type: 'Continue', Feed: 'Resume' }));
+    assert.ok(!isBooks(block({ ItemTypes: ['AudioBook', 'Movie'] })));
+    assert.equal(bookItem(books[0]).UserData.PlayedPercentage, 10);
+});
+
+test('the later place wins, wherever it was kept', () => {
+    assert.equal(laterPlace(at(2), at(1)).At, at(2).At);
+    assert.equal(laterPlace(at(1), at(2)).At, at(2).At);
+    assert.equal(laterPlace(undefined, at(2)).At, at(2).At);
+    assert.equal(laterPlace(at(1), null).At, at(1).At);
+});
+
+test('a film near its end is played, and starts over', () => {
+    assert.deepEqual(markOf(95, 100, 'now'), { PlaybackPositionTicks: 0, Played: true, LastPlayedDate: 'now' });
+    assert.equal(markOf(50, 100, 'now').PlaybackPositionTicks, 50 * TICKS);
+    assert.equal(startOf({ UserData: { PlaybackPositionTicks: 50 * TICKS } }), 50);
+    assert.equal(startOf({ UserData: { PlaybackPositionTicks: 50 * TICKS, Played: true } }), 0);
+    assert.ok(!isFilm({ Type: 'Episode', LocationType: 'Virtual' }));
+});
+
+test('shuffling keeps every song', () => {
+    const songs = ['1', '2', '3', '4'].map(id => song(id, 1));
+    const mixed = shuffled(songs, () => 0);
+    assert.notDeepEqual(mixed, songs);
+    assert.deepEqual(mixed.map(s => s.Id).sort(), ['1', '2', '3', '4']);
+});
+
+test('a device is only sent what it plays', () => {
+    const plain = deviceProfile(type => type.includes('mpegurl'), false, 4000000);
+    assert.equal(plain.DirectPlayProfiles[0].VideoCodec, 'h264');
+    assert.equal(plain.TranscodingProfiles[0].VideoCodec, 'h264');
+    assert.equal(plain.MaxStreamingBitrate, 4000000);
+    const phone = deviceProfile(() => true, true, null);
+    assert.match(phone.DirectPlayProfiles[0].VideoCodec, /hevc/);
+    assert.ok(phone.CodecProfiles.some(p => p.Conditions.some(c => c.Property === 'VideoCodecTag')));
+    assert.deepEqual(deviceProfile(() => false, false, null).TranscodingProfiles, []);
+});
+
+test('a track is named without its format, unless two would share a name', () => {
+    const track = (Index, DisplayTitle, Codec = 'subrip') => ({ Index, DisplayTitle, Codec, LocalizedDefault: 'Default', LocalizedHearingImpaired: 'Hearing Impaired' });
+    assert.deepEqual([...trackNames([track(2, 'English SDH - Hearing Impaired - SUBRIP'), track(3, 'French - Default - SUBRIP')])], [[2, 'English SDH'], [3, 'French']]);
+    assert.deepEqual([...trackNames([track(2, 'English - SUBRIP'), track(3, 'English - ASS', 'ass')]).values()], ['English - SUBRIP', 'English - ASS']);
+    assert.equal(trackNames([track(1, 'English - Hearing Impaired - SUBRIP')]).get(1), 'English - Hearing Impaired');
+});

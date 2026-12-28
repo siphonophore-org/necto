@@ -57,6 +57,7 @@ nav:
       - VPN: VPN.md
       - Scripts: Scripts.md
       - Pages: Pages.md
+      - Apps: Apps.md
       - Storage: Storage.md
   - System:
       - Notifications: Notifications.md

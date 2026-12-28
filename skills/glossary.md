@@ -39,8 +39,8 @@ The agreed name for every concept in this plugin. The UI, the docs, messages, an
 | Reset code | The code of a member's pending password reset, on the **Resets** tab | `ResetCode` | |
 | Access | A group's Jellyfin user policy, as on Jellyfin's user pages | `AccessTemplate` | |
 | Preferences | A group's Jellyfin user preferences, as on a user's own preference pages | `PreferencesTemplate` | |
-| Permissive | Applies to every group or page, including ones added later | `AllPages`, `ScriptDefinition.AllGroups` | Open |
-| Restrictive | Applies only to the groups or pages picked | `PageIds`, `ScriptDefinition.GroupIds` | |
+| Permissive | Applies to every group, page, or app, including ones added later | `AllPages`, `AllApps`, `ScriptDefinition.AllGroups` | Open |
+| Restrictive | Applies only to the groups, pages, or apps picked | `PageIds`, `AppIds`, `ScriptDefinition.GroupIds` | |
 
 ## Requests
 
@@ -225,6 +225,35 @@ Reported and Confirmed issues are open. The rest are closed.
 | Server route | A fixed address a page calls through `serverFetch`, with stored credentials | `PageApiRoute` | API route |
 | Store | Records pages read and write through `pageStore` | `PageStore`, `StoreService` | Database, collection |
 | Image | A file the pages show, hosted by Necto | `PageAsset` | Asset |
+
+## Apps
+
+| Term | Meaning | In Code | Not |
+| :--- | :--- | :--- | :--- |
+| App | One set of screens with a name, an icon, and an address of its own, which a phone can install | `AppDefinition` | PWA, site, client |
+| Address | The last part of where an app opens, such as `movies` in `/apps/movies/`. In code it is the slug | `AppDefinition.Slug` | URL, path |
+| Install address | The whole address, with a QR code, to open on a phone | | Link |
+| Live preview | The app being edited, shown beside its settings as it changes | `PREVIEW`, `AppRules.PreviewSlug` | Sample, demo |
+| Viewer | A person who opens an app | | Client, end user |
+| Screen | One page of an app, opened by its tab | `AppScreen` | Page, view |
+| Block | One part of a screen, such as a poster grid | `AppBlock`, `BlockType` | Widget, component |
+| Component | A block an administrator made from pieces, which every screen of the app can show | `AppComponent` | Custom block, widget |
+| Piece | One part of a component, such as a heading or a button | `AppPiece`, `PieceKind` | Element, block |
+| Featured banner | A block that shows one item at a time over its artwork | `BlockType.Featured` | Hero, carousel |
+| Destructive | A red button that asks before it does anything | `ButtonStyle.Destructive` | Dangerous, warning |
+| Template | What a new app can start with, such as **Audiobooks** | `TEMPLATES` | Preset, theme |
+| Color | The app's own color, on its buttons, its open tab, and its icon | `AppDefinition.Color` | Accent |
+| Symbol | The Material icon on an app's icon or a tab | `SymbolCatalog` | Glyph, emoji |
+| Icon style | Whether the icon is Jellyfin's with the symbol in a circle, or the symbol on the color | `IconStyle` | Icon type |
+| Style | How an app looks, set only by choices and numbers in a range | `AppStyle`, `necto_app_style.js` | Skin, custom CSS |
+| Shared style | The style in **Settings > Apps**, which every app takes unless **Give this app its own style** is on | `AppsSettings.Style`, `AppDefinition.OwnStyle` | Default theme, global style |
+| Start from | A whole style to begin with, such as **Midnight** | `PRESETS` | Theme, template |
+| Theme | A style's background and text colors, such as **Dark** | `AppTheme` | Mode |
+| Card | An item's image with its title | `.item` | Tile, poster |
+| Item page | The page of one film, show, album, or book, in the Simple or Cinematic layout | `about` and `cinema` in `necto_app_page.js` | Detail view |
+| Fade | The colors behind an item's image, shown where it is missing or leaves room | `necto_app_fade.js` | Placeholder, gradient |
+| Indicator | What an image shows about the viewer's progress, a finished item, or unwatched episodes | `ProgressLook`, `WatchedLook` | Badge, overlay |
+| Shape | How an image is drawn, as **Auto**, **Poster**, **Square**, or **Wide** | `CardShape` | Orientation, ratio |
 
 ## Storage
 

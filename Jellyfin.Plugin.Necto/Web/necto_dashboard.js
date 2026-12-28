@@ -582,6 +582,27 @@ export function pagesCard(t, config) {
     return setState(card, t, pages.length ? 'off' : 'idle');
 }
 
+// appsCard
+// Sums up the apps: how many there are, and the screens and blocks they are built from.
+//
+// Inputs
+// t [object]: The strings.
+// apps [object[]]: What Necto/Apps answered, or null when it could not be read.
+//
+// Output
+// [object]: The status card's options, with tool for the tool it opens.
+export function appsCard(t, apps) {
+    var card = toolCard('apps');
+    if (!Array.isArray(apps)) return failedCard(t, card);
+    var screens = apps.reduce(function (all, app) { return all.concat(app.Screens || []); }, []);
+    card.value = apps.length;
+    withBar(card, t, [
+        { label: t.tr('AppsHeaderScreens'), value: screens.length, color: 'blue' },
+        { label: t.tr('AppsHeaderBlocks'), value: screens.reduce(function (sum, screen) { return sum + (screen.Blocks || []).length; }, 0), color: 'purple' }
+    ], 'DashboardEmptyApps');
+    return setState(card, t, apps.length ? 'active' : 'idle');
+}
+
 // ATTENTION_COLORS
 // The disk state colors that ask for attention: missing, full, failing, unresponsive, or nearly full.
 var ATTENTION_COLORS = ['red', 'purple', 'pink', 'yellow', 'teal', 'orange'];
@@ -686,6 +707,7 @@ var CARD_READS = {
     proxy: ['Proxy/Status', 'Proxy/Routes/All?skip=0&take=1000'],
     ddns: 'Ddns/Records',
     scripts: 'Scripts/History/Days',
+    apps: 'Necto/Apps',
     storage: 'Storage/Disks',
     notifications: 'Notifications/Log'
 };
@@ -739,6 +761,7 @@ function buildCard(key, t, shared, config, answer, map, now) {
         case 'wireguard': return wireGuardCard(t, map);
         case 'scripts': return scriptsCard(t, answer);
         case 'pages': return pagesCard(t, config);
+        case 'apps': return appsCard(t, answer);
         case 'storage': return storageCard(t, answer);
         default: return notificationsCard(t, answer);
     }

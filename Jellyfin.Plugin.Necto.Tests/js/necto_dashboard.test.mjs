@@ -45,7 +45,7 @@ test('a card is drawn for each tool that is on, in sidebar order, and the map sh
     assert.deepEqual(dashboard.toolsOn({ Issues: { Enabled: true }, Proxy: { Enabled: true }, WireGuard: { Enabled: true } }),
         ['groups', 'issues', 'proxy', 'wireguard', 'notifications']);
     assert.deepEqual(dashboard.toolsOn(allToolsOn()),
-        ['groups', 'requests', 'issues', 'invites', 'security', 'proxy', 'ddns', 'wireguard', 'scripts', 'pages', 'storage', 'notifications']);
+        ['groups', 'requests', 'issues', 'invites', 'security', 'proxy', 'ddns', 'wireguard', 'scripts', 'pages', 'apps', 'storage', 'notifications']);
     assert.equal(dashboard.showsMap({}), false);
     assert.equal(dashboard.showsMap({ Proxy: { Enabled: true } }), true);
     assert.equal(dashboard.showsMap({ WireGuard: { Enabled: true } }), true);
@@ -89,6 +89,17 @@ test('a card keeps only the parts that hold anything, and always lists them unde
     assert.deepEqual([none.segments, none.legend, none.detail], [null, false, 'No issues yet']);
     var one = dashboard.pagesCard(t, { CustomPages: { Pages: [{ Enabled: true }] } });
     assert.deepEqual([one.value, one.legend, one.detail, parts(one)], [1, true, '', ['Published 1']]);
+});
+
+test('the Apps card counts the apps, with the screens and blocks they are built from', async function () {
+    installPage({});
+    var dashboard = await loadScript('necto_dashboard.js');
+
+    var card = dashboard.appsCard(t, [{ Screens: [{ Blocks: [{}, {}] }, { Blocks: [] }] }, { Screens: [{ Blocks: [{}] }] }]);
+    assert.deepEqual([card.value, card.status, parts(card)], [2, 'Active', ['Screens 3', 'Blocks 3']]);
+    var none = dashboard.appsCard(t, []);
+    assert.deepEqual([none.value, none.status, none.segments, none.detail], [0, 'Idle', null, 'No apps yet']);
+    assert.equal(dashboard.appsCard(t, null).status, 'Error');
 });
 
 test('every card states its pill in a Stolon badge word and color, and its line says when its bar is empty', async function () {
@@ -392,7 +403,7 @@ test('the page draws a card per tool that is on and hides the map and share card
     });
 
     var titles = texts(opened.view, '#dashboardCards .stolon-status-card-title');
-    assert.deepEqual(titles, ['Groups', 'Requests', 'Invites', 'Security', 'DDNS', 'Scripts', 'Pages', 'Storage', 'Notifications']);
+    assert.deepEqual(titles, ['Groups', 'Requests', 'Invites', 'Security', 'DDNS', 'Scripts', 'Pages', 'Apps', 'Storage', 'Notifications']);
     assert.ok(opened.view.querySelector('#dashboardMap').classList.contains('stolon-hidden'));
     assert.ok(opened.view.querySelector('#dashboardShare').classList.contains('stolon-hidden'));
     var urls = opened.page.requests.map(function (r) { return r.url; });

@@ -1,0 +1,216 @@
+// necto_app_fade.js
+// The fade of colors behind an item's image, which shows where the image is missing or does not fill its place.
+
+const KEY = 'necto_apps_palettes';
+const MOST_POSTERS = 60;
+const MOST_REMEMBERED = 500;
+// White text reads on any color up to this light, at 4.5 to 1.
+const LIGHTEST = 0.18;
+// How far apart the channels of three colors are on average, and two of the colors are, before an image lends them.
+const COLORFUL = 30;
+const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~';
+// Where on an image its three colors are read, as shares of its width and height.
+const SPOTS = [[0.2, 0.15], [0.8, 0.45], [0.35, 0.85]];
+
+// The colors of the posters seen so far by their blur hash.
+const posters = new Map();
+let remembered = null;
+
+const toLinear = value => (value <= 10.31475 ? value / 3294.6 : ((value / 255 + 0.055) / 1.055) ** 2.4);
+const toByte = value => Math.round(255 * Math.min(Math.max(value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055, 0), 1));
+const hex = linear => '#' + linear.map(value => toByte(value).toString(16).padStart(2, '0')).join('');
+const channelsOf = color => [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+const spreadOf = color => Math.max(...channelsOf(color)) - Math.min(...channelsOf(color));
+const nameOf = colors => String([...colors].sort());
+
+// tame
+// Darkens a color, in linear light, until white text reads on it.
+function tame(linear) {
+    const light = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+    return light > LIGHTEST ? linear.map(value => value * LIGHTEST / light) : linear;
+}
+
+// lentColors
+// Makes an image's colors stand on their own. A blur hash averages an image toward gray, so each color is pulled away from it.
+//
+// Inputs
+// hash [string]: The image's blur hash.
+//
+// Output
+// [Array<string>]: The colors as #rrggbb, or null when the image is too gray or too even to make a fade.
+export function lentColors(hash) {
+    const colors = hashColors(hash)?.map(channelsOf);
+    if (!colors) return null;
+    const spread = colors.reduce((sum, c) => sum + Math.max(...c) - Math.min(...c), 0) / 3;
+    const apart = Math.max(...colors.flatMap(a => colors.map(b => Math.max(...a.map((value, i) => Math.abs(value - b[i]))))));
+    if (spread < COLORFUL || apart < COLORFUL) return null;
+    return colors.map(c => {
+        const gray = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        return hex(tame(c.map(value => toLinear(Math.min(Math.max(gray + (value - gray) * 2, 0), 255)))));
+    });
+}
+
+// hashColors
+// Reads three colors out of a blur hash, from the top, the middle, and the bottom of its image.
+//
+// Inputs
+// hash [string]: The blur hash.
+//
+// Output
+// [Array<string>]: The colors as #rrggbb, or null when it is not a blur hash.
+export function hashColors(hash) {
+    if (typeof hash !== 'string' || hash.length < 6 || [...hash].some(c => !DIGITS.includes(c))) return null;
+    const read = (from, to) => [...hash.slice(from, to)].reduce((sum, c) => sum * 83 + DIGITS.indexOf(c), 0);
+    const across = read(0, 1) % 9 + 1;
+    const down = Math.floor(read(0, 1) / 9) + 1;
+    if (hash.length !== 4 + 2 * across * down) return null;
+    const most = (read(1, 2) + 1) / 166;
+    const parts = [];
+    for (let i = 0; i < across * down; i++) {
+        const value = i ? read(4 + i * 2, 6 + i * 2) : read(2, 6);
+        parts.push(i ? [Math.floor(value / 361), Math.floor(value / 19) % 19, value % 19].map(v => Math.sign(v - 9) * ((v - 9) / 9) ** 2 * most) : [value >> 16, value >> 8 & 255, value & 255].map(toLinear));
+    }
+    return SPOTS.map(([x, y]) => {
+        const sum = [0, 0, 0];
+        parts.forEach((part, i) => {
+            const share = Math.cos(Math.PI * x * (i % across)) * Math.cos(Math.PI * y * Math.floor(i / across));
+            part.forEach((value, channel) => { sum[channel] += value * share; });
+        });
+        return hex(tame(sum.map(value => Math.min(Math.max(value, 0), 1))));
+    });
+}
+
+// randomOf
+// Makes numbers from 0 to 1 out of a text, the same ones each time.
+function randomOf(text) {
+    let state = 2166136261;
+    for (const c of String(text || '').toLowerCase()) state = Math.imul(state ^ c.codePointAt(0), 16777619) >>> 0;
+    state ||= 1;
+    return () => {
+        state = (state ^ state << 13) >>> 0;
+        state = (state ^ state >>> 17) >>> 0;
+        state = (state ^ state << 5) >>> 0;
+        return state / 4294967296;
+    };
+}
+
+// nameColors
+// Makes three colors out of a name, the same ones each time.
+//
+// Inputs
+// name [string]: The item's name.
+//
+// Output
+// [Array<string>]: The colors as #rrggbb.
+export function nameColors(name) {
+    const next = randomOf(name);
+    const base = Math.floor(next() * 360);
+    return [0, 1, 2].map(n => {
+        const hue = base + n * (70 + Math.floor(next() * 50));
+        const strength = 0.55 + next() * 0.25;
+        const light = 0.38 + next() * 0.2;
+        const channel = offset => {
+            const k = (offset + hue / 30) % 12;
+            return light - strength * Math.min(light, 1 - light) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+        };
+        return hex(tame([channel(0), channel(8), channel(4)].map(value => toLinear(value * 255))));
+    });
+}
+
+const hashesOf = item => {
+    const { Primary, ...others } = item.ImageBlurHashes || {};
+    return { own: Object.values(Primary || {}), others: Object.values(others).flatMap(tags => Object.values(tags || {})) };
+};
+
+// learnPosters
+// Keeps the colors of the posters in a list, for the items near them that have none. Gray posters are left out.
+export function learnPosters(items) {
+    for (const item of items) {
+        const [hash] = hashesOf(item).own;
+        if (!hash || posters.has(hash)) continue;
+        const colors = lentColors(hash);
+        if (!colors) continue;
+        if (posters.size >= MOST_POSTERS) posters.delete(posters.keys().next().value);
+        posters.set(hash, colors);
+    }
+}
+
+// recall
+// Reads the borrowed and made up colors this browser keeps, so an item looks the same the next time.
+function recall() {
+    if (remembered) return remembered;
+    try {
+        remembered = new Map(Object.entries(JSON.parse(localStorage.getItem(KEY)) || {}).filter(([, colors]) => Array.isArray(colors) && colors.length === 3 && colors.every(c => /^#[0-9a-f]{6}$/.test(c))));
+    } catch {
+        remembered = new Map();
+    }
+    return remembered;
+}
+
+// forgetFades
+// Drops every color this browser keeps.
+export function forgetFades() {
+    remembered = null;
+    posters.clear();
+    localStorage.removeItem(KEY);
+}
+
+// colorsFor
+// Picks an item's three colors: from its own images, else from a poster no other item borrowed from, else from its name.
+//
+// Inputs
+// item [object]: The item, with Id, Name, and ImageBlurHashes.
+// keep [boolean]: Whether to remember colors that are not its own, for an item without an image.
+//
+// Output
+// [Array<string>]: The colors as #rrggbb.
+export function colorsFor(item, keep) {
+    const { own, others } = hashesOf(item);
+    const found = own.map(hashColors).find(Boolean) || others.map(lentColors).find(Boolean);
+    if (found) return found;
+    const known = recall().get(item.Id);
+    if (known) return known;
+    const next = randomOf(item.Name);
+    // Each poster lends its colors to one item, so items side by side differ.
+    const taken = new Set([...remembered.values()].map(nameOf));
+    const free = [...posters.values()].filter(colors => !taken.has(nameOf(colors)));
+    const lent = free[Math.floor(next() * free.length)];
+    const colors = lent || nameColors(item.Name);
+    if (keep && item.Id) {
+        if (remembered.size >= MOST_REMEMBERED) remembered.delete(remembered.keys().next().value);
+        remembered.set(item.Id, colors);
+        try {
+            localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(remembered)));
+        } catch { /* the colors last until the page closes */ }
+    }
+    return colors;
+}
+
+// fade
+// Paints an item's colors into each other behind an element. The most colorful one takes most of it, with a light, a
+// gray, and a dark corner around it and the other two between them. The light ends before the middle, where a title goes.
+//
+// Inputs
+// element [HTMLElement]: What to paint.
+// item [object]: The item, with Id, Name, and ImageBlurHashes.
+// keep [boolean]: Whether to remember colors that are not the item's own.
+//
+// Output
+// [HTMLElement]: The element.
+export function fade(element, item, keep) {
+    const [main, second, third] = [...colorsFor(item, keep)].sort((a, b) => spreadOf(b) - spreadOf(a));
+    const next = randomOf(item.Name);
+    next();
+    const right = next() < 0.5;
+    const spot = (far, down) => `circle at ${Math.round(far === right ? 88 + next() * 12 : next() * 12)}% ${Math.round(down + next() * 12)}%`;
+    element.classList.add('fade');
+    element.style.background = [
+        `radial-gradient(${spot(true, 0)}, rgba(255, 255, 255, 0.8), transparent 34%)`,
+        `radial-gradient(${spot(false, 88)}, rgba(0, 0, 0, 0.9), transparent 58%)`,
+        `radial-gradient(${spot(true, 80)}, rgba(125, 125, 125, 0.75), transparent 38%)`,
+        `radial-gradient(${spot(false, 8)}, ${second}, transparent 48%)`,
+        `radial-gradient(${spot(true, 45)}, ${third}, transparent 34%)`,
+        main
+    ].join(', ');
+    return element;
+}

@@ -1,0 +1,160 @@
+# Apps
+
+**Apps** builds phone apps for your Jellyfin server from screens and blocks, beside a live preview. Each app has its own address, where a phone can add it to its home screen.
+
+## What It Does
+
+* Serves each app at `/apps/{address}/`, for the groups that give it.
+* Shows items from your libraries in grids and rows, narrowed by type, genre, year, rating, and more.
+* Plays films, episodes, music, and audiobooks inside the app, and downloads them to the phone.
+* Draws each app in a style of its own, from its colors and fonts to its corners and tab bar.
+
+An app holds no custom HTML, CSS, or scripts. It is made only of what the builder offers.
+
+| Apps | Apps on a phone | An app |
+| :---: | :---: | :---: |
+| ![Apps](screenshots/Apps.png) | ![Apps on a phone](screenshots/Apps%20Phone.png) | ![An app on a phone](screenshots/App%20Phone.png) |
+
+## Build an App
+
+1. Turn on **Enable apps** in **Settings > Apps**.
+2. Open **Apps** and select **New**. Name the app, and under **Start with** pick **Audiobooks**, **Movies and shows**, **Music**, or **Blank screen**.
+3. Set its **Address**, **Color**, and **Symbol**. It takes the [style](#style) in **Settings > Apps**, unless you give it its own.
+4. Add screens. Each one is a tab in the app, and an app holds up to 5.
+5. Add blocks to each screen, and drag them into order. A screen holds up to 30.
+6. Check the **Live preview** in both screen sizes, **Narrow** for a phone and **Wide** for a tablet or computer.
+7. Select **Save**, then give the app to groups in **Groups > Apps**.
+8. Open the **Install address** on a phone, or scan its QR code, and add the app to the home screen.
+
+A phone that installed an app has to install it again after its address changes.
+
+## Icon
+
+An app's icon is one of three:
+
+* **Jellyfin** is Jellyfin's icon with a circle in the app's color, and the symbol inside it.
+* **Symbol** is the symbol alone on the app's color.
+* An image of your own takes the whole icon.
+
+The symbol is any Material icon. Search for it by name, such as `rocket_launch`. Each screen's tab has a symbol of its own.
+
+## Style
+
+**Settings > Apps** sets the style every app shares, beside a live preview. For one that looks different, turn on **Give this app its own style** in the builder's **App** section. It has the same settings, and starts from what the app already looks like.
+
+**Start from** sets every style setting at once, to **Jellyfin classic**, **Midnight**, **Daylight**, **Cinema**, **Bubble**, **Paper**, or **Terminal**. Change any setting after that, and it reads **Custom**. The live preview follows each change.
+
+| Part | Settings |
+| :--- | :--- |
+| **Colors** | **Theme**, which is **Dark**, **Black**, **Light**, **Same as the device**, or **Custom** with a **Background color** of your own, and **App color at the top**, which fades the app's color into each screen |
+| **Text and fonts** | **Font**, **Heading font**, **Heading weight**, and **Text and control size** from 80% to 140% |
+| **Corners** | **Image rounding**, **Button and field rounding**, and **Menu rounding**, which also rounds a floating tab bar |
+| **Cards** | **Card size** from 70% to 160%, **Space between cards**, **Outline**, **Shadow**, **Title position** under or over the image, **Title alignment**, and **Show a second line**, such as the year or the author |
+| **Indicators** | **Progress indicator** as a bar, a ring, or a percentage, **Bar thickness**, **Watched indicator** as a check mark, a dot, or a faded image, **Show unwatched counts**, **Indicator corner**, **Indicator size**, and a color of their own |
+| **Item page** | **Layout**, which is **Simple**, with a small image and the title, or **Cinematic**, with the artwork across the top fading into the page, and **Button rows**, which keeps the buttons on **One row** or puts **Play on its own row**. **Auto** uses two rows for Cinematic on a phone. **Show the cast** and **Show similar items** add a row each under a film, a show, or an album, and an audiobook shows more by its author. **Resume** fills as far as you are, unless the progress indicator is **None** |
+| **Tab bar** | **Bar style**, which is **Solid**, **Glass**, or **Floating**, whether tabs show icons, names, or both, and how the **Open tab** stands out |
+| **Player** | **Player background**, which is plain, the app's color, or the cover out of focus |
+
+![Apps settings](screenshots/settings/Apps.png)
+
+Text and panels follow the background, so they stay readable on any color. An app uses fonts the device already has, so one font can look a little different from phone to phone. The sign-in screen keeps Jellyfin's dark theme with the app's color, name, and icon.
+
+## Buttons
+
+Each button on an item's page, **Play**, **Start over**, **Shuffle**, **Download**, **Favorite**, and **Played**, has three settings. An audiobook has the same buttons as a film, and marking one as played marks each of its files in Jellyfin.
+
+| Setting | Choices |
+| :--- | :--- |
+| **Narrow** | **Both** the icon and the text, the **Icon**, or the **Text**, on a phone |
+| **Wide** | The same choices, on a tablet, a computer, or a phone wide enough when held sideways |
+| **Style** | **Primary** on the app's color, **Secondary** on gray, **Plain**, or **Destructive** |
+
+A **Destructive** button is red, and asks before it does anything. Deleting a download always asks, whatever its style.
+
+## Player
+
+**Artwork** is the shape of a cover while it plays. **Auto** keeps each cover whole, whether it is a portrait, a square, or a wide picture. The others cut it to fit.
+
+## Blocks
+
+| Block | Shows |
+| :--- | :--- |
+| **Featured banner** | One item at a time over its artwork, with **Play** |
+| **Poster grid** | Items that match its filters, in a grid |
+| **Poster row** | Items that match its filters, in one row that scrolls sideways |
+| **Continue watching** | What the viewer started to watch or listen to, or the next episodes of their shows |
+| **Search box** | A search with its results under it |
+| **Browse tiles** | A tile for each genre, library, collection, or author, which opens everything in it |
+| **Requests** | A search for something to request, and what the viewer requested |
+| **Heading and text** | A heading, a paragraph, or both |
+| **Links** | Links to other websites |
+| **Downloads** | What the viewer downloaded on their device |
+| **Component** | One of the app's own [components](#components) |
+
+A banner shows its **Picked items** in their order, or what its filters match when none are picked. **Change by itself** moves it on every 8 seconds until someone touches it. It stays still for a viewer who asked their device for less motion.
+
+A Requests block uses the [Requests](Requests.md) tool and its rules, and hides from a viewer who may not request.
+
+A grid or a row filters by item type, library, genre, tag, year, rating, watched, and favorites, and sorts by name, date added, release date, rating, date played, play count, runtime, or at random.
+
+**Shape** draws a block's images as posters, squares, or wide pictures. **Auto** takes the shape that suits its items. Audiobooks show as portraits when most of their covers are, and a cover of another shape shows whole.
+
+An item without an image shows its title on a fade of its main color with white, gray, and black around it, which also fills the room around a cover of another shape. The colors come from the item's own artwork, else from a colorful poster no other item has borrowed from, else from its name, and stay the same on that device.
+
+## Components
+
+A component is a block you make yourself from pieces. Pick **New component** in the menu that adds a block, and name it. The menu then lists it for every screen of the app, and offers the components of your other apps to copy.
+
+| Piece | Shows |
+| :--- | :--- |
+| **Heading** and **Text** | Your own words, in three sizes |
+| **Icon** | Any Material icon |
+| **Artwork** | The image of an item in your libraries, which opens it |
+| **Button** | A button that opens a screen, an item, or a website |
+| **Items** | A poster row, a poster grid, or Continue watching, with the same filters as a block |
+| **Line** | A line between two pieces |
+
+**Layout** stacks the pieces or puts them side by side. **Background style** puts them on the page, a panel, the app's color, or an item's artwork. An edit shows everywhere the app uses the component, and **Delete component** removes it from every screen.
+
+## Who May Open an App
+
+A group gives apps in **Groups > Apps**. **Permissive** opens every app, apps added later too, and **Restrictive** opens only the apps picked under it. A user in no group takes **Everyone**, which gives no app until you choose one. Administrators open every app.
+
+An app reads everything as the person signed in, so nobody sees an item they cannot already open in Jellyfin. The app's name, icon, and color are public, since a phone reads them before anyone signs in. Its screens and its style are not.
+
+## In the App
+
+### Sign In
+
+An app shows its own icon, name, and color over the user and password, and offers Quick Connect while the server has it on. The picture at the top of each screen opens a menu with the settings and **Sign out**. An installed app has its own sign-in, which every app on an Android phone shares. An iPhone keeps each one apart.
+
+### Full Lists
+
+The heading of a row, or a browse tile, opens everything in it. A viewer can sort the list, narrow it by watched, favorites, and genre, and jump to a letter when a long list is sorted by name. What the block already narrows stays so.
+
+A name in the cast opens a page with their picture, their life, and what they appear in on this server.
+
+### Playing
+
+The bar over the tabs shows what plays, and opens the player. **Stop** in either one ends it and keeps your place.
+
+* **Music** plays an album or a playlist in order or shuffled, and goes on while the phone is locked.
+* **Audiobooks** show their chapters, whether a book is one file or many. A book keeps its place and speed on the server, skips 30 seconds ahead or 15 back, and has a sleep timer.
+* **Films and episodes** continue where they were left, with their sound tracks, subtitles, speed, and quality to pick from. On a keyboard, the space bar pauses, the arrows skip 10 seconds, F fills the screen, and M mutes. Jellyfin converts what the phone cannot play.
+
+### Downloads
+
+A viewer can download a film, an episode, a season, an album, a playlist, or a book while their account may download. A download is the original file. It plays without the server, and a place kept offline reaches the server once it is back.
+
+* Downloads need the server on HTTPS to open offline.
+* Keep the app open until a download finishes. A stopped one can be resumed.
+* A film the phone cannot play still downloads, and plays only while the server is in reach to convert it. The app says so when the download starts.
+* Deleting a download, or signing out, asks first. Signing out deletes the downloads from the device.
+
+## Share an App
+
+**Export** saves the open app as a file, and **Import** adds an app from one. The file holds the app's name, icon, style, screens, blocks, and components. It holds no groups and no items you picked, and a library is matched by its name on the other server. Only what the builder offers is read from a file.
+
+## While Apps Is Off
+
+Every `/apps` address shows the not found page. The apps stay as they are, and open again once **Enable apps** is on.

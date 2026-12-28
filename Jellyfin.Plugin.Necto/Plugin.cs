@@ -39,6 +39,7 @@ public sealed class Plugin : PluginBase<Plugin, PluginConfiguration>
         "wireguard",
         "scripts",
         "pages",
+        "apps",
         "storage",
         "settings",
         "troubleshooting"
@@ -176,7 +177,8 @@ public sealed class Plugin : PluginBase<Plugin, PluginConfiguration>
             "necto_notifications_sections.js", "necto_invites_sections.js", "necto_groups_templates.js",
             "necto_invite_signup.js", "necto_invites_member.js", "necto_security_page.js", "necto_pages_loader.js",
             "necto_netfields.js", "necto_ddns_sections.js", "necto_proxy_sections.js",
-            "necto_requests_sections.js", "necto_security_sections.js", "necto_menulinks_sections.js"
+            "necto_requests_sections.js", "necto_security_sections.js", "necto_menulinks_sections.js",
+            "necto_apps_model.js", "necto_apps_style.js", "necto_apps_sections.js", "necto_app_icons.js", "necto_app_style.js", "necto_app_server.js", "necto_app_symbols.json"
         })
         {
             yield return new PluginPageInfo { Name = name, EmbeddedResourcePath = $"{ns}.Web.{name}" };

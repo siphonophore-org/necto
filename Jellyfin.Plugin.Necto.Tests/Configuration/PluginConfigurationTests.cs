@@ -1,6 +1,9 @@
+using System.IO;
+using System.Xml.Serialization;
 using Jellyfin.Plugin.Necto.Configuration;
 using Jellyfin.Plugin.Necto.Configuration.Accounts;
 using Jellyfin.Plugin.Necto.Configuration.Groups;
+using Jellyfin.Plugin.Necto.Services.Apps;
 using Xunit;
 
 namespace Jellyfin.Plugin.Necto.Tests.Configuration;
@@ -37,6 +40,24 @@ public class PluginConfigurationTests
         Assert.Equal(30, accounts.Inactivity.Days);
         Assert.False(accounts.Sessions.Enabled);
         Assert.False(config.Everyone.Permissions.Requests.MayRequest);
+    }
+
+    /// <summary>
+    /// The style every app shares is kept in the settings file.
+    /// True: a style an administrator saved is there after a restart.
+    /// False: every app would go back to the default look.
+    /// </summary>
+    [Fact]
+    public void AppStyle_SurvivesTheSettingsFile()
+    {
+        var config = new PluginConfiguration();
+        config.Apps.Style = new AppStyle { Theme = AppTheme.Light, CardCorners = 20, ShowCount = false, MarkColor = "#ff0000" };
+        var serializer = new XmlSerializer(typeof(PluginConfiguration));
+        using var writer = new StringWriter();
+        serializer.Serialize(writer, config);
+        using var reader = new StringReader(writer.ToString());
+
+        Assert.Equal(config.Apps.Style, ((PluginConfiguration)serializer.Deserialize(reader)!).Apps.Style);
     }
 
     /// <summary>

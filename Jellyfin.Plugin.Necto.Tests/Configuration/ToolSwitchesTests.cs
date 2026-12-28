@@ -15,7 +15,7 @@ namespace Jellyfin.Plugin.Necto.Tests.Configuration;
 public class ToolSwitchesTests
 {
     /// <summary>
-    /// The nine optional tools have a switch, in sidebar order, and the always on tools have none.
+    /// The eleven optional tools have a switch, in sidebar order, and the always on tools have none.
     /// True: Requests through Storage turn on and off, and Dashboard, Groups, Notifications, Settings, and Troubleshooting stay.
     /// False: a tool would have no switch, or an always on tool could be turned off.
     /// </summary>
@@ -24,7 +24,7 @@ public class ToolSwitchesTests
     {
         var keys = ToolSwitches.All.Select(t => t.Key).ToList();
 
-        Assert.Equal(new[] { "requests", "issues", "invites", "security", "proxy", "ddns", "wireguard", "scripts", "pages", "storage" }, keys);
+        Assert.Equal(new[] { "requests", "issues", "invites", "security", "proxy", "ddns", "wireguard", "scripts", "pages", "apps", "storage" }, keys);
         var sidebar = Plugin.ToolKeys.Where(keys.Contains).ToList();
         Assert.Equal(keys, sidebar);
         foreach (var always in new[] { "dashboard", "groups", "notifications", "settings", "troubleshooting" })

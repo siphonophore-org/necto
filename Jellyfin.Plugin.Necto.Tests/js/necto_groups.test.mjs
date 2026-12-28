@@ -121,7 +121,7 @@ test('a group opens in a sidecar named for it, with its sections, and Remove and
     assert.equal((sidecar.textContent.match(/administrators are never in one/g) || []).length, 1);
     assert.match(sidecar.querySelector('[data-section="members"]').textContent, /administrators are never in one/);
     assert.deepEqual(texts(sidecar, '.stolon-sidecar-body > * > .stolon-collapsible-section > .stolon-collapsible-header .stolon-collapsible-title, [data-role="group-editor"] > .stolon-collapsible-section > .stolon-collapsible-header .stolon-collapsible-title'),
-        ['Members', 'Account rules', 'Access', 'Preferences', 'Requests', 'Issues', 'Invites', 'Security', 'VPN', 'Pages', 'Notifications']);
+        ['Members', 'Account rules', 'Access', 'Preferences', 'Requests', 'Issues', 'Invites', 'Security', 'VPN', 'Pages', 'Apps', 'Notifications']);
     assert.deepEqual(texts(sidecar, '[data-section="accounts"] .stolon-collapsible-section .stolon-collapsible-title'), ['Password requirements', 'Expiry', 'Inactivity', 'Session management', 'Password resets']);
     assert.deepEqual(texts(sidecar, '[data-section="template-access"] .stolon-collapsible-section .stolon-collapsible-title').map(function (x) { return x.toLowerCase(); }),
         ['library access', 'media deletion', 'media playback', 'live tv', 'remote control', 'parental control', 'profile']);
@@ -545,6 +545,7 @@ test('a new group starts with the updates about members own requests and issues,
     assert.deepEqual(group.Permissions.Notifications.BrowserEventKeys, ['requests.approved', 'requests.declined', 'requests.available', 'issues.updated']);
     assert.deepEqual(group.Permissions.Notifications.MessageEventKeys, group.Permissions.Notifications.BrowserEventKeys);
     assert.equal(group.Permissions.CustomPages.AllPages, true);
+    assert.equal(group.Permissions.Apps.AllApps, true);
     assert.equal(group.Permissions.Invites.MayCreate, undefined);
 });
 

@@ -63,6 +63,7 @@ Explain what you would change, why, and what it risks. Wait for an answer before
 | :--- | :--- |
 | `Jellyfin.Plugin.Necto/` | The plugin source. |
 | `Jellyfin.Plugin.Necto/Web/` | The Necto page and its tools, as HTML, JS, and CSS. |
+| `Jellyfin.Plugin.Necto/Client/` | The apps' calls to Jellyfin, in TypeScript. |
 | `Jellyfin.Plugin.Necto/Localization/` | The plugin's own strings, in `en-us.json`, and its casing list. |
 | `Jellyfin.Plugin.Necto.Tests/` | The C# tests, and the page tests in `js/`. |
 | `docs/` | The documentation site, built with MkDocs. |

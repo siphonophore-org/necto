@@ -9,6 +9,7 @@ import secrets
 import threading
 import time
 import urllib.parse
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PLUGIN_ID = 'a8b5ecb0-fc00-428b-85e8-74b85820166d'
@@ -80,7 +81,7 @@ def sign_in(api_class, base, state, name):
 def enable_tools(api):
     """Every tool with a switch is off until turned on. The proxy turns on with its routes, and DDNS with its records."""
     cfg = config(api)
-    for key in ('Requests', 'Issues', 'InviteSettings', 'Scripts', 'CustomPages', 'Storage'):
+    for key in ('Requests', 'Issues', 'InviteSettings', 'Scripts', 'CustomPages', 'Storage', 'Apps'):
         cfg.setdefault(key, {})['Enabled'] = True
     cfg['WireGuard']['Enabled'] = True
     cfg['WireGuard']['HostEnabled'] = True
@@ -278,6 +279,27 @@ def scripts_and_pages(api):
     save_config(api, cfg)
 
 
+def apps(api):
+    """One app with a banner, a component, and tiles, made of the demo films."""
+    if api.get('/Necto/Apps'):
+        return
+
+    def block(kind, **settings):
+        return {'Id': str(uuid.uuid4()), 'Type': kind, 'ItemTypes': ['Movie'], **settings}
+
+    home, browse, component = (str(uuid.uuid4()) for _ in range(3))
+    made = str(uuid.uuid4())
+    api.put('/Necto/Apps/%s' % made, {'App': {
+        'Id': made, 'Name': 'Movie night', 'Slug': 'movie-night', 'Color': '#aa5cc3', 'Symbol': 'local_movies',
+        'Components': [{'Id': component, 'Name': 'Friday', 'Align': 'Center', 'Background': 'Panel', 'Pieces': [
+            {'Kind': 'Heading', 'Text': 'Friday at eight', 'Size': 'Large'}, {'Kind': 'Text', 'Text': 'Pick the next film before then.'},
+            {'Kind': 'Button', 'Text': 'Browse films', 'Target': 'Screen', 'ScreenId': browse}]}],
+        'Screens': [
+            {'Id': home, 'Title': 'Home', 'Symbol': 'home', 'Blocks': [
+                block('Featured', Limit=4), block('Component', ComponentId=component), block('PosterRow', Title='Films', Sort='DateCreated', Descending=True)]},
+            {'Id': browse, 'Title': 'Browse', 'Symbol': 'grid_view', 'Blocks': [block('PosterGrid')]}]}})
+
+
 def notifications(api):
     settings = api.get('/Notifications/Settings')
     names = {c.get('Name') for c in settings.get('Channels') or []}
@@ -370,6 +392,7 @@ def run(api, state, media):
     proxy(api)
     wireguard(api, ids)
     scripts_and_pages(api)
+    apps(api)
     requests_and_issues(type(api), api, state, items)
     security(type(api), api, state)
     # Last, so the demo events above are not sent to the made up addresses.

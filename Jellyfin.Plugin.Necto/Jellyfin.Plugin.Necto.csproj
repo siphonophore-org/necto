@@ -31,7 +31,7 @@
       <PrivateAssets>all</PrivateAssets>
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
-    <PackageReference Include="Siphonophore.Stolon" Version="12.4.40" />
+    <PackageReference Include="Siphonophore.Stolon" Version="12.4.41" />
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
     <!-- Proxy: the reverse proxy, Let's Encrypt, and the location database. -->
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
@@ -51,12 +51,31 @@
   <ItemGroup>
     <!-- Every file served to the browser -->
     <None Remove="Web\**\*" />
-    <EmbeddedResource Include="Web\**\*" />
+    <EmbeddedResource Include="Web\**\*" Exclude="Web\necto_app_server.js" />
   </ItemGroup>
+
+  <!-- What the apps call the server with is bundled from Client/ with Jellyfin's TypeScript SDK, so it is listed once the bundle has run. -->
+  <ItemGroup>
+    <ClientSource Include="Client\**\*.ts;..\package-lock.json;..\tsconfig.json;..\scripts\bundle.sh" />
+  </ItemGroup>
+  <Target Name="BundleClient" BeforeTargets="AssignTargetPaths" Inputs="@(ClientSource)" Outputs="Web\necto_app_server.js">
+    <Exec Command="bash &quot;$(MSBuildProjectDirectory)/../scripts/bundle.sh&quot;" />
+  </Target>
+  <Target Name="IncludeClient" AfterTargets="BundleClient" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <EmbeddedResource Include="Web\necto_app_server.js" />
+    </ItemGroup>
+  </Target>
 
   <!-- Jellyfin strings the pages use. Stolon builds them in with Localization/*.json, in every language Jellyfin has. -->
   <ItemGroup>
     <JellyfinString Include="Delete" />
+    <JellyfinString Include="Ascending" />
+    <JellyfinString Include="Authors" />
+    <JellyfinString Include="ButtonStop" />
+    <JellyfinString Include="ButtonWebsite" />
+    <JellyfinString Include="Large" />
+    <JellyfinString Include="Small" />
     <JellyfinString Include="HeaderApiKey" />
     <JellyfinString Include="LabelPassword" />
     <JellyfinString Include="LabelServerHost" />
@@ -409,6 +428,49 @@
     <JellyfinString Include="HeaderError" />
     <JellyfinString Include="PriorityIdle" />
     <JellyfinString Include="Share" />
+  </ItemGroup>
+
+  <!-- Jellyfin strings the Apps tool uses. -->
+  <ItemGroup>
+    <JellyfinString Include="Unmute" />
+    <JellyfinString Include="PictureInPicture" />
+    <JellyfinString Include="Mute" />
+    <JellyfinString Include="Fullscreen" />
+    <JellyfinString Include="ExitFullscreen" />
+    <JellyfinString Include="AirPlay" />
+    <JellyfinString Include="ButtonPause" />
+    <JellyfinString Include="ButtonResume" />
+    <JellyfinString Include="ChapterNameValue" />
+    <JellyfinString Include="Collections" />
+    <JellyfinString Include="ContinueWatching" />
+    <JellyfinString Include="DateAdded" />
+    <JellyfinString Include="DatePlayed" />
+    <JellyfinString Include="Descending" />
+    <JellyfinString Include="DeleteAll" Case="sentence" />
+    <JellyfinString Include="DownloadManager" />
+    <JellyfinString Include="HeaderApp" />
+    <JellyfinString Include="LabelSortBy" />
+    <JellyfinString Include="LabelTypeText" />
+    <JellyfinString Include="MoviesAndShows" Case="sentence" />
+    <JellyfinString Include="Music" />
+    <JellyfinString Include="MusicVideos" Case="sentence" />
+    <JellyfinString Include="NextChapter" />
+    <JellyfinString Include="OptionRandom" />
+    <JellyfinString Include="Play" />
+    <JellyfinString Include="PlayCount" />
+    <JellyfinString Include="PlaybackRate" Case="sentence" />
+    <JellyfinString Include="Played" />
+    <JellyfinString Include="Playlists" />
+    <JellyfinString Include="PreviousChapter" />
+    <JellyfinString Include="Quality" />
+    <JellyfinString Include="ReleaseDate" />
+    <JellyfinString Include="Shuffle" />
+    <JellyfinString Include="Unplayed" />
+    <JellyfinString Include="ValueMinutes" />
+    <JellyfinString Include="Watched" />
+    <!-- Names of pictures, which another language may write differently from Jellyfin's own strings. -->
+    <JellyfinTextMatch Include="AppsSymbolList" />
+    <JellyfinTextMatch Include="AppsSymbolMusic" />
   </ItemGroup>
 
 </Project>

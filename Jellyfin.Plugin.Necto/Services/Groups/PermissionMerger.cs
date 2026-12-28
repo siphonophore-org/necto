@@ -74,6 +74,11 @@ public static class PermissionMerger
                 AllPages = p.CustomPages.AllPages,
                 PageIds = Union(p.CustomPages.PageIds)
             },
+            Apps = new AppPermissions
+            {
+                AllApps = p.Apps.AllApps,
+                AppIds = Union(p.Apps.AppIds)
+            },
             Notifications = new NotificationPermissions
             {
                 ByMethod = true,
@@ -102,6 +107,7 @@ public static class PermissionMerger
         WireGuard = new WireGuardPermissions { MayHavePeers = true, MaxPeers = 0 },
         Scripts = new ScriptPermissions { AllScripts = true },
         CustomPages = new CustomPagePermissions { AllPages = true },
+        Apps = new AppPermissions { AllApps = true },
         Notifications = new NotificationPermissions { AllEvents = true, ByMethod = true, BrowserEventKeys = new List<string>(), MessageEventKeys = new List<string>() }
     };
 
