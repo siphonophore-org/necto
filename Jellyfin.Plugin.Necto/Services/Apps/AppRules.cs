@@ -160,6 +160,7 @@ public static partial class AppRules
             ButtonCorners = Math.Clamp(style.ButtonCorners, 0, 24),
             PanelCorners = Math.Clamp(style.PanelCorners, 0, 32),
             CardSize = Math.Clamp(style.CardSize, 70, 160),
+            GridAcross = Math.Clamp(style.GridAcross, 2, 6),
             CardGap = Math.Clamp(style.CardGap, 2, 32),
             CardOutline = Known(style.CardOutline),
             CardShadow = Known(style.CardShadow),
@@ -220,7 +221,7 @@ public static partial class AppRules
         Url = Cut((piece.Url ?? string.Empty).Trim(), LongestUrl),
         Style = Known(piece.Style),
         // A component inside a component could hold itself.
-        Block = piece.Kind != PieceKind.Items || piece.Block is null ? null : Tidy(piece.Block.Type == BlockType.Component ? piece.Block with { Type = BlockType.PosterRow } : piece.Block)
+        Block = piece.Kind is not (PieceKind.Items or PieceKind.Count) || piece.Block is null ? null : Tidy(piece.Block.Type == BlockType.Component ? piece.Block with { Type = BlockType.PosterRow } : piece.Block)
     };
 
     private static Guid? Picked(Guid? id) => id == Guid.Empty ? null : id;

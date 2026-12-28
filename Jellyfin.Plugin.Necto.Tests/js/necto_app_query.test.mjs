@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 const load = file => import('data:text/javascript;base64,' + readFileSync(new URL('../../Jellyfin.Plugin.Necto/Web/' + file, import.meta.url)).toString('base64'));
 const { backdropOf, blockOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, safeLink, shapeOf, startsWith, yearList } = await load('necto_app_query.js');
-const { SYMBOLS, addSymbols, findSymbols, hasSymbol, symbolPath, textOn } = await load('necto_app_icons.js');
+const { SYMBOLS, addSymbols, findSymbols, hasSymbol, symbolOn, symbolPath, textOn } = await load('necto_app_icons.js');
 
 const block = settings => ({
     Type: 'PosterGrid', ItemTypes: ['Movie'], LibraryId: null, Genres: [], Tags: [], YearFrom: null, YearTo: null, MinRating: null,
@@ -94,6 +94,8 @@ test('every symbol has a path and text reads on every color', () => {
     assert.equal(symbolPath('constructor'), SYMBOLS.grid);
     assert.equal(textOn('#ffffff'), '#000000');
     assert.equal(textOn('#101010'), '#ffffff');
+    for (const color of ['#aa5cc3', '#00a4dc', '#101010']) assert.equal(symbolOn(color), '#ffffff');
+    for (const color of ['#ffc107', '#a4d82a', '#ffffff']) assert.equal(symbolOn(color), '#000000');
 });
 
 test('a Material icon is found by its name', () => {
@@ -125,4 +127,10 @@ test('a letter narrows a list to the titles under it', () => {
 test('a list no screen has asks for what it was made for', () => {
     const query = itemsQuery(blockOf({ Genres: ['Drama'], ItemTypes: ['Movie'] }));
     assert.deepEqual([query.genres, query.includeItemTypes, query.sortBy[0]], [['Drama'], ['Movie'], 'SortName']);
+});
+
+test('resumable asks for what was started and not finished, alone', () => {
+    const query = itemsQuery(block({ Watched: 'Resumable' }));
+    assert.deepEqual([query.filters, 'isPlayed' in query], [['IsResumable'], false]);
+    assert.ok(!('filters' in itemsQuery(block({ Watched: 'Played' }))));
 });

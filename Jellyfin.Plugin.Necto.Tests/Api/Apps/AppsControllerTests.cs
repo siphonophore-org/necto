@@ -40,7 +40,7 @@ public sealed class AppsControllerTests : IDisposable
         }
     }
 
-    private AppsController Controller(string path = "/apps/movies/", Guid? user = null)
+    private AppsController Controller(string path = "/app/movies/", Guid? user = null)
     {
         var context = new DefaultHttpContext();
         context.Request.Path = path;
@@ -56,6 +56,7 @@ public sealed class AppsControllerTests : IDisposable
         var page = Assert.IsType<ContentResult>(controller.Page("movies")).Content!;
         Assert.Contains("&lt;b&gt;&quot;Mine&quot;&lt;/b&gt;{{ID}}", page, StringComparison.Ordinal);
         Assert.DoesNotContain("Secret shelf", page, StringComparison.Ordinal);
+        Assert.Contains("data-version=\"" + typeof(Plugin).Assembly.GetName().Version + "\"", page, StringComparison.Ordinal);
         Assert.Empty(System.Text.RegularExpressions.Regex.Matches(page.Replace("{{ID}}", string.Empty, StringComparison.Ordinal), "{{[A-Z]+}}"));
         Assert.Contains("script-src 'self'", controller.Response.Headers.ContentSecurityPolicy.ToString(), StringComparison.Ordinal);
     }
@@ -64,9 +65,19 @@ public sealed class AppsControllerTests : IDisposable
     public void AnAddressWithoutItsSlashIsSentToTheFolder()
     {
         _store.Save(AppRulesTests.App(), null, out _);
-        Assert.Equal("/apps/movies/", Assert.IsType<RedirectResult>(Controller("/apps/movies").Page("movies")).Url);
-        Assert.Equal(404, Assert.IsType<ContentResult>(Controller("/apps/none/").Page("none")).StatusCode);
-        Assert.IsType<ContentResult>(Controller("/apps/preview/").Page("preview"));
+        Assert.Equal("/app/movies/", Assert.IsType<RedirectResult>(Controller("/app/movies").Page("movies")).Url);
+        Assert.Equal(404, Assert.IsType<ContentResult>(Controller("/app/none/").Page("none")).StatusCode);
+        Assert.IsType<ContentResult>(Controller("/app/preview/").Page("preview"));
+    }
+
+    [Fact]
+    public void TheEarlierAddressLeadsToTheApp()
+    {
+        var moved = new AppsMovedController { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
+        Assert.Equal("/app/movies/", Assert.IsType<RedirectResult>(moved.Moved("movies", null)).Url);
+        moved.Request.QueryString = new QueryString("?v=1");
+        Assert.Equal("/app/movies/icon.png?v=1", Assert.IsType<RedirectResult>(moved.Moved("movies", "icon.png")).Url);
+        Assert.Contains("unregister", Assert.IsType<ContentResult>(moved.EndWorker()).Content!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -78,7 +89,11 @@ public sealed class AppsControllerTests : IDisposable
         Assert.StartsWith("icon.png?v=", manifest.GetProperty("icons")[0].GetProperty("src").GetString(), StringComparison.Ordinal);
         var icon = Assert.IsType<FileStreamResult>(Controller().Icon("movies"));
         icon.FileStream.Dispose();
-        Assert.IsType<NotFoundResult>(Controller().Icon("preview"));
+        Assert.IsType<NotFoundResult>(Controller().Icon("none"));
+
+        // An app without an icon of its own answers with Jellyfin's.
+        using var fallback = Assert.IsType<FileStreamResult>(Controller().Icon("preview")).FileStream;
+        Assert.True(fallback.Length > 0);
     }
 
     [Fact]
@@ -98,6 +113,10 @@ public sealed class AppsControllerTests : IDisposable
         Give(new AppPermissions { AppIds = [Guid.NewGuid().ToString()] });
         Assert.IsType<ForbidResult>(Controller(user: _viewer.Id).Layout("movies").Result);
         Give(new AppPermissions { AppIds = [app.Id.ToString()] });
+        Assert.IsType<OkObjectResult>(Controller(user: _viewer.Id).Layout("movies").Result);
+
+        // The group editor sends an id as Jellyfin writes it, without dashes.
+        Give(new AppPermissions { AppIds = [app.Id.ToString("N")] });
         Assert.IsType<OkObjectResult>(Controller(user: _viewer.Id).Layout("movies").Result);
         Assert.IsType<NotFoundResult>(Controller(user: _viewer.Id).Layout("none").Result);
     }

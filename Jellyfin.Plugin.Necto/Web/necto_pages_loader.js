@@ -103,6 +103,24 @@ function spinnerScreen(doc, label) {
     return { element: element, destroy: function () { element.remove(); } };
 }
 
+// SIGNED_OUT_FRAME
+// The classes of the shell's signed out frame, as Stolon writes them on the page.
+var SIGNED_OUT_FRAME = { 'body': ['stolon-shell-signed-out'], '.stolon-shell-column': ['standalonePage', 'padded-left', 'padded-right', 'padded-bottom-page'], '.stolon-shell-form': ['readOnlyContent', 'margin-auto-x'] };
+
+// frameScreen
+// Puts the page in the signed out frame, or takes it out for the sign in screen, which Stolon centers with its logo only
+// outside that frame.
+//
+// Inputs
+// doc [Document]: The page.
+// on [boolean]: Whether the page takes the frame.
+function frameScreen(doc, on) {
+    Object.keys(SIGNED_OUT_FRAME).forEach(function (selector) {
+        var element = doc.querySelector(selector);
+        if (element) SIGNED_OUT_FRAME[selector].forEach(function (c) { element.classList.toggle(c, on); });
+    });
+}
+
 // start
 // Runs the loading screen. The shell stays signed out, since the page it fetches is written over it.
 //
@@ -139,11 +157,13 @@ export async function start(doc, loc) {
             message: hadSignIn ? expiredMessage : signInMessage,
             onSignedIn: function (result) {
                 screen.destroy();
+                frameScreen(doc, true);
                 showScreen(spinnerScreen(doc, label));
                 tokens.push(result.AccessToken);
                 attempt(tokens.length - 1);
             }
         });
+        frameScreen(doc, false);
         showScreen(screen);
     };
 

@@ -9,7 +9,7 @@ const read = file => readFileSync(new URL('../../Jellyfin.Plugin.Necto/Web/' + f
 const address = script => 'data:text/javascript;base64,' + Buffer.from(script).toString('base64');
 // A script made from its text cannot import by a path, so the one the model takes from is put in its place.
 const load = file => import(address(read(file).replace('./configurationpage?name=necto_app_style.js', () => address(read('necto_app_style.js')))));
-const { BLOCK_TYPES, ITEM_TYPES, MOST_SCREENS, SLUG, TEMPLATES, buttonsOf, copyComponent, newApp, newBlock, newComponent, newId, newPiece, readShared, shareApp, slugFrom } = await load('necto_apps_model.js');
+const { BLOCK_TYPES, ITEM_TYPES, MOST_SCREENS, SLUG, TEMPLATES, buttonsOf, copyComponent, headingOf, newApp, newBlock, newComponent, newId, newPiece, readShared, shareApp, slugFrom } = await load('necto_apps_model.js');
 const { SYMBOLS } = await load('necto_app_icons.js');
 
 const tr = key => key;
@@ -156,4 +156,15 @@ test('a component copied from another app points at no screen of that app', () =
     assert.notEqual(made.Id, component.Id);
     assert.equal(made.Pieces[2].ScreenId, null);
     assert.equal(component.Pieces[2].ScreenId, 'other');
+});
+
+test('a new block says what it shows, and one an administrator filters does not', () => {
+    const read = key => key;
+    assert.deepEqual(['Resume', 'NextUp', 'Listening'].map(Feed => headingOf(newBlock('Continue', { Feed }), read)), ['ContinueWatching', 'NextUp', 'HeaderContinueListening']);
+    assert.equal(headingOf(newBlock('Surprise'), read), 'AppsBlockSurprise');
+    assert.equal(headingOf(newBlock('PosterRow'), read), '');
+    const screens = newApp('Books', [], 'Audiobooks', read).Screens;
+    assert.equal(screens[1].Blocks[0].Title, 'HeaderContinueListening');
+    // Downloads are alone on their screen, which already names them.
+    assert.equal(screens.at(-1).Blocks[0].Title, '');
 });

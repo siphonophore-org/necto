@@ -3,7 +3,7 @@
 
 import { Api } from '@jellyfin/sdk/lib/api';
 import type { LibraryApiGetItemsRequest, LibraryApiGetResumeItemsRequest } from '@jellyfin/sdk/lib/generated-client/api/library-api';
-import type { ShowApiGetEpisodesRequest, ShowApiGetNextUpRequest } from '@jellyfin/sdk/lib/generated-client/api/show-api';
+import type { ShowApiGetEpisodesRequest, ShowApiGetNextUpRequest, ShowApiGetUpcomingEpisodesRequest } from '@jellyfin/sdk/lib/generated-client/api/show-api';
 import type { FilterApiGetQueryFiltersRequest } from '@jellyfin/sdk/lib/generated-client/api/filter-api';
 import type { BaseItemDto, PlaybackInfoDto, PlaybackProgressInfo, PlaybackStartInfo, PlaybackStopInfo, UpdateUserItemDataDto } from '@jellyfin/sdk/lib/generated-client/models';
 import { getAudioApi } from '@jellyfin/sdk/lib/utils/api/audio-api';
@@ -43,6 +43,8 @@ export interface Connection {
     token?: string;
     /** The user who is signed in. */
     userId?: string;
+    /** What the server lists the sign-in as, left out for a sign-in that belongs to another client. */
+    client?: { name: string; version: string; device: string; deviceId: string };
     /** Runs when the server no longer takes the sign-in. */
     refused?: () => void;
 }
@@ -55,12 +57,13 @@ export interface Connection {
 //
 // Output
 // [object]: The calls, each of which answers with what the server sent.
-export function connect({ root, token, userId, refused }: Connection) {
+export function connect({ root, token, userId, client, refused }: Connection) {
     const http = axios.create({ adapter: 'fetch', timeout: PATIENCE });
-    // Only the token is sent. The names of a device or a client would rename the sign-in it belongs to, which can be the web client's.
+    // The names of a client and a device rename the sign-in they are sent with, so a sign-in that belongs to the web client sends its token alone.
     http.interceptors.request.use(config => {
         config.headers = AxiosHeaders.from(config.headers);
-        if (token) config.headers.set('Authorization', 'MediaBrowser Token="' + token + '"');
+        if (token && client) config.headers.set('Authorization', api.authorizationHeader);
+        else if (token) config.headers.set('Authorization', 'MediaBrowser Token="' + token + '"');
         else config.headers.delete('Authorization');
         return config;
     });
@@ -70,7 +73,7 @@ export function connect({ root, token, userId, refused }: Connection) {
         if (status === 401) refused?.();
         throw new HttpError(status, isAxiosError(error) && (error.response?.data?.error || error.response?.data?.Error));
     });
-    const api = new Api(root, { name: 'Necto', version: '1' }, { name: 'Necto', id: 'necto' }, token, http);
+    const api = new Api(root, { name: client?.name ?? 'Necto', version: client?.version ?? '1' }, { name: client?.device ?? 'Necto', id: client?.deviceId ?? 'necto' }, token, http);
     const data = async <T>(answer: Promise<AxiosResponse<T>>): Promise<T> => (await answer).data;
     const inside = async (answer: Promise<AxiosResponse<{ Items?: BaseItemDto[] | null }>>): Promise<BaseItemDto[]> => (await answer).data.Items || [];
     // What is told while the page closes still arrives.
@@ -88,6 +91,7 @@ export function connect({ root, token, userId, refused }: Connection) {
         views: () => inside(getUserViewApi(api).getUserViews({ userId })),
         resumable: (request: LibraryApiGetResumeItemsRequest) => inside(getLibraryApi(api).getResumeItems({ userId, mediaTypes: ['Video'], ...request })),
         nextUp: (request: ShowApiGetNextUpRequest) => inside(getShowApi(api).getNextUp({ userId, ...request })),
+        upcoming: (request: ShowApiGetUpcomingEpisodesRequest) => inside(getShowApi(api).getUpcomingEpisodes({ userId, ...request })),
         seasons: (seriesId: string) => inside(getShowApi(api).getSeasons({ seriesId, userId })),
         episodes: (request: ShowApiGetEpisodesRequest) => inside(getShowApi(api).getEpisodes({ userId, ...request })),
         playlist: (playlistId: string) => inside(getPlaylistApi(api).getPlaylistItems({ playlistId, userId })),
@@ -117,6 +121,12 @@ export function connect({ root, token, userId, refused }: Connection) {
         openDownload: async (itemId: string, start: number, signal: AbortSignal) => {
             const answer = await getLibraryApi(api).getDownload({ itemId }, { signal, timeout: 0, responseType: 'stream', headers: start ? { Range: 'bytes=' + start + '-' } : {} });
             return { body: answer.data as unknown as ReadableStream<Uint8Array>, partial: answer.status === 206 };
+        },
+        // openConverted
+        // Opens a copy Jellyfin makes for this device while it is read, from the address it gave for it. Its size is not known before its end.
+        openConverted: async (path: string, signal: AbortSignal) => {
+            const answer = await http.get(address(path.replace(/^\//, '')), { signal, timeout: 0, responseType: 'stream' });
+            return { body: answer.data as unknown as ReadableStream<Uint8Array>, partial: false };
         },
         // text
         // Reads a text file, such as subtitles, from the address Jellyfin gave for it.

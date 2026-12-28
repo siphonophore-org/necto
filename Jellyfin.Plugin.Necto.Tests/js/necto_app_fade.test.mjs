@@ -92,3 +92,15 @@ test('a fade is mostly the item\'s most colorful color, with white, gray, and bl
     assert.ok(nameColors('Bare').includes(layers.split(', ').at(-1)));
     for (const shade of ['rgba(255, 255, 255', 'rgba(125, 125, 125', 'rgba(0, 0, 0']) assert.ok(layers.includes(shade), shade);
 });
+
+test('black bars in a cover file are found, and a dark cover is left alone', async () => {
+    const { barsOf } = await import('../../Jellyfin.Plugin.Necto/Web/necto_app_fade.js');
+    const picture = light => new Uint8ClampedArray(Array.from({ length: 100 }, (_, y) => Array.from({ length: 10 }, (_, x) => Array(4).fill(light(y, x) ? 200 : 0))).flat(2));
+    const padded = barsOf(picture(y => y >= 3 && y < 97), 10, 100);
+    assert.ok(padded.top >= 0.03 && padded.top < 0.05 && padded.bottom === padded.top);
+    const none = { top: 0, bottom: 0 };
+    assert.deepEqual(barsOf(picture(() => true), 10, 100), none);
+    assert.deepEqual(barsOf(picture(() => false), 10, 100), none);
+    assert.deepEqual(barsOf(picture((y, x) => y > 4 && y < 95 && x > 3 && x < 6), 10, 100), none);
+    assert.deepEqual(barsOf(picture(y => y >= 5), 10, 100), none);
+});

@@ -30,7 +30,7 @@ Necto's scheduled tasks sit in Jellyfin's own groups under **Dashboard > Schedul
 | [VPN](VPN.md) | WireGuard does not run |
 | [Scripts](Scripts.md) | No script runs |
 | [Pages](Pages.md) | Every `/pages` address shows the not found page |
-| [Apps](Apps.md) | Every `/apps` address shows the not found page |
+| [Apps](Apps.md) | Every `/app` address shows the not found page |
 | [Storage](Storage.md) | No disk is checked, no alert is sent, and no scan is blocked |
 
 | Settings | Troubleshooting |

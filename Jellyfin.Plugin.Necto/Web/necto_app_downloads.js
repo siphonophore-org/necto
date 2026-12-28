@@ -2,10 +2,11 @@
 // What is kept on the device: downloaded films, music, and books, and what was watched while the server was out of reach.
 
 import { HttpError, readJson, server, session, size, t, tell, toast } from './core.js?v={{VERSION}}';
-import { trackNames } from './media.js?v={{VERSION}}';
+import { KEPT_RATES, TICKS, keptProfile, playsSound, trackNames } from './media.js?v={{VERSION}}';
 
 const CHUNK = 8 * 1024 * 1024;
 const PATIENCE = 120000;
+const can = type => !!document.createElement('video').canPlayType(type);
 
 // saved
 // Every download by the id of its film, album, song, or book, whether finished or not.
@@ -47,7 +48,18 @@ function openDatabase(name) {
 
 // store
 // Runs one step on a store and answers once it is safely written.
-function store(name, mode, step) {
+async function store(name, mode, step) {
+    try {
+        return await runStep(name, mode, step);
+    } catch (error) {
+        // An iPhone closes the database of an app it put away, and it opens again on the next use.
+        if (error.name !== 'InvalidStateError' || !database) throw error;
+        database = await openDatabase(database.name);
+        return runStep(name, mode, step);
+    }
+}
+
+function runStep(name, mode, step) {
     return new Promise((resolve, reject) => {
         const transaction = database.transaction(name, mode);
         const request = step(transaction.objectStore(name));
@@ -68,7 +80,12 @@ async function probe() {
     await store('chunks', 'readwrite', s => s.delete('probe'));
 }
 
-const fit = blob => (keepsBlobs ? blob : blob.arrayBuffer());
+// fit
+// Copies a piece before it is kept. Safari keeps a slice of a blob with the wrong bytes, so a slice is never kept itself.
+async function fit(blob) {
+    const bytes = await blob.arrayBuffer();
+    return keepsBlobs ? new Blob([bytes]) : bytes;
+}
 
 const chunkRange = id => IDBKeyRange.bound(id + '/', id + '/\uffff');
 const chunkKey = (id, index) => id + '/' + String(index).padStart(6, '0');
@@ -82,11 +99,24 @@ export async function openDownloads() {
         database = await openDatabase('necto-app-downloads-' + session.userId);
         await probe();
         saved = new Map((await store('saved', 'readonly', s => s.getAll())).map(record => [record.id, record]));
+        await dropBroken();
     } catch {
         database = null;
         saved = new Map();
     }
     tell('downloads');
+}
+
+// dropBroken
+// Empties the downloads Safari kept with the wrong bytes, which is every one from before pieces were copied. They stay listed, to download again.
+async function dropBroken() {
+    const broken = [...saved.values()].filter(record => !record.whole && record.bytes > 0);
+    if (!broken.length || !navigator.vendor?.startsWith('Apple')) return;
+    for (const record of broken) {
+        for (const file of record.files) await store('chunks', 'readwrite', s => s.delete(chunkRange(file.id)));
+        Object.assign(record, { whole: true, complete: false, bytes: 0 });
+        await keep(record);
+    }
 }
 
 // openFiles
@@ -145,7 +175,7 @@ async function work() {
         const job = waiting.shift();
         const abort = new AbortController();
         running = { id: job.id, abort };
-        const record = saved.get(job.id) || { cover: null, bytes: 0, total: 0, complete: false, ...job };
+        const record = saved.get(job.id) || { cover: null, bytes: 0, total: 0, complete: false, whole: true, ...job };
         saved.set(job.id, record);
         tell('downloads');
         // The screen stays on, since a phone stops an app it puts away. The lock is lost whenever the app is left, so each download takes a new one.
@@ -155,7 +185,7 @@ async function work() {
         } catch (error) {
             if (!abort.signal.aborted) {
                 waiting = [];
-                toast(t(error.name === 'QuotaExceededError' ? 'NoRoom' : 'DownloadFailed'));
+                toast(error.name === 'NotSupportedError' ? t('CannotKeep', record.item.Name) : t(error.name === 'QuotaExceededError' ? 'NoRoom' : 'DownloadFailed'));
             }
         }
         running = null;
@@ -177,9 +207,10 @@ async function fetchRecord(record, signal) {
         subtitle.text ??= await server.text(subtitle.path, signal);
     }
     for (const file of record.files) {
-        if (!file.size) Object.assign(file, await server.fileInfo(file.id, record.kind === 'film' ? 'Video' : 'Audio', signal));
+        if (!file.size && !file.guess) Object.assign(file, await describe(record, file, signal));
     }
-    record.total = record.files.reduce((sum, file) => sum + file.size, 0);
+    const count = () => record.files.reduce((sum, file) => sum + (file.size || file.guess), 0);
+    record.total = count();
     const room = await navigator.storage?.estimate?.();
     if (room?.quota && room.quota - room.usage < record.total - record.bytes) throw new DOMException('', 'QuotaExceededError');
     await keepIt();
@@ -196,10 +227,66 @@ async function fetchRecord(record, signal) {
         await keepIt();
         tell('downloads');
     };
-    for (const file of record.files) await fetchFile(file, signal, put, moved);
+    for (const file of record.files) {
+        if (file.convert && !file.size) await fetchConverted(record, file, signal, put, moved);
+        else await fetchFile(file, signal, put, moved);
+        record.total = count();
+    }
+    if (record.kind === 'film') record.plays = true;
     signal.throwIfAborted();
     record.complete = true;
     await keepIt();
+}
+
+// describe
+// Finds the size and the type of a file, or how big its copy will be when this device does not play it as it is.
+async function describe(record, file, signal) {
+    let { convert, ticks } = file;
+    if (record.kind !== 'film') {
+        const item = await server.item(file.id);
+        convert = !playsSound(can, item.MediaSources?.[0]);
+        ticks = item.RunTimeTicks;
+    }
+    if (!convert) return server.fileInfo(file.id, record.kind === 'film' ? 'Video' : 'Audio', signal);
+    return { convert, ticks, guess: Math.max(Math.round((ticks || 0) / TICKS * KEPT_RATES[record.kind] / 8), 1), type: record.kind === 'film' ? 'video/mp4' : 'audio/mpeg' };
+}
+
+// fetchConverted
+// Saves a copy Jellyfin converts to what every device plays. It is made while it is read, so a stopped one starts over.
+async function fetchConverted(record, file, signal, put, moved) {
+    await store('chunks', 'readwrite', s => s.delete(chunkRange(file.id)));
+    const answer = await server.playbackInfo(file.id, {
+        DeviceProfile: keptProfile(record.kind), MaxStreamingBitrate: KEPT_RATES[record.kind], MediaSourceId: file.id,
+        EnableDirectPlay: false, EnableDirectStream: true, EnableTranscoding: true, AutoOpenLiveStream: false
+    });
+    const path = answer.MediaSources?.[0]?.TranscodingUrl;
+    if (!path) throw new DOMException('', 'NotSupportedError');
+    file.size = await readPieces(file, 0, signal, abort => server.openConverted(path, abort), put, moved);
+    // Converting can stop early on the server, and only the copy's length tells.
+    const seconds = await lengthOf(file);
+    if (file.size && (seconds === null || !file.ticks || seconds >= file.ticks / TICKS * 0.95)) return;
+    file.size = 0;
+    throw new Error('The copy was cut off.');
+}
+
+// lengthOf
+// Reads how long a kept file plays, in seconds: null when the browser does not say in time, and 0 when it cannot play it.
+async function lengthOf(file) {
+    const address = URL.createObjectURL(new Blob(await store('chunks', 'readonly', s => s.getAll(chunkRange(file.id))), { type: file.type }));
+    const player = document.createElement(file.type.startsWith('video') ? 'video' : 'audio');
+    const seconds = await new Promise(resolve => {
+        const timer = setTimeout(() => resolve(null), 10000);
+        const answer = value => { clearTimeout(timer); resolve(value); };
+        player.onloadedmetadata = () => answer(Number.isFinite(player.duration) ? player.duration : null);
+        player.onerror = () => answer(0);
+        player.preload = 'metadata';
+        player.src = address;
+        player.load();
+    });
+    player.removeAttribute('src');
+    player.load();
+    URL.revokeObjectURL(address);
+    return seconds;
 }
 
 // fetchFile
@@ -210,14 +297,36 @@ async function fetchFile(file, signal, put, moved) {
     for (; index * CHUNK < file.size && have.has(chunkKey(file.id, index)); index++) await moved(Math.min(CHUNK, file.size - index * CHUNK));
     const start = index * CHUNK;
     if (start >= file.size) return;
+    const total = await readPieces(file, start, signal, async abort => {
+        const answer = await server.openDownload(file.id, start, abort);
+        // Without ranges the whole file would follow the pieces that are here.
+        if (start && !answer.partial) throw new Error('The server sent no range.');
+        return answer;
+    }, put, moved);
+    if (total !== file.size) throw new Error('The file was cut off.');
+}
+
+// readPieces
+// Reads a file to its end and keeps it piece by piece, from a byte on. It gives up when nothing arrives for a while.
+//
+// Inputs
+// file [object]: The file.
+// start [number]: The byte it starts at, which is where a piece does.
+// signal [AbortSignal]: Ends it when the download is deleted.
+// open [function]: Opens the file.
+// put [function]: Keeps a piece.
+// moved [function]: Counts what arrived.
+//
+// Output
+// [Promise<number>]: How long the file is, in bytes.
+async function readPieces(file, start, signal, open, put, moved) {
+    let index = start / CHUNK;
     const abort = new AbortController();
     const stop = () => abort.abort();
     signal.addEventListener('abort', stop);
     let timer = setTimeout(stop, PATIENCE);
     try {
-        const { body, partial } = await server.openDownload(file.id, start, abort.signal);
-        // Without ranges the whole file would follow the pieces that are here.
-        if (start && !partial) throw new Error('The server sent no range.');
+        const { body } = await open(abort.signal);
         const reader = body.getReader();
         let [parts, held, total] = [[], 0, start];
         for (;;) {
@@ -239,7 +348,7 @@ async function fetchFile(file, signal, put, moved) {
             if (done) break;
             timer = setTimeout(stop, PATIENCE);
         }
-        if (total !== file.size) throw new Error('The file was cut off.');
+        return total;
     } finally {
         clearTimeout(timer);
         signal.removeEventListener('abort', stop);
@@ -292,11 +401,11 @@ export function workJob(work, item) {
 // image [string]: The address of its image.
 //
 // Output
-// [object]: The record to download, where plays says whether the device plays the file as it is.
+// [object]: The record to download. A film this device does not play as it is gets converted.
 export function filmJob(item, source, image) {
     const names = trackNames(source.MediaStreams.filter(s => s.Type === 'Subtitle'));
     return {
-        id: item.Id, kind: 'film', item, image, files: [{ id: item.Id }], plays: source.SupportsDirectPlay,
+        id: item.Id, kind: 'film', item, image, files: [{ id: item.Id, convert: !source.SupportsDirectPlay, ticks: item.RunTimeTicks }], plays: source.SupportsDirectPlay,
         subtitles: source.MediaStreams.filter(s => s.Type === 'Subtitle' && s.DeliveryMethod === 'External')
             .map(s => ({ path: s.DeliveryUrl.replace(/^\//, '').replace(/[?&]ApiKey=[^&]*/i, ''), label: names.get(s.Index), language: s.Language || '', index: s.Index }))
     };
@@ -328,6 +437,10 @@ export function dropMark(id) {
     delete marks[id];
     localStorage.setItem(marksKey(), JSON.stringify(marks));
 }
+
+// hasMarks
+// Tells whether the server still has to be told about a film.
+export const hasMarks = () => Object.keys(readJson(marksKey()) || {}).length > 0;
 
 // withMark
 // Puts a kept mark on an item, so a film continues from it.

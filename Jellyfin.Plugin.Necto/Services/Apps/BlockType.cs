@@ -39,5 +39,20 @@ public enum BlockType
     Requests,
 
     /// <summary>One of the app's own components.</summary>
-    Component
+    Component,
+
+    /// <summary>One large card with what the viewer started last, ready to continue.</summary>
+    NowPlaying,
+
+    /// <summary>Items that match a filter under each other, each in one line with a small image.</summary>
+    List,
+
+    /// <summary>One random item that matches a filter, and a button for another.</summary>
+    Surprise,
+
+    /// <summary>How many items that match a filter the viewer finished, started, and has not started.</summary>
+    Progress,
+
+    /// <summary>The episodes that air next.</summary>
+    Upcoming
 }

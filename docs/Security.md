@@ -36,7 +36,7 @@ One sign-in waits for each user at a time. Another new device of the same user i
 
 ## The Security Page
 
-The security page is at `https://jellyfin.example.com/security/`, in the web client with its header, libraries, and user menu. A viewer who is not signed in gets the web client's sign in page.
+The security page is at `https://jellyfin.example.com/security/`, in the web client with its header, libraries, and user menu. A viewer who is not signed in gets the same sign in as every Necto user page, with the page's own icon and name.
 
 | Security page | Security page on a phone |
 | :---: | :---: |

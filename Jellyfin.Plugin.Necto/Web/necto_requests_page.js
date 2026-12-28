@@ -27,7 +27,8 @@ import * as S from '../web/configurationpage?name=necto_stolon.js';
     }, function () { /* Stolon's own words */ });
     var shell = S.startWebClientShell({
         translations: 'Necto/Translations',
-        get signInMessage() { return shellText ? shellText.tr(ISSUES ? 'RequestsMessageSignInToReport' : 'RequestsMessageSignInToRequest') : undefined; },
+        get signInTitle() { return shellText ? shellText.tr(ISSUES ? 'TabIssues' : 'TabRequests') : undefined; },
+        signInIcon: ISSUES ? 'issues/icons/issues-180.png' : 'requests/icons/requests-180.png',
         // The bar's search goes back down the pages to the page's own search, as Back would, with its field ready to type in.
         search: { select: backToSearch },
         // Browser notifications sit with the viewer's own settings. A browser offers them only over HTTPS.

@@ -56,36 +56,6 @@ function iconButton(icon, title, action, onClick) {
     return button;
 }
 
-// SIGNED_OUT_FRAME
-// The classes of the web client shell's signed out frame, the web client login page's, as Stolon's frame writes them.
-var SIGNED_OUT_FRAME = { body: ['stolon-shell-signed-out'], column: ['standalonePage', 'padded-left', 'padded-right', 'padded-bottom-page'], form: ['readOnlyContent', 'margin-auto-x'] };
-
-// followSignInFrame
-// Shows the shell's sign in screen in the web client login page's frame, its header with the logo alone and its form's
-// column, and the signed in shell again once the viewer is in. Stolon draws a User page's sign in in the signed in frame.
-//
-// Inputs
-// doc [Document]: The page, already started with startWebClientShell.
-//
-// Output
-// [function]: Syncs the frame with the page now, which the observer calls on every change of the gate.
-export function followSignInFrame(doc) {
-    var gate = doc.querySelector('.stolon-shell-gate');
-    var column = doc.querySelector('.stolon-shell-column');
-    var form = doc.querySelector('.stolon-shell-form');
-    var sync = function () {
-        var signingIn = !!gate && !gate.hidden && !!gate.querySelector('.stolon-sign-in');
-        SIGNED_OUT_FRAME.body.forEach(function (c) { doc.body.classList.toggle(c, signingIn); });
-        SIGNED_OUT_FRAME.column.forEach(function (c) { if (column) column.classList.toggle(c, signingIn); });
-        SIGNED_OUT_FRAME.form.forEach(function (c) { if (form) form.classList.toggle(c, signingIn); });
-    };
-    if (gate && typeof MutationObserver !== 'undefined') {
-        new MutationObserver(sync).observe(gate, { childList: true, attributes: true, attributeFilter: ['hidden'] });
-    }
-    sync();
-    return sync;
-}
-
 // start
 // Runs the page once the viewer is signed in.
 //
@@ -102,9 +72,10 @@ export async function start(doc) {
     var session = null;
     var started = startWebClientShell({
         translations: 'Necto/Translations',
+        get signInTitle() { return t.tr('TabInvites'); },
+        signInIcon: 'invites/icons/invites-180.png',
         menuItems: browserNotificationsItem(words, function (path, init) { return session.request(path, init); }, 'invites/sw.js')
     });
-    followSignInFrame(doc);
     t = await loadTranslations('Necto/Translations').catch(function () { return createTranslations({}); });
     t.apply(doc.body);
     session = await started;

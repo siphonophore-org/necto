@@ -8,7 +8,7 @@ export { HttpError, connect };
 
 export const ROOT = new URL('../../', location.href.split(/[?#]/)[0]).href;
 export const APP = document.body.dataset;
-export const PREVIEW = /\/apps\/preview\/$/.test(location.pathname) && window.parent !== window;
+export const PREVIEW = /\/app\/preview\/$/.test(location.pathname) && window.parent !== window;
 export const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 const strings = JSON.parse(document.getElementById('strings').textContent);
@@ -192,8 +192,9 @@ export function ask(title, text, label) {
 // Inputs
 // title [string]: The list's heading.
 // build [function]: Takes a function that closes the sheet, and returns what is in it.
-export function sheet(title, build) {
-    const dialog = openDialog(title, {}, close => [h('h2', {}, title), build(close)]);
+// stays [boolean]: Whether a choice leaves it open, so it has a button of its own to close it.
+export function sheet(title, build, stays = false) {
+    const dialog = openDialog(title, {}, close => [h('div', { className: 'pinned' }, h('h2', {}, title), stays && iconButton('close', t('Close'), close)), build(close)]);
     dialog.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
 }
 
@@ -206,7 +207,7 @@ export function sheet(title, build) {
 export function menuSheet(title, rows) {
     sheet(title, close => {
         const body = h('div', { className: 'options' });
-        const heading = () => body.parentElement?.querySelector('h2');
+        const heading = () => body.closest('dialog')?.querySelector('h2');
         const drawMenu = from => {
             heading()?.replaceChildren(title);
             body.replaceChildren(...rows.map(({ icon: symbol, label, value, options, select }) => {
@@ -242,7 +243,8 @@ export function choices(options, close) {
 // Makes a sign-in the one every call uses. A refusal of an older one changes nothing.
 function useSession(next) {
     session = next;
-    server = next && connect({ root: ROOT, token: next.token, userId: next.userId, refused: () => session === next && lostSession() });
+    const client = next && !next.borrowed && { name: APP.name, version: APP.version, device: deviceName(), deviceId: deviceId() };
+    server = next && connect({ root: ROOT, token: next.token, userId: next.userId, client: client || undefined, refused: () => session === next && lostSession() });
 }
 
 // lostSession
@@ -276,6 +278,14 @@ export function deviceId() {
         localStorage.setItem('necto_apps_device', device);
     }
     return device;
+}
+
+// deviceName
+// Names this device for Jellyfin's device list, in the words Stolon's sign-in uses.
+function deviceName() {
+    const known = [['iPhone', 'iPhone'], ['iPad', 'iPad'], ['Android', 'Android'], ['CrOS', 'ChromeOS'], ['Macintosh', 'Mac'], ['Windows', 'Windows'], ['Linux', 'Linux']];
+    const found = known.find(([mark]) => navigator.userAgent.includes(mark));
+    return found ? APP.name + ' on ' + found[1] : APP.name;
 }
 
 // keepSession

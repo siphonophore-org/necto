@@ -24,11 +24,11 @@ import {
 } from './configurationpage?name=necto_shared.js';
 import {
     ALIGNS, BLOCK_TYPES, BROWSE, BUTTONS, FEEDS, GROUNDS, ITEM_TYPES, LAYOUTS, LOOKS, MOST_BLOCKS, MOST_COMPONENTS, MOST_ITEMS, MOST_PIECES, MOST_SCREENS, PIECES, PIECE_BLOCKS, PIECE_SIZES, REQUESTS, SHAPES, SLUG, SORTS, STYLES,
-    TARGETS, TEMPLATES, WATCHED, buttonsOf, copyComponent, newApp, newBlock, newComponent, newId, newPiece, readShared, shareApp
+    TARGETS, TEMPLATES, WATCHED, buttonsOf, copyComponent, headingOf, newApp, newBlock, newComponent, newId, newPiece, readShared, shareApp
 } from './configurationpage?name=necto_apps_model.js';
 import { createAppPreview, createStyleFields } from './configurationpage?name=necto_apps_style.js';
 import { presetOf, styleOf } from './configurationpage?name=necto_app_style.js';
-import { SYMBOLS, addSymbols, findSymbols, hasSymbol, symbolPath, textOn } from './configurationpage?name=necto_app_icons.js';
+import { SYMBOLS, addSymbols, findSymbols, hasSymbol, symbolOn, symbolPath } from './configurationpage?name=necto_app_icons.js';
 import { connect } from './configurationpage?name=necto_app_server.js';
 
 // The strings, set before the page is bound.
@@ -103,17 +103,23 @@ let components = [];
 // Output
 // [object]: The card's icon, title, and subtitle.
 export function describeBlock(block) {
+    const card = cardOf(block);
+    // A heading that is the block's own name is not said twice.
+    return { ...card, subtitle: card.subtitle.split(' · ').filter(part => part !== card.title).join(' · ') };
+}
+
+function cardOf(block) {
     const kind = BLOCK_TYPES.find(entry => entry.type === block.Type);
-    if (block.Type === 'Continue') return { icon: kind.icon, title: block.Title || t.tr(FEEDS[block.Feed]), subtitle: block.Title ? t.tr(FEEDS[block.Feed]) : '' };
+    if (['Continue', 'NowPlaying'].includes(block.Type)) return { icon: kind.icon, title: block.Title || t.tr(block.Type === 'Continue' ? FEEDS[block.Feed] : kind.name), subtitle: block.Title || block.Type !== 'Continue' ? t.tr(FEEDS[block.Feed]) : '' };
     if (block.Type === 'Component') return { icon: kind.icon, title: components.find(entry => entry.Id === block.ComponentId)?.Name || t.tr(kind.name), subtitle: t.tr(kind.name) };
     if (block.Type === 'Browse') return { icon: kind.icon, title: block.Title || t.tr(BROWSE[block.BrowseBy]), subtitle: t.tr(kind.name) };
     if (block.Type === 'Requests') return { icon: kind.icon, title: block.Title || t.tr(kind.name), subtitle: t.tr(REQUESTS[block.Requests]) };
-    if (block.Type === 'Downloads') return { icon: kind.icon, title: block.Title || t.tr(kind.name), subtitle: block.Title ? t.tr(kind.name) : '' };
+    if (['Downloads', 'Upcoming'].includes(block.Type)) return { icon: kind.icon, title: block.Title || t.tr(kind.name), subtitle: block.Title ? t.tr(kind.name) : '' };
     const parts = [block.Title && t.tr(kind.name)];
     if (block.Type === 'Links') parts.push(...block.Links.map(link => link.Title));
     if (block.Type === 'Text') parts.push(block.Text.slice(0, 80));
     if (block.ItemTypes.length) parts.push(...block.ItemTypes.map(type => t.tr(ITEM_TYPES[type])), ...block.Genres, ...block.Tags);
-    if (block.Type.startsWith('Poster') && block.Watched !== 'All') parts.push(t.tr(WATCHED[block.Watched]));
+    if ((block.Type.startsWith('Poster') || ['List', 'Surprise'].includes(block.Type)) && block.Watched !== 'All') parts.push(t.tr(WATCHED[block.Watched]));
     return { icon: kind.icon, title: block.Title || t.tr(kind.name), subtitle: parts.filter(Boolean).join(' · ') || t.tr('AppsHelpBlockEmpty') };
 }
 
@@ -226,12 +232,12 @@ function symbolPicker(value, onChange) {
 }
 
 // drawSymbol
-// Draws an app's symbol in black or white, whichever reads better on its color.
+// Draws an app's symbol in white, or in black on a color too light for white.
 function drawSymbol(draw, app, center, size) {
     draw.save();
     draw.translate(center - size / 2, center - size / 2);
     draw.scale(size / 24, size / 24);
-    draw.fillStyle = textOn(app.Color);
+    draw.fillStyle = symbolOn(app.Color);
     draw.fill(new Path2D(symbolPath(app.Symbol)));
     draw.restore();
 }
@@ -435,7 +441,7 @@ export default function (view) {
             }
         });
         const icon = createImagePicker({
-            value: app.Symbol ? null : picked || server.address('apps/' + (saved || app).Slug + '/icon.png') + '?v=' + Date.parse(app.Updated),
+            value: app.Symbol ? null : picked || server.address('app/' + (saved || app).Slug + '/icon.png') + '?v=' + Date.parse(app.Updated),
             accept: 'image/*',
             crop: true,
             maxSize: ICON_SIZE,
@@ -453,7 +459,7 @@ export default function (view) {
         host.append(
             text(appHandles, app, 'Name', { label: t.tr('Name'), required: true, maxLength: 80, placeholder: t.tr('AppsPlaceholderName'), help: t.tr('AppsHelpName') }),
             text(appHandles, app, 'Slug', {
-                label: t.tr('LabelAddress'), required: true, maxLength: 40, prefix: '/apps/', suffix: '/', help: t.tr('AppsHelpAddress'),
+                label: t.tr('LabelAddress'), required: true, maxLength: 40, prefix: '/app/', suffix: '/', help: t.tr('AppsHelpAddress'),
                 validate: value => !SLUG.test(value) || value === 'preview' ? t.tr('AppsErrorAddress') : apps.some(other => other.Id !== app.Id && other.Slug === value) ? t.tr('AppsErrorAddressTaken') : null
             }),
             labeled(t.tr('AppsLabelColor'), color.element),
@@ -462,7 +468,7 @@ export default function (view) {
             labeled(t.tr('MenuLinksLabelIcon'), icon.element)
         );
         if (saved) {
-            const address = new URL(server.address('apps/' + saved.Slug + '/'), location.href).href;
+            const address = new URL(server.address('app/' + saved.Slug + '/'), location.href).href;
             host.append(labeled(t.tr('AppsLabelInstallAddress'), keep(appHandles, createQrCode({ value: address, layout: 'inline', fileName: saved.Slug + '.png' })), t.tr('AppsHelpInstallAddress')));
         }
 
@@ -609,7 +615,10 @@ export default function (view) {
             component = newComponent(name, key => t.tr(key));
         }
         if (component && from !== 'own') app.Components.push(component);
-        screen.Blocks.push(component ? newBlock('Component', { ComponentId: component.Id }) : newBlock(type));
+        const block = component ? newBlock('Component', { ComponentId: component.Id }) : newBlock(type);
+        // Downloads or tiles alone on a screen have its title over them.
+        if (screen.Blocks.length || !['Downloads', 'Browse'].includes(type)) block.Title = headingOf(block, key => t.tr(key));
+        screen.Blocks.push(block);
         drawBlocks(screen.Blocks.length - 1);
         screens.render();
         changed();
@@ -746,8 +755,8 @@ export default function (view) {
             });
             parts.push(keep(handles, field));
         }
-        if (['Heading', 'Button'].includes(piece.Kind)) parts.push(text(handles, piece, 'Text', { label: t.tr('LabelTypeText'), maxLength: 80 }, patch));
-        if (['Heading', 'Text', 'Symbol', 'Image'].includes(piece.Kind)) parts.push(select(handles, piece, 'Size', t.tr('LabelSize'), choices(PIECE_SIZES)));
+        if (['Heading', 'Button', 'Count'].includes(piece.Kind)) parts.push(text(handles, piece, 'Text', { label: t.tr('LabelTypeText'), maxLength: 80 }, patch));
+        if (['Heading', 'Text', 'Symbol', 'Image', 'Greeting', 'Count'].includes(piece.Kind)) parts.push(select(handles, piece, 'Size', t.tr('LabelSize'), choices(PIECE_SIZES)));
         if (piece.Kind === 'Image') {
             parts.push(itemPicker(handles, t.tr('AppsTargetItem'), piece.ItemId ? [piece.ItemId] : [], { types: PICKED_TYPES, single: true, change: ids => { piece.ItemId = ids[0] || null; } }), select(handles, piece, 'Shape', t.tr('AppsLabelShape'), choices(SHAPES)));
         }
@@ -771,6 +780,8 @@ export default function (view) {
             parts.push(select(handles, piece.Block, 'Type', t.tr('LabelShow'), choices(PIECE_BLOCKS), () => openPiece(component, piece, list, remove)), ...blockFields(piece.Block, handles, patch));
             patch();
         }
+        // A count has its words above, so its filters come without a heading.
+        if (piece.Kind === 'Count') parts.push(...blockFields(piece.Block, handles, patch, true).slice(1));
         pieceEditor.append(...parts, button('close', t.tr('AppsButtonRemovePiece'), 'stolon-destructive', remove));
     }
 
@@ -781,14 +792,26 @@ export default function (view) {
     // block [object]: The block, which each field changes.
     // handles [Array<object>]: Where the fields' handles are kept.
     // patch [function]: Writes the block's card again.
+    // counted [boolean]: Whether it only counts, which can tell watched items apart.
     //
     // Output
     // [Array<HTMLElement>]: The fields.
-    function blockFields(block, handles, patch) {
-        const items = ['PosterGrid', 'PosterRow', 'Search', 'Featured'].includes(block.Type);
-        const poster = block.Type.startsWith('Poster');
+    function blockFields(block, handles, patch, counted = false) {
+        const items = ['PosterGrid', 'PosterRow', 'List', 'Search', 'Featured', 'Surprise', 'Progress'].includes(block.Type);
+        const poster = block.Type.startsWith('Poster') || block.Type === 'List';
         const sorted = poster || block.Type === 'Featured';
         const parts = [text(handles, block, 'Title', { label: t.tr('RequestsLabelHeading'), maxLength: 80, help: t.tr('AppsHelpHeading') }, patch)];
+        // A heading that still says what the block showed follows it to what it shows next. One the administrator wrote or cleared stays.
+        let named = headingOf(block, key => t.tr(key));
+        const rename = () => {
+            const next = headingOf(block, key => t.tr(key));
+            if (block.Title && block.Title === named) {
+                block.Title = next;
+                parts[0].querySelector('input').value = next;
+            }
+            named = next;
+            patch();
+        };
 
         if (block.Type === 'Text') {
             const field = createTextareaField({ label: t.tr('LabelTypeText'), value: block.Text, maxLength: 4000, rows: 5 });
@@ -819,13 +842,13 @@ export default function (view) {
             parts.push(labeled(t.tr('HeaderLinks'), keep(handles, field)));
         }
 
-        if (block.Type === 'Continue') parts.push(select(handles, block, 'Feed', t.tr('LabelShow'), choices(FEEDS), patch));
+        if (['Continue', 'NowPlaying'].includes(block.Type)) parts.push(select(handles, block, 'Feed', t.tr('LabelShow'), choices(FEEDS), rename));
         if (block.Type === 'Requests') parts.push(select(handles, block, 'Requests', t.tr('LabelShow'), choices(REQUESTS), patch), element('div', 'fieldDescription', t.tr('AppsHelpRequests')));
         if (block.Type === 'Browse') {
             const kinds = element('div', '', chips(handles, block, 'ItemTypes', t.tr('AppsLabelItemTypes'), choices(ITEM_TYPES).map(option => ({ value: option.value, label: option.text })), patch, t.tr('AppsHelpItemTypes')).element,
                 select(handles, block, 'LibraryId', t.tr('TasksLibraryCategory'), [{ value: '', text: t.tr('AllLibraries') }, ...libraries.map(library => ({ value: library.ItemId, text: library.Name }))]));
             const follow = () => kinds.classList.toggle('stolon-hidden', block.BrowseBy !== 'Genres');
-            parts.push(select(handles, block, 'BrowseBy', t.tr('AppsLabelBrowseBy'), choices(BROWSE), () => { follow(); patch(); }), kinds);
+            parts.push(select(handles, block, 'BrowseBy', t.tr('AppsLabelBrowseBy'), choices(BROWSE), () => { follow(); rename(); }), kinds);
             follow();
         }
         if (block.Type === 'Featured') {
@@ -849,7 +872,7 @@ export default function (view) {
                 readFilters();
             }, t.tr('AppsHelpItemTypes')).element);
         }
-        if (items || block.Type === 'Continue') {
+        if (items || ['Continue', 'NowPlaying', 'Upcoming'].includes(block.Type)) {
             parts.push(select(handles, block, 'LibraryId', t.tr('TasksLibraryCategory'), [{ value: '', text: t.tr('AllLibraries') }, ...libraries.map(library => ({ value: library.ItemId, text: library.Name }))], () => genres && readFilters()));
         }
         if (items) {
@@ -862,7 +885,7 @@ export default function (view) {
                     text(handles, block, 'YearFrom', { label: t.tr('AppsLabelYearFrom'), type: 'number', min: 1800, max: 2200, step: 1 }),
                     text(handles, block, 'YearTo', { label: t.tr('AppsLabelYearTo'), type: 'number', min: 1800, max: 2200, step: 1 }),
                     text(handles, block, 'MinRating', { label: t.tr('AppsLabelMinRating'), type: 'number', min: 0, max: 10, step: 0.1 })),
-                select(handles, block, 'Watched', t.tr('Watched'), choices(WATCHED), patch),
+                ...block.Type === 'Progress' && !counted ? [] : [select(handles, block, 'Watched', t.tr('Watched'), choices(WATCHED), patch)],
                 check(handles, block, 'FavoritesOnly', t.tr('AppsLabelFavoritesOnly'), null, t.tr('AppsHelpFavoritesOnly'))
             );
             readFilters();
@@ -873,9 +896,9 @@ export default function (view) {
                 check(handles, block, 'Descending', t.tr('Descending'), null, t.tr('AppsHelpDescending'))
             );
         }
-        if (items && block.Type !== 'Featured') parts.push(select(handles, block, 'Shape', t.tr('AppsLabelShape'), choices(SHAPES)));
-        if (sorted || block.Type === 'Continue') parts.push(text(handles, block, 'Limit', { label: t.tr('AppsLabelLimit'), type: 'number', min: 1, max: MOST_ITEMS, step: 1, required: true, empty: 12, help: poster ? t.tr('AppsHelpLimit') : undefined }));
-        if (poster) parts.push(check(handles, block, 'ShowTitles', t.tr('AppsLabelShowTitles')));
+        if (poster || block.Type === 'Search') parts.push(select(handles, block, 'Shape', t.tr('AppsLabelShape'), choices(SHAPES)));
+        if (sorted || ['Continue', 'Upcoming'].includes(block.Type)) parts.push(text(handles, block, 'Limit', { label: t.tr('AppsLabelLimit'), type: 'number', min: 1, max: MOST_ITEMS, step: 1, required: true, empty: 12, help: poster ? t.tr('AppsHelpLimit') : undefined }));
+        if (block.Type.startsWith('Poster')) parts.push(check(handles, block, 'ShowTitles', t.tr('AppsLabelShowTitles')));
         return parts;
     }
 
@@ -945,7 +968,7 @@ export default function (view) {
     // Saves the open app as a file, with its own image when it has one.
     async function exportApp() {
         try {
-            const icon = app.Symbol ? null : picked || await drawIcon(app, server.address('apps/' + apps.find(other => other.Id === app.Id).Slug + '/icon.png') + '?v=' + Date.parse(app.Updated));
+            const icon = app.Symbol ? null : picked || await drawIcon(app, server.address('app/' + apps.find(other => other.Id === app.Id).Slug + '/icon.png') + '?v=' + Date.parse(app.Updated));
             downloadJson(app.Slug + '.json', shareApp(app, libraries, icon));
         } catch {
             shared.setStatus('appStatus', t.tr('AppsErrorIcon'), true);
@@ -1042,7 +1065,7 @@ export default function (view) {
             find('btnDeleteApp').addEventListener('click', deleteApp);
             find('btnImportApp').addEventListener('click', importApp);
             find('btnExportApp').addEventListener('click', exportApp);
-            preview = createAppPreview({ t, address: server.address('apps/preview/'), read: readPreview });
+            preview = createAppPreview({ t, address: server.address('app/preview/'), read: readPreview });
             find('previewHost').append(preview.element);
             page.addCleanup(preview.destroy);
         },

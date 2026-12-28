@@ -32,7 +32,7 @@ test('the Apps section of Settings folds the shared style into parts, and saves 
     var section = opened.section;
     assert.deepEqual(texts(section, '[data-part] .stolon-collapsible-title'), ['Colors', 'Text and fonts', 'Corners', 'Cards', 'Indicators', 'Item page', 'Tab bar', 'Player']);
     assert.equal(section.querySelector('[data-part="AppsHeaderColors"] select').value, 'Light');
-    assert.equal(section.querySelector('iframe').getAttribute('src'), 'apps/preview/');
+    assert.equal(section.querySelector('iframe').getAttribute('src'), 'app/preview/');
 
     var preset = section.querySelector('select');
     assert.equal(preset.value, 'Custom');

@@ -36,7 +36,7 @@ export function createStyleFields(o) {
         const settled = () => {
             preset.input.value = presetOf(style);
             background.classList.toggle('stolon-hidden', style.Theme !== 'Custom');
-            thickness.classList.toggle('stolon-hidden', style.Progress !== 'Bar');
+            thickness.classList.toggle('stolon-hidden', !['Bar', 'Floating'].includes(style.Progress));
             markColor.classList.toggle('stolon-hidden', !style.MarkColor);
         };
         const set = (key, value) => {
@@ -82,7 +82,7 @@ export function createStyleFields(o) {
             ['AppsHeaderText', 'text_fields', [pick('Font', 'AppsLabelFont'), pick('HeadingFont', 'AppsLabelHeadingFont'), pick('HeadingWeight', 'AppsLabelHeadingWeight'), slide('TextSize', 'AppsLabelTextSize')]],
             ['AppsHeaderCorners', 'rounded_corner', [slide('CardCorners', 'AppsLabelCardCorners'), slide('ButtonCorners', 'AppsLabelButtonCorners'), slide('PanelCorners', 'AppsLabelPanelCorners')]],
             ['AppsHeaderCards', 'grid_view', [
-                slide('CardSize', 'AppsLabelCardSize'), slide('CardGap', 'AppsLabelCardGap'), pick('CardOutline', 'AppsLabelCardOutline'), pick('CardShadow', 'AppsLabelCardShadow'),
+                slide('CardSize', 'AppsLabelCardSize'), slide('GridAcross', 'AppsLabelGridAcross'), slide('CardGap', 'AppsLabelCardGap'), pick('CardOutline', 'AppsLabelCardOutline'), pick('CardShadow', 'AppsLabelCardShadow'),
                 pick('TitlePlace', 'AppsLabelTitlePlace'), pick('TitleAlign', 'AppsLabelTitleAlign'), check('AppsLabelShowDetails', style.ShowDetails, value => set('ShowDetails', value), t.tr('AppsHelpShowDetails'))
             ]],
             ['AppsHeaderIndicators', 'check_circle', [

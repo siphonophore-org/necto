@@ -15,12 +15,12 @@ using Siphonophore.Stolon;
 namespace Jellyfin.Plugin.Necto.Api.Apps;
 
 /// <summary>
-/// Serves each app at /apps/{slug}/. The page and its assets carry only the app's name, color, and icon, and its screens need a sign-in.
+/// Serves each app at /app/{slug}/. The page and its assets carry only the app's name, color, and icon, and its screens need a sign-in.
 /// Everything on a screen comes from Jellyfin's own API as the viewer, so nobody sees an item they could not already open.
 /// </summary>
 [ApiController]
 [AppsSwitch]
-[Route("apps/{slug}")]
+[Route("app/{slug}")]
 public sealed class AppsController : ControllerBase
 {
     private const string UserIdClaim = "Jellyfin-UserId";
@@ -31,6 +31,9 @@ public sealed class AppsController : ControllerBase
 
     private static readonly AppDefinition _preview = new() { Slug = AppRules.PreviewSlug, Name = "Necto" };
     private static readonly string _version = typeof(Plugin).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..12];
+
+    // Necto's own version, which Jellyfin lists with the app's sign-in.
+    private static readonly string _release = typeof(Plugin).Assembly.GetName().Version?.ToString() ?? string.Empty;
 
     private readonly AppStore _apps;
     private readonly PermissionService _permissions;
@@ -64,7 +67,7 @@ public sealed class AppsController : ControllerBase
 
         if (Request.Path.Value?.EndsWith('/') != true)
         {
-            return Redirect(Request.PathBase + "/apps/" + app.Slug + "/");
+            return Redirect(Request.PathBase + "/app/" + app.Slug + "/");
         }
 
         var language = StolonTranslations.RequestLanguage(Request);
@@ -76,6 +79,7 @@ public sealed class AppsController : ControllerBase
             Read("necto_app_page.html")
                 .Replace("{{STRINGS}}", JsonSerializer.Serialize(AppPageStrings.For(language)), StringComparison.Ordinal)
                 .Replace("{{VERSION}}", _version, StringComparison.Ordinal)
+                .Replace("{{RELEASE}}", _release, StringComparison.Ordinal)
                 .Replace("{{ICON}}", IconVersion(app), StringComparison.Ordinal)
                 .Replace("{{LANGUAGE}}", WebUtility.HtmlEncode(language), StringComparison.Ordinal)
                 .Replace("{{COLOR}}", WebUtility.HtmlEncode(app.Color), StringComparison.Ordinal)
@@ -177,10 +181,13 @@ public sealed class AppsController : ControllerBase
 
     private IActionResult ServeIcon(string slug, IconKind kind)
     {
-        if (Find(slug) is not { } app || _apps.OpenIcon(app.Id, kind) is not { } icon)
+        if (Find(slug) is not { } app)
         {
             return NotFound();
         }
+
+        // An app saved without an icon gets Jellyfin's, so its sign-in and home screen never show a gap.
+        var icon = _apps.OpenIcon(app.Id, kind) ?? Open("necto_app_default.png");
 
         Response.Headers.CacheControl = "public, max-age=86400";
         Response.Headers.XContentTypeOptions = "nosniff";
@@ -195,10 +202,13 @@ public sealed class AppsController : ControllerBase
 
     private static string IconVersion(AppDefinition app) => app.Updated.Ticks.ToString("x", System.Globalization.CultureInfo.InvariantCulture);
 
+    private static Stream Open(string file)
+        => typeof(Plugin).Assembly.GetManifestResourceStream(typeof(Plugin).Namespace + ".Web." + file)
+            ?? throw new InvalidOperationException("The plugin was built without " + file + ".");
+
     private static string Read(string file)
     {
-        using var stream = typeof(Plugin).Assembly.GetManifestResourceStream(typeof(Plugin).Namespace + ".Web." + file)
-            ?? throw new InvalidOperationException("The plugin was built without " + file + ".");
+        using var stream = Open(file);
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }

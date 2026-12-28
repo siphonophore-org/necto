@@ -23,6 +23,8 @@
     --card-radius: 0.5rem;
     --panel-radius: 1rem;
     --card-size: 1;
+    --across: 3;
+    --across-wide: 2;
     --gap: 0.75rem;
     --progress: 0.25rem;
     --mark-size: 1;
@@ -204,8 +206,8 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 
 /* items */
 /* A grid that fits the screen, and a row that scrolls sideways past both edges. */
-.grid { display: grid; gap: calc(var(--gap) + 0.5rem) var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5rem * var(--card-size)), 1fr)); }
-.grid.wide { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem * var(--card-size)), 1fr)); }
+.grid { display: grid; gap: calc(var(--gap) + 0.5rem) var(--gap); grid-template-columns: repeat(var(--across), minmax(0, 1fr)); }
+.grid.wide { grid-template-columns: repeat(var(--across-wide), minmax(0, 1fr)); }
 .row { display: grid; grid-auto-flow: column; grid-auto-columns: calc(7.5rem * var(--card-size)); gap: var(--gap); overflow-x: auto; margin: 0 calc(-1 * var(--edge)); padding: 0.25rem var(--edge) 0.5rem; scroll-padding: 0 var(--edge); scrollbar-width: none; }
 .row.wide { grid-auto-columns: min(85vw, 14rem * var(--card-size)); }
 .row::-webkit-scrollbar { display: none; }
@@ -252,6 +254,11 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 [data-watched="Dot"] .art .mark.done { --size: calc(0.75rem * var(--mark-size)); padding: 0; }
 [data-watched="Dot"] .art .mark.done svg, [data-watched="Dim"] .art .mark.done, [data-watched="None"] .art .mark.done, [data-show-count="false"] .art .mark:not(.done) { display: none; }
 [data-watched="Dim"] .art:has(.mark.done) img { filter: brightness(0.4) saturate(0.6); }
+/* An outlined bar inside the image, which shows the whole length and how much of it is done. */
+[data-progress="Floating"] { --float: max(0.5rem, var(--card-radius) * 0.5); }
+[data-progress="Floating"] .art .bar { inset: auto var(--float) var(--float); height: calc(var(--progress) + 0.25rem); padding: 1px; border: 1px solid rgba(255, 255, 255, 0.75); border-radius: 1rem; background: rgba(0, 0, 0, 0.5); overflow: hidden; }
+[data-progress="Floating"] .art .bar i { min-width: calc(var(--progress) + 1px); border-radius: 1rem; }
+[data-progress="Floating"][data-mark-place^="Bottom"] .art .mark { bottom: calc(var(--float) + var(--progress) + 0.625rem); }
 /* Progress in the corner across from the marks, on images with the room for it. */
 [data-progress="None"] .art .bar { display: none; }
 [data-progress="Ring"] .item .bar, [data-progress="Ring"] .about .bar, [data-progress="Percent"] .item .bar, [data-progress="Percent"] .about .bar { --in: max(0.375rem, var(--card-radius) * 0.35); --size: calc(1.75rem * var(--mark-size)); inset: auto var(--in) var(--in) auto; height: var(--size); }
@@ -281,7 +288,9 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 .slide .backing { mask-image: linear-gradient(#000 60%, transparent); -webkit-mask-image: linear-gradient(#000 60%, transparent); }
 .backing::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 20%, rgba(0, 0, 0, 0.8)); }
 .backing img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
-.slide.cover .backing img { inset: 1rem 0 auto; height: 52%; object-fit: contain; filter: drop-shadow(0 0.5rem 1rem rgba(0, 0, 0, 0.5)); }
+/* A cover keeps its shape and stays clear of the edges, in the middle of the room over the words. */
+.slide.cover .backing { container-type: size; }
+.slide.cover .backing img { --room: 52cqh; --from: 1rem; inset: calc(var(--from) + var(--room) / 2) 0 auto; margin: 0 auto; translate: 0 -50%; width: min(100cqw - 2 * max(var(--edge), 1.5rem), var(--room) * var(--own, 0.6667)); height: auto; aspect-ratio: var(--own, 0.6667); border-radius: var(--card-radius); box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.5); }
 .slide .words { position: relative; width: 100%; padding: 1rem var(--edge) 2.25rem; display: grid; gap: 0.5rem; justify-items: center; text-align: center; color: #fff; text-shadow: 0 1px 0.375rem rgba(0, 0, 0, 0.6); }
 .slide .words p { color: rgba(255, 255, 255, 0.85); }
 .slide h2 { font-size: 1.75rem; line-height: 1.2; overflow-wrap: anywhere; }
@@ -301,11 +310,50 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
     .slide .backing::after { background: linear-gradient(to right, rgba(0, 0, 0, 0.75), transparent 70%), linear-gradient(transparent 50%, rgba(0, 0, 0, 0.5)); }
     .slide .words { width: min(34rem, 65%); padding: 2rem 2rem 2.5rem; justify-items: start; text-align: left; }
     .slide .blurb { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-    .slide.cover .backing img { inset: 1.5rem 2rem 1.5rem auto; width: 40%; height: calc(100% - 3rem); object-position: right center; }
+    .slide.cover .backing img { --room: calc(100cqh - 3rem); --from: 1.5rem; inset: calc(var(--from) + var(--room) / 2) 2rem auto auto; margin: 0; width: min(40cqw, var(--room) * var(--own, 0.6667)); }
     .dots button::before, [data-tone="light"] .dots button::before { background: rgba(255, 255, 255, 0.45); }
     [data-tone="light"] .dots button[aria-current]::before { background: #fff; }
 }
 @media (prefers-reduced-motion: reduce) { .dots button::before { transition: none; } }
+/* On a narrow screen, a banner that comes first runs up behind the title, to the edge of the glass. */
+@media (max-width: 47.99rem) {
+    .page:has(> .under) { --lift: calc(env(safe-area-inset-top) + 5rem); }
+    .page:has(> .under) > .top { position: relative; z-index: 1; }
+    .page:has(> .notice[hidden] + .under:not([hidden])) > .top h1 { color: #fff; text-shadow: 0 1px 0.375rem rgba(0, 0, 0, 0.6); }
+    .notice[hidden] + .under .frame { margin-top: calc(-1 * var(--lift)); }
+    .notice[hidden] + .under .slide { height: calc(clamp(20rem, 58vh, 30rem) + var(--lift)); }
+    .notice[hidden] + .under .slide .backing::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: calc(var(--lift) + 1rem); background: linear-gradient(rgba(0, 0, 0, 0.55), transparent); }
+    .notice[hidden] + .under .slide.cover .backing img { --room: 46cqh; --from: var(--lift); }
+}
+
+/* one */
+/* One item on a panel, with its buttons beside its cover. */
+.one { display: flex; align-items: center; gap: 1rem; padding: 1rem; border-radius: var(--panel-radius); background: var(--surface); }
+.one > a { flex: none; width: 7rem; }
+.one .art.square { aspect-ratio: var(--own, 1); }
+.one .words { flex: 1; min-width: 0; display: grid; gap: 0.375rem; }
+.one h3 { margin: 0; font-size: 1.1875rem; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.one .actions { justify-content: flex-start; margin-top: 0.25rem; }
+@media (min-width: 48rem) {
+    .one { gap: 1.5rem; padding: 1.5rem; }
+    .one > a { width: 10rem; }
+    .one h3 { font-size: 1.5rem; }
+}
+
+/* totals */
+/* How much of a library the viewer finished, as one bar with its numbers. */
+.totals { display: grid; gap: 0.875rem; padding: 1.25rem; border-radius: var(--panel-radius); background: var(--surface); }
+.share { display: flex; gap: 0.125rem; height: 0.625rem; border-radius: 1rem; overflow: hidden; }
+.share i { min-width: 0.25rem; background: var(--raised); }
+.share .done { background: var(--accent); }
+.share .started { background: color-mix(in srgb, var(--accent) 45%, var(--raised)); }
+.numbers { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
+.numbers > div { display: grid; }
+.numbers b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.tally { display: grid; }
+.tally .number { font-size: 1.75rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tally.small .number { font-size: 1.25rem; }
+.tally.large .number { font-size: 2.75rem; }
 
 /* tiles */
 /* The tiles of a Browse block, each with its name over its colors or its image. */
@@ -424,15 +472,18 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 
 /* button rows */
 /* Play on a row of its own, and the rest sharing the width under it. */
-[data-button-rows="Two"] :is(.about, .cinema) .actions { width: min(100%, 24rem); margin: 0 auto; }
-[data-button-rows="Two"] :is(.about, .cinema) .actions .button { flex: 1 1 auto; min-height: 3.25rem; }
-[data-button-rows="Two"] :is(.about, .cinema) .actions .button:first-child { flex-basis: 100%; }
+:is([data-button-rows="Two"] :is(.about, .cinema) .actions, .actions.stacked) { width: min(100%, 24rem); margin: 0 auto; }
+:is([data-button-rows="Two"] :is(.about, .cinema) .actions, .actions.stacked) .button { flex: 1 1 auto; min-height: 3.25rem; }
+:is([data-button-rows="Two"] :is(.about, .cinema) .actions, .actions.stacked) .button:first-child { flex-basis: 100%; }
+[data-button-rows="One"] :is(.about, .cinema) .actions { flex-wrap: nowrap; }
+[data-button-rows="One"] :is(.about, .cinema) .actions .button { min-width: 0; flex-shrink: 1; padding-inline: clamp(0.5rem, 2.5vw, 1.25rem); }
+[data-button-rows="One"] :is(.about, .cinema) .actions .button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 47.99rem) {
     :root:not([data-button-rows="One"]) .cinema .actions { width: min(100%, 24rem); margin: 0 auto; }
     :root:not([data-button-rows="One"]) .cinema .actions .button { flex: 1 1 auto; min-height: 3.25rem; }
     :root:not([data-button-rows="One"]) .cinema .actions .button:first-child { flex-basis: 100%; }
 }
-@media (min-width: 48rem) { [data-button-rows="Two"] :is(.about, .cinema) .actions { margin: 0; } }
+@media (min-width: 48rem) { :is([data-button-rows="Two"] :is(.about, .cinema) .actions, .actions.stacked) { margin: 0; } }
 
 /* cinema */
 /* The cinematic layout of an item's page. The artwork fills --hero from the top edge, and the title stands where it fades out. */
@@ -469,12 +520,34 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
     .cinema .art.square { aspect-ratio: var(--own, 1); }
     .cinema .art :is(.bar, .mark) { display: none; }
 }
+/* The poster over the artwork or over its own colors, in the middle on a phone and beside the title on a wide screen. */
+.cinema.posed .art { display: grid; box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, 0.45); }
+.cinema.posed .art.square { aspect-ratio: var(--own, 1); }
+.cinema.posed .art :is(.bar, .mark) { display: none; }
+.cinema.colors .hero { opacity: 0.75; }
+@media (max-width: 47.99rem) {
+    .cinema.posed { --hero: 58svh; }
+    .cinema.posed .art { width: min(12rem, 52vw); margin: 0.5rem auto 1.25rem; }
+    .cinema.posed .art.wide { width: min(20rem, 80vw); }
+    .cinema.posed .facts { min-height: 0; }
+    .cinema.posed .hero { mask-image: linear-gradient(#000 30%, transparent); -webkit-mask-image: linear-gradient(#000 30%, transparent); }
+    .cinema.posed.cover:not(.colors) .hero { opacity: 0.6; }
+    .cinema.posed.cover .hero img { filter: blur(2rem); transform: scale(1.3); }
+}
+@media (min-width: 48rem) {
+    .cinema.posed { grid-template-columns: 16rem 1fr; column-gap: 2rem; }
+    .cinema.posed:has(> .art.wide) { grid-template-columns: 24rem 1fr; }
+}
 
 /* saved */
 /* The downloads, one to a line. */
 .saved { display: grid; gap: 0.5rem; margin-bottom: 0.75rem; }
 .saved .line { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
 .saved a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.75rem; }
+.saved .text { flex: 1; min-width: 0; }
+.saved .text .bar { height: var(--progress); background: var(--raised); margin-top: 0.25rem; border-radius: 1rem; overflow: hidden; }
+.saved .text .bar i { display: block; height: 100%; background: var(--mark); }
+.saved a > svg { width: 1.25rem; height: 1.25rem; color: var(--quiet); }
 .saved .art { flex: none; height: 3.5rem; font-size: 0.5rem; border-radius: min(var(--card-radius), 0.5rem); }
 .text { min-width: 0; display: grid; }
 .text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -495,12 +568,12 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 [data-player-background="Fade"] .player .glow img { display: none; }
 .player .titles { text-align: center; }
 .player .titles h1 { font-size: 1.25rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-/* The cover stands beside the controls where there is more width than height. */
+/* The cover stands beside the controls where there is more width than height, and both end on one line. */
 @media (min-width: 48rem) and (orientation: landscape), (orientation: landscape) and (max-height: 30rem) {
-    .player { max-width: 72rem; display: grid; grid-template: auto 1fr auto auto auto auto 1fr / 1fr 1fr; gap: 1rem clamp(1.5rem, 5vw, 4rem); padding-left: max(1.5rem, env(safe-area-inset-left)); padding-right: max(1.5rem, env(safe-area-inset-right)); }
+    .player { max-width: 72rem; display: grid; grid-template: auto 1fr auto auto auto auto / 1fr 1fr; gap: 1rem clamp(1.5rem, 5vw, 4rem); padding-left: max(1.5rem, env(safe-area-inset-left)); padding-right: max(1.5rem, env(safe-area-inset-right)); }
     .player > * { grid-column: 2; min-width: 0; }
     .player .top { grid-column: 1 / -1; }
-    .player .cover { grid-column: 1; grid-row: 2 / -1; }
+    .player .cover { grid-column: 1; grid-row: 2 / -1; align-items: end; }
     .player .titles { grid-row: 3; }
     .player .titles + div { grid-row: 4; }
     .player .controls { grid-row: 5; }
@@ -591,7 +664,7 @@ input[type="range"]::-moz-range-thumb { width: 1.125rem; height: 1.125rem; borde
 
 /* sheet */
 /* A list of choices that rises from the bottom. */
-dialog { width: min(100%, 30rem); max-width: none; max-height: 75dvh; margin: auto auto 0; padding: 1rem var(--edge) calc(env(safe-area-inset-bottom) + 1rem); border: 0; border-radius: var(--panel-radius) var(--panel-radius) 0 0; background: var(--surface); color: var(--text); overflow-y: auto; }
+dialog { width: min(100%, 30rem); max-width: none; max-height: 75dvh; margin: auto auto 0; padding: 1rem var(--edge) calc(env(safe-area-inset-bottom) + 1rem); border: 0; border-radius: var(--panel-radius) var(--panel-radius) 0 0; background: var(--surface); color: var(--text); overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 4rem; }
 @media (min-width: 48rem) { dialog { margin: auto; padding: 1.25rem; border-radius: var(--panel-radius); } }
 dialog:focus { outline: none; }
 dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
@@ -620,6 +693,11 @@ dialog.ask { width: min(calc(100% - 2rem), 22rem); margin: auto; padding: 1.25re
 .answers { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.25rem; }
 .answers .button { flex: 1 1 auto; }
 dialog h2 { margin-bottom: 0.5rem; min-height: 1.75rem; display: flex; align-items: center; }
+/* The heading, and the close button of a list that stays open, over the rows that scroll under them. */
+dialog .pinned { --over: 1rem; position: sticky; top: calc(-1 * var(--over)); z-index: 1; display: flex; align-items: center; margin: calc(-1 * var(--over)) -0.75rem 0; padding: var(--over) 0.75rem 0.5rem; background: var(--surface); }
+@media (min-width: 48rem) { dialog .pinned { --over: 1.25rem; } }
+dialog .pinned h2 { flex: 1; margin: 0; }
+dialog .pinned button { margin-right: -0.625rem; }
 dialog h2 .icon { margin: -0.5rem 0.25rem -0.5rem -0.625rem; }
 /* The rows reach a little past the heading, so their text lines up with it. */
 .options > button, .choices button { width: calc(100% + 1.5rem); min-height: 3rem; margin: 0 -0.75rem; padding: 0.5rem 0.75rem; display: flex; align-items: center; gap: 1rem; text-align: left; border-radius: var(--radius); }

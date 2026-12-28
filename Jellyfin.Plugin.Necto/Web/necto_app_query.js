@@ -41,7 +41,8 @@ export function itemsQuery(block, { start = 0, limit = block.Limit, term = '', w
     const years = yearList(block.YearFrom, block.YearTo);
     if (years) query.years = years;
     if (block.MinRating) query.minCommunityRating = block.MinRating;
-    if (block.Watched !== 'All') query.isPlayed = block.Watched === 'Played';
+    if (block.Watched === 'Resumable') query.filters = ['IsResumable'];
+    else if (block.Watched !== 'All') query.isPlayed = block.Watched === 'Played';
     if (block.FavoritesOnly) query.isFavorite = true;
     if (block.Letter === '#') query.nameLessThan = 'A';
     else if (block.Letter) query.nameStartsWith = block.Letter;

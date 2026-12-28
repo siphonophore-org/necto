@@ -64,7 +64,7 @@ public sealed class EffectivePermissions
     /// </summary>
     /// <param name="appId">The app.</param>
     /// <returns><c>true</c> when an administrator, when any group gives every app, or when any group names it.</returns>
-    public bool MayOpenApp(Guid appId) => IsAdministrator || Apps.AllApps || Apps.AppIds.Contains(appId.ToString());
+    public bool MayOpenApp(Guid appId) => IsAdministrator || Apps.AllApps || Apps.AppIds.Exists(id => Guid.TryParse(id, out var given) && given == appId);
 
     /// <summary>
     /// Works out whether the user gets an event in their browsers.

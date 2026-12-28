@@ -30,11 +30,14 @@ public enum WatchedFilter
     /// <summary>Every item.</summary>
     All,
 
+    /// <summary>Items the viewer has finished.</summary>
+    Played,
+
     /// <summary>Items the viewer has not finished.</summary>
     Unplayed,
 
-    /// <summary>Items the viewer has finished.</summary>
-    Played
+    /// <summary>Items the viewer has started and not finished.</summary>
+    Resumable
 }
 
 /// <summary>

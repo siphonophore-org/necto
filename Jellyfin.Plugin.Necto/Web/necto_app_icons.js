@@ -104,6 +104,16 @@ export function symbolPath(name) {
     return (Object.hasOwn(SYMBOLS, name) && SYMBOLS[name]) || (Object.hasOwn(more, name) && more[name]) || (Object.hasOwn(PARTS, name) && PARTS[name]) || SYMBOLS.grid;
 }
 
+// lightOf
+// Reads how light a color is, from 0 for black to 1 for white.
+function lightOf(color) {
+    const channel = i => {
+        const value = parseInt(color.slice(i, i + 2), 16) / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
 // textOn
 // Picks black or white, whichever reads better on a color.
 //
@@ -113,10 +123,19 @@ export function symbolPath(name) {
 // Output
 // [string]: #000000 or #ffffff.
 export function textOn(color) {
-    const channel = i => {
-        const value = parseInt(color.slice(i, i + 2), 16) / 255;
-        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-    };
-    const light = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+    const light = lightOf(color);
     return (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) ? '#000000' : '#ffffff';
+}
+
+// symbolOn
+// Picks the color of a symbol on an app's icon: white, or black on a color too light for white.
+//
+// Inputs
+// color [string]: The color, as #rrggbb.
+//
+// Output
+// [string]: #000000 or #ffffff.
+export function symbolOn(color) {
+    // White reads on Jellyfin's blue and purple, and not on a yellow or a lime.
+    return 1.05 / (lightOf(color) + 0.05) >= 2.5 ? '#ffffff' : '#000000';
 }

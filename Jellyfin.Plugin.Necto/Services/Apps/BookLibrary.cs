@@ -95,11 +95,23 @@ public sealed class BookLibrary
     /// <param name="user">The listener.</param>
     /// <param name="bookId">The book.</param>
     /// <param name="place">Where they are.</param>
+    /// <param name="late">Whether they listened away from the server, so Jellyfin has to be told as well.</param>
     /// <returns>The place that is kept, or <c>null</c> when the listener cannot see the book.</returns>
-    public Place? Save(User user, Guid bookId, Place place)
+    public Place? Save(User user, Guid bookId, Place place, bool late = false)
     {
         ArgumentNullException.ThrowIfNull(user);
-        return Find(user, bookId) is var (book, _) ? _places.Save(user.Id, book.Id, place, book.Ticks) : null;
+        if (Find(user, bookId) is not var (book, shelf))
+        {
+            return null;
+        }
+
+        var kept = _places.Save(user.Id, book.Id, place, book.Ticks);
+        if (late)
+        {
+            Tell(user, book, shelf, kept);
+        }
+
+        return kept;
     }
 
     /// <summary>
@@ -161,6 +173,25 @@ public sealed class BookLibrary
         }
 
         return true;
+    }
+
+    // Writes a place into the file it is in, so other Jellyfin apps continue there. A file played later stays as it is.
+    private void Tell(User user, BookGroup book, Shelf shelf, Place place)
+    {
+        var there = BookTimeline.Files(book).LastOrDefault(f => f.Start <= place.Position);
+        foreach (var file in BookTimeline.Files(book).Where(f => place.Finished || f == there))
+        {
+            var item = shelf.Items[file.Id];
+            if (_userData.GetUserData(user, item) is not { } data || (data.LastPlayedDate is { } played && UtcTime.AsUtc(played) >= place.At))
+            {
+                continue;
+            }
+
+            data.Played = place.Finished || data.Played;
+            data.PlaybackPositionTicks = place.Finished ? 0 : Math.Clamp(place.Position - file.Start, 0, file.Ticks);
+            data.LastPlayedDate = place.At;
+            _userData.SaveUserData(user, item, data, UserDataSaveReason.PlaybackProgress, CancellationToken.None);
+        }
     }
 
     private (BookGroup Book, Shelf Shelf)? Find(User user, Guid bookId)

@@ -188,6 +188,9 @@ public enum ProgressLook
     /// <summary>A bar along the lower edge.</summary>
     Bar,
 
+    /// <summary>An outlined bar inside the image, away from its edges.</summary>
+    Floating,
+
     /// <summary>A ring in a corner.</summary>
     Ring,
 
@@ -294,7 +297,13 @@ public enum ItemPage
     Simple,
 
     /// <summary>The artwork across the top, fading into the page under the title.</summary>
-    Cinematic
+    Cinematic,
+
+    /// <summary>The artwork across the top, with the poster over it.</summary>
+    CinematicPoster,
+
+    /// <summary>The poster's colors across the top, with the poster over them.</summary>
+    CinematicColors
 }
 
 /// <summary>

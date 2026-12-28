@@ -91,7 +91,7 @@ export function laterPlace(own, server) {
 // isBooks
 // Tells whether a block shows audiobooks alone, which are drawn as whole books and not as files.
 export function isBooks(block) {
-    return block.Type === 'Continue' ? block.Feed === 'Listening' : block.ItemTypes.length === 1 && block.ItemTypes[0] === 'AudioBook';
+    return ['Continue', 'NowPlaying'].includes(block.Type) ? block.Feed === 'Listening' : block.ItemTypes.length === 1 && block.ItemTypes[0] === 'AudioBook';
 }
 
 // booksOf
@@ -111,9 +111,10 @@ export function booksOf(block, files, books, term = '') {
     const heard = book => (book.Place ? Date.parse(book.Place.At) : 0);
     const words = term.trim().toLowerCase();
     let found = [...new Set(files.map(file => byPart.get(file.Id)).filter(Boolean))].filter(book => (book.Title + ' ' + (book.Author || '')).toLowerCase().includes(words));
-    if (block.Type === 'Continue') return found.filter(going).sort((a, b) => heard(b) - heard(a));
+    if (['Continue', 'NowPlaying'].includes(block.Type)) return found.filter(going).sort((a, b) => heard(b) - heard(a));
     // Jellyfin marks each file, so only the place says whether a whole book was finished.
-    if (block.Watched !== 'All') found = found.filter(book => !!book.Place?.Finished === (block.Watched === 'Played'));
+    if (block.Watched === 'Resumable') found = found.filter(going);
+    else if (block.Watched !== 'All') found = found.filter(book => !!book.Place?.Finished === (block.Watched === 'Played'));
     const order = { SortName: (a, b) => a.Title.localeCompare(b.Title), DatePlayed: (a, b) => heard(a) - heard(b), Runtime: (a, b) => a.Ticks - b.Ticks }[words ? 'SortName' : block.Sort];
     if (order) found.sort(order);
     return order && block.Descending && !words ? found.reverse() : found;
@@ -124,7 +125,7 @@ export function booksOf(block, files, books, term = '') {
 export function bookItem(book) {
     const place = book.Place;
     return {
-        Id: book.Id, Type: 'AudioBook', Name: book.Title, AlbumArtist: book.Author, ProductionYear: book.Year, AlbumId: book.ImageItemId, AlbumPrimaryImageTag: book.ImageTag, PrimaryImageAspectRatio: book.ImageRatio,
+        Id: book.Id, Type: 'AudioBook', Name: book.Title, AlbumArtist: book.Author, ProductionYear: book.Year, RunTimeTicks: book.Ticks, AlbumId: book.ImageItemId, AlbumPrimaryImageTag: book.ImageTag, PrimaryImageAspectRatio: book.ImageRatio,
         ImageBlurHashes: book.ImageBlurHash ? { Primary: { [book.ImageTag]: book.ImageBlurHash } } : {},
         UserData: { IsFavorite: !!book.Favorite, Played: !!place?.Finished, PlayedPercentage: place && !place.Finished ? place.Position / book.Ticks * 100 : 0 }
     };
@@ -208,4 +209,83 @@ export function trackNames(streams) {
     };
     const names = streams.map(brief);
     return new Map(streams.map((stream, i) => [stream.Index, names.indexOf(names[i]) === names.lastIndexOf(names[i]) ? names[i] : whole(stream)]));
+}
+
+// SOUND_TYPES
+// The type a browser is asked about for each container of sound, and for each codec inside the ones that hold several.
+const SOUND_TYPES = {
+    mp3: 'audio/mpeg', flac: 'audio/flac', wav: 'audio/wav', aac: 'audio/aac',
+    mp4: { aac: 'mp4a.40.2', alac: 'alac', flac: 'flac', opus: 'opus', ac3: 'ac-3', eac3: 'ec-3', mp3: 'mp3' },
+    ogg: { vorbis: 'vorbis', opus: 'opus', flac: 'flac' },
+    webm: { vorbis: 'vorbis', opus: 'opus' }
+};
+const SAME_AS = { m4a: 'mp4', m4b: 'mp4', mov: 'mp4', oga: 'ogg', opus: 'ogg' };
+
+// playsSound
+// Tells whether the browser plays a file of sound as it is.
+//
+// Inputs
+// can [function]: Tells whether the browser plays a type.
+// source [object]: The media source, as Jellyfin describes it.
+//
+// Output
+// [boolean]: Whether it plays. A file Jellyfin knows nothing about is taken to.
+export function playsSound(can, source) {
+    const codec = source?.MediaStreams?.find(stream => stream.Type === 'Audio')?.Codec?.toLowerCase();
+    const containers = (source?.Container || '').toLowerCase().split(',').filter(Boolean).map(name => SAME_AS[name] || name);
+    if (!containers.length || !codec) return true;
+    return containers.some(name => {
+        const type = SOUND_TYPES[name];
+        if (typeof type !== 'object') return !!type && can(type);
+        return !!type[codec] && can('audio/' + name + '; codecs="' + type[codec] + '"');
+    });
+}
+
+// KEPT_RATES
+// The bits a second of a copy that is converted to be kept. A voice needs fewer than music.
+export const KEPT_RATES = { film: 8000000, music: 256000, book: 128000 };
+
+// keptProfile
+// Asks Jellyfin for one whole file every device plays, and not for a stream in pieces.
+//
+// Inputs
+// kind [string]: film, music, or book.
+//
+// Output
+// [object]: The device profile.
+export function keptProfile(kind) {
+    const film = kind === 'film';
+    return {
+        MaxStreamingBitrate: KEPT_RATES[kind], MusicStreamingTranscodingBitrate: KEPT_RATES[kind], DirectPlayProfiles: [],
+        TranscodingProfiles: [film
+            ? { Type: 'Video', Container: 'mp4', Protocol: 'http', Context: 'Streaming', VideoCodec: 'h264', AudioCodec: 'aac', MaxAudioChannels: '2' }
+            : { Type: 'Audio', Container: 'mp3', Protocol: 'http', Context: 'Streaming', AudioCodec: 'mp3', MaxAudioChannels: '2' }],
+        CodecProfiles: film ? [{ Type: 'Video', Codec: 'h264', Conditions: [{ Condition: 'EqualsAny', Property: 'VideoProfile', Value: 'high|main|baseline|constrained baseline', IsRequired: false }, { Condition: 'EqualsAny', Property: 'VideoRangeType', Value: 'SDR', IsRequired: false }, { Condition: 'LessThanEqual', Property: 'VideoLevel', Value: '52', IsRequired: false }] }] : [],
+        SubtitleProfiles: [{ Format: 'vtt', Method: 'External' }]
+    };
+}
+
+const SOUNDS = ['Audio', 'MusicAlbum', 'MusicArtist', 'AudioBook'];
+
+// playsIn
+// Tells what an app's blocks can play, so its settings only offer what matters there.
+//
+// Inputs
+// layout [object]: The app's screens and components.
+//
+// Output
+// [object]: films and books, each a boolean.
+export function playsIn(layout) {
+    const blocks = [...layout.Screens.flatMap(screen => screen.Blocks), ...(layout.Components || []).flatMap(component => component.Pieces.map(piece => piece.Block).filter(Boolean))];
+    const has = { films: false, books: false };
+    for (const block of blocks) {
+        if (['Text', 'Links', 'Downloads', 'Requests', 'Component'].includes(block.Type)) continue;
+        if (block.Type === 'Browse' && ['Libraries', 'Collections'].includes(block.BrowseBy)) has.films = has.books = true;
+        else if (isBooks(block) || block.Type === 'Browse' && block.BrowseBy === 'Authors') has.books = true;
+        else {
+            if (block.ItemTypes.includes('AudioBook')) has.books = true;
+            if (!block.ItemTypes.length || block.ItemTypes.some(type => !SOUNDS.includes(type))) has.films = true;
+        }
+    }
+    return has;
 }

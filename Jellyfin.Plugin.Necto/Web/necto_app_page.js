@@ -4,16 +4,17 @@
 
 import { addSymbols, textOn } from './icons.js?v={{VERSION}}';
 import { APP, HttpError, PREVIEW, ROOT, appear, ask, bus, choices, connect, deviceId, go, goBack, h, icon, iconButton, isStill, keepSession, layout, length, menuSheet, openSession, pop, progressBar, readJson, readRights, saveSettings, server, session, setLayout, settings, sheet, shown as present, size, t, toast } from './core.js?v={{VERSION}}';
-import { clearDevice, coverOf, deleteAll, deleteDownload, download, filmJob, isRunning, isWaiting, openDownloads, openFiles, percentOf, resumeDownload, saved, syncMarks, withMark, workJob } from './downloads.js?v={{VERSION}}';
-import { TICKS, bookItem, isBooks, isFilm, musicWork, shuffled, startOf } from './media.js?v={{VERSION}}';
-import { QUALITIES, chapterList, clearPlaces, closePlayer, drawMini, forgetPrepared, isPlaying, jellyfinLink, markBook, pause, placeOf, playFilm, playWork, playerView, prepareFilm, readOwnFile, save, saveFilm, stop, stopFilm, syncPlaces, watchView, watching } from './player.js?v={{VERSION}}';
+import { clearDevice, coverOf, deleteAll, deleteDownload, download, filmJob, hasMarks, isRunning, isWaiting, openDownloads, openFiles, percentOf, resumeDownload, saved, syncMarks, withMark, workJob } from './downloads.js?v={{VERSION}}';
+import { playsIn, TICKS, bookItem, isBooks, isFilm, musicWork, shuffled, startOf } from './media.js?v={{VERSION}}';
+import { QUALITIES, SKIPS, backBy, chapterList, clearPlaces, closePlayer, drawMini, forgetPrepared, forwardBy, hasPlaces, isPlaying, jellyfinLink, markBook, pause, placeOf, playFilm, playWork, playerView, prepareFilm, readOwnFile, save, saveFilm, stop, stopFilm, syncPlaces, watchView, watching } from './player.js?v={{VERSION}}';
 import { applyStyle } from './style.js?v={{VERSION}}';
-import { fade, forgetFades, learnPosters } from './fade.js?v={{VERSION}}';
-import { appButton, art, askDelete, blank, card, failed, filled, loading, notice, personCard, placeIn, placeName, portrait, readBook, readItem, setOffline, settle, targetOf, waiting } from './items.js?v={{VERSION}}';
+import { fade, fillFrame, forgetFades, learnPosters } from './fade.js?v={{VERSION}}';
+import { appButton, art, askDelete, blank, card, failed, filled, loading, notice, personCard, placeIn, placeName, portrait, readBook, readItem, isOffline, setOffline, stackWhenTight, settle, targetOf, waiting } from './items.js?v={{VERSION}}';
 import { drawBlock, readBooks } from './blocks.js?v={{VERSION}}';
 import { IMAGES, PAGE_SIZE, backdropOf, blockOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, shapeOf } from './query.js?v={{VERSION}}';
 
 const MOST_KEPT = 12;
+const CATCH_UP = 30000;
 const MOST_PEOPLE = 24;
 const HAS_SIMILAR = ['Movie', 'Series', 'MusicAlbum'];
 
@@ -84,8 +85,12 @@ function openSettings() {
     const pick = value => () => { saveSettings({ megabits: value }); forgetPrepared(); };
     const used = [...saved.values()].reduce((sum, record) => sum + record.bytes, 0);
     const named = m => (m ? m + ' Mbps' : t('Auto'));
+    const plays = playsIn(layout);
+    const skip = (symbol, label, key, now) => ({ icon: symbol, label: t(label), value: t('Seconds', now), options: SKIPS.map(n => [t('Seconds', n), n === now, () => saveSettings({ [key]: n })]) });
     menuSheet(t('Settings'), [
-        { icon: 'quality', label: t('VideoQuality'), value: named(megabits), options: [null, ...QUALITIES].map(m => [named(m), (megabits || null) === m, pick(m)]) },
+        plays.books && skip('back', 'SkipBackBy', 'back', backBy()),
+        plays.books && skip('forward', 'SkipForwardBy', 'forward', forwardBy()),
+        (plays.films || !plays.books) && { icon: 'quality', label: t('VideoQuality'), value: named(megabits), options: [null, ...QUALITIES].map(m => [named(m), (megabits || null) === m, pick(m)]) },
         saved.size > 0 && { icon: 'trash', label: t('DeleteAll'), value: t('SpaceUsed', size(used)), select: async () => { if (await ask(t('AskFirst', t('DeleteAll')), t('DeleteAllDownloads'), t('DeleteAll'))) deleteAll(); } }
     ].filter(Boolean));
 }
@@ -103,6 +108,8 @@ function top(title, back) {
 // One screen with its blocks. One message stands for all of them when every block is empty or none could be read.
 function screenView(screen) {
     const blocks = screen.Blocks.map(drawBlock);
+    // A banner at the top of a screen runs up behind its title.
+    if (screen.Blocks[0]?.Type === 'Featured' && !screen.Blocks[0].Title) blocks[0].element.classList.add('under');
     const instead = h('div', { className: 'problem', hidden: blocks.length > 0 }, !blocks.length && blank('empty', t('EmptyScreen')));
     async function refresh() {
         await Promise.all(blocks.map(b => b.refresh()));
@@ -181,7 +188,7 @@ function listView(block) {
     async function openFilters() {
         // A block that names its genres offers only those, since Jellyfin matches any of the ones it is asked for.
         genres ??= block.Genres.length ? block.Genres : ((await server.filters({ recursive: true, includeItemTypes: block.ItemTypes.length ? block.ItemTypes : ['Movie', 'Series'], parentId: block.LibraryId || undefined }).catch(() => ({}))).Genres || []).map(genre => genre.Name);
-        const watched = { All: 'All', Unplayed: 'Unplayed', Played: 'Played' };
+        const watched = { All: 'All', Played: 'Watched', Unplayed: 'Unwatched', Resumable: 'Resumable' };
         const one = now.Genres !== asked.Genres && now.Genres[0];
         menuSheet(t('Filters'), [
             asked.Watched === 'All' && { icon: 'done', label: t('Watched'), value: t(watched[now.Watched]), options: Object.keys(watched).map(key => [t(watched[key]), now.Watched === key, () => change({ Watched: key })]) },
@@ -281,7 +288,7 @@ function itemView(id) {
     function draw(item, found) {
         const first = !drawn;
         drawn = true;
-        const actions = h('div', { className: 'actions' });
+        const actions = stackWhenTight(h('div', { className: 'actions' }));
         const inside = h('section', { className: 'block', hidden: true });
         const target = targetOf(item, found);
         const marks = marksOf(item, server.setFavorite, server.setPlayed);
@@ -366,7 +373,7 @@ function itemParts(item, actions) {
 // [Array<HTMLElement>]: What the page starts with.
 function about(item, shape, title, lines, actions, overview) {
     const text = overview && h('p', { className: 'overview' }, overview);
-    if (document.documentElement.dataset.itemPage === 'Cinematic') return [cinema(item, shape, title, lines, actions, text)];
+    if (document.documentElement.dataset.itemPage?.startsWith('Cinematic')) return [cinema(item, shape, title, lines, actions, text)];
     const backdrop = backdropOf(item) && h('div', { className: 'backdrop' });
     if (backdrop) backdrop.style.backgroundImage = 'url("' + ROOT + backdropOf(item) + '")';
     return [backdrop, h('div', { className: 'about' }, art(item, shape), h('div', { className: 'facts' }, h('h1', {}, title), lines), actions, text)];
@@ -374,26 +381,33 @@ function about(item, shape, title, lines, actions, overview) {
 
 // cinema
 // The cinematic head: the artwork across the top, fading into the page under the title. An item without a picture
-// behind it, such as a book, fills the top with its cover, and has the cover beside the title on a wide screen.
+// behind it, such as a book, fills the top with its cover, and has the cover beside the title on a wide screen. The
+// layouts with a poster stand it over the artwork, or over nothing but its colors.
 function cinema(item, shape, title, lines, actions, text) {
     const cover = coverOf(item.Id);
     const own = imageOf(item, shape, shape === 'wide' ? 1920 : 1000);
-    const scene = shape === 'wide' ? own : backdropOf(item);
-    const source = scene ? ROOT + scene : cover || (own && ROOT + own);
+    const colors = document.documentElement.dataset.itemPage === 'CinematicColors';
+    const scene = !colors && (shape === 'wide' ? own : backdropOf(item));
+    // A wide image is already the artwork, so it is not shown twice.
+    const posed = colors || (document.documentElement.dataset.itemPage === 'CinematicPoster' && shape !== 'wide');
+    const source = colors ? null : scene ? ROOT + scene : cover || (own && ROOT + own);
     const heard = progressOf(item);
     const picture = source && h('img', {
         src: source, alt: '',
         // A cover keeps its own shape on a phone.
-        onload: ({ target }) => target.closest('.cinema')?.style.setProperty('--own', target.naturalWidth / target.naturalHeight || 1),
+        onload: ({ target }) => {
+            target.closest('.cinema')?.style.setProperty('--own', target.naturalWidth / target.naturalHeight || 1);
+            if (item.Type === 'AudioBook') fillFrame(target);
+        },
         // Away from the server, the cover kept with a download stands in.
         onerror: ({ target }) => (cover && target.src !== cover ? target.src = cover : target.remove())
     });
     const logo = item.ImageTags?.Logo && document.documentElement.dataset.tone !== 'light' && h('img', {
         className: 'logo', src: ROOT + 'Items/' + item.Id + '/Images/Logo?maxWidth=800&quality=90&tag=' + encodeURIComponent(item.ImageTags.Logo), alt: title, onerror: event => event.target.replaceWith(title)
     });
-    const element = h('div', { className: 'cinema ' + (scene ? 'scene' : 'cover') },
+    const element = h('div', { className: 'cinema ' + (scene ? 'scene' : 'cover') + (posed ? ' posed' : '') + (colors ? ' colors' : '') },
         fade(h('div', { className: 'hero' }, picture), item, !source),
-        !scene && art(item, shape),
+        (posed || !scene) && art(item, shape),
         h('div', { className: 'words' },
             h('div', { className: 'facts' }, h('h1', {}, logo || title), lines),
             heard > 0 && h('div', { className: 'heard' }, progressBar(heard)),
@@ -457,7 +471,7 @@ function downloadButtons(item, target, found) {
 }
 
 // downloadFilms
-// Puts the original files of films in line, and says when one of them only plays with the server's help.
+// Puts films in line, and says when one of them is converted first.
 async function downloadFilms(films) {
     const jobs = [];
     for (const film of films) {
@@ -471,7 +485,7 @@ async function downloadFilms(films) {
     }
     download(jobs);
     const other = jobs.find(job => !job.plays);
-    toast(other ? t('NeedsServer', other.item.Name) : t('KeepOpen'));
+    toast(other ? t('Converts', other.item.Name) : t('KeepOpen'));
 }
 
 // mark
@@ -579,11 +593,11 @@ function bookView(id) {
             ...about(item, 'square', work.title, [
                 work.line && h('p', {}, h('a', { href: '#/author/' + encodeURIComponent(work.line) }, work.line)), work.narrator && h('p', { className: 'quiet' }, t('ReadBy', work.narrator)),
                 h('p', { className: 'quiet small' }, [work.year, length(whole), item.UserData.Played ? t('Finished') : at > 0 && t('Left', length(whole - at))].filter(Boolean).join(' · '))],
-                h('div', { className: 'actions' },
+                stackWhenTight(h('div', { className: 'actions' },
                     at > 0 ? filled(play, at / whole) : play,
                     at > 0 && appButton('StartOver', 'replay', t('StartOver'), () => listen(0)),
                     downloadButtons({ ...work.item, Id: work.id }, { work }),
-                    marksOf(item, setFavorite, setPlayed)), work.overview),
+                    marksOf(item, setFavorite, setPlayed))), work.overview),
             h('section', { className: 'block' }, h('div', { className: 'head' }, h('h2', {}, t('Chapters'))), chapterList(work, listen, at || null))]);
     }
     async function refresh() {
@@ -641,7 +655,8 @@ async function drawSignIn() {
             title: APP.name,
             icon: APP.icon,
             color: APP.color,
-            client: 'Necto',
+            client: APP.name,
+            version: APP.version,
             deviceId: deviceId(),
             keepSignIn: false,
             onSignedIn: answer => {
@@ -708,7 +723,7 @@ function findView() {
     if (kind === 'person') return { key: location.hash, build: () => personView(id) };
     if (kind === 'book') return { key: location.hash, build: () => bookView(id) };
     if (kind === 'item') return { key: location.hash, build: () => itemView(id) };
-    const block = kind === 'list' && all.find(b => b.Id === id && b.Type.startsWith('Poster'));
+    const block = kind === 'list' && all.find(b => b.Id === id && (b.Type.startsWith('Poster') || b.Type === 'List'));
     if (block) return { key: location.hash, build: () => listView(block) };
     const screen = (kind === 'screen' && layout.Screens.find(s => s.Id === id)) || layout.Screens[0];
     return { key: '#/screen/' + screen.Id, screen, build: () => screenView(screen) };
@@ -827,7 +842,7 @@ async function readLayout() {
     const last = readJson(key);
     if (last && !layout) useLayout(last);
     try {
-        const next = await server.own('apps/' + location.pathname.split('/').at(-2) + '/layout');
+        const next = await server.own('app/' + location.pathname.split('/').at(-2) + '/layout');
         localStorage.setItem(key, JSON.stringify(next));
         setOffline(false);
         useLayout(next);
@@ -859,7 +874,7 @@ async function begin() {
         await readLayout();
         return;
     }
-    readRights().then(drawAvatars).catch(() => undefined);
+    readRights().then(() => { drawAvatars(); shown?.update?.(); }).catch(() => undefined);
     // The builder is on the same server, and nothing else may send this page an app.
     let followed = null;
     let opened = null;
@@ -895,6 +910,10 @@ addEventListener('hashchange', () => {
 // A swipe back that the browser animates itself is not animated again.
 addEventListener('popstate', event => { swiped = !!event.hasUAVisualTransition; });
 addEventListener('online', () => session && !PREVIEW && readLayout());
+// What was played away from the server is sent as soon as it answers again.
+setInterval(() => {
+    if (session && !PREVIEW && navigator.onLine && (isOffline() || hasPlaces() || hasMarks())) readLayout();
+}, CATCH_UP);
 addEventListener('pagehide', () => {
     if (!session) return;
     save();

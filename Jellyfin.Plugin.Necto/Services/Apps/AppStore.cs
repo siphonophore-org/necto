@@ -70,7 +70,7 @@ public sealed class AppStore
             return null;
         }
 
-        _logger.LogInformation("Saved the app {Name} at /apps/{Slug}/", FormatUtilities.SanitizeForLog(kept.Name), kept.Slug);
+        _logger.LogInformation("Saved the app {Name} at /app/{Slug}/", FormatUtilities.SanitizeForLog(kept.Name), kept.Slug);
         return kept;
     }
 

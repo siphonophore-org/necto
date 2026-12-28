@@ -4,7 +4,6 @@
 // approved and their blocked devices. An administrator sees every user's sign-ins and nothing else. The page asks again every few seconds while it shows.
 
 import { startWebClientShell, loadTranslations, createTranslations, webConfirm, openWebDialog, webEmptyState, h, browserNotificationsItem, relativeText } from './configurationpage?name=necto_shared.js';
-import { followSignInFrame } from './configurationpage?name=necto_invites_member.js';
 
 // REFRESH_MS
 // How often the page asks for new sign-ins while it shows. An app waits 15 seconds by default.
@@ -114,10 +113,10 @@ export async function start(doc) {
     var session = null;
     var started = startWebClientShell({
         translations: 'Necto/Translations',
-        get signInMessage() { return t.tr('SecurityMessageSignIn'); },
+        get signInTitle() { return t.tr('TabSecurity'); },
+        signInIcon: 'security/icons/security-180.png',
         menuItems: browserNotificationsItem(words, function (path, init) { return session.request(path, init); }, 'security/sw.js')
     });
-    followSignInFrame(doc);
     t = await loadTranslations('Necto/Translations').catch(function () { return createTranslations({}); });
     t.apply(doc.body);
     session = await started;

@@ -5,7 +5,7 @@ import { HttpError, ROOT, appear, ask, go, goBack, h, icon, layout, progressBar,
 import { coverOf, openFiles, saved, withMark } from './downloads.js?v={{VERSION}}';
 import { TICKS, bookItem, bookWork, isFilm, isSong, musicWork, startOf } from './media.js?v={{VERSION}}';
 import { isPlaying, placeOf, playFilm, playWork, position } from './player.js?v={{VERSION}}';
-import { fade } from './fade.js?v={{VERSION}}';
+import { fade, fillFrame } from './fade.js?v={{VERSION}}';
 import { captionOf, imageOf, progressOf } from './query.js?v={{VERSION}}';
 
 let offline = false;
@@ -37,7 +37,9 @@ export function showWhole({ target }) {
     // The book's own page takes the cover's shape, and a card keeps the shape of its row.
     target.parentElement?.style.setProperty('--own', own);
     const card = target.clientWidth / target.clientHeight;
-    target.classList.toggle('whole', Math.abs(own / card - 1) > 0.12);
+    const whole = Math.abs(own / card - 1) > 0.12;
+    target.classList.toggle('whole', whole);
+    if (!whole) fillFrame(target);
 }
 
 // art
@@ -95,6 +97,7 @@ export function notice() {
 
 // setOffline
 // Shows or hides the line that says the server is out of reach.
+export const isOffline = () => offline;
 export function setOffline(value) {
     offline = value;
     document.querySelectorAll('.notice').forEach(element => { element.hidden = !value; });
@@ -141,6 +144,20 @@ export function targetOf(item, found) {
     if (!films.length || item.Type === 'BoxSet') return null;
     if (item.Type === 'Playlist') return { film: films[0], queue: films.slice(1) };
     return item.Type === 'Season' ? { film: films.find(i => !i.UserData?.Played) || films[0], queue: [], named: true } : null;
+}
+
+// stackWhenTight
+// Puts Play on a row of its own when the buttons do not fit on one, so none is left alone on the next.
+export function stackWhenTight(actions) {
+    if (document.documentElement.dataset.buttonRows !== 'Auto') return actions;
+    const fit = () => {
+        actions.classList.remove('stacked');
+        const { firstElementChild: first, lastElementChild: last } = actions;
+        actions.classList.toggle('stacked', !!first && last.offsetTop > first.offsetTop + first.offsetHeight / 2);
+    };
+    new ResizeObserver(fit).observe(actions);
+    new MutationObserver(fit).observe(actions, { childList: true });
+    return actions;
 }
 
 // appButton
@@ -220,15 +237,22 @@ export async function readBook(id) {
 // Reads what an item needs to play, and answers with a function that plays it at once. A phone only lets a tap start
 // the sound, so a banner reads this before it is tapped.
 export async function prepareToPlay({ Id, Type }) {
+    // Away from the server, what is downloaded still plays.
+    const kept = error => {
+        const record = saved.get(Id);
+        if (error instanceof HttpError || !record?.complete) throw error;
+        return record;
+    };
     if (Type === 'AudioBook') {
-        const work = await readBook(Id);
+        const work = await readBook(Id).catch(error => ({ ...kept(error).work, item: kept(error).item }));
         await openFiles(work.id);
         return () => {
             playWork(work, isPlaying(work.id) ? undefined : placeIn(work));
             go('#/player');
         };
     }
-    const { item, found } = await readItem(Id);
+    const { item, found } = await readItem(Id).catch(error => ({ item: kept(error).item, found: null }));
+    if (saved.get(Id)?.complete) await openFiles(Id);
     const target = targetOf(item, found);
     if (!target) return () => go('#/item/' + Id);
     if (target.film) {

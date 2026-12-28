@@ -2,18 +2,20 @@
 // Plays inside the app: books and music with their own player and the lock screen, and films with one set of controls on every device.
 
 import { HttpError, IS_IOS, ROOT, choices, clock, go, goBack, h, icon, iconButton, isStill, length, menuSheet, pop, progressBar, readJson, server, session, settings, sheet, shown, t, tell, toast } from './core.js?v={{VERSION}}';
-import { fade } from './fade.js?v={{VERSION}}';
+import { fade, fillFrame } from './fade.js?v={{VERSION}}';
 import { coverOf, dropMark, fileOf, keepMark, openFiles, saved, withMark } from './downloads.js?v={{VERSION}}';
 import { TICKS, chapterAt, deviceProfile, laterPlace, markOf, partAt, startOf, trackNames } from './media.js?v={{VERSION}}';
 
 const SAVE_EVERY = 10000;
-const BACK = 15;
-const FORWARD = 30;
 const STEP = 10;
 const HIDE_AFTER = 3000;
 const SPEEDS = [0.75, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
 const SLEEPS = [5, 10, 15, 30, 45, 60];
 export const QUALITIES = [8, 4, 2, 1];
+// How far the buttons in a book skip, in seconds, which the listener picks.
+export const SKIPS = [10, 15, 30, 45, 60];
+export const backBy = () => settings().back || 15;
+export const forwardBy = () => settings().forward || 30;
 const FRESH = 600000;
 
 const mini = document.getElementById('mini');
@@ -43,16 +45,24 @@ export const clearPlaces = () => localStorage.removeItem(placesKey());
 export async function syncPlaces() {
     for (const [id, place] of Object.entries(readJson(placesKey()) || {})) {
         if (!place.waiting) continue;
-        const { waiting, ...body } = place;
+        const { waiting, late, ...body } = place;
         try {
-            const kept = await server.own('Necto/Books/' + id + '/Place', { method: 'PUT', data: body, ...server.last });
+            const kept = await server.own('Necto/Books/' + id + '/Place', { method: 'PUT', data: body, params: late ? { late } : undefined, ...server.last });
             if ((readJson(placesKey()) || {})[id]?.At === place.At) keepPlace(id, kept, false);
         } catch (error) {
             if (error instanceof HttpError && error.status === 404) keepPlace(id, body, false);
-            else return;
+            else {
+                // Jellyfin heard nothing of this listening, so the server passes it on once it is back.
+                if ((readJson(placesKey()) || {})[id]?.At === place.At) keepPlace(id, { ...body, late: true }, true);
+                return;
+            }
         }
     }
 }
+
+// hasPlaces
+// Tells whether the server still has to get a place.
+export const hasPlaces = () => Object.values(readJson(placesKey()) || {}).some(place => place.waiting);
 
 // markBook
 // Marks a book as played or not on the server. A book in the player is closed first, so its place does not undo the mark.
@@ -273,6 +283,7 @@ function tick() {
     if (chapter !== now.chapter) {
         const passed = now.sleepChapter >= 0 && chapter > now.sleepChapter;
         now.chapter = chapter;
+        markChapter();
         describe();
         tell('playing');
         if (passed) sleep();
@@ -334,8 +345,8 @@ function takeControls() {
     const handlers = {
         play: resume,
         pause,
-        seekbackward: skips ? details => seek(position() - (details.seekOffset || BACK)) : null,
-        seekforward: skips ? details => seek(position() + (details.seekOffset || FORWARD)) : null,
+        seekbackward: skips ? details => seek(position() - (details.seekOffset || backBy())) : null,
+        seekforward: skips ? details => seek(position() + (details.seekOffset || forwardBy())) : null,
         seekto: details => seek(now.work.chapters[now.chapter].start + details.seekTime),
         previoustrack: tracks ? () => skipChapter(-1) : null,
         nexttrack: tracks ? () => skipChapter(1) : null
@@ -407,6 +418,7 @@ function cover(work) {
         onload: event => {
             shapes.set(src, event.target.naturalWidth / event.target.naturalHeight || 1);
             event.target.parentElement?.style.setProperty('--own', shapes.get(src));
+            if (work.kind === 'book') fillFrame(event.target);
         },
         onerror: event => event.target.remove()
     })), { Id: work.id, Name: work.title }, !src);
@@ -460,7 +472,7 @@ export function playerView() {
         h('div', {}, parts.slider, h('div', { className: 'times small quiet' }, parts.at, parts.whole, parts.left)),
         h('div', { className: 'controls' },
             iconButton('previous', t(book ? 'PreviousChapter' : 'Previous'), () => skipChapter(-1)),
-            book && skipButton('back', t('SkipBack', BACK), BACK, () => seek(position() - BACK)), parts.play, book && skipButton('forward', t('SkipForward', FORWARD), FORWARD, () => seek(position() + FORWARD)),
+            book && skipButton('back', t('SkipBack', backBy()), backBy(), () => seek(position() - backBy())), parts.play, book && skipButton('forward', t('SkipForward', forwardBy()), forwardBy(), () => seek(position() + forwardBy())),
             iconButton('next', t(book ? 'NextChapter' : 'Next'), () => skipChapter(1))),
         h('div', { className: 'tools' }, book && parts.speed, parts.sleep, h('button', { type: 'button', onclick: openChapters }, icon('list'), t(book ? 'Chapters' : 'Songs'))));
     drawPlaying();
@@ -501,10 +513,19 @@ function openSleep() {
     ], close));
 }
 
+// markChapter
+// Marks the chapter that plays in the open list.
+function markChapter() {
+    document.querySelectorAll('dialog[open] .chapters button').forEach((row, i) => {
+        if (i === now.chapter) row.setAttribute('aria-current', 'true');
+        else row.removeAttribute('aria-current');
+    });
+}
+
 // openChapters
-// Lists the chapters.
+// Lists the chapters, and stays open so one can be tried after another.
 function openChapters() {
-    sheet(t(isBook() ? 'Chapters' : 'Songs'), close => chapterList(now.work, start => { close(); seek(start); }));
+    sheet(t(isBook() ? 'Chapters' : 'Songs'), () => chapterList(now.work, seek), true);
 }
 
 // skipButton
@@ -588,7 +609,7 @@ export function drawMini() {
         bar = { work: now.work, play: iconButton(playing() ? 'pause' : 'play', t(playing() ? 'Pause' : 'Play'), toggle, 'play') };
         mini.replaceChildren(progressBar(0), h('div', { className: 'line' },
             h('button', { type: 'button', className: 'open', 'aria-label': t('OpenPlayer'), onclick: () => go('#/player') }, cover(now.work), h('div', { className: 'text' }, h('b', { className: 'name' }), h('span', { className: 'quiet small' }))),
-            ...shown([book && iconButton('back', t('SkipBack', BACK), () => seek(position() - BACK)), bar.play, !book && iconButton('next', t('Next'), () => skipChapter(1)), iconButton('stop', t('StopPlaying'), stop)])));
+            ...shown([book && iconButton('back', t('SkipBack', backBy()), () => seek(position() - backBy())), bar.play, !book && iconButton('next', t('Next'), () => skipChapter(1)), iconButton('stop', t('StopPlaying'), stop)])));
     }
     swapIcon(bar.play, playing() ? 'pause' : 'play', t(playing() ? 'Pause' : 'Play'));
     drawClock();

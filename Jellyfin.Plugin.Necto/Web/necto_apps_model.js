@@ -19,7 +19,12 @@ export const BLOCK_TYPES = [
     { type: 'Featured', name: 'AppsBlockFeatured', icon: 'featured_video', color: 'red' },
     { type: 'PosterGrid', name: 'AppsBlockPosterGrid', icon: 'grid_view', color: 'blue' },
     { type: 'PosterRow', name: 'AppsBlockPosterRow', icon: 'view_carousel', color: 'purple' },
+    { type: 'List', name: 'AppsBlockList', icon: 'view_list', color: 'blue' },
     { type: 'Continue', name: 'ContinueWatching', icon: 'play_circle', color: 'green' },
+    { type: 'NowPlaying', name: 'AppsBlockNowPlaying', icon: 'resume', color: 'green' },
+    { type: 'Upcoming', name: 'AppsBlockUpcoming', icon: 'event', color: 'orange' },
+    { type: 'Surprise', name: 'AppsBlockSurprise', icon: 'casino', color: 'red' },
+    { type: 'Progress', name: 'AppsBlockProgress', icon: 'donut_large', color: 'yellow' },
     { type: 'Search', name: 'AppsBlockSearch', icon: 'search', color: 'orange' },
     { type: 'Browse', name: 'AppsBlockBrowse', icon: 'category', color: 'teal' },
     { type: 'Requests', name: 'TabRequests', icon: 'playlist_add', color: 'pink' },
@@ -36,7 +41,8 @@ export const REQUESTS = { Both: 'AppsRequestsBoth', Search: 'Search', Mine: 'Req
 // The kinds of piece a component is made of, each with its name and its icon in the builder.
 export const PIECES = {
     Heading: ['RequestsLabelHeading', 'title'], Text: ['LabelTypeText', 'notes'], Symbol: ['MenuLinksLabelIcon', 'star'], Image: ['AppsLabelArtwork', 'image'],
-    Button: ['AppsPieceButton', 'smart_button'], Items: ['Items', 'view_carousel'], Divider: ['AppsTabMarkLine', 'horizontal_rule']
+    Button: ['AppsPieceButton', 'smart_button'], Items: ['Items', 'view_carousel'], Divider: ['AppsTabMarkLine', 'horizontal_rule'],
+    Greeting: ['AppsPieceGreeting', 'waving_hand'], Count: ['AppsPieceCount', 'pin']
 };
 export const PIECE_SIZES = { Small: 'Small', Medium: 'AppsWeightMedium', Large: 'Large' };
 export const TARGETS = { Screen: 'AppsLabelScreen', Item: 'AppsTargetItem', Link: 'ButtonWebsite' };
@@ -44,7 +50,7 @@ export const LAYOUTS = { Stack: 'AppsLayoutStack', Side: 'AppsLayoutSide' };
 export const ALIGNS = { Left: 'AppsAlignLeft', Center: 'AppsAlignCenter' };
 export const GROUNDS = { None: 'None', Panel: 'AppsGroundPanel', Color: 'AppsValueAppColor', Picture: 'AppsLabelArtwork' };
 // The blocks an Items piece can be.
-export const PIECE_BLOCKS = { PosterRow: 'AppsBlockPosterRow', PosterGrid: 'AppsBlockPosterGrid', Continue: 'ContinueWatching' };
+export const PIECE_BLOCKS = { PosterRow: 'AppsBlockPosterRow', PosterGrid: 'AppsBlockPosterGrid', List: 'AppsBlockList', Continue: 'ContinueWatching' };
 
 // ITEM_TYPES
 // The kinds of item a block can show, with the key of each one's name.
@@ -57,7 +63,7 @@ export const SORTS = {
     DatePlayed: 'DatePlayed', PlayCount: 'PlayCount', Runtime: 'Runtime', Random: 'OptionRandom'
 };
 export const SHAPES = { Auto: 'Auto', Poster: 'Poster', Square: 'AppsShapeSquare', Wide: 'AppsShapeWide' };
-export const WATCHED = { All: 'All', Unplayed: 'Unplayed', Played: 'Played' };
+export const WATCHED = { All: 'All', Played: 'Watched', Unplayed: 'AppsOptionUnwatched', Resumable: 'AppsOptionResumable' };
 export const FEEDS = { Resume: 'ContinueWatching', NextUp: 'NextUp', Listening: 'HeaderContinueListening' };
 
 // BUTTONS
@@ -127,16 +133,24 @@ export function buttonsOf(from) {
 // [object]: The block.
 export function newBlock(type, settings) {
     return {
-        Id: newId(), Type: type, Title: '', Text: '', ItemTypes: ['PosterGrid', 'PosterRow', 'Search', 'Featured', 'Browse'].includes(type) ? ['Movie'] : [], LibraryId: null, Genres: [], Tags: [],
+        Id: newId(), Type: type, Title: '', Text: '', ItemTypes: ['PosterGrid', 'PosterRow', 'List', 'Search', 'Featured', 'Browse', 'Surprise', 'Progress'].includes(type) ? ['Movie'] : [], LibraryId: null, Genres: [], Tags: [],
         YearFrom: null, YearTo: null, MinRating: null, Watched: 'All', FavoritesOnly: false, Sort: 'SortName', Descending: false,
-        Limit: type === 'Featured' ? 5 : 12, Shape: 'Auto', ShowTitles: true, Feed: 'Resume', Links: [], ItemIds: [], Rotate: true, BrowseBy: 'Genres', Requests: 'Both', ComponentId: null, ...settings
+        Limit: { Featured: 5, List: 6 }[type] || 12, Shape: 'Auto', ShowTitles: true, Feed: 'Resume', Links: [], ItemIds: [], Rotate: true, BrowseBy: 'Genres', Requests: 'Both', ComponentId: null, ...settings
     };
+}
+
+// headingOf
+// The heading a new block starts with, which says what it shows. A block an administrator filters has none, since only they know what it holds.
+export function headingOf(block, tr) {
+    if (block.Type === 'Continue') return tr(FEEDS[block.Feed]);
+    if (block.Type === 'Browse') return tr(BROWSE[block.BrowseBy]);
+    return ['NowPlaying', 'Upcoming', 'Surprise', 'Progress', 'Downloads'].includes(block.Type) ? tr(BLOCK_TYPES.find(kind => kind.type === block.Type).name) : '';
 }
 
 // newPiece
 // Starts a piece of a component.
 export function newPiece(kind, settings) {
-    return { Kind: kind, Text: '', Size: 'Medium', Symbol: kind === 'Symbol' ? 'star' : '', Shape: 'Auto', ItemId: null, Target: 'Screen', ScreenId: null, Url: '', Style: 'Primary', Block: kind === 'Items' ? newBlock('PosterRow') : null, ...settings };
+    return { Kind: kind, Text: '', Size: 'Medium', Symbol: kind === 'Symbol' ? 'star' : '', Shape: 'Auto', ItemId: null, Target: 'Screen', ScreenId: null, Url: '', Style: 'Primary', Block: { Items: () => newBlock('PosterRow'), Count: () => newBlock('Progress') }[kind]?.() || null, ...settings };
 }
 
 // newComponent
@@ -170,7 +184,8 @@ export function copyComponent(component, screens) {
 // templateLook
 // A template's color, symbol, and screens, whose names are in the administrator's language.
 function templateLook(template, tr) {
-    const screen = (title, symbol, ...blocks) => ({ Id: newId(), Title: title, Symbol: symbol, Blocks: blocks });
+    // A block that is alone on its screen has the screen's title over it.
+    const screen = (title, symbol, ...blocks) => ({ Id: newId(), Title: title, Symbol: symbol, Blocks: blocks.map(block => (block.Title || blocks.length < 2 ? block : { ...block, Title: headingOf(block, tr) })) });
     const newest = types => newBlock('PosterRow', { Title: tr('AppsBlockRecentlyAdded'), ItemTypes: types, Sort: 'DateCreated', Descending: true });
     const search = types => screen(tr('Search'), 'search', newBlock('Search', { ItemTypes: types }));
     const downloads = () => screen(tr('DownloadManager'), 'download', newBlock('Downloads'));
@@ -178,13 +193,14 @@ function templateLook(template, tr) {
     switch (template) {
         case 'Audiobooks':
             return { Color: '#aa5cc3', Symbol: 'headphones', Screens: [
+                screen(tr('Home'), 'home', newBlock('NowPlaying', { Feed: 'Listening' }), newest(['AudioBook']), newBlock('Surprise', { ItemTypes: ['AudioBook'], Watched: 'Unplayed' }), newBlock('Progress', { ItemTypes: ['AudioBook'] })),
                 screen(tr('Books'), 'book', newBlock('Continue', { Feed: 'Listening' }), all('AudioBook')),
                 search(['AudioBook']), downloads()
             ] };
         case 'MoviesAndShows':
             return { Color: '#00a4dc', Symbol: 'movie', Screens: [
-                screen(tr('Home'), 'home', newBlock('Featured', { ItemTypes: ['Movie', 'Series'], Sort: 'Random', Watched: 'Unplayed' }), newBlock('Continue'), newBlock('Continue', { Feed: 'NextUp' }), newest(['Movie', 'Series']), newBlock('Browse', { ItemTypes: ['Movie', 'Series'] })),
-                screen(tr('Movies'), 'movie', all('Movie')), screen(tr('Shows'), 'tv', all('Series')),
+                screen(tr('Home'), 'home', newBlock('Featured', { ItemTypes: ['Movie', 'Series'], Sort: 'Random', Watched: 'Unplayed' }), newBlock('Continue'), newBlock('Continue', { Feed: 'NextUp' }), newest(['Movie', 'Series']), newBlock('Browse', { ItemTypes: ['Movie', 'Series'] }), newBlock('Surprise', { ItemTypes: ['Movie'], Watched: 'Unplayed' })),
+                screen(tr('Movies'), 'movie', all('Movie')), screen(tr('Shows'), 'tv', newBlock('Upcoming'), all('Series')),
                 search(['Movie', 'Series']), downloads()
             ] };
         case 'Music':
@@ -286,7 +302,7 @@ function readComponent(from, screenIds, libraries, missing) {
         Pieces: list(from?.Pieces).filter(piece => Object.hasOwn(PIECES, piece?.Kind)).slice(0, MOST_PIECES).map(piece => newPiece(piece.Kind, {
             Text: typeof piece.Text === 'string' ? piece.Text.slice(0, 4000) : '', Size: one(PIECE_SIZES, piece.Size, 'Medium'), Symbol: symbol(piece.Symbol), Shape: one(SHAPES, piece.Shape, 'Auto'),
             Target: one(TARGETS, piece.Target, 'Screen'), ScreenId: screenIds[piece.Screen] ?? null, Url: /^https?:\/\//i.test(piece.Url) ? piece.Url : '', Style: one(STYLES, piece.Style, 'Primary'),
-            Block: piece.Kind !== 'Items' ? null : Object.hasOwn(PIECE_BLOCKS, piece.Block?.Type) ? readBlock(piece.Block, libraries, missing) : newBlock('PosterRow')
+            Block: piece.Kind === 'Count' ? readBlock({ ...piece.Block, Type: 'Progress' }, libraries, missing) : piece.Kind !== 'Items' ? null : Object.hasOwn(PIECE_BLOCKS, piece.Block?.Type) ? readBlock(piece.Block, libraries, missing) : newBlock('PosterRow')
         }))
     };
 }

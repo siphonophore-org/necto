@@ -231,7 +231,7 @@ Reported and Confirmed issues are open. The rest are closed.
 | Term | Meaning | In Code | Not |
 | :--- | :--- | :--- | :--- |
 | App | One set of screens with a name, an icon, and an address of its own, which a phone can install | `AppDefinition` | PWA, site, client |
-| Address | The last part of where an app opens, such as `movies` in `/apps/movies/`. In code it is the slug | `AppDefinition.Slug` | URL, path |
+| Address | The last part of where an app opens, such as `movies` in `/app/movies/`. In code it is the slug | `AppDefinition.Slug` | URL, path |
 | Install address | The whole address, with a QR code, to open on a phone | | Link |
 | Live preview | The app being edited, shown beside its settings as it changes | `PREVIEW`, `AppRules.PreviewSlug` | Sample, demo |
 | Viewer | A person who opens an app | | Client, end user |
@@ -240,6 +240,11 @@ Reported and Confirmed issues are open. The rest are closed.
 | Component | A block an administrator made from pieces, which every screen of the app can show | `AppComponent` | Custom block, widget |
 | Piece | One part of a component, such as a heading or a button | `AppPiece`, `PieceKind` | Element, block |
 | Featured banner | A block that shows one item at a time over its artwork | `BlockType.Featured` | Hero, carousel |
+| Compact list | A block with one item to a line | `BlockType.List` | Table, rows |
+| Jump back in | A block with one large card for what the viewer started last | `BlockType.NowPlaying` | Now playing, hero |
+| Surprise me | A block with one random item and a button for another | `BlockType.Surprise` | Shuffle, roulette |
+| Your progress | A block that counts finished, started, and unstarted items | `BlockType.Progress` | Stats |
+| Upcoming episodes | A block with the episodes that air next | `BlockType.Upcoming` | Calendar |
 | Destructive | A red button that asks before it does anything | `ButtonStyle.Destructive` | Dangerous, warning |
 | Template | What a new app can start with, such as **Audiobooks** | `TEMPLATES` | Preset, theme |
 | Color | The app's own color, on its buttons, its open tab, and its icon | `AppDefinition.Color` | Accent |
@@ -250,7 +255,7 @@ Reported and Confirmed issues are open. The rest are closed.
 | Start from | A whole style to begin with, such as **Midnight** | `PRESETS` | Theme, template |
 | Theme | A style's background and text colors, such as **Dark** | `AppTheme` | Mode |
 | Card | An item's image with its title | `.item` | Tile, poster |
-| Item page | The page of one film, show, album, or book, in the Simple or Cinematic layout | `about` and `cinema` in `necto_app_page.js` | Detail view |
+| Item page | The page of one film, show, album, or book, in the Simple layout or one of three cinematic ones | `about` and `cinema` in `necto_app_page.js` | Detail view |
 | Fade | The colors behind an item's image, shown where it is missing or leaves room | `necto_app_fade.js` | Placeholder, gradient |
 | Indicator | What an image shows about the viewer's progress, a finished item, or unwatched episodes | `ProgressLook`, `WatchedLook` | Badge, overlay |
 | Shape | How an image is drawn, as **Auto**, **Poster**, **Square**, or **Wide** | `CardShape` | Orientation, ratio |

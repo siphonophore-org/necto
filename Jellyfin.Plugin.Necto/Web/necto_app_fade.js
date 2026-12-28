@@ -214,3 +214,55 @@ export function fade(element, item, keep) {
     ].join(', ');
     return element;
 }
+
+const BLACK = 24;
+const MOST_BAR = 0.2;
+const SAMPLE = [48, 240];
+const zooms = new Map();
+
+// barsOf
+// Finds the black bars a cover was padded with, which end on a straight edge. A dark cover has no such edge and is left alone.
+//
+// Inputs
+// data [Uint8ClampedArray]: The pixels, four numbers each.
+// width [number]: How many are in a row.
+// height [number]: How many rows there are.
+//
+// Output
+// [object]: The share of the height each bar takes: top and bottom.
+export function barsOf(data, width, height) {
+    const bright = y => {
+        let count = 0;
+        for (let i = y * width * 4; i < (y + 1) * width * 4; i += 4) if (Math.max(data[i], data[i + 1], data[i + 2]) > BLACK) count++;
+        return count / width;
+    };
+    const bar = row => {
+        let n = 0;
+        while (n <= height * MOST_BAR && bright(row(n)) < 0.02) n++;
+        // The row on the edge can be a mix of both, so the one after it has to be bright.
+        return n && n <= height * MOST_BAR && bright(row(n + 1)) > 0.6 ? (n + 1) / height : 0;
+    };
+    const [top, bottom] = [bar(n => n), bar(n => height - 1 - n)];
+    // Padding is the same on both ends.
+    return top && bottom && Math.abs(top - bottom) < 0.03 ? { top, bottom } : { top: 0, bottom: 0 };
+}
+
+// fillFrame
+// Zooms a cover past the black bars in its file, so it fills its frame.
+export function fillFrame(image) {
+    let zoom = zooms.get(image.src);
+    if (zoom === undefined) {
+        zoom = '';
+        try {
+            const [width, height] = SAMPLE;
+            const context = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
+            context.drawImage(image, 0, 0, width, height);
+            const { top, bottom } = barsOf(context.getImageData(0, 0, width, height).data, width, height);
+            if (top) zoom = 'scale(' + (1 / (1 - top - bottom)).toFixed(4) + ') translateY(' + ((bottom - top) * 50).toFixed(2) + '%)';
+        } catch {
+            // A picture that cannot be read shows as it is.
+        }
+        zooms.set(image.src, zoom);
+    }
+    image.style.transform = zoom;
+}

@@ -27,7 +27,13 @@ public enum PieceKind
     Items,
 
     /// <summary>A line between two pieces.</summary>
-    Divider
+    Divider,
+
+    /// <summary>A greeting for the time of day, with the viewer's name.</summary>
+    Greeting,
+
+    /// <summary>How many items match a filter.</summary>
+    Count
 }
 
 /// <summary>

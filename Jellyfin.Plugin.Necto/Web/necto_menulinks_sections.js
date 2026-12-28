@@ -58,7 +58,7 @@ export function addressChoices(t, pages, apps) {
         list.push({ value: '../pages/' + slug, label: t.format('MenuLinksOptionPage', p.Title || p.title || slug) });
     });
     (Array.isArray(apps) ? apps : []).forEach(function (app) {
-        list.push({ value: '../apps/' + app.Slug + '/', label: t.format('MenuLinksOptionApp', app.Name) });
+        list.push({ value: '../app/' + app.Slug + '/', label: t.format('MenuLinksOptionApp', app.Name) });
     });
     return list;
 }

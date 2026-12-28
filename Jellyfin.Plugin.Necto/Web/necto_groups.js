@@ -697,7 +697,7 @@ export function createGroupEditor(group, ctx) {
                 value: value || [],
                 searchKeys: ['Name', 'Slug'],
                 emptyMessage: t.tr('AppsEmptyGroupApps'),
-                renderRow: function (a) { return { label: a.Name, sublabel: '/apps/' + a.Slug + '/' }; }
+                renderRow: function (a) { return { label: a.Name, sublabel: '/app/' + a.Slug + '/' }; }
             });
             into.appendChild(h('div', { 'data-field': spec.path }, [apps.element, describe(spec)]));
             handles.push(apps);

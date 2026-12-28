@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bookItem, bookWork, booksOf, chapterAt, deviceProfile, isBooks, isFilm, laterPlace, markOf, musicWork, partAt, shuffled, startOf, TICKS, trackNames } from '../../Jellyfin.Plugin.Necto/Web/necto_app_media.js';
+import { bookItem, bookWork, booksOf, chapterAt, deviceProfile, isBooks, isFilm, keptProfile, laterPlace, markOf, musicWork, partAt, playsIn, playsSound, shuffled, startOf, TICKS, trackNames } from '../../Jellyfin.Plugin.Necto/Web/necto_app_media.js';
 
 const song = (id, seconds) => ({ Id: id, Name: 'Song ' + id, Type: 'Audio', RunTimeTicks: seconds * TICKS, Artists: ['Band'] });
 const block = settings => ({ Type: 'PosterGrid', ItemTypes: ['AudioBook'], Watched: 'All', Sort: 'SortName', Descending: false, ...settings });
@@ -36,6 +36,7 @@ test('the files a block matches become their books once each', () => {
     assert.deepEqual(titles({ Sort: 'Runtime' }), ['Delta', 'Beta', 'Gamma', 'Alpha']);
     assert.deepEqual(titles({ Watched: 'Played' }), ['Gamma']);
     assert.deepEqual(titles({ Watched: 'Unplayed' }), ['Alpha', 'Beta', 'Delta']);
+    assert.deepEqual(titles({ Watched: 'Resumable' }).sort(), titles({ Type: 'Continue' }).sort());
     assert.deepEqual(titles({}, 'writer D'), ['Delta']);
     assert.deepEqual(titles({ Type: 'Continue', Feed: 'Listening' }), ['Alpha', 'Beta']);
     assert.deepEqual(booksOf(block(), files.slice(0, 1), books).map(b => b.Title), ['Beta']);
@@ -87,4 +88,34 @@ test('a track is named without its format, unless two would share a name', () =>
     assert.deepEqual([...trackNames([track(2, 'English SDH - Hearing Impaired - SUBRIP'), track(3, 'French - Default - SUBRIP')])], [[2, 'English SDH'], [3, 'French']]);
     assert.deepEqual([...trackNames([track(2, 'English - SUBRIP'), track(3, 'English - ASS', 'ass')]).values()], ['English - SUBRIP', 'English - ASS']);
     assert.equal(trackNames([track(1, 'English - Hearing Impaired - SUBRIP')]).get(1), 'English - Hearing Impaired');
+});
+
+test('a file of sound is kept as it is only when the device plays it', () => {
+    const file = (Container, Codec) => ({ Container, MediaStreams: [{ Type: 'Audio', Codec }] });
+    const phone = type => !/vorbis|wma/.test(type);
+    assert.ok(playsSound(phone, file('mov,mp4,m4a,3gp,3g2,mj2', 'aac')));
+    assert.ok(playsSound(phone, file('m4b', 'alac')));
+    assert.ok(playsSound(phone, file('mp3', 'mp3')));
+    assert.ok(!playsSound(phone, file('ogg', 'vorbis')));
+    assert.ok(!playsSound(phone, file('asf', 'wmav2')));
+    assert.ok(!playsSound(() => false, file('flac', 'flac')));
+    assert.ok(playsSound(() => false, undefined));
+    assert.equal(keptProfile('book').TranscodingProfiles[0].Container, 'mp3');
+    assert.equal(keptProfile('film').TranscodingProfiles[0].Protocol, 'http');
+});
+
+test('settings follow what an app plays', () => {
+    const app = (...blocks) => ({ Screens: [{ Blocks: blocks.map(block => ({ ItemTypes: [], ...block })) }] });
+    assert.deepEqual(playsIn(app({ Type: 'Continue', Feed: 'Listening' }, { Type: 'PosterGrid', ItemTypes: ['AudioBook'] }, { Type: 'Downloads' })), { films: false, books: true });
+    assert.deepEqual(playsIn(app({ Type: 'PosterRow', ItemTypes: ['Movie'] })), { films: true, books: false });
+    assert.deepEqual(playsIn(app({ Type: 'Browse', BrowseBy: 'Libraries' })), { films: true, books: true });
+    assert.deepEqual(playsIn({ ...app({ Type: 'PosterRow', ItemTypes: ['Audio'] }), Components: [{ Pieces: [{ Block: null }, { Block: { Type: 'Continue', Feed: 'NextUp', ItemTypes: [] } }] }] }), { films: true, books: false });
+});
+
+test('jumping back in offers only the books under way, the last heard first', () => {
+    const at = (Position, At, Finished = false) => ({ Position, At, Finished });
+    const books = [book('a', 'A', at(10, '2026-01-01T00:00:00Z')), book('b', 'B', at(10, '2026-01-02T00:00:00Z')), book('c', 'C', at(100, '2026-01-03T00:00:00Z', true)), book('d', 'D')];
+    const files = books.map(one => ({ Id: one.PartIds[0] }));
+    assert.deepEqual(booksOf(block({ Type: 'NowPlaying' }), files, books).map(one => one.Id), ['b', 'a']);
+    assert.ok(isBooks(block({ Type: 'NowPlaying', ItemTypes: [], Feed: 'Listening' })));
 });

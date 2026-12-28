@@ -38,6 +38,9 @@ public sealed record AppStyle
     /// <summary>Gets the size of the images, in percent.</summary>
     public int CardSize { get; init; } = 100;
 
+    /// <summary>Gets how many images a grid has across on a narrow screen.</summary>
+    public int GridAcross { get; init; } = 3;
+
     /// <summary>Gets the space between the images, in pixels.</summary>
     public int CardGap { get; init; } = 12;
 

@@ -1,27 +1,22 @@
 // necto_app_blocks.js
 // The blocks a screen is made of. Each is drawn from its settings, with a refresh that reads what it shows again.
 
-import { HttpError, PREVIEW, ROOT, appear, go, h, icon, iconButton, isStill, layout, server, session, size, t } from './core.js?v={{VERSION}}';
+import { HttpError, PREVIEW, ROOT, appear, go, h, icon, iconButton, isStill, layout, length, progressBar, server, session, size, t } from './core.js?v={{VERSION}}';
 import { deleteDownload, isRunning, isWaiting, resumeDownload, saved, stateOf } from './downloads.js?v={{VERSION}}';
-import { bookItem, booksOf, isBooks } from './media.js?v={{VERSION}}';
+import { TICKS, bookItem, booksOf, isBooks, shuffled } from './media.js?v={{VERSION}}';
 import { placeOf } from './player.js?v={{VERSION}}';
 import { fade, learnPosters } from './fade.js?v={{VERSION}}';
-import { art, askDelete, asking, blank, card, failed, prepareToPlay, setOffline, waiting } from './items.js?v={{VERSION}}';
-import { IMAGES, PAGE_SIZE, backdropOf, captionOf, fittedShape, imageOf, itemsQuery, safeLink, shapeOf, startsWith } from './query.js?v={{VERSION}}';
+import { art, askDelete, asking, blank, card, failed, filled, prepareToPlay, setOffline, waiting } from './items.js?v={{VERSION}}';
+import { IMAGES, PAGE_SIZE, backdropOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, safeLink, shapeOf, startsWith } from './query.js?v={{VERSION}}';
 import { drawRequests } from './requests.js?v={{VERSION}}';
 
 // blockHead
-// A block's heading, which opens the full list when there is one.
-export function blockHead(block, more, fallback) {
-    const title = block.Title || fallback;
-    if (!title) return null;
-    const heading = h('h2', {}, title);
+// A block's heading, which opens the full list when there is one. A block without a title has none.
+export function blockHead(block, more) {
+    if (!block.Title) return null;
+    const heading = h('h2', {}, block.Title);
     return more ? h('a', { className: 'head', href: '#/list/' + block.Id }, heading, icon('right')) : h('div', { className: 'head' }, heading);
 }
-
-// isAlone
-// Whether a block has a screen to itself, whose name then says enough.
-const isAlone = block => layout.Screens.some(screen => screen.Blocks.length === 1 && screen.Blocks[0].Id === block.Id);
 
 // The preview's blocks by their settings.
 const drawn = new Map();
@@ -31,9 +26,9 @@ const MOST_DRAWN = 60;
 // Draws a block and answers with its element and a refresh that reads its items again.
 export function drawBlock(block) {
     const component = block.Type === 'Component' && layout.Components?.find(entry => entry.Id === block.ComponentId);
-    const key = PREVIEW && JSON.stringify([block, isAlone(block), component]);
+    const key = PREVIEW && JSON.stringify([block, component]);
     if (key && drawn.has(key)) return drawn.get(key);
-    const draw = { PosterGrid: drawItems, PosterRow: drawItems, Continue: drawItems, Search: drawSearch, Text: drawText, Links: drawLinks, Downloads: drawDownloads, Featured: drawFeatured, Browse: drawBrowse, Requests: drawRequests, Component: drawComponent }[block.Type];
+    const draw = { NowPlaying: drawNowPlaying, List: drawList, Surprise: drawSurprise, Progress: drawProgress, Upcoming: drawUpcoming, PosterGrid: drawItems, PosterRow: drawItems, Continue: drawItems, Search: drawSearch, Text: drawText, Links: drawLinks, Downloads: drawDownloads, Featured: drawFeatured, Browse: drawBrowse, Requests: drawRequests, Component: drawComponent }[block.Type];
     const made = draw ? draw(block) : { element: h('section', { hidden: true }), refresh: async () => undefined };
     if (!key) return made;
     // An edit draws the whole screen again, so the blocks it left alone are used again and not read again.
@@ -73,7 +68,7 @@ export async function readBooks(block, term) {
 // Reads the items a block shows on its screen.
 async function readItems(block) {
     if (isBooks(block)) return (await readBooks(block)).slice(0, block.Limit);
-    if (block.Type !== 'Continue') return (await server.items(itemsQuery(block))).Items;
+    if (!['Continue', 'NowPlaying'].includes(block.Type)) return (await server.items(itemsQuery(block))).Items;
     const query = { limit: block.Limit, enableImageTypes: IMAGES, parentId: block.LibraryId || undefined };
     return block.Feed === 'NextUp' ? server.nextUp({ enableResumable: false, ...query }) : server.resumable(query);
 }
@@ -86,7 +81,7 @@ function drawItems(block) {
     const titles = block.Type === 'Continue' || block.ShowTitles;
     const items = h('div', { className: (row ? 'row ' : 'grid ') + shape }, waiting(Math.min(block.Limit, 6), titles));
     const problem = h('div', { className: 'problem', hidden: true });
-    const element = h('section', { className: 'block' }, blockHead(block, block.Type !== 'Continue', block.Type === 'Continue' && t({ Resume: 'Continue', NextUp: 'NextUp', Listening: 'Listening' }[block.Feed])), items, problem);
+    const element = h('section', { className: 'block' }, blockHead(block, block.Type !== 'Continue'), items, problem);
     let read = false;
     const made = { element, refresh, state: 'waiting', error: null };
     async function refresh() {
@@ -177,7 +172,7 @@ function drawDownloads(block) {
         }));
     }
     update();
-    return { element: h('section', { className: 'block' }, blockHead(block, false, !isAlone(block) && t('Downloads')), items, note), refresh: async () => update(), update };
+    return { element: h('section', { className: 'block' }, blockHead(block), items, note), refresh: async () => update(), update };
 }
 
 // ---- Featured
@@ -199,6 +194,23 @@ async function readFeatured(block) {
     });
 }
 
+// playNow
+// A button that plays an item from outside its page. What it needs is read before the tap, which is the only time a phone lets sound start.
+//
+// Inputs
+// item [object]: The item.
+// page [string]: Its page, which opens when it cannot be read.
+//
+// Output
+// [object]: The button as element, and prepare, which reads what it needs.
+function playNow(item, page) {
+    let start = null;
+    let ready = null;
+    const prepare = () => { start ??= prepareToPlay(item).catch(() => () => go(page)); start.then(play => { ready = play; }); };
+    const element = h('button', { type: 'button', className: 'button primary', onclick: () => { if (ready) ready(); else { prepare(); start.then(play => play()); } } }, icon('play'), h('span', {}, t(item.UserData?.PlayedPercentage > 0 ? 'Resume' : 'Play')));
+    return { element, prepare };
+}
+
 // slide
 // One item of a banner over its artwork. An item without a wide picture shows its cover, whole, on its own colors.
 function slide(item) {
@@ -208,19 +220,18 @@ function slide(item) {
     const image = wide || cover;
     const page = (item.Type === 'AudioBook' ? '#/book/' : '#/item/') + item.Id;
     const logo = item.ImageTags?.Logo && h('img', { className: 'logo', src: ROOT + 'Items/' + item.Id + '/Images/Logo?maxWidth=800&quality=90&tag=' + encodeURIComponent(item.ImageTags.Logo), alt: title, onerror: event => event.target.replaceWith(title) });
-    let start = null;
-    const prepare = () => { start ??= prepareToPlay(item).catch(() => () => go(page)); start.then(play => { element.play = play; }); };
+    const play = playNow(item, page);
     const facts = [line, ...(item.Genres || []).slice(0, 2)].filter(Boolean).join(' · ');
     const element = h('article', { className: 'slide' + (wide ? '' : ' cover'), 'aria-label': title },
-        fade(h('div', { className: 'backing' }, image && h('img', { src: ROOT + image, alt: '', onerror: event => event.target.remove() })), item, !image),
+        fade(h('div', { className: 'backing' }, image && h('img', { src: ROOT + image, alt: '', onload: ({ target }) => target.style.setProperty('--own', target.naturalWidth / target.naturalHeight || 1), onerror: event => event.target.remove() })), item, !image),
         h('div', { className: 'words' },
             h('h2', {}, h('a', { href: page }, logo || title)),
             facts && h('p', { className: 'small' }, facts),
             item.Overview && h('p', { className: 'blurb small' }, item.Overview),
             h('div', { className: 'actions' },
-                h('button', { type: 'button', className: 'button primary', onclick: () => { if (element.play) element.play(); else { prepare(); start.then(play => play()); } } }, icon('play'), h('span', {}, t(item.UserData?.PlayedPercentage > 0 ? 'Resume' : 'Play'))),
+                play.element,
                 h('a', { className: 'button', href: page }, h('span', {}, t('Details'))))));
-    element.prepare = prepare;
+    element.prepare = play.prepare;
     return element;
 }
 
@@ -316,7 +327,7 @@ async function readTiles(block) {
 function drawBrowse(block) {
     const items = h('div', { className: 'tiles' }, Array.from({ length: 6 }, () => h('div', { className: 'waiting' }, h('div', { className: 'art' }))));
     const problem = h('div', { className: 'problem', hidden: true });
-    const element = h('section', { className: 'block' }, blockHead(block, false, !isAlone(block) && t({ Genres: 'Genres', Libraries: 'Libraries', Collections: 'Collections', Authors: 'Authors' }[block.BrowseBy])), items, problem);
+    const element = h('section', { className: 'block' }, blockHead(block), items, problem);
     let read = false;
     const made = { element, refresh, state: 'waiting', error: null };
     async function refresh() {
@@ -345,6 +356,175 @@ function drawBrowse(block) {
     return made;
 }
 
+// ---- One thing at a time, and lines
+
+// drawFrom
+// A block that is read from the server and drawn again only when what it shows changed. An empty one hides itself, except in the builder's preview.
+//
+// Inputs
+// className [string]: The class of what holds its items.
+// heading [HTMLElement]: Its heading, or nothing.
+// read [function]: Reads what it shows, or nothing when there is none.
+// draw [function]: Draws what was read.
+//
+// Output
+// [object]: The block's element, its refresh, and its state.
+function drawFrom(className, heading, read, draw) {
+    const host = h('div', { className }, h('div', { className: 'waiting' }, h('div', { className: 'art wide' })));
+    const problem = h('div', { className: 'problem', hidden: true });
+    const element = h('section', { className: 'block' }, heading, host, problem);
+    const made = { element, refresh, state: 'waiting', error: null };
+    let last = null;
+    async function refresh() {
+        try {
+            const found = await read();
+            const now = JSON.stringify(found);
+            const some = Array.isArray(found) ? found.length > 0 : !!found;
+            if (now !== last) {
+                const first = last === null;
+                last = now;
+                host.replaceChildren(...some ? [draw(found)].flat() : []);
+                if (first) appear(host);
+            }
+            host.hidden = !some;
+            problem.hidden = some;
+            problem.replaceChildren(...some ? [] : [blank('empty', t('EmptyScreen'), t('NothingMatches'))]);
+            element.hidden = !some && !PREVIEW;
+            made.state = some ? 'shown' : 'empty';
+        } catch (error) {
+            if (!session) return;
+            if (!(error instanceof HttpError)) setOffline(true);
+            if (last !== null) return;
+            host.hidden = true;
+            problem.hidden = false;
+            problem.replaceChildren(failed(error, refresh));
+            made.state = 'failed';
+            made.error = error;
+        }
+    }
+    return made;
+}
+
+const pageOf = item => (item.Type === 'AudioBook' ? '#/book/' : '#/item/') + item.Id;
+
+// howFar
+// Says how far the viewer is in an item: what is left of it, or that it is finished.
+function howFar(item) {
+    const share = progressOf(item);
+    const book = item.Type === 'AudioBook';
+    if (item.UserData?.Played) return t(book ? 'Finished' : 'Watched');
+    return share > 0 && item.RunTimeTicks ? t('Left', length(item.RunTimeTicks / TICKS * (1 - share))) : item.RunTimeTicks && !item.IsFolder ? length(item.RunTimeTicks / TICKS) : '';
+}
+
+// oneCard
+// One item on a panel, with its cover, how far the viewer is, and buttons.
+function oneCard(item, more) {
+    const [title, line] = captionOf(item);
+    const share = progressOf(item);
+    const shape = item.Type === 'AudioBook' || item.Type === 'MusicAlbum' ? 'square' : 'poster';
+    const play = playNow(item, pageOf(item));
+    play.prepare();
+    return h('div', { className: 'one' },
+        h('a', { href: pageOf(item), tabIndex: -1, 'aria-hidden': 'true' }, art({ ...item, UserData: null }, shape)),
+        h('div', { className: 'words' },
+            h('h3', {}, h('a', { href: pageOf(item) }, title)),
+            line && h('p', { className: 'quiet' }, line),
+            howFar(item) && h('p', { className: 'quiet small' }, howFar(item)),
+            h('div', { className: 'actions' }, share > 0 ? filled(play.element, share) : play.element, more)));
+}
+
+// drawNowPlaying
+// What the viewer started last, ready to continue.
+function drawNowPlaying(block) {
+    return drawFrom('', blockHead(block), async () => (await readItems({ ...block, Limit: 1 }))[0] || null, item => oneCard(item));
+}
+
+const PICKS = 12;
+
+// drawSurprise
+// One random item, and a button for another. A few are read at a time, so another shows at once.
+function drawSurprise(block) {
+    let picks = [];
+    const read = async () => {
+        if (isBooks(block)) return shuffled(await readBooks(block)).slice(0, PICKS);
+        return (await server.items(itemsQuery({ ...block, Sort: 'Random', Limit: PICKS }))).Items;
+    };
+    const host = h('div', {});
+    async function another() {
+        const before = picks.shift();
+        if (!picks.length) picks = (await read().catch(() => [])).filter(item => item.Id !== before?.Id);
+        if (!picks.length && before) picks = [before];
+        show();
+    }
+    function show() {
+        host.replaceChildren(oneCard(picks[0], h('button', { type: 'button', className: 'button narrow-icon wide-both', title: t('Another'), 'aria-label': t('Another'), onclick: another }, icon('shuffle'), h('span', {}, t('Another')))));
+        appear(host);
+    }
+    // The pick stays while the viewer goes to its page and back.
+    return drawFrom('', blockHead(block), async () => {
+        if (!picks.length) picks = await read();
+        return picks.length > 0;
+    }, () => {
+        show();
+        return host;
+    });
+}
+
+// drawList
+// Items under each other, each in one line with a small image.
+function drawList(block) {
+    return drawFrom('saved', blockHead(block, true), () => readItems(block), found => {
+        learnPosters(found);
+        const shape = fittedShape(block, found);
+        return found.map(item => {
+            const [title, line] = captionOf(item);
+            return h('div', { className: 'line' }, h('a', { href: pageOf(item) }, art({ ...item, UserData: null }, shape),
+                h('div', { className: 'text' }, h('b', {}, title), line && h('span', { className: 'quiet small' }, line), howFar(item) && h('span', { className: 'quiet small' }, howFar(item)), progressOf(item) > 0 && progressBar(progressOf(item))), icon('right')));
+        });
+    });
+}
+
+// countOf
+// Counts the items a block matches.
+async function countOf(block, only = {}) {
+    if (isBooks(block)) return (await readBooks({ ...block, ...only })).length;
+    return (await server.items(itemsQuery({ ...block, ...only }, { limit: 0, whole: true }))).TotalRecordCount || 0;
+}
+
+// drawProgress
+// How many of the items the viewer finished, started, and has not started.
+function drawProgress(block) {
+    const read = async () => {
+        if (isBooks(block)) {
+            const books = await readBooks({ ...block, Watched: 'All' });
+            const [done, started] = [books.filter(book => book.UserData.Played).length, books.filter(book => !book.UserData.Played && progressOf(book) > 0).length];
+            return books.length ? { done, started, rest: books.length - done - started } : null;
+        }
+        const [all, done, started] = await Promise.all([countOf(block, { Watched: 'All' }), countOf(block, { Watched: 'Played' }), countOf(block, { Watched: 'Resumable' })]);
+        return all ? { done, started, rest: Math.max(all - done - started, 0) } : null;
+    };
+    return drawFrom('totals', blockHead(block), read, ({ done, started, rest }) => [
+        h('div', { className: 'share', 'aria-hidden': 'true' }, [['done', done], ['started', started], ['rest', rest]].filter(([, count]) => count).map(([name, count]) => {
+            const part = h('i', { className: name });
+            part.style.flexGrow = count;
+            return part;
+        })),
+        h('div', { className: 'numbers' }, [['done', 'Finished', done], ['started', 'InProgress', started], ['rest', 'NotStarted', rest]].map(([name, label, count]) => h('div', { className: name }, h('b', {}, count.toLocaleString(document.documentElement.lang || undefined)), h('span', { className: 'quiet small' }, t(label)))))
+    ]);
+}
+
+// drawUpcoming
+// The episodes that air next, each with its day.
+function drawUpcoming(block) {
+    const day = date => new Date(date).toLocaleDateString(document.documentElement.lang || undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    const read = () => server.upcoming({ limit: block.Limit, parentId: block.LibraryId || undefined, fields: ['PrimaryImageAspectRatio'], enableImageTypes: IMAGES });
+    return drawFrom('row wide', blockHead(block), read, found => found.map(item => {
+        const made = card(item, 'wide', true);
+        if (item.PremiereDate) made.append(h('span', { className: 'quiet' }, day(item.PremiereDate)));
+        return made;
+    }));
+}
+
 // ---- Components
 
 // pieceImage
@@ -361,6 +541,10 @@ async function pieceImage(host, id, shape, width) {
         host.hidden = true;
     }
 }
+
+// greeting
+// Greets the viewer by name for the time of day.
+const greeting = (hour, name) => t(hour >= 5 && hour < 12 ? 'Morning' : hour >= 12 && hour < 18 ? 'Afternoon' : 'Evening', name);
 
 // drawPiece
 // Draws one piece of a component, and answers with its element and what reads it again.
@@ -386,6 +570,26 @@ function drawPiece(piece) {
             const open = () => { if (piece.Target === 'Link') window.open(href, '_blank', 'noopener,noreferrer'); else if (href) go(href); };
             const label = piece.Text || layout.Screens.find(screen => screen.Id === piece.ScreenId)?.Title || t('Open');
             return still(h('button', { type: 'button', className: 'piece button ' + piece.Style.toLowerCase(), 'aria-label': label, onclick: piece.Style === 'Destructive' ? asking(label, open) : open }, piece.Symbol && icon(piece.Symbol), piece.Text && h('span', {}, piece.Text)));
+        }
+        case 'Greeting': {
+            const words = h('h2', { className: 'piece heading ' + size });
+            const write = () => { words.textContent = session?.name ? greeting(new Date().getHours(), session.name) : ''; };
+            write();
+            return { element: words, refresh: async () => write(), update: write };
+        }
+        case 'Count': {
+            if (!piece.Block) return still(null);
+            const number = h('b', { className: 'number' }, '–');
+            return {
+                element: h('div', { className: 'piece tally ' + size }, number, piece.Text && h('span', {}, piece.Text)),
+                refresh: async () => {
+                    try {
+                        number.textContent = (await countOf(piece.Block)).toLocaleString(document.documentElement.lang || undefined);
+                    } catch (error) {
+                        if (session && !(error instanceof HttpError)) setOffline(true);
+                    }
+                }
+            };
         }
         case 'Items': {
             if (!piece.Block) return still(null);

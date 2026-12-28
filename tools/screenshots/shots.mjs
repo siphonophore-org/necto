@@ -163,7 +163,7 @@ shots['Member Invites'] = { path: '/invites/', vp: { width: 1280, height: 900 },
 shots['Security Page'] = { path: () => whileWaiting('/security/'), vp: { width: 1280, height: 900 }, user: 'jordan', act: (p) => userPage(p, 'Security Page.png', 1300) };
 shots['Security Page Phone'] = { path: () => whileWaiting('/security/'), vp: PHONE, user: 'jordan', act: (p) => userPage(p, 'Security Page Phone.png', 1300) };
 shots['Security Page Administrator'] = { path: () => whileWaiting('/security/', ['jordan', 'sam']), vp: { width: 1280, height: 700 }, user: 'alex', act: (p) => userPage(p, 'Security Page Administrator.png', 700) };
-shots['App Phone'] = { path: '/apps/movie-night/', vp: PHONE, user: 'alex', act: async (p) => {
+shots['App Phone'] = { path: '/app/movie-night/', vp: PHONE, user: 'alex', act: async (p) => {
   // The test films have a test card for a picture, so the app draws its own covers.
   await p.route(/\/Images\//, (route) => route.abort());
   await p.reload();

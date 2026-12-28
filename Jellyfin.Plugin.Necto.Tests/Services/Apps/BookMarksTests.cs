@@ -85,6 +85,30 @@ public sealed class BookMarksTests : IDisposable
     }
 
     [Fact]
+    public void ListeningAwayFromTheServerReachesJellyfin()
+    {
+        var id = Book().Id;
+        var files = _books.Get(_user, id)!.Parts;
+        var at = DateTime.UtcNow.AddMinutes(-30);
+        _books.Save(_user, id, new Place { Position = files[1].Start + 5, At = at });
+        Assert.All(_data.Values, d => Assert.Null(d.LastPlayedDate));
+
+        _books.Save(_user, id, new Place { Position = files[1].Start + 5, At = at }, late: true);
+        Assert.Equal(5, _data[files[1].Id].PlaybackPositionTicks);
+        Assert.Equal(at, _data[files[1].Id].LastPlayedDate);
+        Assert.Null(_data[files[0].Id].LastPlayedDate);
+
+        // Something played later in another app stays.
+        _data[files[1].Id].LastPlayedDate = at.AddMinutes(20);
+        _data[files[1].Id].PlaybackPositionTicks = 9;
+        _books.Save(_user, id, new Place { Position = files[1].Start + 7, At = at.AddMinutes(1) }, late: true);
+        Assert.Equal(9, _data[files[1].Id].PlaybackPositionTicks);
+
+        _books.Save(_user, id, new Place { Position = 0, Finished = true, At = DateTime.UtcNow }, late: true);
+        Assert.All(_data.Values, d => Assert.True(d is { Played: true, PlaybackPositionTicks: 0 }));
+    }
+
+    [Fact]
     public void ABookTheListenerCannotSeeIsLeftAlone()
     {
         Assert.Null(_books.SetPlayed(_user, Guid.NewGuid(), true));

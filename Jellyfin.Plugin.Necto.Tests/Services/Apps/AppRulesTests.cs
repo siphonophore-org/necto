@@ -128,6 +128,9 @@ public class AppRulesTests
         Assert.Equal((BlockType.PosterRow, AppRules.MostItems), (made.Pieces[0].Block!.Type, made.Pieces[0].Block!.Limit));
         Assert.Equal(("Hi", null, null), (made.Pieces[1].Text, made.Pieces[1].ItemId, made.Pieces[1].Block));
         Assert.Empty(AppRules.Tidy(App() with { Components = null! }).Components);
+        // A count keeps its filters, since it says how many items match them.
+        var count = AppRules.Tidy(App() with { Components = [new AppComponent { Pieces = [new AppPiece { Kind = PieceKind.Count, Block = new AppBlock { Type = BlockType.Progress, Genres = ["Drama"] } }] }] });
+        Assert.Equal("Drama", Assert.Single(count.Components[0].Pieces[0].Block!.Genres));
     }
 
     [Fact]

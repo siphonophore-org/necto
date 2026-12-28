@@ -71,7 +71,7 @@ A member's invites stop making accounts once the member is deleted or their grou
 * **Allow invites** lets members make invites.
 * **Open invites** sets how many working invites a member may have at once. 0 is no limit.
 
-A member removes only their own invites, and **Remove** asks first. A viewer who is not signed in gets the web client's sign in page. **Notifications** in the user menu opens **Browser notifications** with **Notify me in this browser**, as on the request page, so the member hears when their invites are used, as their groups allow. It shows only on an HTTPS page. Over HTTPS a browser can install the page as an app called **Invites**.
+A member removes only their own invites, and **Remove** asks first. A viewer who is not signed in gets the same sign in as every Necto user page, with the page's own icon and name. **Notifications** in the user menu opens **Browser notifications** with **Notify me in this browser**, as on the request page, so the member hears when their invites are used, as their groups allow. It shows only on an HTTPS page. Over HTTPS a browser can install the page as an app called **Invites**.
 
 ## Limits
 

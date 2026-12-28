@@ -19,10 +19,10 @@ export const STYLE_CHOICES = {
     CardShadow: { None: 'None', Soft: 'AppsValueSoft', Strong: 'AppsValueStrong' },
     TitlePlace: { Under: 'AppsTitleUnder', Over: 'AppsTitleOver' },
     TitleAlign: { Left: 'AppsAlignLeft', Center: 'AppsAlignCenter' },
-    Progress: { Bar: 'AppsProgressBar', Ring: 'AppsProgressRing', Percent: 'ScriptsLabelPercentage', None: 'None' },
+    Progress: { Bar: 'AppsProgressBar', Floating: 'AppsProgressFloating', Ring: 'AppsProgressRing', Percent: 'ScriptsLabelPercentage', None: 'None' },
     Watched: { Check: 'AppsWatchedCheck', Dot: 'AppsWatchedDot', Dim: 'AppsWatchedDim', None: 'None' },
     MarkPlace: { TopRight: 'AppsPlaceTopRight', TopLeft: 'AppsPlaceTopLeft', BottomRight: 'AppsPlaceBottomRight', BottomLeft: 'AppsPlaceBottomLeft' },
-    ItemPage: { Simple: 'AppsItemSimple', Cinematic: 'AppsItemCinematic' },
+    ItemPage: { Simple: 'AppsItemSimple', Cinematic: 'AppsItemCinematic', CinematicPoster: 'AppsItemCinematicPoster', CinematicColors: 'AppsItemCinematicColors' },
     ButtonRows: { Auto: 'Auto', One: 'AppsRowsOne', Two: 'AppsRowsTwo' },
     TabContent: { Both: 'AppsTabsBoth', Icons: 'AppsTabsIcons', Names: 'AppsTabsNames' },
     TabBar: { Solid: 'AppsTabBarSolid', Glass: 'AppsTabBarGlass', Floating: 'AppsTabBarFloating' },
@@ -34,7 +34,7 @@ export const STYLE_CHOICES = {
 // The settings that are a number: the least, the most, a new app's, the step, and the unit.
 export const STYLE_RANGES = {
     TextSize: [80, 140, 100, 5, '%'], CardCorners: [0, 32, 8, 1, ' px'], ButtonCorners: [0, 24, 8, 1, ' px'], PanelCorners: [0, 32, 16, 1, ' px'],
-    CardSize: [70, 160, 100, 5, '%'], CardGap: [2, 32, 12, 1, ' px'], ProgressSize: [2, 12, 4, 1, ' px'], MarkSize: [75, 175, 100, 5, '%']
+    CardSize: [70, 160, 100, 5, '%'], GridAcross: [2, 6, 3, 1, ''], CardGap: [2, 32, 12, 1, ' px'], ProgressSize: [2, 12, 4, 1, ' px'], MarkSize: [75, 175, 100, 5, '%']
 };
 const SWITCHES = ['ShowDetails', 'ShowCount', 'ShowCast', 'ShowSimilar'];
 const COLORS = { Background: '#101010', MarkColor: '' };
@@ -135,6 +135,9 @@ export function applyStyle(from, color, textOn) {
     set('--radius', style.ButtonCorners / 16 + 'rem');
     set('--panel-radius', style.PanelCorners / 16 + 'rem');
     set('--card-size', style.CardSize / 100);
+    // Wide images are easier to see with one less beside them.
+    set('--across', style.GridAcross);
+    set('--across-wide', style.GridAcross - 1);
     set('--gap', style.CardGap / 16 + 'rem');
     set('--progress', style.ProgressSize / 16 + 'rem');
     set('--mark-size', style.MarkSize / 100);

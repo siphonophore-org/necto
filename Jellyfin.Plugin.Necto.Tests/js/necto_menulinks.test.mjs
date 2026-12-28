@@ -59,7 +59,7 @@ test('the address offers the Requests, Invites, and Security pages and each page
     assert.equal(choices[3].label, 'MenuLinksOptionPage:Rules');
     assert.equal(links.addressChoices(t, null).length, 3);
     var app = links.addressChoices(t, null, [{ Slug: 'movie-night', Name: 'Movie night' }])[3];
-    assert.deepEqual([app.value, app.label], ['../apps/movie-night/', 'MenuLinksOptionApp:Movie night']);
+    assert.deepEqual([app.value, app.label], ['../app/movie-night/', 'MenuLinksOptionApp:Movie night']);
 });
 
 test('a link needs a name, an http, https, or relative address, and an icon of lowercase letters, digits, and underscores', async function () {

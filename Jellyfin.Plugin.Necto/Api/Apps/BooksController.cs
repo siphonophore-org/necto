@@ -55,13 +55,14 @@ public sealed class BooksController : ControllerBase
     /// <summary>Saves where the listener is in a book.</summary>
     /// <param name="id">The book.</param>
     /// <param name="place">Where they are.</param>
+    /// <param name="late">Whether they listened away from the server, so Jellyfin has not heard of it.</param>
     /// <returns>The place that is kept, which is a later one when another device has it.</returns>
     [HttpPut("{id:guid}/Place")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult<Place> SavePlace([FromRoute] Guid id, [FromBody] Place place)
-        => Listener() is not { } user ? Forbid() : _books.Save(user, id, place) is { } kept ? Ok(kept) : NotFound();
+    public ActionResult<Place> SavePlace([FromRoute] Guid id, [FromBody] Place place, [FromQuery] bool late = false)
+        => Listener() is not { } user ? Forbid() : _books.Save(user, id, place, late) is { } kept ? Ok(kept) : NotFound();
 
     /// <summary>Marks a book as played.</summary>
     /// <param name="id">The book.</param>

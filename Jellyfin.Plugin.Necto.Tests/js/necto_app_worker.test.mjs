@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const web = file => readFileSync(new URL('../../Jellyfin.Plugin.Necto/Web/' + file, import.meta.url), 'utf8');
-const SCOPE = 'http://server/apps/movies/';
+const SCOPE = 'http://server/app/movies/';
 
 // start
 // Starts the worker with a server that answers until it is turned off.

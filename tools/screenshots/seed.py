@@ -292,11 +292,11 @@ def apps(api):
     api.put('/Necto/Apps/%s' % made, {'App': {
         'Id': made, 'Name': 'Movie night', 'Slug': 'movie-night', 'Color': '#aa5cc3', 'Symbol': 'local_movies',
         'Components': [{'Id': component, 'Name': 'Friday', 'Align': 'Center', 'Background': 'Panel', 'Pieces': [
-            {'Kind': 'Heading', 'Text': 'Friday at eight', 'Size': 'Large'}, {'Kind': 'Text', 'Text': 'Pick the next film before then.'},
+            {'Kind': 'Greeting'}, {'Kind': 'Heading', 'Text': 'Friday at eight', 'Size': 'Large'}, {'Kind': 'Text', 'Text': 'Pick the next film before then.'},
             {'Kind': 'Button', 'Text': 'Browse films', 'Target': 'Screen', 'ScreenId': browse}]}],
         'Screens': [
             {'Id': home, 'Title': 'Home', 'Symbol': 'home', 'Blocks': [
-                block('Featured', Limit=4), block('Component', ComponentId=component), block('PosterRow', Title='Films', Sort='DateCreated', Descending=True)]},
+                block('Featured', Limit=4), block('Component', ComponentId=component), block('PosterRow', Title='Films', Sort='DateCreated', Descending=True), block('Surprise', Title='Surprise me'), block('Progress', Title='Your progress')]},
             {'Id': browse, 'Title': 'Browse', 'Symbol': 'grid_view', 'Blocks': [block('PosterGrid')]}]}})
 
 

@@ -25,7 +25,7 @@ function buildSettings(content, ctx) {
     var app = null;
     var enabled = nectoModule.createSectionSwitch({ label: t.tr('AppsLabelEnable'), help: t.tr('AppsHelpEnabled'), field: 'Enabled' });
     var style = createStyleFields({ t: t, color: function () { return app ? app.Color : '#00a4dc'; }, onChange: function () { preview.update(); } });
-    var preview = createAppPreview({ t: t, address: ApiClient.getUrl('apps/preview/'), read: readPreview });
+    var preview = createAppPreview({ t: t, address: ApiClient.getUrl('app/preview/'), read: readPreview });
     var phone = h('div', { class: 'necto-apps-phone stolon-hidden' }, [h('div', { class: 'necto-apps-label', text: t.tr('AppsHeaderLivePreview') }), preview.element]);
     content.appendChild(enabled.element);
     content.appendChild(h('div', { class: 'necto-apps-builder' }, [
@@ -40,7 +40,7 @@ function buildSettings(content, ctx) {
     function readPreview() {
         if (app) return { app: Object.assign({}, app, { Style: style.getValue() }), screenId: app.Screens[0].Id };
         shared.request('Necto/Apps').then(function (list) {
-            return list.length ? shared.request('apps/' + list[0].Slug + '/layout') : null;
+            return list.length ? shared.request('app/' + list[0].Slug + '/layout') : null;
         }).catch(function () { return null; }).then(function (found) {
             app = found || Object.assign(newApp(t.tr('AppsHeaderLivePreview'), [], 'MoviesAndShows', function (key) { return t.tr(key); }), { Symbols: SYMBOLS });
             preview.update();

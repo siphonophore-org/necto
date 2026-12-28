@@ -298,6 +298,10 @@ The plugin runs in Jellyfin's process. Its threads, memory, disk, and database a
 * Change the parts of a control that changed, never the control. A button replaced under a finger loses the tap.
 * Fill an empty or failed place with `blank` or `failed`, which center a symbol, a sentence, what helps, and a button. Never leave a bare line of text or a blank screen.
 * Paint behind an item's image with `fade`, never a flat color. It keeps its colors dark enough for a white title.
+* Keep a download by copying its bytes with `arrayBuffer()` first. Safari stores a `blob.slice()` in IndexedDB with the wrong bytes, so the file never plays.
+* Ask Jellyfin for a whole converted file with a transcoding profile of `Protocol: 'http'` and `Context: 'Streaming'`. `Static` returns no address.
+* Pin a sheet's heading with a negative `top` as large as the sheet's padding. A sticky element stops at the padding, so rows show above it otherwise.
+* Test downloads and playing in a phone's Safari too, with the server stopped. Chromium keeps files Safari does not.
 * Read a cover's shape from its file with `CoverShapes`. Jellyfin keeps the size of the first cover after it is replaced.
 
 ### Pages
