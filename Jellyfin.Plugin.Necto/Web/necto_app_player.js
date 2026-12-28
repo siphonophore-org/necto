@@ -552,6 +552,26 @@ export function chapterList(work, select, at = isPlaying(work.id) ? position() :
 let parts = null;
 let dragging = false;
 
+// chapterBar
+// The whole book as one piece for each chapter, as wide as the chapter is long. Many chapters sit closer together, so they fit a phone.
+function chapterBar(chapters) {
+    const fit = chapters.length > 80 ? ' joined' : chapters.length > 40 ? ' close' : '';
+    return h('div', { className: 'chapter-bar' + fit, 'aria-hidden': 'true' }, chapters.map(({ start, end }) => {
+        const piece = h('i');
+        piece.style.flexGrow = Math.max(end - start, 1);
+        return piece;
+    }));
+}
+
+// drawChapterBar
+// Marks the chapters before the one that plays, and the one that plays. Only a new chapter changes it.
+function drawChapterBar(bar, count, chapter) {
+    if (bar.chapter === chapter) return;
+    bar.chapter = chapter;
+    [...bar.children].forEach((piece, i) => { piece.className = i < chapter ? 'done' : i === chapter ? 'on' : ''; });
+    count.textContent = t('ChapterOf', chapter + 1, bar.children.length);
+}
+
 // playerView
 // The full screen player for what is playing.
 export function playerView() {
@@ -560,7 +580,7 @@ export function playerView() {
     const tool = (name, act) => has(name) && h('button', { type: 'button', onclick: act });
     parts = {
         chapter: h('h1'), line: h('p', { className: 'quiet' }), at: h('span'), left: h('span'), whole: h('p', { className: 'quiet small' }),
-        all: book && work.chapters.length > 1 && progressBar(0),
+        all: book && work.chapters.length > 1 && chapterBar(work.chapters), count: h('span'),
         slider: h('input', {
             type: 'range', min: 0, step: 1, 'aria-label': t('Seek'),
             oninput: event => { dragging = true; parts.at.textContent = clock(Number(event.target.value)); paintSlider(parts.slider); },
@@ -579,14 +599,14 @@ export function playerView() {
         h('div', { className: 'top' }, iconButton('down', t('Close'), goBack), h('span', { className: 'gap' }), parts.favorite, iconButton('more', t('More'), openMore)),
         h('div', { className: 'cover' }, cover(work)),
         h('div', { className: 'titles' }, parts.chapter, parts.line),
-        h('div', { className: 'seeking' }, parts.slider, h('div', { className: 'times small quiet' }, parts.at, parts.whole, parts.left), parts.all),
+        h('div', { className: 'seeking' }, parts.slider, h('div', { className: 'times small quiet' }, parts.at, !parts.all && parts.whole, parts.left),
+            parts.all, parts.all && h('div', { className: 'times small quiet' }, parts.count, parts.whole)),
         h('div', { className: 'controls' },
             has('Skip') && iconButton('previous', t(book ? 'PreviousChapter' : 'Previous'), () => skipChapter(-1)),
             book && skipButton('back', t('SkipBack', backBy()), backBy(), () => seek(position() - backBy())), parts.play, book && skipButton('forward', t('SkipForward', forwardBy()), forwardBy(), () => seek(position() + forwardBy())),
             has('Skip') && iconButton('next', t(book ? 'NextChapter' : 'Next'), () => skipChapter(1))),
         parts.volume,
         h('div', { className: 'tools' }, parts.speed, parts.repeat, parts.sleep, parts.mark, chapters));
-    if (parts.all) parts.all.classList.add('whole-bar');
     closeOnSwipe(element);
     drawPlaying();
     return element;
@@ -872,7 +892,7 @@ function drawClock() {
     }
     const minutes = now.sleepAt ? Math.max(1, Math.ceil((now.sleepAt - Date.now()) / 60000)) : 0;
     const chapter = now.sleepChapter >= 0;
-    if (parts.all) parts.all.firstChild.style.width = at / total() * 100 + '%';
+    if (parts.all) drawChapterBar(parts.all, parts.count, now.chapter);
     if (parts.sleep) setTool(parts.sleep, 'moon', minutes ? t('SleepMinutes', minutes) : t(!chapter ? 'SleepTimer' : isBook() ? 'SleepChapter' : 'SleepSong'), minutes || chapter);
 }
 

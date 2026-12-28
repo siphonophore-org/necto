@@ -424,6 +424,7 @@
   "AppsPageCancelRequest": "Cancel request",
   "AppsPageCannotKeep": "{0} cannot be downloaded in a format this device plays.",
   "AppsPageCast": "Cast",
+  "AppsPageChapterOf": "Chapter {0} of {1}",
   "AppsPageChapters": "Chapters",
   "AppsPageComponentEmpty": "This component has no pieces.",
   "AppsPageConverting": "Converting",
