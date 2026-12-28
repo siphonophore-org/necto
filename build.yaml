@@ -2,12 +2,12 @@
 name: "Necto"
 guid: "a8b5ecb0-fc00-428b-85e8-74b85820166d"
 imageUrl: "https://raw.githubusercontent.com/siphonophore-org/siphonophore/main/brand/necto/catalog.svg"
-version: "12.4.4.3"
+version: "12.4.5.0"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Tools to keep your Jellyfin server reachable, secure and healthy."
 description: >
-  Necto brings remote access, a reverse proxy, DDNS, a WireGuard VPN, groups and invites, new device approval, requests and issues, scripts, custom pages, phone apps and storage monitoring into one plugin that runs entirely inside Jellyfin, with one place for permissions and one place for notifications.
+  Necto brings remote access, a reverse proxy, DDNS, a WireGuard VPN, groups and invites, new device approval, requests and issues, scripts, phone apps and storage monitoring into one plugin that runs entirely inside Jellyfin, with one place for permissions and one place for notifications.
 category: "Administration"
 owner: "siphonophore"
 artifacts:
@@ -19,6 +19,19 @@ artifacts:
 - "Certes.dll"
 - "BouncyCastle.Cryptography.dll"
 changelog:
+  added:
+  - "Services for apps: anything on your network with an address, set up by hand, written as text, or taken from a file. Its login stays on the server"
+  - "Blocks for services: Live list, Form, Status lights, Values, Chart, and Row of buttons. A form can ask for pictures and choices, and show a field only when it is needed"
+  - "Blocks for the server: Who is watching, Server status, Scheduled tasks, and Server activity. Bookmarks and Clock and countdown are for everyone"
+  - "Records, so each person sees only what they added to a service and administrators see everything"
+  - "Skipping of intros and credits, a next episode card, chapters and pictures on the timeline, double tap to skip, and hold for twice the speed when a film plays"
+  - "Bookmarks with notes, a short rewind after a break, and Add to queue for audiobooks and music"
+  - "Server status and Shared list, two more templates for a new app. Duplicate copies an app, a block can move to another screen, and the block menu can be searched"
+  - "Width and Shows to for every block, for screens with two or three columns and blocks only administrators see"
+  changed:
+  - "Long lists of films and books scroll smoothly and show their first items sooner"
+  - "Pages is gone. An app does what a custom page did, without code. Necto keeps a copy of your pages in Jellyfin's data folder, at necto/pages/pages.xml, and an app that shares a list by its name reads the records a page kept"
   fixed:
-  - "Two editions of an audiobook in one folder showed as one book with the chapters of both. Each is its own book, and one with a mark in its file name, such as [Full Cast], shows it after the title"
-  - "An M4B was joined with others that share its album, such as the books of a series. Each is a whole book, unless its name has a part number. MP3 and MP4 files of one album are still one book"
+  - "Leaving or closing an app while a book, music, or a film was open could leave it playing on the server. The app says it stopped, and Necto ends what an app that went away left behind"
+  - "An app opened from an iPhone's home screen left a gap under its tabs. The tabs, sheets, and players reach the bottom of the screen"
+  - "Links, buttons, and the dots of a Featured banner reached past the edge of a small phone with large text. They stay inside the screen"
