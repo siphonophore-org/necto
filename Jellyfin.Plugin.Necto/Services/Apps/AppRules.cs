@@ -44,7 +44,7 @@ public static partial class AppRules
         ["Movie", "Series", "Episode", "BoxSet", "Playlist", "MusicAlbum", "Audio", "AudioBook", "Book", "MusicVideo", "Video"];
 
     /// <summary>
-    /// The buttons on an item's page as a new app has them, in their order.
+    /// The buttons as a new app has them, in their order.
     /// </summary>
     public static readonly IReadOnlyList<AppButton> Buttons =
     [
@@ -53,7 +53,10 @@ public static partial class AppRules
         new(ButtonKind.Shuffle, ButtonLook.Icon, ButtonLook.Both, ButtonStyle.Secondary),
         new(ButtonKind.Download, ButtonLook.Icon, ButtonLook.Both, ButtonStyle.Secondary),
         new(ButtonKind.Favorite, ButtonLook.Icon, ButtonLook.Icon, ButtonStyle.Secondary),
-        new(ButtonKind.Played, ButtonLook.Icon, ButtonLook.Icon, ButtonStyle.Secondary)
+        new(ButtonKind.Played, ButtonLook.Icon, ButtonLook.Icon, ButtonStyle.Secondary),
+        new(ButtonKind.Details, ButtonLook.Icon, ButtonLook.Both, ButtonStyle.Secondary),
+        new(ButtonKind.Another, ButtonLook.Icon, ButtonLook.Both, ButtonStyle.Secondary),
+        new(ButtonKind.Jellyfin, ButtonLook.Icon, ButtonLook.Both, ButtonStyle.Secondary)
     ];
 
     /// <summary>

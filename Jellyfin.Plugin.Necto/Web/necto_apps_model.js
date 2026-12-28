@@ -68,12 +68,13 @@ export const FEEDS = { Resume: 'ContinueWatching', NextUp: 'NextUp', Listening: 
 
 // BUTTONS
 // The buttons on an item's page, with the key of each one's name.
-export const BUTTONS = { Play: 'Play', StartOver: 'AppsPageStartOver', Shuffle: 'Shuffle', Download: 'Download', Favorite: 'Favorite', Played: 'Played' };
+export const BUTTONS = { Play: 'Play', StartOver: 'AppsPageStartOver', Shuffle: 'Shuffle', Download: 'Download', Favorite: 'Favorite', Played: 'Played', Details: 'LabelDetails', Another: 'AppsPageAnother', Jellyfin: 'AppsPageOpenInJellyfin' };
 export const LOOKS = { Both: 'AppsLookBoth', Icon: 'MenuLinksLabelIcon', Text: 'LabelTypeText' };
 export const STYLES = { Primary: 'AppsStylePrimary', Secondary: 'AppsStyleSecondary', Plain: 'AppsStylePlain', Destructive: 'AppsStyleDestructive' };
 const NEW_LOOKS = {
     Play: ['Both', 'Both', 'Primary'], StartOver: ['Icon', 'Both', 'Secondary'], Shuffle: ['Icon', 'Both', 'Secondary'],
-    Download: ['Icon', 'Both', 'Secondary'], Favorite: ['Icon', 'Icon', 'Secondary'], Played: ['Icon', 'Icon', 'Secondary']
+    Download: ['Icon', 'Both', 'Secondary'], Favorite: ['Icon', 'Icon', 'Secondary'], Played: ['Icon', 'Icon', 'Secondary'],
+    Details: ['Icon', 'Both', 'Secondary'], Another: ['Icon', 'Both', 'Secondary'], Jellyfin: ['Icon', 'Both', 'Secondary']
 };
 
 // TEMPLATES

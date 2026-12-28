@@ -8,8 +8,10 @@ import { clearDevice, coverOf, deleteAll, deleteDownload, download, filmJob, has
 import { playsIn, TICKS, bookItem, isBooks, isFilm, musicWork, shuffled, startOf } from './media.js?v={{VERSION}}';
 import { QUALITIES, SKIPS, backBy, chapterList, clearPlaces, closePlayer, drawMini, forgetPrepared, forwardBy, hasPlaces, isPlaying, jellyfinLink, markBook, pause, placeOf, playFilm, playWork, playerView, prepareFilm, readOwnFile, save, saveFilm, stop, stopFilm, syncPlaces, watchView, watching } from './player.js?v={{VERSION}}';
 import { applyStyle } from './style.js?v={{VERSION}}';
-import { fade, fillFrame, forgetFades, learnPosters } from './fade.js?v={{VERSION}}';
-import { appButton, art, askDelete, blank, card, failed, filled, loading, notice, personCard, placeIn, placeName, portrait, readBook, readItem, isOffline, setOffline, stackWhenTight, settle, targetOf, waiting } from './items.js?v={{VERSION}}';
+import { forgetFades, learnPosters } from './fade.js?v={{VERSION}}';
+import { art, frame, logoOf } from './poster.js?v={{VERSION}}';
+import { appButton, askDelete, filled, stackWhenTight } from './buttons.js?v={{VERSION}}';
+import { blank, card, failed, loading, notice, personCard, placeIn, placeName, portrait, readBook, readItem, isOffline, setOffline, settle, targetOf, waiting } from './items.js?v={{VERSION}}';
 import { drawBlock, readBooks } from './blocks.js?v={{VERSION}}';
 import { IMAGES, PAGE_SIZE, backdropOf, blockOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, shapeOf } from './query.js?v={{VERSION}}';
 
@@ -59,8 +61,7 @@ function avatarButton() {
 // Draws the viewer's picture on every account button in a view.
 function drawAvatars(root = view) {
     root.querySelectorAll('.avatar').forEach(avatar => {
-        avatar.replaceChildren(...session?.name ? [[...session.name][0].toUpperCase()] : [icon('person')]);
-        if (session?.image) avatar.append(h('img', { src: ROOT + 'UserImage?userId=' + session.userId + '&tag=' + session.image, alt: '', onerror: event => event.target.remove() }));
+        frame(avatar, {}, session?.image && ROOT + 'UserImage?userId=' + session.userId + '&tag=' + session.image, { words: session?.name ? [...session.name][0].toUpperCase() : icon('person'), colors: false });
     });
 }
 
@@ -374,8 +375,7 @@ function itemParts(item, actions) {
 function about(item, shape, title, lines, actions, overview) {
     const text = overview && h('p', { className: 'overview' }, overview);
     if (document.documentElement.dataset.itemPage?.startsWith('Cinematic')) return [cinema(item, shape, title, lines, actions, text)];
-    const backdrop = backdropOf(item) && h('div', { className: 'backdrop' });
-    if (backdrop) backdrop.style.backgroundImage = 'url("' + ROOT + backdropOf(item) + '")';
+    const backdrop = backdropOf(item) && frame(h('div', { className: 'backdrop' }), item, ROOT + backdropOf(item), { loading: 'eager', colors: false });
     return [backdrop, h('div', { className: 'about' }, art(item, shape), h('div', { className: 'facts' }, h('h1', {}, title), lines), actions, text)];
 }
 
@@ -390,23 +390,12 @@ function cinema(item, shape, title, lines, actions, text) {
     const scene = !colors && (shape === 'wide' ? own : backdropOf(item));
     // A wide image is already the artwork, so it is not shown twice.
     const posed = colors || (document.documentElement.dataset.itemPage === 'CinematicPoster' && shape !== 'wide');
-    const source = colors ? null : scene ? ROOT + scene : cover || (own && ROOT + own);
+    const sources = colors ? [] : scene ? [ROOT + scene, cover] : [cover, own && ROOT + own];
     const heard = progressOf(item);
-    const picture = source && h('img', {
-        src: source, alt: '',
-        // A cover keeps its own shape on a phone.
-        onload: ({ target }) => {
-            target.closest('.cinema')?.style.setProperty('--own', target.naturalWidth / target.naturalHeight || 1);
-            if (item.Type === 'AudioBook') fillFrame(target);
-        },
-        // Away from the server, the cover kept with a download stands in.
-        onerror: ({ target }) => (cover && target.src !== cover ? target.src = cover : target.remove())
-    });
-    const logo = item.ImageTags?.Logo && document.documentElement.dataset.tone !== 'light' && h('img', {
-        className: 'logo', src: ROOT + 'Items/' + item.Id + '/Images/Logo?maxWidth=800&quality=90&tag=' + encodeURIComponent(item.ImageTags.Logo), alt: title, onerror: event => event.target.replaceWith(title)
-    });
+    const logo = document.documentElement.dataset.tone !== 'light' && logoOf(item, title);
     const element = h('div', { className: 'cinema ' + (scene ? 'scene' : 'cover') + (posed ? ' posed' : '') + (colors ? ' colors' : '') },
-        fade(h('div', { className: 'hero' }, picture), item, !source),
+        // The top takes the shape of a cover, so it shows whole on a phone.
+        frame(h('div', { className: 'hero' }), item, sources, { loading: 'eager', onShape: shape => !scene && element.style.setProperty('--own', shape) }),
         (posed || !scene) && art(item, shape),
         h('div', { className: 'words' },
             h('div', { className: 'facts' }, h('h1', {}, logo || title), lines),

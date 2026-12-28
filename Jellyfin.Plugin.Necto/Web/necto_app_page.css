@@ -97,7 +97,6 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 /* The button is wider than the picture, whose edge lines up with the page's. */
 .top .account:last-child { margin-right: -0.375rem; }
 .avatar { position: relative; width: 2rem; height: 2rem; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .menu { position: fixed; inset: auto var(--edge) auto auto; min-width: 12rem; margin: 0; padding: 0.375rem; border: 0; border-radius: min(var(--panel-radius), 1.25rem); background: var(--raised); color: var(--text); box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.5); }
 .menu p { padding: 0.5rem 0.75rem; overflow-wrap: anywhere; }
 .menu button { width: 100%; min-height: 2.75rem; padding: 0 0.75rem; display: flex; align-items: center; gap: 0.75rem; border-radius: var(--radius); text-align: left; }
@@ -237,8 +236,10 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 .art { position: relative; aspect-ratio: 2 / 3; border-radius: var(--card-radius); overflow: hidden; background: var(--raised); display: grid; place-items: center; padding: 0.5rem; text-align: center; font-size: 0.875rem; color: var(--quiet); overflow-wrap: anywhere; }
 .square .art, .art.square { aspect-ratio: 1; }
 .wide .art, .art.wide { aspect-ratio: 16 / 9; }
-.art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.art img.whole { object-fit: contain; }
+/* Every picture of an item is drawn by frame, which fills its element the same way everywhere. */
+.picture { overflow: hidden; }
+.picture > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.picture > img.whole { object-fit: contain; }
 /* The colors are kept dark enough for a white title, which goes once an image that leaves room is in. */
 .art.fade { color: #ffffff; font-weight: 600; text-shadow: 0 1px 0.25rem rgba(0, 0, 0, 0.5); }
 .art.fade:has(> img.whole) { color: transparent; text-shadow: none; }
@@ -287,10 +288,10 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 .backing { position: absolute; inset: 0; }
 .slide .backing { mask-image: linear-gradient(#000 60%, transparent); -webkit-mask-image: linear-gradient(#000 60%, transparent); }
 .backing::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 20%, rgba(0, 0, 0, 0.8)); }
-.backing img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
+.backing > img { object-position: center 25%; }
 /* A cover keeps its shape and stays clear of the edges, in the middle of the room over the words. */
-.slide.cover .backing { container-type: size; }
-.slide.cover .backing img { --room: 52cqh; --from: 1rem; inset: calc(var(--from) + var(--room) / 2) 0 auto; margin: 0 auto; translate: 0 -50%; width: min(100cqw - 2 * max(var(--edge), 1.5rem), var(--room) * var(--own, 0.6667)); height: auto; aspect-ratio: var(--own, 0.6667); border-radius: var(--card-radius); box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.5); }
+.slide.cover { container-type: size; }
+.slide.cover .art { position: absolute; --room: 52cqh; --from: 1rem; inset: calc(var(--from) + var(--room) / 2) 0 auto; margin: 0 auto; translate: 0 -50%; width: min(100cqw - 2 * max(var(--edge), 1.5rem), var(--room) * var(--own, 0.6667)); height: auto; aspect-ratio: var(--own, 0.6667); border-radius: var(--card-radius); box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.5); }
 .slide .words { position: relative; width: 100%; padding: 1rem var(--edge) 2.25rem; display: grid; gap: 0.5rem; justify-items: center; text-align: center; color: #fff; text-shadow: 0 1px 0.375rem rgba(0, 0, 0, 0.6); }
 .slide .words p { color: rgba(255, 255, 255, 0.85); }
 .slide h2 { font-size: 1.75rem; line-height: 1.2; overflow-wrap: anywhere; }
@@ -310,7 +311,7 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
     .slide .backing::after { background: linear-gradient(to right, rgba(0, 0, 0, 0.75), transparent 70%), linear-gradient(transparent 50%, rgba(0, 0, 0, 0.5)); }
     .slide .words { width: min(34rem, 65%); padding: 2rem 2rem 2.5rem; justify-items: start; text-align: left; }
     .slide .blurb { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-    .slide.cover .backing img { --room: calc(100cqh - 3rem); --from: 1.5rem; inset: calc(var(--from) + var(--room) / 2) 2rem auto auto; margin: 0; width: min(40cqw, var(--room) * var(--own, 0.6667)); }
+    .slide.cover .art { --room: calc(100cqh - 3rem); --from: 1.5rem; inset: calc(var(--from) + var(--room) / 2) 2rem auto auto; margin: 0; width: min(40cqw, var(--room) * var(--own, 0.6667)); }
     .dots button::before, [data-tone="light"] .dots button::before { background: rgba(255, 255, 255, 0.45); }
     [data-tone="light"] .dots button[aria-current]::before { background: #fff; }
 }
@@ -323,7 +324,7 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
     .notice[hidden] + .under .frame { margin-top: calc(-1 * var(--lift)); }
     .notice[hidden] + .under .slide { height: calc(clamp(20rem, 58vh, 30rem) + var(--lift)); }
     .notice[hidden] + .under .slide .backing::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: calc(var(--lift) + 1rem); background: linear-gradient(rgba(0, 0, 0, 0.55), transparent); }
-    .notice[hidden] + .under .slide.cover .backing img { --room: 46cqh; --from: var(--lift); }
+    .notice[hidden] + .under .slide.cover .art { --room: 46cqh; --from: var(--lift); }
 }
 
 /* one */
@@ -447,7 +448,8 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 
 /* details */
 /* One item's page. Its backdrop fades into the page behind the title. */
-.backdrop { position: absolute; inset: 0 0 auto; height: 45vh; z-index: -1; background-size: cover; background-position: center top; mask-image: linear-gradient(#000 20%, transparent); -webkit-mask-image: linear-gradient(#000 20%, transparent); opacity: 0.55; }
+.backdrop { position: absolute; inset: 0 0 auto; height: 45vh; z-index: -1; mask-image: linear-gradient(#000 20%, transparent); -webkit-mask-image: linear-gradient(#000 20%, transparent); opacity: 0.55; }
+.backdrop > img { object-position: center top; }
 .about { display: grid; gap: 1rem; }
 .about .art { width: min(12rem, 45vw); margin: 0 auto; }
 .about .art.wide { width: min(24rem, 100%); }
@@ -490,7 +492,7 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 .cinema { --hero: 62svh; --above: calc(4rem + env(safe-area-inset-top)); }
 .cinema.cover { --hero: min(100vw / var(--own, 1), 68svh); }
 .hero { position: absolute; inset: 0 0 auto; height: var(--hero); z-index: -1; overflow: hidden; mask-image: linear-gradient(#000 35%, rgba(0, 0, 0, 0.25) 72%, transparent); -webkit-mask-image: linear-gradient(#000 35%, rgba(0, 0, 0, 0.25) 72%, transparent); }
-.hero img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
+.hero > img { object-position: center 25%; }
 .cinema.cover .hero { mask-image: linear-gradient(#000 60%, transparent); -webkit-mask-image: linear-gradient(#000 60%, transparent); }
 .cinema .art { display: none; }
 .cinema .words { display: grid; gap: 1rem; }
@@ -515,7 +517,7 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
     .cinema.scene .hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to right, color-mix(in srgb, var(--bg) 80%, transparent), transparent 70%); }
     /* A cover is too small for a wide screen, so it is out of focus behind the one beside the title. */
     .cinema.cover .hero { opacity: 0.6; }
-    .cinema.cover .hero img { filter: blur(3rem); transform: scale(1.3); }
+    .cinema.cover .hero img { filter: blur(3rem); scale: 1.3; }
     .cinema .art { display: grid; box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, 0.45); }
     .cinema .art.square { aspect-ratio: var(--own, 1); }
     .cinema .art :is(.bar, .mark) { display: none; }
@@ -532,7 +534,7 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
     .cinema.posed .facts { min-height: 0; }
     .cinema.posed .hero { mask-image: linear-gradient(#000 30%, transparent); -webkit-mask-image: linear-gradient(#000 30%, transparent); }
     .cinema.posed.cover:not(.colors) .hero { opacity: 0.6; }
-    .cinema.posed.cover .hero img { filter: blur(2rem); transform: scale(1.3); }
+    .cinema.posed.cover .hero img { filter: blur(2rem); scale: 1.3; }
 }
 @media (min-width: 48rem) {
     .cinema.posed { grid-template-columns: 16rem 1fr; column-gap: 2rem; }
@@ -564,7 +566,7 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 .player .glow { display: none; position: fixed; inset: 0; z-index: -1; grid-area: auto; }
 [data-player-background="Fade"] .player .glow { display: block; background: linear-gradient(color-mix(in srgb, var(--accent) 55%, var(--bg)), var(--bg) 75%); }
 [data-player-background="Cover"] .player .glow { display: block; overflow: hidden; }
-[data-player-background="Cover"] .player .glow img { width: 100%; height: 100%; object-fit: cover; filter: blur(3rem); transform: scale(1.3); opacity: 0.45; }
+[data-player-background="Cover"] .player .glow img { filter: blur(3rem); scale: 1.3; opacity: 0.45; }
 [data-player-background="Fade"] .player .glow img { display: none; }
 .player .titles { text-align: center; }
 .player .titles h1 { font-size: 1.25rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

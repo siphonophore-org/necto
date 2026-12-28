@@ -5,8 +5,10 @@ import { HttpError, PREVIEW, ROOT, appear, go, h, icon, iconButton, isStill, lay
 import { deleteDownload, isRunning, isWaiting, resumeDownload, saved, stateOf } from './downloads.js?v={{VERSION}}';
 import { TICKS, bookItem, booksOf, isBooks, shuffled } from './media.js?v={{VERSION}}';
 import { placeOf } from './player.js?v={{VERSION}}';
-import { fade, learnPosters } from './fade.js?v={{VERSION}}';
-import { art, askDelete, asking, blank, card, failed, filled, prepareToPlay, setOffline, waiting } from './items.js?v={{VERSION}}';
+import { learnPosters } from './fade.js?v={{VERSION}}';
+import { art, frame, logoOf } from './poster.js?v={{VERSION}}';
+import { appButton, askDelete, asking, filled } from './buttons.js?v={{VERSION}}';
+import { blank, card, failed, prepareToPlay, setOffline, waiting } from './items.js?v={{VERSION}}';
 import { IMAGES, PAGE_SIZE, backdropOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, safeLink, shapeOf, startsWith } from './query.js?v={{VERSION}}';
 import { drawRequests } from './requests.js?v={{VERSION}}';
 
@@ -207,30 +209,28 @@ function playNow(item, page) {
     let start = null;
     let ready = null;
     const prepare = () => { start ??= prepareToPlay(item).catch(() => () => go(page)); start.then(play => { ready = play; }); };
-    const element = h('button', { type: 'button', className: 'button primary', onclick: () => { if (ready) ready(); else { prepare(); start.then(play => play()); } } }, icon('play'), h('span', {}, t(item.UserData?.PlayedPercentage > 0 ? 'Resume' : 'Play')));
+    const element = appButton('Play', 'play', t(item.UserData?.PlayedPercentage > 0 ? 'Resume' : 'Play'), () => { if (ready) ready(); else { prepare(); start.then(play => play()); } });
     return { element, prepare };
 }
 
 // slide
-// One item of a banner over its artwork. An item without a wide picture shows its cover, whole, on its own colors.
+// One item of a banner over its artwork. An item without a wide picture shows its cover on its own colors.
 function slide(item) {
     const [title, line] = captionOf(item);
     const wide = backdropOf(item);
-    const cover = !wide && imageOf(item, 'poster', 800);
-    const image = wide || cover;
     const page = (item.Type === 'AudioBook' ? '#/book/' : '#/item/') + item.Id;
-    const logo = item.ImageTags?.Logo && h('img', { className: 'logo', src: ROOT + 'Items/' + item.Id + '/Images/Logo?maxWidth=800&quality=90&tag=' + encodeURIComponent(item.ImageTags.Logo), alt: title, onerror: event => event.target.replaceWith(title) });
     const play = playNow(item, page);
     const facts = [line, ...(item.Genres || []).slice(0, 2)].filter(Boolean).join(' · ');
     const element = h('article', { className: 'slide' + (wide ? '' : ' cover'), 'aria-label': title },
-        fade(h('div', { className: 'backing' }, image && h('img', { src: ROOT + image, alt: '', onload: ({ target }) => target.style.setProperty('--own', target.naturalWidth / target.naturalHeight || 1), onerror: event => event.target.remove() })), item, !image),
+        frame(h('div', { className: 'backing' }), item, wide && ROOT + wide, { loading: 'eager', keep: !wide && !imageOf(item, 'poster') }),
+        !wide && imageOf(item, 'poster') && art({ ...item, UserData: null }, 'poster', 800),
         h('div', { className: 'words' },
-            h('h2', {}, h('a', { href: page }, logo || title)),
+            h('h2', {}, h('a', { href: page }, logoOf(item, title) || title)),
             facts && h('p', { className: 'small' }, facts),
             item.Overview && h('p', { className: 'blurb small' }, item.Overview),
             h('div', { className: 'actions' },
                 play.element,
-                h('a', { className: 'button', href: page }, h('span', {}, t('Details'))))));
+                appButton('Details', 'info', t('Details'), page))));
     element.prepare = play.prepare;
     return element;
 }
@@ -334,7 +334,7 @@ function drawBrowse(block) {
         try {
             const found = await readTiles(block);
             items.replaceChildren(...found.map(tile => h('a', { className: 'tile', href: tile.href },
-                fade(h('div', { className: 'art' + (tile.image ? ' pictured' : '') }, tile.image && h('img', { src: ROOT + tile.image, alt: '', loading: 'lazy', onerror: event => event.target.remove() }), h('b', {}, tile.Name)), tile, false))));
+                frame(h('div', { className: 'art' + (tile.image ? ' pictured' : '') }), tile, tile.image && ROOT + tile.image, { keep: false }, h('b', {}, tile.Name)))));
             if (!read) appear(items);
             read = true;
             items.hidden = !found.length;
@@ -457,7 +457,7 @@ function drawSurprise(block) {
         show();
     }
     function show() {
-        host.replaceChildren(oneCard(picks[0], h('button', { type: 'button', className: 'button narrow-icon wide-both', title: t('Another'), 'aria-label': t('Another'), onclick: another }, icon('shuffle'), h('span', {}, t('Another')))));
+        host.replaceChildren(oneCard(picks[0], appButton('Another', 'shuffle', t('Another'), another)));
         appear(host);
     }
     // The pick stays while the viewer goes to its page and back.
@@ -533,8 +533,7 @@ async function pieceImage(host, id, shape, width) {
     try {
         const item = await server.item(id);
         const address = (shape === 'scene' && backdropOf(item)) || imageOf(item, shape === 'scene' ? 'wide' : shape, width);
-        fade(host, item, !address);
-        host.replaceChildren(...address ? [h('img', { src: ROOT + address, alt: shape === 'scene' ? '' : item.Name, onerror: event => event.target.remove() })] : shape === 'scene' ? [] : [item.Name]);
+        frame(host, item, address && ROOT + address, { words: shape === 'scene' ? '' : item.Name, alt: shape === 'scene' ? '' : item.Name, whole: shape !== 'scene' && item.Type === 'AudioBook' });
     } catch (error) {
         if (!session) return;
         if (!(error instanceof HttpError)) setOffline(true);

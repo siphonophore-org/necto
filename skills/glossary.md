@@ -256,6 +256,7 @@ Reported and Confirmed issues are open. The rest are closed.
 | Theme | A style's background and text colors, such as **Dark** | `AppTheme` | Mode |
 | Card | An item's image with its title | `.item` | Tile, poster |
 | Item page | The page of one film, show, album, or book, in the Simple layout or one of three cinematic ones | `about` and `cinema` in `necto_app_page.js` | Detail view |
+| Picture | An item's image in an app, always drawn by `frame`, or by `art` with its marks | `necto_app_poster.js` | Poster image, `h('img')` |
 | Fade | The colors behind an item's image, shown where it is missing or leaves room | `necto_app_fade.js` | Placeholder, gradient |
 | Indicator | What an image shows about the viewer's progress, a finished item, or unwatched episodes | `ProgressLook`, `WatchedLook` | Badge, overlay |
 | Shape | How an image is drawn, as **Auto**, **Poster**, **Square**, or **Wide** | `CardShape` | Orientation, ratio |

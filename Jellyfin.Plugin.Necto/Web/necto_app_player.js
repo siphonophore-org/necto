@@ -2,7 +2,8 @@
 // Plays inside the app: books and music with their own player and the lock screen, and films with one set of controls on every device.
 
 import { HttpError, IS_IOS, ROOT, choices, clock, go, goBack, h, icon, iconButton, isStill, length, menuSheet, pop, progressBar, readJson, server, session, settings, sheet, shown, t, tell, toast } from './core.js?v={{VERSION}}';
-import { fade, fillFrame } from './fade.js?v={{VERSION}}';
+import { frame } from './poster.js?v={{VERSION}}';
+import { appButton } from './buttons.js?v={{VERSION}}';
 import { coverOf, dropMark, fileOf, keepMark, openFiles, saved, withMark } from './downloads.js?v={{VERSION}}';
 import { TICKS, chapterAt, deviceProfile, laterPlace, markOf, partAt, startOf, trackNames } from './media.js?v={{VERSION}}';
 
@@ -405,26 +406,10 @@ audio.addEventListener('error', () => audio.getAttribute('src') && failed());
 
 // ---- The player on screen
 
-// The shapes of the covers drawn so far, so one drawn again has its own from the start.
-const shapes = new Map();
-
 // cover
-// A work's cover, or its title without one.
+// A work's cover, or its title without one. The full player takes on the cover's own shape.
 function cover(work) {
-    const src = coverSource(work);
-    const element = fade(h('div', { className: 'art square' }, work.title, src && h('img', {
-        src, alt: '', decoding: 'sync',
-        // The full player takes on the cover's own shape.
-        onload: event => {
-            shapes.set(src, event.target.naturalWidth / event.target.naturalHeight || 1);
-            event.target.parentElement?.style.setProperty('--own', shapes.get(src));
-            if (work.kind === 'book') fillFrame(event.target);
-        },
-        onerror: event => event.target.remove()
-    })), { Id: work.id, Name: work.title }, !src);
-    const own = src && (shapes.get(src) || work.ratio);
-    if (own) element.style.setProperty('--own', own);
-    return element;
+    return frame(h('div', { className: 'art square' }), { Id: work.id, Name: work.title }, [coverOf(work.id), work.image && ROOT + work.image], { words: work.title, own: work.ratio, loading: 'eager', decoding: 'sync' });
 }
 
 // chapterList
@@ -463,9 +448,8 @@ export function playerView() {
         speed: h('button', { type: 'button', onclick: openSpeed }), sleep: h('button', { type: 'button', onclick: openSleep })
     };
     dragging = false;
-    const glow = coverSource(work);
     const element = h('div', { className: 'player' },
-        h('div', { className: 'glow' }, glow && h('img', { src: glow, alt: '', onerror: event => event.target.remove() })),
+        frame(h('div', { className: 'glow' }), {}, coverSource(work), { loading: 'eager', colors: false }),
         h('div', { className: 'top' }, iconButton('down', t('Close'), goBack), h('span', { className: 'gap' }), iconButton('stop', t('StopPlaying'), () => { stop(); goBack(); })),
         h('div', { className: 'cover' }, cover(work)),
         h('div', { className: 'titles' }, parts.chapter, parts.line),
@@ -1036,7 +1020,7 @@ function drawWatch() {
 // jellyfinLink
 // A button that opens an item in Jellyfin itself.
 export function jellyfinLink(item) {
-    return h('a', { className: 'button', href: ROOT + 'web/#/details?id=' + item.Id + '&serverId=' + item.ServerId, target: '_blank', rel: 'noopener' }, t('OpenInJellyfin'));
+    return appButton('Jellyfin', 'outside', t('OpenInJellyfin'), ROOT + 'web/#/details?id=' + item.Id + '&serverId=' + item.ServerId);
 }
 
 // setSubtitle

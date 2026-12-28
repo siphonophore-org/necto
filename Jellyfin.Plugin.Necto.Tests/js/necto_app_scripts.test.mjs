@@ -25,3 +25,18 @@ for (const name of readdirSync(folder).filter(n => /^necto_apps?(_.+)?\.js$/.tes
         }
     });
 }
+
+test('every picture of an item goes through the shared frame', () => {
+    for (const name of readdirSync(folder).filter(n => /^necto_app_\w+\.js$/.test(n) && !['necto_app_poster.js', 'necto_app_server.js'].includes(n))) {
+        const found = read(name).match(/h\('img'|<img|createElement\('img'|new Image\(|backgroundImage|(?<!function )\bfillFrame\(/);
+        assert.equal(found?.[0], undefined, name + ' draws a picture of its own. Use frame or art from necto_app_poster.js.');
+    }
+    assert.equal(read('necto_app_page.css').match(/object-fit: cover/g).length, 1, 'only .picture fills a frame');
+});
+
+test('a button with a look of its own takes it everywhere', () => {
+    const model = read('necto_apps_model.js').match(/export const BUTTONS = \{([^}]+)\}/)[1];
+    const scripts = readdirSync(folder).filter(n => /^necto_app_\w+\.js$/.test(n) && n !== 'necto_app_server.js').map(read).join('');
+    for (const [, kind] of model.matchAll(/(\w+):/g)) assert.ok(scripts.includes("appButton('" + kind + "'") || ['Favorite', 'Played'].includes(kind), kind);
+    assert.doesNotMatch(scripts, /className: 'button[^']*' ?[^}]*\}, (?:icon\('\w+'\), )?(?:h\('span', \{\}, )?t\('(?:Play|Resume|Details|Another|OpenInJellyfin)'\)/);
+});

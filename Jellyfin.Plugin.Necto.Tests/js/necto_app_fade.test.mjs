@@ -104,3 +104,12 @@ test('black bars in a cover file are found, and a dark cover is left alone', asy
     assert.deepEqual(barsOf(picture((y, x) => y > 4 && y < 95 && x > 3 && x < 6), 10, 100), none);
     assert.deepEqual(barsOf(picture(y => y >= 5), 10, 100), none);
 });
+
+test('bars are zoomed past in a full frame, and cut off where a picture is fitted inside', async () => {
+    const { hideBars } = await import('../../Jellyfin.Plugin.Necto/Web/necto_app_fade.js');
+    assert.deepEqual(hideBars({ top: 0, bottom: 0 }, 0.5), { transform: '', clipPath: '' });
+    assert.deepEqual(hideBars({ top: 0.1, bottom: 0.1 }), { transform: 'scale(1.2500) translateY(0.00%)', clipPath: '' });
+    assert.deepEqual(hideBars({ top: 0.1, bottom: 0.1 }, 0.5), { transform: '', clipPath: 'inset(30.00% 0 30.00%)' });
+    // A tall cover in a square card already reaches from top to bottom.
+    assert.equal(hideBars({ top: 0.1, bottom: 0.1 }, 1.5).clipPath, '');
+});

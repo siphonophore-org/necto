@@ -218,7 +218,7 @@ export function fade(element, item, keep) {
 const BLACK = 24;
 const MOST_BAR = 0.2;
 const SAMPLE = [48, 240];
-const zooms = new Map();
+const measured = new Map();
 
 // barsOf
 // Finds the black bars a cover was padded with, which end on a straight edge. A dark cover has no such edge and is left alone.
@@ -247,22 +247,38 @@ export function barsOf(data, width, height) {
     return top && bottom && Math.abs(top - bottom) < 0.03 ? { top, bottom } : { top: 0, bottom: 0 };
 }
 
+// hideBars
+// Says how to draw a picture without the black bars in its file. One that fills its frame is zoomed past them. One that
+// is fitted inside, with room over and under it, has them cut off, so it is still whole.
+//
+// Inputs
+// bars [object]: The share of the height each bar takes: top and bottom.
+// share [number]: How much of the frame's height the picture takes, from 0 to 1.
+//
+// Output
+// [object]: The styles for the picture: transform and clipPath.
+export function hideBars({ top, bottom }, share = 1) {
+    if (!top) return { transform: '', clipPath: '' };
+    if (share >= 1) return { transform: 'scale(' + (1 / (1 - top - bottom)).toFixed(4) + ') translateY(' + ((bottom - top) * 50).toFixed(2) + '%)', clipPath: '' };
+    const cut = bar => (((1 - share) / 2 + bar * share) * 100).toFixed(2) + '%';
+    return { transform: '', clipPath: 'inset(' + cut(top) + ' 0 ' + cut(bottom) + ')' };
+}
+
 // fillFrame
-// Zooms a cover past the black bars in its file, so it fills its frame.
-export function fillFrame(image) {
-    let zoom = zooms.get(image.src);
-    if (zoom === undefined) {
-        zoom = '';
+// Draws a picture without the black bars in its file.
+export function fillFrame(image, share) {
+    let bars = measured.get(image.src);
+    if (!bars) {
+        bars = { top: 0, bottom: 0 };
         try {
             const [width, height] = SAMPLE;
             const context = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
             context.drawImage(image, 0, 0, width, height);
-            const { top, bottom } = barsOf(context.getImageData(0, 0, width, height).data, width, height);
-            if (top) zoom = 'scale(' + (1 / (1 - top - bottom)).toFixed(4) + ') translateY(' + ((bottom - top) * 50).toFixed(2) + '%)';
+            bars = barsOf(context.getImageData(0, 0, width, height).data, width, height);
         } catch {
             // A picture that cannot be read shows as it is.
         }
-        zooms.set(image.src, zoom);
+        measured.set(image.src, bars);
     }
-    image.style.transform = zoom;
+    Object.assign(image.style, hideBars(bars, share));
 }

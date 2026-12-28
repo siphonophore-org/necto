@@ -92,7 +92,7 @@ public sealed class AppsController : ControllerBase
     /// <param name="slug">The app's address.</param>
     /// <param name="file">The file's name.</param>
     /// <returns>The file, or not found.</returns>
-    [HttpGet("{file:regex(^(page\\.css|(page|core|player|downloads|media|query|icons|style|fade|items|blocks|requests|server)\\.js)$)}")]
+    [HttpGet("{file:regex(^(page\\.css|(page|core|player|downloads|media|query|icons|style|fade|poster|buttons|items|blocks|requests|server)\\.js)$)}")]
     [AllowAnonymous]
     [ApiExplorerSettings(IgnoreApi = true)]
     public IActionResult Asset([FromRoute] string slug, [FromRoute] string file)

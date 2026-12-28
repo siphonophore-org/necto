@@ -61,7 +61,7 @@ Text and panels follow the background, so they stay readable on any color. An ap
 
 ## Buttons
 
-Each button on an item's page, **Play**, **Start over**, **Shuffle**, **Download**, **Favorite**, and **Played**, has three settings. An audiobook has the same buttons as a film, and marking one as played marks each of its files in Jellyfin.
+**Play**, **Start over**, **Shuffle**, **Download**, **Favorite**, **Played**, **Details**, **Another**, and **Open in Jellyfin** have three settings each. A button looks the same wherever it is, on an item's page, in a **Featured** banner, or in another block. An audiobook has the same buttons as a film, and marking one as played marks each of its files in Jellyfin.
 
 | Setting | Choices |
 | :--- | :--- |

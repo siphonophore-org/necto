@@ -32,6 +32,8 @@ export const SYMBOLS = {
 // PARTS
 // The symbols the page's own buttons use.
 export const PARTS = {
+    info: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.480 2 2 6.480 2 12s4.480 10 10 10 10-4.480 10-10S17.520 2 12 2zm0 18c-4.410 0-8-3.590-8-8s3.590-8 8-8 8 3.590 8 8-3.590 8-8 8z',
+    outside: 'M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.100 0 2-.9 2-2v-7h-2v7zM14 3v2h3.590l-9.830 9.830 1.410 1.410L19 6.410V10h2V3h-7z',
     pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
     back: 'M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z',
     forward: 'M12 5V1l5 5-5 5V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z',

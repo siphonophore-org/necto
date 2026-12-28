@@ -25,7 +25,7 @@ public class AppPageTests
     public void EveryStringTheAppShowsExists()
     {
         var strings = AppPageStrings.For("en-us");
-        var script = string.Concat(new[] { "page", "items", "blocks", "requests", "core", "player", "downloads" }.Select(f => Read("necto_app_" + f + ".js")));
+        var script = string.Concat(new[] { "page", "items", "blocks", "requests", "core", "player", "downloads", "poster", "buttons" }.Select(f => Read("necto_app_" + f + ".js")));
         var used = Regex.Matches(script, @"\bt\(([^;\n]*)").SelectMany(m => Regex.Matches(m.Value, @"'([A-Z][A-Za-z]+)'")).Select(m => m.Groups[1].Value)
             .Where(k => !Enum.TryParse<BlockType>(k, out _) || strings.ContainsKey(k)).Except(["Episode", "QuotaExceededError"]).Distinct().ToList();
         Assert.True(used.Count > 20);

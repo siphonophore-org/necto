@@ -19,7 +19,11 @@ artifacts:
 - "Certes.dll"
 - "BouncyCastle.Cryptography.dll"
 changelog:
+  added:
+  - "Details, Another, and Open in Jellyfin have the same look settings as the other buttons in an app, so each can be an icon, text, or both. On a phone they start as icons"
   changed:
+  - "Play in a Featured banner and in the other blocks follows the look set for Play"
   - "Apps open only at /app. The /apps addresses are gone, so add an app installed from one to the home screen again"
   fixed:
   - "Jump back in had no icon in the menu that adds a block, which pushed its name aside. It has one"
+  - "The cover in a Featured banner showed the black bars in its file. Every picture in an app is drawn by the same code, so all of them fill their frame"

@@ -2,8 +2,9 @@
 // The Requests block: finding something the server does not have, asking for it, and following what was asked for. It uses Necto's own Requests tool and its rules.
 
 import { HttpError, PREVIEW, ROOT, appear, ask, h, icon, server, session, sheet, t, toast } from './core.js?v={{VERSION}}';
-import { fade } from './fade.js?v={{VERSION}}';
+import { appButton } from './buttons.js?v={{VERSION}}';
 import { blank, failed, setOffline, waiting } from './items.js?v={{VERSION}}';
+import { frame } from './poster.js?v={{VERSION}}';
 
 const MOST_FOUND = 40;
 const MOST_MINE = 30;
@@ -29,9 +30,7 @@ function stateText(title) {
 // titleArt
 // A title's poster, or its name on its own colors.
 function titleArt(title) {
-    const image = posterOf(title.PosterUrl);
-    return fade(h('div', { className: 'art ' + (title.Type === 'Album' || title.Type === 'Music' ? 'square' : 'poster') }, title.Title,
-        image && h('img', { src: image, alt: '', loading: 'lazy', onerror: event => event.target.remove() })), { Id: title.Title + title.Year, Name: title.Title }, false);
+    return frame(h('div', { className: 'art ' + (title.Type === 'Album' || title.Type === 'Music' ? 'square' : 'poster') }), { Id: title.Title + title.Year, Name: title.Title }, posterOf(title.PosterUrl), { words: title.Title, keep: false });
 }
 
 // titleCard
@@ -95,7 +94,11 @@ function openTitle(title, done) {
         const button = h('button', { type: 'button', className: 'button primary', onclick: send }, icon('done'), h('span', {}, t('Request')));
         if (open) actions.append(button);
         if (requested && title.CanCancel) actions.append(h('button', { type: 'button', className: 'button destructive', onclick: cancel }, t('CancelRequest')));
-        if (title.LibraryItemId) actions.append(h('a', { className: 'button', href: '#/item/' + title.LibraryItemId, onclick: close }, t('Details')));
+        if (title.LibraryItemId) {
+            const details = appButton('Details', 'info', t('Details'), '#/item/' + title.LibraryItemId);
+            details.addEventListener('click', close);
+            actions.append(details);
+        }
 
         if (open && title.Type === 'Series') {
             button.disabled = true;

@@ -1,0 +1,78 @@
+// necto_app_poster.js
+// The one way an app draws an item's picture. Every cover, backdrop, and tile goes through frame, so all of them fall
+// back, take their own shape, and fill their frame alike. No other script makes an image.
+
+import { ROOT, appear, h, icon, progressBar, shown, t } from './core.js?v={{VERSION}}';
+import { coverOf } from './downloads.js?v={{VERSION}}';
+import { fade, fillFrame } from './fade.js?v={{VERSION}}';
+import { imageOf, progressOf } from './query.js?v={{VERSION}}';
+
+// The pictures that were on screen before, which show at once the next time.
+const seen = new Set();
+
+// The shape of each picture drawn so far, so one drawn again has its own from the start.
+const shapes = new Map();
+
+// A picture that took a moment fades in over what held its place.
+document.addEventListener('load', ({ target }) => {
+    if (target.tagName !== 'IMG' || seen.has(target.src) || target.closest('.player, #mini')) return;
+    seen.add(target.src);
+    appear(target);
+}, true);
+
+// frame
+// Puts an item's picture in an element, over the item's colors.
+//
+// Inputs
+// element [HTMLElement]: The frame. It gets the picture's own shape as --own.
+// item [object]: The item, with Id, Name, and ImageBlurHashes.
+// sources [string|Array<string>]: The picture's address, and what to try when it cannot be read. Empty ones are passed over.
+// options [object]: words, which show without a picture. whole, whether a picture of another shape is fitted inside and
+// not cut. colors, false for no colors. keep, whether to remember colors that are not the item's own. own, the shape
+// to start from. loading, decoding, and alt go to the image. onShape is told the picture's shape.
+// over [Array<HTMLElement>]: What goes over the picture.
+//
+// Output
+// [HTMLElement]: The frame.
+export function frame(element, item, sources, { words = '', whole = false, colors = true, keep, own, loading = 'lazy', decoding = 'auto', alt = '', onShape } = {}, ...over) {
+    const left = [sources].flat().filter(Boolean);
+    const first = left.shift();
+    const known = shapes.get(first) || own;
+    const image = first && h('img', {
+        src: first, alt, loading, decoding,
+        onload: ({ target }) => {
+            const shape = target.naturalWidth / target.naturalHeight || 1;
+            shapes.set(target.getAttribute('src'), shape);
+            element.style.setProperty('--own', shape);
+            onShape?.(shape);
+            const room = target.clientWidth / target.clientHeight;
+            const fitted = whole && Math.abs(shape / room - 1) > 0.12;
+            target.classList.toggle('whole', fitted);
+            fillFrame(target, fitted ? room / shape : 1);
+        },
+        onerror: ({ target }) => (left.length ? target.src = left.shift() : target.remove())
+    });
+    element.classList.add('picture');
+    if (known) element.style.setProperty('--own', known);
+    element.replaceChildren(...shown([words, image, ...over]));
+    return colors ? fade(element, item, keep ?? !first) : element;
+}
+
+// art
+// An item's image in a shape, with its watched mark and its progress over it. A book's cover is never cut.
+export function art(item, shape, width) {
+    const image = imageOf(item, shape, width);
+    const heard = progressOf(item);
+    const left = item.UserData?.UnplayedItemCount;
+    return frame(h('div', { className: 'art ' + shape }), item, [coverOf(item.Id), image && ROOT + image], { words: item.Name, whole: item.Type === 'AudioBook' },
+        item.UserData?.Played ? h('div', { className: 'mark done', title: t('Watched') }, icon('done')) : left > 0 && h('div', { className: 'mark' }, left > 99 ? '99+' : String(left)),
+        heard > 0 && progressBar(heard));
+}
+
+// logoOf
+// An item's logo, which its title takes the place of when it cannot be read.
+export function logoOf(item, title) {
+    return item.ImageTags?.Logo && h('img', {
+        className: 'logo', src: ROOT + 'Items/' + item.Id + '/Images/Logo?maxWidth=800&quality=90&tag=' + encodeURIComponent(item.ImageTags.Logo), alt: title, onerror: event => event.target.replaceWith(title)
+    });
+}

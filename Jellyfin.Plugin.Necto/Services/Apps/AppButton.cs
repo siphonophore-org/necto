@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Jellyfin.Plugin.Necto.Services.Apps;
 
 /// <summary>
-/// How one of the buttons on an item's page looks.
+/// How one of an app's buttons looks, wherever it is.
 /// </summary>
 /// <param name="Button">The button.</param>
 /// <param name="Narrow">Whether it shows its icon, its name, or both on a narrow screen, such as a phone.</param>
@@ -12,7 +12,7 @@ namespace Jellyfin.Plugin.Necto.Services.Apps;
 public sealed record AppButton(ButtonKind Button, ButtonLook Narrow, ButtonLook Wide, ButtonStyle Style);
 
 /// <summary>
-/// The buttons on an item's page.
+/// The buttons whose look an app chooses.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ButtonKind>))]
 public enum ButtonKind
@@ -33,7 +33,16 @@ public enum ButtonKind
     Favorite,
 
     /// <summary>Marks the item as played.</summary>
-    Played
+    Played,
+
+    /// <summary>Opens the item's page.</summary>
+    Details,
+
+    /// <summary>Picks another random item.</summary>
+    Another,
+
+    /// <summary>Opens the item in Jellyfin.</summary>
+    Jellyfin
 }
 
 /// <summary>

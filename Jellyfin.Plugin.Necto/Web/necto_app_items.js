@@ -1,24 +1,14 @@
 // necto_app_items.js
 // How an item is drawn anywhere in an app, what stands in for one, and reading and playing it.
 
-import { HttpError, ROOT, appear, ask, go, goBack, h, icon, layout, progressBar, server, t } from './core.js?v={{VERSION}}';
-import { coverOf, openFiles, saved, withMark } from './downloads.js?v={{VERSION}}';
+import { HttpError, ROOT, go, goBack, h, icon, server, t } from './core.js?v={{VERSION}}';
+import { openFiles, saved, withMark } from './downloads.js?v={{VERSION}}';
 import { TICKS, bookItem, bookWork, isFilm, isSong, musicWork, startOf } from './media.js?v={{VERSION}}';
 import { isPlaying, placeOf, playFilm, playWork, position } from './player.js?v={{VERSION}}';
-import { fade, fillFrame } from './fade.js?v={{VERSION}}';
-import { captionOf, imageOf, progressOf } from './query.js?v={{VERSION}}';
+import { art, frame } from './poster.js?v={{VERSION}}';
+import { captionOf, imageOf } from './query.js?v={{VERSION}}';
 
 let offline = false;
-
-// The pictures that were on screen before, which show at once the next time.
-const seen = new Set();
-
-// A picture that took a moment fades in over what held its place.
-document.addEventListener('load', ({ target }) => {
-    if (target.tagName !== 'IMG' || seen.has(target.src) || target.closest('.player, #mini')) return;
-    seen.add(target.src);
-    appear(target);
-}, true);
 
 // card
 // One item with its image, its progress or watched mark, and its caption.
@@ -28,31 +18,6 @@ export function card(item, shape, titles) {
         art(item, shape),
         titles && h('b', {}, title),
         titles && line && h('span', { className: 'quiet' }, line));
-}
-
-// showWhole
-// Fits a book's cover inside its card when the two differ in shape, so a cover is never cut.
-export function showWhole({ target }) {
-    const own = target.naturalWidth / target.naturalHeight;
-    // The book's own page takes the cover's shape, and a card keeps the shape of its row.
-    target.parentElement?.style.setProperty('--own', own);
-    const card = target.clientWidth / target.clientHeight;
-    const whole = Math.abs(own / card - 1) > 0.12;
-    target.classList.toggle('whole', whole);
-    if (!whole) fillFrame(target);
-}
-
-// art
-// An item's image in a shape, with its watched mark and its progress over it, and its colors where the image is missing or leaves room.
-export function art(item, shape) {
-    const image = coverOf(item.Id) || (imageOf(item, shape) && ROOT + imageOf(item, shape));
-    const heard = progressOf(item);
-    const left = item.UserData?.UnplayedItemCount;
-    const element = h('div', { className: 'art ' + shape }, item.Name,
-        image && h('img', { src: image, alt: '', loading: 'lazy', onload: item.Type === 'AudioBook' && showWhole, onerror: event => event.target.remove() }),
-        item.UserData?.Played ? h('div', { className: 'mark done', title: t('Watched') }, icon('done')) : left > 0 && h('div', { className: 'mark' }, left > 99 ? '99+' : String(left)),
-        heard > 0 && progressBar(heard));
-    return fade(element, item, !image);
 }
 
 // blank
@@ -146,60 +111,6 @@ export function targetOf(item, found) {
     return item.Type === 'Season' ? { film: films.find(i => !i.UserData?.Played) || films[0], queue: [], named: true } : null;
 }
 
-// stackWhenTight
-// Puts Play on a row of its own when the buttons do not fit on one, so none is left alone on the next.
-export function stackWhenTight(actions) {
-    if (document.documentElement.dataset.buttonRows !== 'Auto') return actions;
-    const fit = () => {
-        actions.classList.remove('stacked');
-        const { firstElementChild: first, lastElementChild: last } = actions;
-        actions.classList.toggle('stacked', !!first && last.offsetTop > first.offsetTop + first.offsetHeight / 2);
-    };
-    new ResizeObserver(fit).observe(actions);
-    new MutationObserver(fit).observe(actions, { childList: true });
-    return actions;
-}
-
-// appButton
-// A button on an item's page, in the look the app gives it. Its name is always there for a screen reader.
-//
-// Inputs
-// kind [string]: Which button it is, by the name the app keeps.
-// symbol [string]: Its icon.
-// label [string]: Its name.
-// onclick [function]: What it does.
-// look [string]: What it shows, over the app's own choice.
-// text [string]: A shorter text to show in place of its name.
-//
-// Output
-// [HTMLElement]: The button.
-export function appButton(kind, symbol, label, onclick, look, text = label) {
-    const own = layout.Buttons?.find(entry => entry.Button === kind) || { Narrow: 'Both', Wide: 'Both', Style: 'Secondary' };
-    const act = own.Style === 'Destructive' && symbol !== 'trash' ? asking(label, onclick) : onclick;
-    return h('button', { type: 'button', className: 'button ' + own.Style.toLowerCase() + ' narrow-' + (look || own.Narrow).toLowerCase() + ' wide-' + (look || own.Wide).toLowerCase(), title: label, 'aria-label': label, onclick: act }, icon(symbol), h('span', {}, text));
-}
-
-// asking
-// Has a button ask first. Deleting a download always asks by itself.
-export function asking(label, act) {
-    return act && (async event => { if (await ask(t('AskFirst', label), '', label)) act(event); });
-}
-
-// askDelete
-// Asks before a download is deleted.
-export async function askDelete(record, remove) {
-    if (await ask(t('AskFirst', t('DeleteDownload')), record.item.Name, t('Delete'))) remove(record.id);
-}
-
-
-// filled
-// Fills a button from its start as far as an item was played.
-export function filled(button, share) {
-    button.classList.add('filled');
-    button.style.setProperty('--share', Math.round(Math.min(Math.max(share, 0), 1) * 100) + '%');
-    return button;
-}
-
 // readInside
 // Reads a show's seasons, a season's episodes, an album's songs, or a collection's items.
 export async function readInside(item) {
@@ -279,5 +190,5 @@ export function personCard({ Id, Name, Role, Type, PrimaryImageTag }) {
 // A person's picture, or their colors when there is none.
 export function portrait({ Id, Name, PrimaryImageTag }) {
     const image = PrimaryImageTag && ROOT + 'Items/' + Id + '/Images/Primary?maxWidth=400&quality=90&tag=' + encodeURIComponent(PrimaryImageTag);
-    return fade(h('div', { className: 'art square' }, Name.split(/\s+/).map(word => [...word][0]).slice(0, 2).join(''), image && h('img', { src: image, alt: '', loading: 'lazy', onerror: event => event.target.remove() })), { Id, Name }, false);
+    return frame(h('div', { className: 'art square' }), { Id, Name }, image, { words: Name.split(/\s+/).map(word => [...word][0]).slice(0, 2).join(''), keep: false });
 }
