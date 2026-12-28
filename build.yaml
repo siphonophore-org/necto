@@ -2,12 +2,12 @@
 name: "Necto"
 guid: "a8b5ecb0-fc00-428b-85e8-74b85820166d"
 imageUrl: "https://raw.githubusercontent.com/siphonophore-org/siphonophore/main/brand/necto/catalog.svg"
-version: "12.4.3.1"
+version: "12.4.4.0"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Tools to keep your Jellyfin server reachable, secure and healthy."
 description: >
-  Necto brings remote access, a reverse proxy, DDNS, a WireGuard VPN, groups and invites, new device approval, requests and issues, scripts, custom pages and storage monitoring into one plugin that runs entirely inside Jellyfin, with one place for permissions and one place for notifications.
+  Necto brings remote access, a reverse proxy, DDNS, a WireGuard VPN, groups and invites, new device approval, requests and issues, scripts, custom pages, phone apps and storage monitoring into one plugin that runs entirely inside Jellyfin, with one place for permissions and one place for notifications.
 category: "Administration"
 owner: "siphonophore"
 artifacts:
@@ -19,8 +19,15 @@ artifacts:
 - "Certes.dll"
 - "BouncyCastle.Cryptography.dll"
 changelog:
-  changed:
-  - "Recommended for you is worked out once a day for each user by Refresh request discovery, so what they watch today counts from the next run"
-  - "The request page shows its last seen rows at once in a new tab while it reads them again"
-  fixed:
-  - "The request page waited on TMDb for Recommended for you before it showed any row, 15 seconds or more when TMDb did not answer. The other rows show without waiting for it"
+  added:
+  - "Apps, a new tool that builds phone apps for your server from screens and blocks, beside a live preview. Each app has its own address, name, icon, and style, and a phone can add it to its home screen. Turn it on with Enable apps in Settings > Apps"
+  - "Apps play films, episodes, music, and audiobooks, with chapters, a sleep timer, and a place that follows the listener between devices. Stop in the player or the bar ends playback and keeps the place"
+  - "Apps download films, episodes, music, and books to the phone and play them without the server, when the server is on HTTPS"
+  - "Blocks for apps: Featured banner, Poster grid, Poster row, Continue watching, Search box, Browse tiles, Requests, Heading and text, Links, and Downloads"
+  - "Components for apps, which are blocks made from headings, text, icons, artwork, buttons, and items, and can be used on every screen of an app"
+  - "Pages in an app for each item, with its cast and similar items, for each person, and for each author, and full lists to sort, filter, and jump through by letter"
+  - "Export and Import, which save an app as a file and add one from a file"
+  - "Apps in Groups, which decides who may open each app. It gives no app until you choose one"
+  developer:
+  - "Uses Siphonophore.Stolon 12.4.41"
+  - "The build needs Node.js 22, which bundles the client the apps call Jellyfin with from Jellyfin's TypeScript SDK"
