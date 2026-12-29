@@ -57,8 +57,7 @@ async function section(p, title) {
   const h = await p.evaluateHandle((t) => {
     const titled = (x, name) => x.offsetParent && x.querySelector('.stolon-collapsible-title')?.textContent.trim() === name;
     const all = [...document.querySelectorAll('.stolon-collapsible-header')];
-    // The Pages tool's section reads Custom pages on builds from before its rename.
-    const header = all.find((x) => titled(x, t)) || (t === 'Pages' ? all.find((x) => titled(x, 'Custom pages')) : null);
+    const header = all.find((x) => titled(x, t));
     if (!header) throw new Error('No section ' + t);
     const box = header.closest('.stolon-collapsible-section');
     header.click();
@@ -70,10 +69,10 @@ async function section(p, title) {
 
 const TOOLS = [
   ['Dashboard', 'dashboard'], ['Requests', 'requests'], ['Issues', 'issues'], ['Invites', 'invites'], ['Security', 'security'], ['Groups', 'groups'],
-  ['Proxy', 'proxy'], ['DDNS', 'ddns'], ['WireGuard', 'wireguard'], ['Scripts', 'scripts'], ['Pages', 'pages'], ['Apps', 'apps'],
+  ['Proxy', 'proxy'], ['DDNS', 'ddns'], ['WireGuard', 'wireguard'], ['Scripts', 'scripts'], ['Apps', 'apps'],
   ['Storage', 'storage']
 ];
-const SECTIONS = ['Requests', 'Issues', 'Invites', 'Security', 'Groups', 'Proxy', 'DDNS', 'WireGuard', 'Scripts', 'Pages', 'Apps', 'Storage', 'Notifications'];
+const SECTIONS = ['Requests', 'Issues', 'Invites', 'Security', 'Groups', 'Proxy', 'DDNS', 'WireGuard', 'Scripts', 'Apps', 'Storage', 'Notifications'];
 const title = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase()).replace('Ddns', 'DDNS').replace('Wireguard', 'WireGuard');
 
 // Starts a sign-in from a new device of each user named, which waits for approval while the shot is taken, and gives the path to open.
@@ -115,7 +114,6 @@ const sidecars = {
   'Route Editor': ['proxy', 1100, (p) => row(p, 'media.example.com')],
   'Record Editor': ['ddns', 1100, (p) => row(p, 'Home')],
   'Peer Editor': ['wireguard', 1000, (p) => row(p, 'Travel router')],
-  'Page Editor': ['pages', 1100, (p) => row(p, 'House rules')],
   'Disk Detail': ['storage', 1100, (p) => row(p, 'System')],
   'Channel Editor': ['settings', 1100, async (p) => { await section(p, 'Notifications'); await section(p, "Admin channels"); return row(p, 'House chat', '.stolon-table-row'); }]
 };
@@ -141,16 +139,12 @@ for (const s of SECTIONS) {
   // Security and Apps have nothing to troubleshoot.
   if (!['Security', 'Apps'].includes(s)) shots[`troubleshooting/${title(s)}`] = { path: tool('troubleshooting'), vp: { width: 800, height: 1200 }, act: async (p) => alone(await section(p, s === 'WireGuard' ? 'VPN' : s), `troubleshooting/${title(s)}.png`) };
 }
-// The Pages tool's Images and Stores tabs.
-for (const tab of ['Images', 'Stores']) {
-  shots[`Pages ${tab}`] = { path: tool('pages'), vp: DESKTOP, act: async (p) => { await clickText(p, '[role=tab], .stolon-subtab, .stolon-sub-tab, button', tab); await main(p, `Pages ${tab}.png`, 2000); } };
-}
 shots['Settings'] = { path: tool('settings'), vp: DESKTOP, act: async (p) => { await main(p, 'Settings.png'); } };
 shots['Troubleshooting'] = { path: tool('troubleshooting'), vp: DESKTOP, act: async (p) => { await main(p, 'Troubleshooting.png'); } };
 shots['Requests Page'] = { path: '/requests/', vp: { width: 1280, height: 900 }, user: 'jordan', act: (p) => userPage(p, 'Requests Page.png', 1000) };
 shots['Requests Page Phone'] = { path: '/requests/', vp: PHONE, user: 'jordan', act: (p) => userPage(p, 'Requests Page Phone.png', 1000) };
 
-// The hosted pages: an invite's sign-up page, a member's invites, and a custom page with no CSS of its own.
+// The hosted pages: an invite's sign-up page and a member's invites.
 async function inviteToken(label) {
   const answer = await fetch(state.url + '/Invites/List', { headers: { Authorization: `MediaBrowser Token="${state.token}"` } });
   const found = (await answer.json()).find((i) => i.Label === label);
@@ -170,7 +164,6 @@ shots['App Phone'] = { path: '/app/movie-night/', vp: PHONE, user: 'alex', act: 
   await p.waitForTimeout(4000);
   await userPage(p, 'App Phone.png', 900);
 } };
-shots['Custom Page'] = { path: '/pages/status', vp: { width: 1280, height: 500 }, user: 'jordan', direct: true, act: (p) => userPage(p, 'Custom Page.png', 500) };
 
 let failed = 0;
 for (const [name, s] of Object.entries(shots)) {

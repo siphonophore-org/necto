@@ -7,7 +7,7 @@ The demo server is Living Room, run by `alex`. Its people are `jordan`, `sam`, `
 | File | Does |
 | :--- | :--- |
 | `server.py` | Builds the plugin, starts the `necto-shots` container, or the one `NECTO_SHOTS_NAME` names, on a free port from 8190 up, runs the startup wizard, seeds the data, and removes it all again |
-| `seed.py` | The demo data: films, users, groups, invites, devices, DDNS records, proxy routes, WireGuard peers, scripts, custom pages, an app, notification channels, requests, and issues |
+| `seed.py` | The demo data: films, users, groups, invites, devices, DDNS records, proxy routes, WireGuard peers, scripts, an app, notification channels, requests, and issues |
 | `shoot.mjs` | Opens one page in Chromium at 2x, signed in, with the dashboard header hidden. Pages open at `http://media.example.com`, which it sends to the kit's Jellyfin, so every address they show is the demo one |
 | `shots.mjs` | Sets up each subject and writes its PNG to `docs/screenshots/` |
 
@@ -57,5 +57,5 @@ Each shot prints `ok`, or the errors the page logged. Look at every PNG it write
 * Notification channels are added last, after the demo events. Their made up addresses fail any later send.
 * The live updates socket cannot follow the demo address, so its errors are left out of what each shot prints.
 * The Security shots start a sign-in from a new device first, since one waits only a few minutes.
-* The sign-up, members' invites, security page, and custom page shots open as `jordan`, and the security page for an administrator as `alex`, so the web client's header shows. The sign-up shot keeps its form empty.
+* The sign-up, members' invites, and security page shots open as `jordan`, and the security page for an administrator as `alex`, so the web client's header shows. The sign-up shot keeps its form empty.
 * A new subject is one more entry in the `shots` list of `shots.mjs`. New data goes in `seed.py`.

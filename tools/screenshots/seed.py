@@ -81,7 +81,7 @@ def sign_in(api_class, base, state, name):
 def enable_tools(api):
     """Every tool with a switch is off until turned on. The proxy turns on with its routes, and DDNS with its records."""
     cfg = config(api)
-    for key in ('Requests', 'Issues', 'InviteSettings', 'Scripts', 'CustomPages', 'Storage', 'Apps'):
+    for key in ('Requests', 'Issues', 'InviteSettings', 'Scripts', 'Storage', 'Apps'):
         cfg.setdefault(key, {})['Enabled'] = True
     cfg['WireGuard']['Enabled'] = True
     cfg['WireGuard']['HostEnabled'] = True
@@ -95,10 +95,9 @@ def groups(api, ids):
     have = {g['Name']: g for g in api.get('/Groups')}
     made = {}
 
-    def perms(requests, issues, invites, wireguard, pages=False, events=None):
+    def perms(requests, issues, invites, wireguard, events=None):
         return {
             'Requests': requests, 'Issues': issues, 'Invites': invites, 'WireGuard': wireguard,
-            'CustomPages': {'AllPages': pages, 'PageIds': []},
             'Notifications': {'ByMethod': True, 'BrowserEventKeys': events or [], 'MessageEventKeys': events or []},
         }
 
@@ -108,7 +107,7 @@ def groups(api, ids):
              'MaxOpenRequests': 20, 'MovieQuota': 0, 'SeriesQuota': 0, 'MaxSeasons': 0, 'MaySeeOthers': True, 'MaySeeRequesters': True, 'MayManage': False},
             {'MayReport': True, 'Limit': 10, 'MayManage': True},
             {'MayCreate': True, 'MaxInvites': 3, 'AnyGroup': True, 'TargetGroupIds': []},
-            {'MayHavePeers': True, 'MaxPeers': 3, 'DataLimit': 0, 'DataPeriod': 'Month'}, pages=True)),
+            {'MayHavePeers': True, 'MaxPeers': 3, 'DataLimit': 0, 'DataPeriod': 'Month'})),
         ('Friends', ['riley', 'casey'], perms(
             {'MayRequest': True, 'Movies': True, 'Series': True, 'Unreleased': False, 'AutoApproveMovies': False, 'AutoApproveSeries': False,
              'MaxOpenRequests': 5, 'MovieQuota': 3, 'SeriesQuota': 1, 'MaxSeasons': 2, 'MaySeeOthers': False, 'MaySeeRequesters': False, 'MayManage': False},
@@ -252,7 +251,7 @@ def wireguard(api, ids):
     api.post('/WireGuard/Connections', {'Name': 'Cabin', 'Endpoint': 'cabin.example.com:51820', 'PeerPublicKey': key(), 'NewPrivateKey': key(), 'Address': '10.77.0.2/32', 'Enabled': True}, ok=None)
 
 
-def scripts_and_pages(api):
+def scripts(api):
     cfg = config(api)
     if not cfg['Scripts']['Scripts']:
         cfg['Scripts']['Scripts'] = [
@@ -265,16 +264,6 @@ def scripts_and_pages(api):
              'Operations': [{'Type': 'HttpRequest', 'Method': 'POST', 'Url': 'https://hooks.example.com/house-chat', 'Body': '{"text": "{{StreamCount}} streams running"}', 'ContentType': 'application/json'}]},
             {'Id': '6d3c1a2e-1b7f-4c55-9a61-000000000004', 'Name': 'Kids bedtime', 'Description': 'Stops playback for morgan at 9 PM.', 'Enabled': False,
              'Triggers': ['Schedule'], 'ScheduleMode': 'Daily', 'ScheduleTime': '21:00', 'Operations': [{'Type': 'StopPlayback'}]},
-        ]
-    if not cfg['CustomPages']['Pages']:
-        cfg['CustomPages']['Pages'] = [
-            {'Id': 'house-rules', 'Slug': 'house-rules', 'Title': 'House rules', 'Visibility': 'User', 'Enabled': True,
-             'Html': '<h1>House rules</h1><ul><li>Two streams each at a time.</li><li>Ask before requesting a whole series.</li><li>Report broken files with Issues.</li></ul>',
-             'Css': 'body { font-family: sans-serif; }'},
-            {'Id': 'movie-night', 'Slug': 'movie-night', 'Title': 'Movie night', 'Visibility': 'User', 'Enabled': True,
-             'Html': '<h1>Movie night</h1><p>Friday at 8. Vote for the next film below.</p><div id="votes"></div>', 'Js': ''},
-            {'Id': 'status', 'Slug': 'status', 'Title': 'Server status', 'Visibility': 'Anonymous', 'Enabled': True,
-             'Html': '<h1>Living Room is up</h1><p>Planned downtime is posted here.</p>'},
         ]
     save_config(api, cfg)
 
@@ -391,7 +380,7 @@ def run(api, state, media):
     state['ddnsRecords'] = ddns(api)
     proxy(api)
     wireguard(api, ids)
-    scripts_and_pages(api)
+    scripts(api)
     apps(api)
     requests_and_issues(type(api), api, state, items)
     security(type(api), api, state)
