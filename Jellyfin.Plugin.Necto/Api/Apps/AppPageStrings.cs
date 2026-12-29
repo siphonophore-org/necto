@@ -60,6 +60,7 @@ public static class AppPageStrings
         ["MarkUnplayed"] = "MarkUnplayed",
         ["Medium"] = "AppsWeightMedium",
         ["Megabytes"] = "ProxyValueMb",
+        ["Menu"] = "Menu",
         ["Message"] = "LabelMessage",
         ["MessageSent"] = "MessageSent",
         ["Minutes"] = "ValueMinutes",

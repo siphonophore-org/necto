@@ -48,6 +48,28 @@ test('only the view scrolls, so the tab bar and the mini player cannot drift', (
     for (const name of ['page', 'items', 'blocks', 'player', 'core']) assert.doesNotMatch(read('necto_app_' + name + '.js'), /\bscrollY\b|(?<![.\w])scrollTo\(/, name + ' scrolls the page, not the view');
 });
 
+test('a wide screen gives the tabs the edge the style picks, and a view keeps clear of it', () => {
+    const css = read('necto_app_page.css');
+    const room = /@media \(min-width: 48rem\) \{\n( {4}:root[^@]+?)\n\}/.exec(css)[1];
+    for (const [place, edge] of [['Rail', '--rail'], ['Sidebar', '--rail'], ['Top', '--bar']]) assert.match(room, new RegExp(`:root\\[data-wide-tabs="${place}"\\]:has\\(#tabs:not\\(\\[hidden\\]\\)\\) \\{ ${edge}: `), place);
+    assert.match(room, /:root:not\(\[data-wide-tabs="Bottom"\]\):has\(#tabs:not\(\[hidden\]\)\) \{ --tabs: 0rem; \}/);
+    assert.match(css, /--head: calc\(env\(safe-area-inset-top\) \+ var\(--bar\)\);/);
+    for (const part of ['.page', '.top.pinned', '.letters']) assert.ok(css.split('\n').some(line => line.startsWith(part + ' {') && line.includes('var(--head)')), part + ' keeps clear of the tabs');
+    const wide = css.replace(/^( *)@media \(min-width: 48rem\) \{[\s\S]*?\n\1\}/gm, '');
+    assert.doesNotMatch(wide, /data-wide-tabs/, 'a narrow screen keeps the tabs at the bottom');
+});
+
+test('in a menu, the tabs open from a button that shows only with them', () => {
+    const css = read('necto_app_page.css');
+    const script = read('necto_app_page.js');
+    assert.match(read('necto_app_page.html'), /<nav id="tabs" hidden><\/nav>\s+<!--[^>]+-->\s+<button id="screens" type="button" popovertarget="tabs">/);
+    assert.ok(css.includes('\n#screens { display: none; }'));
+    assert.ok(css.includes('[data-wide-tabs="Menu"] #tabs:not([hidden]) + #screens { position: absolute;'));
+    assert.ok(css.includes('[data-wide-tabs="Menu"] #tabs:not(:popover-open) { display: none; }'));
+    assert.match(script, /tabs\.popover = document\.documentElement\.dataset\.wideTabs === 'Menu' \? 'auto' : null;/);
+    assert.match(script, /if \(tabs\.popover\) tabs\.hidePopover\(\);/);
+});
+
 test('an app on an iPhone home screen reaches the bottom of the screen', () => {
     const css = read('necto_app_page.css');
     assert.match(css, /@media \(display-mode: standalone\) \{\s+:root \{ --screen: 100lvh; --low: calc\(100% - 100lvh\); \}/);

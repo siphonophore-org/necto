@@ -25,6 +25,10 @@ const HAS_SIMILAR = ['Movie', 'Series', 'MusicAlbum'];
 
 const view = document.getElementById('view');
 const tabs = document.getElementById('tabs');
+const opener = document.getElementById('screens');
+opener.title = t('Menu');
+opener.setAttribute('aria-label', t('Menu'));
+opener.append(icon('menu'));
 
 let shown = null;
 let swiped = false;
@@ -812,15 +816,17 @@ function route() {
 }
 
 // drawTabs
-// Draws the app's screens as tabs, with the open one marked.
+// Draws the app's screens as tabs, with the open one marked. In a menu they open from its button, and close on a choice.
 function drawTabs(current) {
     if (current) tabs.dataset.screen = current.Id;
     tabs.hidden = layout.Screens.length < 2;
+    tabs.popover = document.documentElement.dataset.wideTabs === 'Menu' ? 'auto' : null;
     tabs.replaceChildren(...layout.Screens.map(screen => h('a', {
         href: '#/screen/' + screen.Id,
         'aria-current': screen.Id === tabs.dataset.screen ? 'page' : null,
         // The tab that is open returns to its top.
         onclick: event => {
+            if (tabs.popover) tabs.hidePopover();
             if (shown?.screen !== screen) return;
             event.preventDefault();
             view.scrollTo({ top: 0, behavior: 'smooth' });

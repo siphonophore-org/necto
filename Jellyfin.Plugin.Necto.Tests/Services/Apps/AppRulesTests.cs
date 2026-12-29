@@ -113,8 +113,9 @@ public class AppRulesTests
         Assert.Equal(plain, AppRules.Tidy(App() with { Style = null! }).Style);
         Assert.Equal(plain, AppRules.Tidy(plain));
 
-        var sent = new AppStyle { Theme = (AppTheme)99, Font = AppFont.Serif, Background = "url(x)", MarkColor = "#FF0000", CardCorners = 900, TextSize = -4, ShowCount = false };
-        Assert.Equal(plain with { Font = AppFont.Serif, MarkColor = "#ff0000", CardCorners = 32, TextSize = 80, ShowCount = false }, AppRules.Tidy(sent));
+        var sent = new AppStyle { Theme = (AppTheme)99, Font = AppFont.Serif, Background = "url(x)", MarkColor = "#FF0000", WideTabs = WideTabs.Top, CardCorners = 900, TextSize = -4, ShowCount = false };
+        Assert.Equal(plain with { Font = AppFont.Serif, MarkColor = "#ff0000", WideTabs = WideTabs.Top, CardCorners = 32, TextSize = 80, ShowCount = false }, AppRules.Tidy(sent));
+        Assert.Equal(WideTabs.Rail, AppRules.Tidy(new AppStyle { WideTabs = (WideTabs)9 }).WideTabs);
     }
 
     [Fact]

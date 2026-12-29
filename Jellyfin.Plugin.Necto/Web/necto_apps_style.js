@@ -90,7 +90,7 @@ export function createStyleFields(o) {
                 pick('MarkPlace', 'AppsLabelMarkPlace'), slide('MarkSize', 'AppsLabelMarkSize'), check('AppsLabelOwnMarkColor', !!style.MarkColor, value => set('MarkColor', value ? o.color() : '')), markColor
             ]],
             ['AppsHeaderItemPage', 'wallpaper', [pick('ItemPage', 'AppsLabelItemPage'), pick('ButtonRows', 'AppsLabelButtonRows'), check('AppsLabelShowCast', style.ShowCast, value => set('ShowCast', value)), check('AppsLabelShowSimilar', style.ShowSimilar, value => set('ShowSimilar', value))]],
-            ['AppsHeaderTabBar', 'tab', [pick('TabBar', 'AppsLabelTabBar'), pick('TabContent', 'AppsLabelTabContent'), pick('TabMark', 'AppsLabelTabMark')]],
+            ['AppsHeaderTabBar', 'tab', [pick('TabBar', 'AppsLabelTabBar'), pick('WideTabs', 'AppsLabelWideTabs'), pick('TabContent', 'AppsLabelTabContent'), pick('TabMark', 'AppsLabelTabMark')]],
             ['AppsHeaderPlayer', 'smart_display', [pick('PlayerBackground', 'AppsLabelPlayerBackground')]]
         ];
         handles.push(preset);

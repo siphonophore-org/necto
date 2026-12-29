@@ -323,6 +323,7 @@ public static partial class AppRules
             ButtonRows = Known(style.ButtonRows),
             TabContent = Known(style.TabContent),
             TabBar = Known(style.TabBar),
+            WideTabs = Known(style.WideTabs),
             TabMark = Known(style.TabMark),
             PlayerBackground = Known(style.PlayerBackground)
         };

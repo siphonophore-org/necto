@@ -262,6 +262,7 @@ Reported and Confirmed issues are open. The rest are closed.
 | Shared style | The style in **Settings > Apps**, which every app takes unless **Give this app its own style** is on | `AppsSettings.Style`, `AppDefinition.OwnStyle` | Default theme, global style |
 | Start from | A whole style to begin with, such as **Midnight** | `PRESETS` | Theme, template |
 | Theme | A style's background and text colors, such as **Dark** | `AppTheme` | Mode |
+| Position on wide screens | Where the tab bar is on a wide screen, as **Slim sidebar**, **Full sidebar**, **Top**, **Bottom**, or **Menu** | `WideTabs` | Rail, navigation style |
 | Card | An item's image with its title | `.item` | Tile, poster |
 | Item page | The page of one film, show, album, or book, in the Simple layout or one of three cinematic ones | `about` and `cinema` in `necto_app_page.js` | Detail view |
 | Picture | An item's image in an app, always drawn by `frame`, or by `art` with its marks | `necto_app_poster.js` | Poster image, `h('img')` |

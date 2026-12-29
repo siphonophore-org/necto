@@ -26,6 +26,7 @@ export const STYLE_CHOICES = {
     ButtonRows: { Auto: 'Auto', One: 'AppsRowsOne', Two: 'AppsRowsTwo' },
     TabContent: { Both: 'AppsTabsBoth', Icons: 'AppsTabsIcons', Names: 'AppsTabsNames' },
     TabBar: { Solid: 'AppsTabBarSolid', Glass: 'AppsTabBarGlass', Floating: 'AppsTabBarFloating' },
+    WideTabs: { Rail: 'AppsWideTabsRail', Sidebar: 'AppsWideTabsSidebar', Top: 'AppsWideTabsTop', Bottom: 'AppsWideTabsBottom', Menu: 'Menu' },
     TabMark: { Color: 'AppsValueAppColor', Pill: 'AppsTabMarkPill', Line: 'AppsTabMarkLine' },
     PlayerBackground: { Plain: 'AppsStylePlain', Fade: 'AppsValueAppColor', Cover: 'AppsPlayerCover' }
 };

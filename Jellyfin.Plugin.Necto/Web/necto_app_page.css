@@ -32,6 +32,9 @@
     --tabs: 0rem;
     --mini: 0rem;
     --rail: 0rem;
+    --bar: 0rem;
+    /* What a view keeps clear at its top: the notch, and the tabs when they are there. */
+    --head: calc(env(safe-area-inset-top) + var(--bar));
     /* The screen's height, and how far under the page's own bottom the screen's is. */
     --screen: 100dvh;
     --low: 0px;
@@ -54,9 +57,13 @@
 /* The tab bar's height, only while it shows. */
 :root:has(#tabs:not([hidden])) { --tabs: 3.5rem; }
 :root[data-tab-bar="Floating"]:has(#tabs:not([hidden])) { --tabs: 4.75rem; }
-/* On a wide screen the tabs stand along the left edge instead. */
+/* On a wide screen the style says which edge the tabs take. */
 @media (min-width: 48rem) {
-    :root:has(#tabs:not([hidden])), :root[data-tab-bar="Floating"]:has(#tabs:not([hidden])) { --tabs: 0rem; --rail: calc(5.5rem + env(safe-area-inset-left)); }
+    :root:not([data-wide-tabs="Bottom"]):has(#tabs:not([hidden])) { --tabs: 0rem; }
+    :root[data-wide-tabs="Rail"]:has(#tabs:not([hidden])) { --rail: calc(5.5rem + env(safe-area-inset-left)); }
+    :root[data-wide-tabs="Sidebar"]:has(#tabs:not([hidden])) { --rail: calc(14.5rem + env(safe-area-inset-left)); }
+    :root[data-wide-tabs="Top"]:has(#tabs:not([hidden])) { --bar: 3.5rem; }
+    :root[data-wide-tabs="Top"][data-tab-bar="Floating"]:has(#tabs:not([hidden])) { --bar: 4.25rem; }
 }
 /* The height of the bar that shows what plays, only while it shows. */
 :root:has(#mini:not([hidden])) { --mini: 4.25rem; }
@@ -91,14 +98,14 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 
 /* page */
 /* A view's column, clear of the notch above and the tab bar below when it shows. */
-.page { max-width: 90rem; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 0.75rem) var(--edge) calc(max(env(safe-area-inset-bottom), 1rem) + var(--tabs) + var(--mini)); }
+.page { max-width: 90rem; margin: 0 auto; padding: calc(var(--head) + 0.75rem) var(--edge) calc(max(env(safe-area-inset-bottom), 1rem) + var(--tabs) + var(--mini)); }
 .top { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
 .top :is(h1, .gap) { flex: 1; min-width: 0; }
 .icon { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 50%; flex: none; }
 .top .icon:first-child { margin-left: -0.625rem; }
 .top .icon:last-child { margin-right: -0.625rem; }
 /* A bar that stays while its view scrolls. Without a title only its button shows, over whatever is under it. */
-.top.pinned { position: sticky; top: 0; z-index: 2; margin: calc(-0.75rem - env(safe-area-inset-top)) calc(-1 * var(--edge)) 0; padding: calc(env(safe-area-inset-top) + 0.75rem) var(--edge) 0.5rem; pointer-events: none; }
+.top.pinned { position: sticky; top: 0; z-index: 2; margin: calc(-0.75rem - var(--head)) calc(-1 * var(--edge)) 0; padding: calc(var(--head) + 0.75rem) var(--edge) 0.5rem; pointer-events: none; }
 .top.pinned > * { pointer-events: auto; }
 .top.pinned.solid { background: var(--top); }
 .top.pinned:not(.solid) .icon { margin-left: -0.375rem; background: color-mix(in srgb, var(--bg) 70%, transparent); }
@@ -116,19 +123,35 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 @media (hover: hover) { .menu button:hover { background: var(--line); } }
 
 /* tabs */
-/* The bar along the bottom edge that opens each screen. */
-#tabs { position: absolute; inset: auto 0 0; z-index: 3; display: flex; justify-content: center; background: var(--surface); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+/* The bar that opens each screen, along the bottom edge unless a wide screen puts it elsewhere. */
+#tabs { position: absolute; inset: auto 0 0; z-index: 3; width: auto; height: auto; margin: 0; border: 0; overflow: visible; display: flex; justify-content: center; background: var(--surface); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 #tabs a { flex: 1 1 0; max-width: 10rem; min-width: 0; height: 3.5rem; display: grid; place-items: center; align-content: center; gap: 0.125rem; color: var(--quiet); font-size: 0.6875rem; font-weight: 600; }
 #tabs a[aria-current] { color: var(--accent); }
+#screens { display: none; }
 @media (min-width: 48rem) {
-    #tabs { inset: 0 auto 0 0; width: var(--rail); flex-direction: column; justify-content: flex-start; gap: 0.25rem; padding: calc(env(safe-area-inset-top) + 0.75rem) 0 env(safe-area-inset-bottom) env(safe-area-inset-left); overflow-y: auto; }
-    #tabs a { flex: none; max-width: none; height: 4rem; }
+    :is([data-wide-tabs="Rail"], [data-wide-tabs="Sidebar"]) #tabs { inset: 0 auto 0 0; width: var(--rail); flex-direction: column; justify-content: flex-start; gap: 0.25rem; padding: calc(env(safe-area-inset-top) + 0.75rem) 0 env(safe-area-inset-bottom) env(safe-area-inset-left); overflow-y: auto; }
+    :is([data-wide-tabs="Rail"], [data-wide-tabs="Sidebar"]) #tabs a { flex: none; max-width: none; height: 4rem; }
+    [data-wide-tabs="Top"] #tabs { inset: 0 0 auto; gap: 0.25rem; padding: env(safe-area-inset-top) max(0.75rem, env(safe-area-inset-right)) 0 max(0.75rem, env(safe-area-inset-left)); }
+    :is([data-wide-tabs="Sidebar"], [data-wide-tabs="Top"], [data-wide-tabs="Menu"]) #tabs a { display: flex; align-items: center; gap: 0.625rem; padding: 0 0.75rem; font-size: 0.9375rem; }
+    [data-wide-tabs="Top"] #tabs a { flex: 0 1 auto; max-width: 14rem; }
+    :is([data-wide-tabs="Sidebar"], [data-wide-tabs="Menu"]) #tabs a { flex: none; max-width: none; height: 3rem; margin: 0 0.5rem; }
 }
 /* The style's tab bars, what a tab shows, and how the open one stands out. */
 [data-tab-bar="Glass"] #tabs { background: color-mix(in srgb, var(--surface) 72%, transparent); backdrop-filter: blur(1.25rem); -webkit-backdrop-filter: blur(1.25rem); }
 [data-tab-bar="Floating"] #tabs { inset: auto 0.75rem calc(env(safe-area-inset-bottom) + 0.625rem); max-width: 30rem; margin: 0 auto; padding: 0; border-radius: var(--panel-radius); background: var(--raised); box-shadow: 0 0.375rem 1.25rem rgba(0, 0, 0, 0.35); overflow: hidden; }
 @media (min-width: 48rem) {
-    [data-tab-bar="Floating"] #tabs { inset: calc(env(safe-area-inset-top) + 0.75rem) auto calc(env(safe-area-inset-bottom) + 0.75rem) calc(env(safe-area-inset-left) + 0.5rem); width: 4.75rem; height: fit-content; max-height: calc(var(--screen) - 1.5rem); margin: 0; overflow-y: auto; }
+    [data-tab-bar="Floating"]:is([data-wide-tabs="Rail"], [data-wide-tabs="Sidebar"]) #tabs { inset: calc(env(safe-area-inset-top) + 0.75rem) auto calc(env(safe-area-inset-bottom) + 0.75rem) calc(env(safe-area-inset-left) + 0.5rem); width: calc(var(--rail) - env(safe-area-inset-left) - 0.75rem); height: fit-content; max-height: calc(var(--screen) - 1.5rem); margin: 0; overflow-y: auto; }
+    [data-tab-bar="Floating"][data-wide-tabs="Sidebar"] #tabs { padding: 0.5rem 0; }
+    /* A menu is always a panel, under the button that opens it. The button stays while the view scrolls. */
+    [data-wide-tabs="Menu"] { --start: calc(max(0px, (100% - 90rem) / 2) + var(--edge)); }
+    [data-wide-tabs="Menu"] #tabs { position: fixed; inset: calc(var(--head) + 4rem) auto auto var(--start); width: 14rem; max-width: none; height: fit-content; max-height: calc(var(--screen) - var(--head) - 5rem); margin: 0; padding: 0.5rem 0; flex-direction: column; justify-content: flex-start; gap: 0.25rem; border-radius: var(--panel-radius); box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.5); overflow: hidden auto; }
+    [data-wide-tabs="Menu"][data-tab-bar="Solid"] #tabs { background: var(--raised); }
+    [data-wide-tabs="Menu"] #tabs:not(:popover-open) { display: none; }
+    [data-wide-tabs="Menu"] #tabs:not([hidden]) + #screens { position: absolute; z-index: 3; top: calc(var(--head) + 0.75rem); left: var(--start); width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: var(--radius); background: var(--raised); }
+    [data-wide-tabs="Menu"] #tabs:popover-open + #screens { background: color-mix(in srgb, var(--accent) 24%, var(--raised)); color: var(--accent); }
+    [data-wide-tabs="Menu"]:has(#tabs:not([hidden])) .page > .top { padding-left: 3.5rem; }
+    [data-wide-tabs="Menu"]:has(#tabs:not([hidden])) .page > .top.pinned { padding-left: calc(var(--edge) + 3.5rem); }
+    [data-tab-bar="Floating"][data-wide-tabs="Top"] #tabs { inset: calc(env(safe-area-inset-top) + 0.625rem) 0.75rem auto; width: fit-content; max-width: calc(100% - 1.5rem); padding: 0 0.5rem; }
 }
 [data-tab-content="Icons"] #tabs span { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
 [data-tab-content="Names"] #tabs svg { display: none; }
@@ -137,8 +160,20 @@ svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; flex: n
 [data-tab-mark="Pill"]:not([data-tab-content="Names"]) #tabs a[aria-current] svg { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 [data-tab-mark="Pill"][data-tab-content="Names"] #tabs a[aria-current] span { padding: 0.25rem 0.75rem; border-radius: 1rem; background: color-mix(in srgb, var(--accent) 24%, transparent); }
 [data-tab-mark="Line"] #tabs a[aria-current] { box-shadow: inset 0 0.1875rem var(--accent); }
-@media (min-width: 48rem) { [data-tab-mark="Line"] #tabs a[aria-current] { box-shadow: inset 0.1875rem 0 var(--accent); } }
 #tabs span { max-width: 100%; padding: 0 0.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 48rem) {
+    [data-tab-mark="Line"]:is([data-wide-tabs="Rail"], [data-wide-tabs="Sidebar"], [data-wide-tabs="Menu"]) #tabs a[aria-current] { box-shadow: inset 0.1875rem 0 var(--accent); }
+    [data-tab-mark="Line"][data-wide-tabs="Top"] #tabs a[aria-current] { box-shadow: inset 0 -0.1875rem var(--accent); }
+    /* With the name beside the icon, the pill goes behind both. */
+    [data-tab-mark="Pill"]:is([data-wide-tabs="Sidebar"], [data-wide-tabs="Top"], [data-wide-tabs="Menu"]) #tabs a { border-radius: var(--radius); }
+    [data-tab-mark="Pill"][data-wide-tabs="Top"] #tabs a { height: 2.5rem; margin: 0.5rem 0; }
+    [data-tab-mark="Pill"]:is([data-wide-tabs="Sidebar"], [data-wide-tabs="Top"], [data-wide-tabs="Menu"]) #tabs a[aria-current] { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+    [data-tab-mark="Pill"]:is([data-wide-tabs="Sidebar"], [data-wide-tabs="Top"], [data-wide-tabs="Menu"]) #tabs svg { width: 1.5rem; height: 1.5rem; padding: 0; }
+    [data-tab-mark="Pill"][data-tab-content]:is([data-wide-tabs="Sidebar"], [data-wide-tabs="Top"], [data-wide-tabs="Menu"]) #tabs a[aria-current] :is(svg, span) { background: none; }
+    [data-tab-mark="Pill"][data-tab-content="Names"]:is([data-wide-tabs="Sidebar"], [data-wide-tabs="Top"], [data-wide-tabs="Menu"]) #tabs a[aria-current] span { padding: 0 0.25rem; }
+    /* A full sidebar and a menu have the room for names, whatever the other bars show. */
+    [data-tab-content="Icons"]:is([data-wide-tabs="Sidebar"], [data-wide-tabs="Menu"]) #tabs span { position: static; width: auto; height: auto; padding: 0 0.25rem; clip-path: none; }
+}
 
 /* button */
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1.25rem; border-radius: var(--radius); background: var(--raised); font-weight: 600; }
@@ -207,7 +242,7 @@ select.field { border-inline-end: 0.75rem solid transparent; background-clip: bo
 
 /* block */
 /* One block, its heading, and its items. */
-.block { margin-top: 1.5rem; scroll-margin-top: calc(env(safe-area-inset-top) + 1rem); }
+.block { margin-top: 1.5rem; scroll-margin-top: calc(var(--head) + 1rem); }
 .top + .block { margin-top: 0.75rem; }
 .head { display: flex; align-items: center; gap: 0.25rem; margin-bottom: 0.75rem; min-height: 1.5rem; }
 .head svg { width: 1.25rem; height: 1.25rem; color: var(--quiet); }
@@ -439,7 +474,7 @@ select.field { border-inline-end: 0.75rem solid transparent; background-clip: bo
 .chip.round { width: 2.25rem; padding: 0; justify-content: center; }
 .chip.on { background: var(--accent); color: var(--on-accent); }
 .chip svg { width: 1.125rem; height: 1.125rem; }
-.letters { position: fixed; z-index: 1; right: 0; top: calc(env(safe-area-inset-top) + 4.25rem); bottom: calc(var(--low) + env(safe-area-inset-bottom) + var(--tabs) + var(--mini) + 0.5rem); width: 1.5rem; display: flex; flex-direction: column; justify-content: center; }
+.letters { position: fixed; z-index: 1; right: 0; top: calc(var(--head) + 4.25rem); bottom: calc(var(--low) + env(safe-area-inset-bottom) + var(--tabs) + var(--mini) + 0.5rem); width: 1.5rem; display: flex; flex-direction: column; justify-content: center; }
 .letters button { flex: 0 1 1.375rem; min-height: 0; width: 100%; display: grid; place-items: center; font-size: 0.6875rem; font-weight: 700; color: var(--quiet); line-height: 1; }
 .letters [aria-pressed="true"] { color: var(--accent); }
 .lettered { padding-right: 1.75rem; }
@@ -505,7 +540,7 @@ select.field { border-inline-end: 0.75rem solid transparent; background-clip: bo
 
 /* cinema */
 /* The cinematic layout of an item's page. The artwork fills --hero from the top edge, and the title stands where it fades out. */
-.cinema { --hero: 62svh; --above: calc(4rem + env(safe-area-inset-top)); }
+.cinema { --hero: 62svh; --above: calc(4rem + var(--head)); }
 .cinema.cover { --hero: min(100vw / var(--own, 1), 68svh); }
 .hero { position: absolute; inset: 0 0 auto; height: var(--hero); z-index: -1; overflow: hidden; mask-image: linear-gradient(#000 35%, rgba(0, 0, 0, 0.25) 72%, transparent); -webkit-mask-image: linear-gradient(#000 35%, rgba(0, 0, 0, 0.25) 72%, transparent); }
 .hero > img { object-position: center 25%; }
@@ -743,6 +778,11 @@ dialog::backdrop { bottom: var(--low); background: rgba(0, 0, 0, 0.6); }
     .menu { transition: scale 0.18s var(--glide), opacity 0.15s, display 0.18s allow-discrete, overlay 0.18s allow-discrete; transform-origin: top right; }
     .menu:not(:popover-open) { scale: 0.92; opacity: 0; }
     @starting-style { .menu:popover-open { scale: 0.92; opacity: 0; } }
+    @media (min-width: 48rem) {
+        [data-wide-tabs="Menu"] #tabs { transition: scale 0.18s var(--glide), opacity 0.15s, display 0.18s allow-discrete, overlay 0.18s allow-discrete; transform-origin: top left; }
+        [data-wide-tabs="Menu"] #tabs:not(:popover-open) { scale: 0.92; opacity: 0; }
+        @starting-style { [data-wide-tabs="Menu"] #tabs:popover-open { scale: 0.92; opacity: 0; } }
+    }
 }
 /* ask */
 /* The question before something that cannot be taken back, in the middle of the screen. */

@@ -272,6 +272,28 @@ public enum TabBar
 }
 
 /// <summary>
+/// Where the tab bar is on a wide screen. A narrow one always has it at the bottom. The first is a new app's.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<WideTabs>))]
+public enum WideTabs
+{
+    /// <summary>A narrow bar along the left edge, with each name under its icon.</summary>
+    Rail,
+
+    /// <summary>A broad bar along the left edge, with each name beside its icon.</summary>
+    Sidebar,
+
+    /// <summary>A bar across the top.</summary>
+    Top,
+
+    /// <summary>A bar across the bottom, as on a narrow screen.</summary>
+    Bottom,
+
+    /// <summary>A menu that opens from a button beside the title.</summary>
+    Menu
+}
+
+/// <summary>
 /// How the open tab stands out. The first is a new app's.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<TabMark>))]

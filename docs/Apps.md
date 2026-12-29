@@ -54,10 +54,20 @@ The symbol is white, or black on a color too light for white, such as yellow. It
 | **Cards** | **Card size** from 70% to 160%, **Grid images across on narrow screens** from 2 to 6, **Space between cards**, **Outline**, **Shadow**, **Title position** under or over the image, **Title alignment**, and **Show a second line**, such as the year or the author |
 | **Indicators** | **Progress indicator** as a bar along the edge, an outlined **Floating bar** inside the image, a ring, or a percentage, **Bar thickness**, **Watched indicator** as a check mark, a dot, or a faded image, **Show unwatched counts**, **Indicator corner**, **Indicator size**, and a color of their own |
 | **Item page** | **Layout**, which is **Simple**, with a small image and the title, **Cinematic**, with the artwork across the top fading into the page, **Cinematic with poster**, with the poster over that artwork, or **Cinematic colors**, with the poster over its own colors, and **Button rows**, which keeps the buttons on **One row** or puts **Play on its own row**. **Auto** uses one row where the buttons fit, and two for the cinematic layouts on a phone. **Show the cast** and **Show similar items** add a row each under a film, a show, or an album, and an audiobook shows more by its author. **Resume** fills as far as you are, unless the progress indicator is **None** |
-| **Tab bar** | **Bar style**, which is **Solid**, **Glass**, or **Floating**, whether tabs show icons, names, or both, and how the **Open tab** stands out |
+| **Tab bar** | **Bar style**, which is **Solid**, **Glass**, or **Floating**, its **Position on wide screens**, whether tabs show icons, names, or both, and how the **Open tab** stands out |
 | **Player** | **Player background**, which is plain, the app's color, or the cover out of focus |
 
 ![Apps settings](screenshots/settings/Apps.png)
+
+**Position on wide screens** moves the tab bar on a tablet, a computer, or a phone wide enough when held sideways. A narrow screen always has it at the bottom.
+
+| Position | Tab bar |
+| :--- | :--- |
+| **Slim sidebar** | Along the left edge, with each name under its icon |
+| **Full sidebar** | Along the left edge, with each name beside its icon. It shows names even when tabs show only icons |
+| **Top** | Across the top, with each name beside its icon |
+| **Bottom** | Across the bottom, as on a phone |
+| **Menu** | In a panel that opens from a button beside the title, so the screen takes the whole width. The button stays in reach while you scroll. It shows names even when tabs show only icons |
 
 Text and panels follow the background, so they stay readable on any color. An app uses fonts the device already has, so one font can look a little different from phone to phone. The sign-in screen keeps Jellyfin's dark theme with the app's color, name, and icon.
 

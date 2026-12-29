@@ -98,6 +98,9 @@ public sealed record AppStyle
     /// <summary>Gets what the tab bar looks like.</summary>
     public TabBar TabBar { get; init; }
 
+    /// <summary>Gets where the tab bar is on a wide screen.</summary>
+    public WideTabs WideTabs { get; init; }
+
     /// <summary>Gets how the open tab stands out.</summary>
     public TabMark TabMark { get; init; }
 
