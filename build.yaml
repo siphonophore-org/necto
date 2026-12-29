@@ -2,7 +2,7 @@
 name: "Necto"
 guid: "a8b5ecb0-fc00-428b-85e8-74b85820166d"
 imageUrl: "https://raw.githubusercontent.com/siphonophore-org/siphonophore/main/brand/necto/catalog.svg"
-version: "12.4.5.1"
+version: "12.4.6.0"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Tools to keep your Jellyfin server reachable, secure and healthy."
@@ -19,7 +19,7 @@ artifacts:
 - "Certes.dll"
 - "BouncyCastle.Cryptography.dll"
 changelog:
-  changed:
-  - "The audiobook player shows the whole book as a bar with one piece for each chapter, with the chapter you are in and how many there are"
-  fixed:
-  - "The next button of the player reached past the edge of a small phone with large text. It stays inside the screen"
+  added:
+  - "Position on wide screens, in the Tab bar style of an app, puts the tabs in a slim sidebar, a full sidebar, a bar at the top or the bottom, or a menu that opens from a button beside the title. Apps keep the slim sidebar until you change it, and phones keep the bar at the bottom"
+  developer:
+  - "An app's style has a WideTabs field, which is Rail, Sidebar, Top, Bottom, or Menu. A style without it reads as Rail"
