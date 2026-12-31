@@ -2,7 +2,7 @@
 name: "Necto"
 guid: "a8b5ecb0-fc00-428b-85e8-74b85820166d"
 imageUrl: "https://raw.githubusercontent.com/siphonophore-org/siphonophore/main/brand/necto/catalog.svg"
-version: "12.4.6.2"
+version: "12.4.6.3"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Tools to keep your Jellyfin server reachable, secure and healthy."
@@ -19,5 +19,18 @@ artifacts:
 - "Certes.dll"
 - "BouncyCastle.Cryptography.dll"
 changelog:
+  changed:
+  - "A PDF marked to read from right to left does so, and its links to the next or last page work"
+  - "Wide tables, code, and long words in an EPUB fit the screen"
+  - "Black drawings in an EPUB show in light colors on a dark background"
   fixed:
-  - "A description written in HTML or markdown showed its tags and marks in the apps. It shows as headings, paragraphs, lists and links"
+  - "Pictures with a set size in an EPUB left large gaps or ran over the edge of the page. They keep their shape and fit"
+  - "Pictures in an EPUB did not load when their names differed in case or the book did not list them. They load"
+  - "A drawing used as a page in an EPUB stopped the reader. It opens like any other page"
+  - "A chapter as tall as the screen grew without end in the Scroll layout. It keeps its height"
+  - "Older EPUBs showed wrong letters or a white page. They are read in the encoding they were written in"
+  - "Pages without a size in a picture book were cut off. They are measured first"
+  - "A comic with folders could open on its second page. It opens on its first"
+  - "A swipe that the phone interrupted left an EPUB between two pages. The nearest page moves into place"
+  - "Swiping quickly at the end of a chapter could mix up two chapters. Each swipe waits its turn, and one past the end finishes the book"
+  - "Turning the phone lost the place in a long comic page. The same part stays on screen"
