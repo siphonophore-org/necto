@@ -96,12 +96,12 @@ const settled = new WeakMap();
 // settle
 // Fills an element, and leaves it alone when nothing on it changed, so a button is never replaced under a finger.
 export function settle(host, children) {
-    const next = h('div', {}, children);
-    // A cover that has loaded carries its shape, so this compares what was drawn and not what is there.
-    const html = next.innerHTML;
+    // A cover that has loaded carries its shape, so this compares what was drawn and not what is there. Some children can be in the element already, and
+    // putting them anywhere else to compare them would take them out of it.
+    const html = [children].flat(Infinity).map(child => child?.outerHTML ?? child?.textContent ?? child).join('\n');
     if (html === settled.get(host)) return;
     settled.set(host, html);
-    host.replaceChildren(...next.childNodes);
+    host.replaceChildren(...h('div', {}, children).childNodes);
 }
 
 // placeName
