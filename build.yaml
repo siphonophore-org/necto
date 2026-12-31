@@ -19,5 +19,8 @@ artifacts:
 - "Certes.dll"
 - "BouncyCastle.Cryptography.dll"
 changelog:
+  changed:
+  - "An app icon with only a symbol and a color has round corners in a browser's tab. Save an app again to give it the new icon"
   fixed:
+  - "The favorite and watched buttons on an item's page in an app could disappear until the page was opened again. They stay"
   - "A downloaded book or film could open at an old place when the server was out of reach, and then save that place over the right one. A download keeps the latest place"
