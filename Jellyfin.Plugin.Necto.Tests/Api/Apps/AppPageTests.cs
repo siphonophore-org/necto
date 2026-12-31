@@ -38,7 +38,7 @@ public class AppPageTests
         Assert.DoesNotContain(strings.Values, v => v != "AirPlay" && Regex.IsMatch(v, "^[A-Z][a-z]+([A-Z][a-z]+)+$"));
         var script = string.Concat(PageScripts().Select(Read));
         var used = Regex.Matches(script, @"\bt\(([^;\n]*)").SelectMany(m => Regex.Matches(m.Value, @"'([A-Z][A-Za-z]+)'")).Select(m => m.Groups[1].Value)
-            .Where(k => !Enum.TryParse<BlockType>(k, out _) || strings.ContainsKey(k)).Except(["App", "Book", "Whole", "Fill", "Episode", "QuotaExceededError", "LongText", "PlayPause", "Text", "Sides", "Keep", "Cut", "Split", "Shift", "Gray", "None", "Space", "Home", "End", "Enter", "Esc"]).Distinct().ToList();
+            .Where(k => !Enum.TryParse<BlockType>(k, out _) || strings.ContainsKey(k)).Except(["App", "Book", "Whole", "Fill", "Episode", "QuotaExceededError", "LongText", "PlayPause", "Maker", "Text", "Sides", "Keep", "Cut", "Split", "Shift", "Gray", "None", "Space", "Home", "End", "Enter", "Esc"]).Distinct().ToList();
         Assert.True(used.Count > 20);
         Assert.DoesNotContain(used, k => !strings.ContainsKey(k));
         Assert.DoesNotContain(strings.Keys, k => !script.Contains("'" + k + "'", StringComparison.Ordinal));

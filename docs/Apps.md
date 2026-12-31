@@ -276,7 +276,7 @@ An app shows its own icon, name, and color over the user and password, and offer
 
 ### Full Lists
 
-The heading of a row, or a browse tile, opens everything in it. A viewer can sort the list, narrow it by watched, favorites, and genre, and jump to a letter when a long list is sorted by name. What the block already narrows stays so.
+The heading of a row, or a browse tile, opens everything in it. A viewer can sort the list, narrow it by watched, favorites, and genre, and jump to a letter when a long list is sorted by name. A list of books or audiobooks can also be sorted and narrowed by author, a list of albums by artist, and a list of songs by artist and album. What the block already narrows stays so.
 
 A description keeps the headings, lists, and links it was written with, in HTML or in markdown. Pictures and scripts in it are left out.
 

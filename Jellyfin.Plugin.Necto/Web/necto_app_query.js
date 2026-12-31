@@ -168,6 +168,46 @@ export function backdropOf(item) {
 // Lists who wrote a book.
 export const authorsOf = item => (item.People || []).filter(person => person.Type === 'Author');
 
+// makersOf
+// Lists the names an item can be found under: a book's authors, and the artists of an album or a song.
+export function makersOf(item) {
+    const names = item.Type === 'Book' ? authorsOf(item).map(person => person.Name) : [item.AlbumArtist, ...item.Artists || []];
+    return [...new Set(names.filter(Boolean))];
+}
+
+// namesIn
+// Lists every author and artist, or every album, among items, once each and in order.
+//
+// Inputs
+// items [Array<object>]: The items.
+// of [function]: Answers with the names of one item.
+export const namesIn = (items, of) => [...new Set(items.flatMap(of))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+// albumOf
+// The album a song is from, as a list that is empty for anything else.
+export const albumOf = item => (item.Type === 'Audio' && item.Album ? [item.Album] : []);
+
+// arrangeItems
+// Puts items in order by author or artist, or by album, and leaves out the ones under another name.
+//
+// Inputs
+// items [Array<object>]: The items, in the order they have among equals.
+// sort [string]: Maker, Album, or any other, which keeps the order they come in.
+// descending [boolean]: Whether the names run from Z to A.
+// maker [string]: The author or artist to keep, or nothing for all.
+// album [string]: The album to keep, in the same way.
+//
+// Output
+// [Array<object>]: The items to show. One without a name comes last either way.
+export function arrangeItems(items, { sort, descending, maker, album }) {
+    const found = items.filter(item => (!maker || makersOf(item).includes(maker)) && (!album || albumOf(item).includes(album)));
+    if (sort !== 'Maker' && sort !== 'Album') return found;
+    const compare = (a, b) => (!a || !b ? Number(!a) - Number(!b) : a.localeCompare(b, undefined, { numeric: true }) * (descending ? -1 : 1));
+    const first = item => (sort === 'Maker' ? makersOf(item) : albumOf(item))[0];
+    // The songs of an album stay together, in its own order.
+    return found.sort((a, b) => compare(first(a), first(b)) || (a.Album || '').localeCompare(b.Album || '') || (a.ParentIndexNumber ?? 0) - (b.ParentIndexNumber ?? 0) || (a.Type === 'Audio' ? (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0) : 0));
+}
+
 // captionOf
 // Writes the two lines under an item.
 //

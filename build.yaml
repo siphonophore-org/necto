@@ -24,6 +24,7 @@ changelog:
   - "Reading options cut a comic's borders, split wide pages, shift page pairs, turn pages without motion, and set brightness, gray, and warm colors"
   - "A small picture shows the page under your finger on the slider, and the next book in a series is offered at the end of one"
   - "The players have a mute button, and a list of keyboard shortcuts under the ? key, as does the reader"
+  - "Full lists of books, audiobooks, albums, and songs sort and filter by author or artist, and songs by album"
   changed:
   - "The audiobook and music player stacks the cover over the controls on every screen tall enough for it"
   - "Pages follow your finger, leave at its speed, and can be caught while they move. EPUB chapters load ahead, and the scroll layout runs through the whole book"

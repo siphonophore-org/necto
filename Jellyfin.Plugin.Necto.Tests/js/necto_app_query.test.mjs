@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const load = file => import('data:text/javascript;base64,' + readFileSync(new URL('../../Jellyfin.Plugin.Necto/Web/' + file, import.meta.url)).toString('base64'));
-const { authorsOf, backdropOf, blockOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, safeLink, shapeOf, startsWith, yearList } = await load('necto_app_query.js');
+const { albumOf, arrangeItems, authorsOf, backdropOf, blockOf, captionOf, fittedShape, imageOf, itemsQuery, makersOf, namesIn, progressOf, safeLink, shapeOf, startsWith, yearList } = await load('necto_app_query.js');
 const { SYMBOLS, addSymbols, findSymbols, hasSymbol, symbolOn, symbolPath, textOn } = await load('necto_app_icons.js');
 
 const block = settings => ({
@@ -141,4 +141,20 @@ test('a book asks for its author and shows it under the title', () => {
     const item = { Name: 'Fog', Type: 'Book', People: [{ Name: 'Ada', Type: 'Author' }, { Name: 'Bo', Type: 'Editor' }] };
     assert.deepEqual(authorsOf(item).map(person => person.Name), ['Ada']);
     assert.equal(shapeOf(block({ Type: 'Continue', Feed: 'Reading' })), 'poster');
+});
+
+test('a list is put in order and narrowed by author, artist, and album', () => {
+    const book = (Name, ...names) => ({ Type: 'Book', Name, People: [...names.map(name => ({ Type: 'Author', Name: name })), { Type: 'Editor', Name: 'Aaron' }] });
+    const song = (Name, AlbumArtist, Album, IndexNumber) => ({ Type: 'Audio', Name, AlbumArtist, Artists: [AlbumArtist, 'Guest'], Album, IndexNumber });
+    const names = items => items.map(item => item.Name).join(' ');
+    const books = [book('A', 'Zoe'), book('B'), book('C', 'Ben', 'Zoe'), { Type: 'AudioBook', Name: 'D', AlbumArtist: 'Cleo' }];
+    assert.deepEqual(namesIn(books, makersOf), ['Ben', 'Cleo', 'Zoe']);
+    assert.equal(names(arrangeItems(books, { sort: 'Maker' })), 'C D A B', 'one without an author comes last');
+    assert.equal(names(arrangeItems(books, { sort: 'Maker', descending: true })), 'A D C B');
+    assert.equal(names(arrangeItems(books, { sort: 'SortName', maker: 'Zoe' })), 'A C', 'any of its authors counts');
+    const songs = [song('one', 'Kai', 'Two', 2), song('two', 'Kai', 'One', 1), song('three', 'Kai', 'Two', 1), song('four', 'Ada', 'Zed', 1)];
+    assert.equal(names(arrangeItems(songs, { sort: 'Maker' })), 'four two three one', 'an album stays together');
+    assert.equal(names(arrangeItems(songs, { sort: 'Album' })), 'two three one four');
+    assert.equal(names(arrangeItems(songs, { album: 'Two', maker: 'Guest' })), 'one three');
+    assert.deepEqual(namesIn(songs, albumOf), ['One', 'Two', 'Zed']);
 });
