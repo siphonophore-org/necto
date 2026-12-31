@@ -44,6 +44,8 @@ const LOGO = [
 ];
 const LOGO_COLORS = ['#aa5cc3', '#00a4dc'];
 const LOGO_GROUND = '#101010';
+// How round a plain icon is, as on the opening screen of an app.
+const ICON_CORNER = 117;
 // How much of the square the Jellyfin icon takes: all of it, what an iPhone's rounded corners leave, and what Android never cuts.
 const LOGO_SIZES = { Icon: 1, AppleIcon: 0.8, MaskableIcon: 0.66 };
 const MOST_FOUND = 48;
@@ -292,7 +294,7 @@ function drawJellyfin(draw, app, size) {
 }
 
 // drawIcon
-// Draws an app's icon in its style, or an image that fills the square. A phone rounds the corners itself.
+// Draws an app's icon in its style, or an image that fills the square. A phone rounds the corners itself, and a browser's tab does not.
 //
 // Inputs
 // app [object]: The app, for its color, symbol, and icon style.
@@ -310,7 +312,9 @@ export async function drawIcon(app, image, kind = 'Icon') {
         return canvas.toDataURL('image/png');
     }
     draw.fillStyle = app.Color;
-    draw.fillRect(0, 0, ICON_SIZE, ICON_SIZE);
+    draw.beginPath();
+    draw.roundRect(0, 0, ICON_SIZE, ICON_SIZE, !image && kind === 'Icon' ? ICON_CORNER : 0);
+    draw.fill();
     if (image) {
         const picture = new Image();
         picture.src = image;
@@ -1147,8 +1151,8 @@ export default function (view) {
     async function save() {
         const icons = {};
         if (app.Symbol || picked) {
-            // Only the Jellyfin icon is drawn apart for each kind of phone. Any other fills the square on all of them.
-            const kinds = app.Symbol && app.IconStyle === 'Jellyfin' ? Object.keys(LOGO_SIZES) : ['Icon'];
+            // An icon with a symbol is drawn apart for each kind of phone. An image fills the square on all of them.
+            const kinds = app.Symbol ? Object.keys(LOGO_SIZES) : ['Icon'];
             for (const kind of kinds) icons[kind] = (await drawIcon(app, app.Symbol ? null : picked, kind)).split(',')[1];
         }
         const kept = await server.own('Necto/Apps/' + app.Id, { method: 'PUT', data: { App: sentApp(), ...icons } });

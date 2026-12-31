@@ -35,7 +35,7 @@ A phone that installed an app has to install it again after its address changes.
 An app's icon is one of three:
 
 * **Jellyfin** is Jellyfin's icon with a circle in the app's color, and the symbol inside it.
-* **Symbol** is the symbol alone on the app's color.
+* **Symbol** is the symbol alone on the app's color. It has round corners in a browser's tab, and a phone cuts it to its own shape.
 * An image of your own takes the whole icon.
 
 The symbol is white, or black on a color too light for white, such as yellow. It is any Material icon. An app saved without an icon shows Jellyfin's. Search for it by name, such as `rocket_launch`. Each screen's tab has a symbol of its own.
