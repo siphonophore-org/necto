@@ -320,7 +320,7 @@ The place is kept in Jellyfin, so the book goes on in another client.
 
 ### Downloads
 
-A viewer can download a film, an episode, a season, an album, a playlist, or a book while their account may download. A book to read is always the original file. Anything else is the original when the device can play it, and otherwise a copy that Jellyfin converts. It opens without the server, and so does the app. The place in it reaches the server every few seconds while the server is in reach, and a place kept offline is sent once it is back.
+A viewer can download a film, an episode, a season, an album, a playlist, or a book while their account may download. A book to read is always the original file. Anything else is the original when the device can play it, and otherwise a copy that Jellyfin converts. It opens without the server, and so does the app. The place in it reaches the server every few seconds while the server is in reach, and a place kept offline is sent once it is back. A downloaded film or book opens at the latest place without the server too, including one from another device that the app has seen since.
 
 * Downloads need the server on HTTPS to open offline.
 * Keep the app open until a download finishes. A stopped one can be resumed.

@@ -6,6 +6,8 @@ import { KEPT_RATES, TICKS, keptProfile, playsSound, trackNames } from './media.
 
 const CHUNK = 8 * 1024 * 1024;
 const PATIENCE = 120000;
+// Each id is part of the address, which a server takes only so long.
+const ASKED_AT_ONCE = 50;
 const can = type => !!document.createElement('video').canPlayType(type);
 
 // saved
@@ -444,8 +446,24 @@ export function keepMark(id, mark) {
     localStorage.setItem(marksKey(), JSON.stringify({ ...readJson(marksKey()), [id]: mark }));
 }
 
+// placed
+// Puts a viewer's marks on an item, with how far they are.
+const placed = (item, data) => ({ ...item, UserData: { ...item.UserData, ...data, PlayedPercentage: item.RunTimeTicks ? (data.PlaybackPositionTicks || 0) / item.RunTimeTicks * 100 : 0 } });
+
+// keepPlaced
+// Puts what the server knows on a download, so it opens at the same place while the server is out of reach.
+async function keepPlaced(id, data) {
+    const record = saved.get(id);
+    if (!record || !data) return;
+    const { PlaybackPositionTicks: ticks, Played: played, LastPlayedDate: when } = record.item.UserData || {};
+    if (ticks === data.PlaybackPositionTicks && played === data.Played && when === data.LastPlayedDate) return;
+    record.item = placed(record.item, data);
+    // A browser that cannot write it now learns it again the next time the server answers.
+    await keep(record).catch(() => undefined);
+}
+
 // dropMark
-// Forgets a mark once the server has it.
+// Forgets a mark once the server has it. A download keeps it.
 //
 // Inputs
 // id [string]: The item.
@@ -453,6 +471,7 @@ export function keepMark(id, mark) {
 export function dropMark(id, at) {
     const marks = readJson(marksKey());
     if (!marks?.[id] || (at && marks[id].LastPlayedDate !== at)) return;
+    keepPlaced(id, marks[id]);
     delete marks[id];
     localStorage.setItem(marksKey(), JSON.stringify(marks));
 }
@@ -465,8 +484,7 @@ export const hasMarks = () => Object.keys(readJson(marksKey()) || {}).length > 0
 // Puts a kept mark on an item, so a film continues from it.
 export function withMark(item) {
     const mark = (readJson(marksKey()) || {})[item.Id];
-    if (!mark) return item;
-    return { ...item, UserData: { ...item.UserData, ...mark, PlayedPercentage: item.RunTimeTicks ? mark.PlaybackPositionTicks / item.RunTimeTicks * 100 : 0 } };
+    return mark ? placed(item, mark) : item;
 }
 
 // syncMarks
@@ -482,6 +500,20 @@ export async function syncMarks() {
             // The film left the server, so there is nothing to tell it.
             if (error.status === 404) dropMark(id);
         }
+    }
+    await learnPlaces();
+}
+
+// learnPlaces
+// Reads where the viewer is in every download, which they may have opened somewhere else since. A place still waiting to be sent goes before it.
+async function learnPlaces() {
+    const records = [...saved.values()].filter(record => ['film', 'read'].includes(record.kind));
+    for (let i = 0; i < records.length; i += ASKED_AT_ONCE) {
+        const asked = new Map(records.slice(i, i + ASKED_AT_ONCE).map(record => [record.id, record.item]));
+        const answer = await server.items({ ids: [...asked.keys()], enableImages: false }).catch(() => null);
+        if (!answer) return;
+        // A place saved while the server was answering is newer than the answer.
+        for (const item of answer.Items) if (saved.get(item.Id)?.item === asked.get(item.Id)) await keepPlaced(item.Id, item.UserData);
     }
 }
 
