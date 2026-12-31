@@ -278,6 +278,8 @@ An app shows its own icon, name, and color over the user and password, and offer
 
 The heading of a row, or a browse tile, opens everything in it. A viewer can sort the list, narrow it by watched, favorites, and genre, and jump to a letter when a long list is sorted by name. What the block already narrows stays so.
 
+A description keeps the headings, lists, and links it was written with, in HTML or in markdown. Pictures and scripts in it are left out.
+
 A name in the cast opens a page with their picture, their life, and what they appear in on this server.
 
 ### Playing

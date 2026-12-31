@@ -8,7 +8,8 @@ import { isPlaying, placeOf, playWork, position } from './player.js?v={{VERSION}
 import { readBookNow } from './reader.js?v={{VERSION}}';
 import { playFilm } from './watch.js?v={{VERSION}}';
 import { art, frame } from './poster.js?v={{VERSION}}';
-import { captionOf, imageOf } from './query.js?v={{VERSION}}';
+import { proseOf } from './prose.js?v={{VERSION}}';
+import { captionOf, imageOf, safeLink } from './query.js?v={{VERSION}}';
 
 let offline = false;
 
@@ -20,6 +21,25 @@ export function card(item, shape, titles) {
         art(item, shape),
         titles && h('b', {}, title),
         titles && line && h('span', { className: 'quiet' }, line));
+}
+
+// letterOf
+// Reads a named entity, such as &eacute;, in a page that never shows and runs nothing.
+export const letterOf = entity => new DOMParser().parseFromString(entity, 'text/html').body?.textContent ?? entity;
+
+// descriptionOf
+// Draws a description with the headings, lists, and links it was written with. Only a web address becomes a link.
+export function descriptionOf(source) {
+    const draw = runs => runs.map(run => {
+        if (run.br) return h('br', {});
+        let part = run.text;
+        for (const [look, tag] of [['code', 'code'], ['em', 'em'], ['strong', 'strong']]) if (run[look]) part = h(tag, {}, part);
+        return safeLink(run.href || '') ? h('a', { href: run.href, target: '_blank', rel: 'noopener noreferrer' }, part) : part;
+    });
+    return h('div', { className: 'overview' }, proseOf(source, letterOf).map(({ type, runs, items }) => {
+        if (items) return h(type, {}, items.map(item => h('li', {}, draw(item))));
+        return h({ h: 'h3', quote: 'blockquote' }[type] || type, {}, draw(runs || []));
+    }));
 }
 
 // blank

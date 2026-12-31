@@ -8,7 +8,8 @@ import { placeOf } from './player.js?v={{VERSION}}';
 import { learnPosters } from './fade.js?v={{VERSION}}';
 import { art, frame, logoOf } from './poster.js?v={{VERSION}}';
 import { appButton, askDelete, asking, filled } from './buttons.js?v={{VERSION}}';
-import { blank, card, failed, prepareToPlay, setOffline, waiting } from './items.js?v={{VERSION}}';
+import { blank, card, failed, letterOf, prepareToPlay, setOffline, waiting } from './items.js?v={{VERSION}}';
+import { plainOf } from './prose.js?v={{VERSION}}';
 import { IMAGES, PAGE_SIZE, backdropOf, blockOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, safeLink, shapeOf, startsWith } from './query.js?v={{VERSION}}';
 import { drawRequests } from './requests.js?v={{VERSION}}';
 import { drawActions, drawChartBlock, drawFormBlock, drawLights, drawRows, drawValues } from './services.js?v={{VERSION}}';
@@ -277,7 +278,7 @@ function slide(item) {
         h('div', { className: 'words' },
             h('h2', {}, h('a', { href: page }, logoOf(item, title) || title)),
             facts && h('p', { className: 'small' }, facts),
-            item.Overview && h('p', { className: 'blurb small' }, item.Overview),
+            item.Overview && h('p', { className: 'blurb small' }, plainOf(item.Overview, letterOf)),
             h('div', { className: 'actions' },
                 play.element,
                 appButton('Details', 'info', t('Details'), page))));

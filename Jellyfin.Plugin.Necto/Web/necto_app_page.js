@@ -14,7 +14,7 @@ import { applyStyle } from './style.js?v={{VERSION}}';
 import { forgetFades, learnPosters } from './fade.js?v={{VERSION}}';
 import { art, frame, logoOf } from './poster.js?v={{VERSION}}';
 import { appButton, askDelete, filled, stackWhenTight } from './buttons.js?v={{VERSION}}';
-import { blank, card, failed, loading, notice, personCard, placeIn, placeName, portrait, readBook, readItem, isOffline, setOffline, settle, targetOf, waiting } from './items.js?v={{VERSION}}';
+import { blank, card, descriptionOf, failed, loading, notice, personCard, placeIn, placeName, portrait, readBook, readItem, isOffline, setOffline, settle, targetOf, waiting } from './items.js?v={{VERSION}}';
 import { bookmarkList, bookmarksOf, hasBookmarks, syncBookmarks } from './bookmarks.js?v={{VERSION}}';
 import { speak } from './template.js?v={{VERSION}}';
 import { drawBlock, readBooks, readMixed } from './blocks.js?v={{VERSION}}';
@@ -291,7 +291,7 @@ function personView(id) {
             learnPosters(films.Items);
             body.replaceChildren(...present([
                 h('div', { className: 'about someone' }, portrait({ Id: person.Id, Name: person.Name, PrimaryImageTag: person.ImageTags?.Primary }), h('div', { className: 'facts' }, h('h1', {}, person.Name), dates.map(line => h('p', { className: 'quiet small' }, line))),
-                    person.Overview && h('p', { className: 'overview' }, person.Overview)),
+                    person.Overview && descriptionOf(person.Overview)),
                 films.Items.length > 0 && h('section', { className: 'block' }, h('div', { className: 'head' }, h('h2', {}, t('AppearsIn'))), h('div', { className: 'grid poster' }, films.Items.map(film => card(film, 'poster', true))))]));
             if (!drawn) appear(body);
             drawn = true;
@@ -401,7 +401,7 @@ function itemParts(item, actions) {
 // Output
 // [Array<HTMLElement>]: What the page starts with.
 function about(item, shape, title, lines, actions, overview) {
-    const text = overview && h('p', { className: 'overview' }, overview);
+    const text = overview && descriptionOf(overview);
     if (document.documentElement.dataset.itemPage?.startsWith('Cinematic')) return [cinema(item, shape, title, lines, actions, text)];
     const backdrop = backdropOf(item) && frame(h('div', { className: 'backdrop' }), item, ROOT + backdropOf(item), { loading: 'eager', colors: false });
     return [backdrop, h('div', { className: 'about' }, art(item, shape), h('div', { className: 'facts' }, h('h1', {}, title), lines), actions, text)];
