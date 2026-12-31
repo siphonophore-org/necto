@@ -450,6 +450,8 @@ export function pagesView(book, options) {
         let waiting = 0;
         let moving = 0;
         let jump = 0;
+        // How far into its page the middle of the screen is, for a page longer than the screen.
+        let inside = 0;
         hosts.forEach(({ host, index }) => {
             host.dataset.page = index;
             shapeHost(index);
@@ -485,6 +487,7 @@ export function pagesView(book, options) {
             }
             const last = scroller.scrollTop + scroller.clientHeight >= hosts.at(-1).host.offsetTop + hosts.at(-1).host.offsetHeight - 4;
             page = last ? book.count - 1 : low;
+            inside = clamp((line - hosts[page].host.offsetTop) / Math.max(hosts[page].host.offsetHeight, 1), 0, 1);
             chosen.onPlace(page, last);
         }
 
@@ -573,7 +576,12 @@ export function pagesView(book, options) {
                 if (near.has(index)) hosts[index].draw(hosts[index].host.clientWidth);
             },
             wake: () => { near.forEach(index => { hosts[index].again(); hosts[index].refresh(); }); redraw(); },
-            resize: () => { goTo(page, false); redraw(); },
+            // The same part of the page stays in the middle of a screen that changed its size.
+            resize: () => {
+                const { host } = hosts[page];
+                scroller.scrollTop = host.offsetTop + inside * host.offsetHeight - scroller.clientHeight / 2;
+                redraw();
+            },
             step: direction => scroller.scrollBy({ top: direction * scroller.clientHeight * 0.85, behavior: isStill() ? 'instant' : 'smooth' }),
             zoom: by => enlarge(by ? scale * by : 1),
             stop: () => {

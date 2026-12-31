@@ -1,17 +1,17 @@
 // engine.ts
 // Opens a book in the format its bytes are in, whatever its name says. The pages load it bundled as necto_app_engine.js, the first time a book is read.
 
-import { openArchive } from './archive';
+import { decode, openArchive, plain } from './archive';
 import type { Archive } from './archive';
 import { openComic } from './comic';
-import { isEpub, openEpub, quiet, scalable } from './epub';
+import { isEpub, mendLinks, mendPackage, onePicture, openEpub, quiet, scalable, scalableIn, whole } from './epub';
 import type { openPdf } from './pdf';
 import { fromBlob, fromServer } from './source';
 import type { Source } from './source';
 import { ReaderError } from './types';
 import type { Book } from './types';
 
-export { fromBlob, fromServer, quiet, ReaderError, scalable };
+export { decode, fromBlob, fromServer, mendLinks, mendPackage, onePicture, plain, quiet, ReaderError, scalable, scalableIn, whole };
 
 export interface Loading {
     /** Loads the bundle that opens a PDF. */
@@ -22,9 +22,11 @@ export interface Loading {
     pdfData: () => Promise<Blob>;
     /** Asks the reader for a password, which is null when they give up. */
     password: (wrong: boolean) => Promise<string | null>;
+    /** What a chapter says that cannot be read. */
+    unread?: string;
 }
 
-// Some programs write a few bytes before a PDF starts.
+// Some programs write a few bytes before a book starts.
 const HEAD = 1024;
 
 // formatOf
@@ -32,7 +34,8 @@ const HEAD = 1024;
 export function formatOf(bytes: Uint8Array): 'pdf' | 'zip' | null {
     const text = String.fromCharCode(...bytes.subarray(0, HEAD));
     if (text.startsWith('PK\x03\x04') || text.startsWith('PK\x05\x06') || text.startsWith('PK00PK')) return 'zip';
-    return text.includes('%PDF-') ? 'pdf' : null;
+    if (text.includes('%PDF-')) return 'pdf';
+    return text.includes('PK\x03\x04') ? 'zip' : null;
 }
 
 let kept: Promise<Archive> | null = null;
@@ -69,7 +72,7 @@ export async function openBook(source: Source, loading: Loading): Promise<Book> 
     }
     if (format !== 'zip') throw new ReaderError('format');
     const archive = await openArchive(source);
-    if (isEpub(archive)) return openEpub(archive);
+    if (isEpub(archive)) return openEpub(archive, loading.unread);
     const comic = await openComic(archive);
     if (!comic) throw new ReaderError(archive.names.length ? 'format' : 'damaged');
     return comic;

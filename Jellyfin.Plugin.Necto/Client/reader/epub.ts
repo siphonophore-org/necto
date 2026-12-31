@@ -4,6 +4,8 @@
 import { EPUB } from 'foliate-js/epub.js';
 import type { Section, TocItem } from 'foliate-js/epub.js';
 import type { Archive } from './archive';
+import { plain } from './archive';
+import { typeOf } from './images';
 import { ReaderError, WHOLE_TICKS } from './types';
 import type { Book, Entry, Leaf, PagesBook, TextBook } from './types';
 
@@ -13,6 +15,8 @@ const ENCRYPTION = 'META-INF/encryption.xml';
 const OPEN_WAYS = ['http://www.idpf.org/2008/embedding', 'http://ns.adobe.com/pdf/enc#RC'];
 // The names XML knows by itself.
 const XML_NAMES = ['amp', 'lt', 'gt', 'quot', 'apos'];
+const XHTML = 'application/xhtml+xml';
+const PAGE_FILE = /\.x?html?$/i;
 const FIXED_WIDTH = 1000;
 const FIXED_HEIGHT = 1400;
 
@@ -48,6 +52,77 @@ async function readContainer(archive: Archive): Promise<string | null> {
     const named = paths.find(path => /\.opf$/i.test(path) && archive.find(path)) || paths.find(path => archive.find(path));
     const path = (named && archive.find(named)) || archive.names.find(name => /\.opf$/i.test(name));
     return path ? containerOf(path) : text;
+}
+
+// mendPackage
+// Puts every page a package lists in its reading order, when it names none.
+export function mendPackage(text: string): string {
+    if (/<(?:\w+:)?itemref\b/i.test(text)) return text;
+    const pages = [...text.matchAll(/<((?:\w+:)?)item\b[^>]*>/gi)].flatMap(([item, prefix]) => {
+        const read = (name: string) => new RegExp('\\s' + name + '\\s*=\\s*["\']([^"\']+)["\']', 'i').exec(item)?.[1] || '';
+        return read('id') && PAGE_FILE.test(read('href')) && !/\bnav\b/.test(read('properties')) ? ['<' + prefix + 'itemref idref="' + read('id') + '"/>'] : [];
+    });
+    if (!pages.length) return text;
+    const bare = text.replace(/<(?:\w+:)?spine\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:\w+:)?spine\s*>)/gi, '');
+    return bare.replace(/<\/((?:\w+:)?)manifest\s*>/i, (end, prefix: string) => end + '<' + prefix + 'spine>' + pages.join('') + '</' + prefix + 'spine>');
+}
+
+// mendLinks
+// Points the addresses in a page or a stylesheet at the files they mean, when they are written in another case than the file is.
+//
+// Inputs
+// text [string]: The page or the stylesheet.
+// base [string]: Its own name in the archive.
+// known [Map]: Every file the book has, from its plain name to the one it goes by.
+//
+// Output
+// [string]: The text, where only the addresses that led nowhere have changed.
+export function mendLinks(text: string, base: string, known: Map<string, string>): string {
+    const names = new Set(known.values());
+    const mend = (written: string) => {
+        const address = written.replaceAll('&amp;', '&').trim();
+        if (!address || /^(#|\/\/|[\w+.-]+:)/.test(address)) return written;
+        const [path = '', hash] = address.split('#');
+        try {
+            const named = decodeURI(new URL(path, 'https://book.invalid/' + encodeURI(base)).pathname.slice(1));
+            const found = !names.has(named) && known.get(plain(named));
+            return found ? '/' + encodeURI(found).replaceAll('&', '&amp;') + (hash === undefined ? '' : '#' + hash) : written;
+        } catch {
+            return written;
+        }
+    };
+    return text
+        .replace(/(\s(?:src|href|xlink:href|poster|data)\s*=\s*)(["'])(.*?)\2/gi, (_, name: string, quote: string, address: string) => name + quote + mend(address) + quote)
+        .replace(/(url\(\s*["']?)([^'")]+?)(["']?\s*\))/gi, (_, open: string, address: string, end: string) => open + mend(address) + end);
+}
+
+// onePicture
+// Leaves a picture that comes in several sizes the one every reader takes. Safari loses the others inside a book.
+export function onePicture(page: string): string {
+    return page
+        .replace(/<source\b[^>]*\ssrcset\b[^>]*?(?:\/>|>(?:\s*<\/source\s*>)?)/gi, '')
+        .replace(/<img\b[^>]*>/gi, picture => (/\ssrc\s*=/i.test(picture) ? picture.replace(/\s(?:srcset|sizes)\s*=\s*(?:"[^"]*"|'[^']*')/gi, '') : picture));
+}
+
+// mendManifest
+// Gives every file its right kind, and lists the pictures, fonts, and stylesheets a package forgot.
+function mendManifest(book: EPUB, archive: Archive): Map<string, string> {
+    const { manifest } = book.resources;
+    const kindOf = (name: string) => typeOf(name) || (/\.css$/i.test(name) ? 'text/css' : /\.(ttf|otf|woff2?)$/i.test(name) ? 'font/' + name.split('.').at(-1)?.toLowerCase() : null);
+    for (const item of manifest) {
+        if (PAGE_FILE.test(item.href) && !/html/.test(item.mediaType || '')) item.mediaType = XHTML;
+        else if (!/html/.test(item.mediaType || '')) item.mediaType = kindOf(item.href) || item.mediaType;
+    }
+    const known = new Map(manifest.map(item => [plain(item.href), item.href]));
+    for (const name of archive.names) {
+        const mediaType = kindOf(name);
+        if (!mediaType || known.has(plain(name))) continue;
+        // These two signs would end the address.
+        const href = name.replace(/[#?]/g, encodeURIComponent);
+        manifest.push({ id: 'unlisted-' + manifest.length, href, mediaType });
+        known.set(plain(name), href);
+    }
+    return known;
 }
 
 // isProtected
@@ -87,13 +162,18 @@ function indexOf(book: EPUB, href: string): number | null {
 
 // openEpub
 // Opens an EPUB.
-export async function openEpub(archive: Archive): Promise<Book> {
+export async function openEpub(archive: Archive, unread = ''): Promise<Book> {
     if (await isProtected(archive)) throw new ReaderError('protected');
+    let known: Map<string, string> | null = null;
     const book = new EPUB({
         loadText: async name => {
             if (name === CONTAINER) return readContainer(archive);
             const text = await archive.text(name);
-            return text && /\.(opf|ncx|x?html?|xml)$/i.test(name) ? spellOut(text) : text;
+            if (!text) return text;
+            if (/\.opf$/i.test(name)) return mendPackage(spellOut(text));
+            if (!/\.(ncx|x?html?|xml|css|svg)$/i.test(name)) return text;
+            const spelled = /\.(css|svg)$/i.test(name) ? text : onePicture(spellOut(text));
+            return book.resources ? mendLinks(spelled, name, known ??= mendManifest(book, archive)) : spelled;
         },
         loadBlob: (name, type) => archive.blob(name, type),
         getSize: name => archive.size(name),
@@ -102,8 +182,14 @@ export async function openEpub(archive: Archive): Promise<Book> {
     });
     try {
         await book.init();
-        // A file the package names and the archive lost would stop the book, so its page is passed over.
-        book.sections = book.sections.filter(section => archive.find(section.id));
+        known ??= mendManifest(book, archive);
+        // The text is UTF-8 by now, whatever a page says of itself.
+        book.transformTarget?.addEventListener('data', event => {
+            const { detail } = event as CustomEvent<{ type: string }>;
+            if (/html|svg/.test(detail.type)) detail.type += ';charset=utf-8';
+        });
+        // A file the package names and the archive lost, or one with nothing in it, would stop the book, so its page is passed over.
+        book.sections = book.sections.filter(section => archive.size(section.id) > 0);
         if (!book.sections.length) throw new Error('The book has no text.');
     } catch (error) {
         if (typeof (error as { status?: unknown }).status === 'number' || (error as Error).name === 'AxiosError') throw error;
@@ -113,14 +199,33 @@ export async function openEpub(archive: Archive): Promise<Book> {
         book.destroy();
         archive.close();
     };
-    return book.rendition?.layout === 'pre-paginated' ? fixedBook(book, close) : textBook(book, close);
+    return book.rendition?.layout === 'pre-paginated' ? fixedBook(book, close) : textBook(book, close, unread);
 }
 
 // scalable
-// Writes the letter sizes of a stylesheet as shares of the page's own, which the reader changes.
+// Writes the letter sizes of a stylesheet as shares of the page's own, which the reader changes, and shares of the screen in pixels.
+// A chapter stands in a frame as long as its text, so one with a part as tall as its frame would grow without end.
 export function scalable(css: string): string {
-    return css.replace(/(font-size\s*:\s*)([\d.]+)(px|pt)/gi, (_, name: string, size: string, unit: string) => name + Number(size) / (unit.toLowerCase() === 'px' ? 16 : 12) + 'rem');
+    return css.replace(/(font-size\s*:\s*)([\d.]+)(px|pt)/gi, (_, name: string, size: string, unit: string) => name + Number(size) / (unit.toLowerCase() === 'px' ? 16 : 12) + 'rem')
+        .replace(/(\d*\.?\d+)[sld]?v([wh])\b/gi, (_, share: string, side: string) => Number(share) / 100 * (side.toLowerCase() === 'w' ? innerWidth : innerHeight) + 'px');
 }
+
+// scalableIn
+// Does the same for the styles a page carries in itself.
+export function scalableIn(page: string): string {
+    return page.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>|\sstyle\s*=\s*(?:"[^"]*"|'[^']*')/gi, scalable);
+}
+
+// whole
+// Gives a page the head and the body a book left out, which the reader's own style needs.
+export function whole(page: string): string {
+    const bodied = /<(?:\w+:)?body\b/i.test(page) ? page : page.replace(/(<html\b[^>]*>)([\s\S]*)(<\/html\s*>)/i, '$1<body>$2</body>$3');
+    return /<(?:\w+:)?head\b/i.test(bodied) ? bodied : bodied.replace(/<html\b[^>]*[^/]>|<html>/i, '$&<head><title></title></head>');
+}
+
+// pageAround
+// Writes a page that holds one thing, such as a drawing that is a page of its own.
+const pageAround = (inside: string) => '<html xmlns="http://www.w3.org/1999/xhtml"><head><title></title><style>body { margin: 0; text-align: center; }</style></head><body>' + inside + '</body></html>';
 
 // quiet
 // Takes the scripts out of a page.
@@ -130,7 +235,38 @@ export function quiet(page: string): string {
 
 // textBook
 // A book of flowing text.
-function textBook(book: EPUB, close: () => void): TextBook {
+function textBook(book: EPUB, close: () => void, unread: string): TextBook {
+    const own = new Map(book.sections.map(section => [section.id, '']));
+    const made: string[] = [];
+    // A page written as an address, which the book lets go of when it closes.
+    const addressOf = (data: Blob) => {
+        const address = URL.createObjectURL(data);
+        made.push(address);
+        return address;
+    };
+    // dress
+    // Changes a file on its way to the screen. A book's own scripts never run, and letters sized in pixels or points follow the reader's text size.
+    const dress = (detail: { type: string; name: string; data: unknown }) => {
+        const then = <T>(change: (data: T) => unknown) => { detail.data = Promise.resolve(detail.data as T).then(change); };
+        const { type } = detail;
+        if (type === 'text/css') then(scalable);
+        else if (/svg/.test(type)) then(quiet);
+        else if (/html/.test(type)) then((page: string) => whole(scalableIn(quiet(page))));
+        // Only a page with a body has a layout, so a picture that is a page gets one.
+        const alone = own.has(detail.name) && /^image\//.test(type);
+        if (alone && /svg/.test(type)) then((drawing: string) => pageAround(drawing.replace(/^[\s\S]*?(?=<(?:\w+:)?svg\b)/i, '')));
+        else if (alone) then((picture: Blob) => pageAround('<img alt="" src="' + addressOf(picture) + '"/>'));
+        if (alone) detail.type = XHTML + ';charset=utf-8';
+    };
+    for (const section of book.sections) {
+        const load = section.load;
+        // The reader would stand still at a chapter that does not load, so a page says so instead.
+        section.load = async () => {
+            view?.dispatchEvent(new CustomEvent('opening'));
+            const address = await load().catch(() => null);
+            return address || addressOf(new Blob([pageAround('<p>' + unread.replace(/[<&]/g, sign => (sign === '<' ? '&lt;' : '&amp;')) + '</p>')], { type: XHTML }));
+        };
+    }
     let view: (HTMLElement & { open: (book: EPUB) => Promise<void>; close: () => void }) | null = null;
     return {
         kind: 'text', format: 'epub', rightToLeft: book.dir === 'rtl',
@@ -139,12 +275,7 @@ function textBook(book: EPUB, close: () => void): TextBook {
         open: async () => {
             await import('foliate-js/view.js');
             view = document.createElement('foliate-view') as NonNullable<typeof view>;
-            // Letters sized in pixels or points follow the reader's text size too, and a book's own scripts never run.
-            (book as EPUB & { transformTarget?: EventTarget }).transformTarget?.addEventListener('data', event => {
-                const { detail } = event as CustomEvent<{ type: string; data: string | Promise<string> }>;
-                if (detail.type === 'text/css') detail.data = Promise.resolve(detail.data).then(scalable);
-                else if (/html|svg/.test(detail.type)) detail.data = Promise.resolve(detail.data).then(quiet);
-            });
+            book.transformTarget?.addEventListener('data', event => dress((event as CustomEvent).detail));
             await view.open(book);
             return view;
         },
@@ -154,6 +285,7 @@ function textBook(book: EPUB, close: () => void): TextBook {
             } catch {
                 // A chapter that is still being laid out has nothing to let go of.
             }
+            made.forEach(address => URL.revokeObjectURL(address));
             close();
         }
     };
@@ -185,8 +317,8 @@ function fixedBook(book: EPUB, close: () => void): PagesBook {
 }
 
 // sizeOf
-// Reads the size a page was drawn to, from its own notes, its drawing, its picture, or the book.
-async function sizeOf(book: EPUB, doc: Document): Promise<[number, number]> {
+// Reads the size a page was drawn to, from its own notes, its drawing, or the book. One that names none has it measured.
+async function sizeOf(book: EPUB, doc: Document, address: string): Promise<[number, number]> {
     const pair = (width: unknown, height: unknown): [number, number] | null => {
         const [w, h] = [parseFloat(String(width)), parseFloat(String(height))];
         return w > 0 && h > 0 ? [w, h] : null;
@@ -199,20 +331,46 @@ async function sizeOf(book: EPUB, doc: Document): Promise<[number, number]> {
     if (own) return own;
     const shared = book.rendition?.viewport;
     const inner = doc.querySelector('svg[viewBox]')?.getAttribute('viewBox')?.trim().split(/[\s,]+/);
-    return pair(shared?.['width'], shared?.['height']) || (inner && pair(inner[2], inner[3])) || [FIXED_WIDTH, FIXED_HEIGHT];
+    return pair(shared?.['width'], shared?.['height']) || (inner && pair(inner[2], inner[3])) || measure(address);
+}
+
+// measure
+// Lays a page out of sight to see how large it is: as its only picture, or as long as its text runs.
+async function measure(address: string): Promise<[number, number]> {
+    const frame = pageFrame(FIXED_WIDTH, FIXED_HEIGHT);
+    frame.style.visibility = 'hidden';
+    const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+    frame.src = address;
+    document.body.append(frame);
+    await loaded;
+    const page = frame.contentDocument;
+    const pictures = page?.images;
+    const only = pictures?.length === 1 && !page?.body.textContent?.trim() ? pictures[0] : null;
+    // A little room under the picture, where a line of text would stand, is not part of it.
+    const size: [number, number] = only?.naturalWidth
+        ? [only.offsetLeft + only.offsetWidth, only.offsetTop + only.offsetHeight]
+        : [Math.max(page?.documentElement.scrollWidth || 0, FIXED_WIDTH), Math.max(page?.documentElement.scrollHeight || 0, FIXED_HEIGHT)];
+    frame.remove();
+    return size;
+}
+
+// pageFrame
+// Makes the frame a page is shown in. A book's own scripts never run.
+function pageFrame(width: number, height: number): HTMLIFrameElement {
+    const frame = document.createElement('iframe');
+    frame.setAttribute('sandbox', 'allow-same-origin');
+    frame.setAttribute('scrolling', 'no');
+    frame.tabIndex = -1;
+    Object.assign(frame.style, { width: width + 'px', height: height + 'px', border: '0', transformOrigin: '0 0', pointerEvents: 'none', position: 'absolute', inset: '0 auto auto 0', background: '#fff' });
+    return frame;
 }
 
 // fixedLeaf
 // One page of a book with a fixed layout, drawn at its own size and scaled to fit.
 async function fixedLeaf(book: EPUB, section: Section, pageOf: (href: string) => number | null): Promise<Leaf> {
     const [address, source] = await Promise.all([section.load(), section.createDocument()]);
-    const [width, height] = await sizeOf(book, source);
-    const frame = document.createElement('iframe');
-    // A book's own scripts never run.
-    frame.setAttribute('sandbox', 'allow-same-origin');
-    frame.setAttribute('scrolling', 'no');
-    frame.tabIndex = -1;
-    Object.assign(frame.style, { width: width + 'px', height: height + 'px', border: '0', transformOrigin: '0 0', pointerEvents: 'none', position: 'absolute', inset: '0 auto auto 0', background: '#fff' });
+    const [width, height] = await sizeOf(book, source, address);
+    const frame = pageFrame(width, height);
     return {
         width,
         height,

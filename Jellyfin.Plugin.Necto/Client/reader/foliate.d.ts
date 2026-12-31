@@ -13,6 +13,13 @@ declare module 'foliate-js/epub.js' {
         resolveHref: (href: string) => string;
     }
 
+    export interface Item {
+        id: string;
+        href: string;
+        mediaType: string;
+        properties?: string[];
+    }
+
     export interface TocItem {
         label?: string;
         href?: string;
@@ -31,6 +38,8 @@ declare module 'foliate-js/epub.js' {
         resolveHref(href: string): { index: number; anchor: (doc: Document) => unknown } | null;
         isExternal(href: string): boolean;
         sections: Section[];
+        resources: { manifest: Item[] };
+        transformTarget?: EventTarget;
         toc?: TocItem[] | null;
         dir?: string;
         metadata?: { title?: string | Record<string, string>; language?: string | string[] };

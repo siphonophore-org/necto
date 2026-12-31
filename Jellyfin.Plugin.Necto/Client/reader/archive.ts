@@ -40,19 +40,26 @@ class SourceReader extends Reader<Source> {
 }
 
 // decode
-// Reads bytes as text in the encoding they name, or as UTF-8.
+// Reads bytes as text in UTF-8, or else in the encoding they name.
 export function decode(bytes: Uint8Array): string {
-    const start = String.fromCharCode(...bytes.subarray(0, 200));
+    const start = String.fromCharCode(...bytes.subarray(0, 1024));
     const marked = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : null;
-    const named = /^(?:\xef\xbb\xbf)?\s*<\?xml[^>]*?encoding\s*=\s*["']([\w-]+)["']/i.exec(start)?.[1];
-    try {
-        return new TextDecoder(marked || named || 'utf-8').decode(bytes);
-    } catch {
-        return new TextDecoder().decode(bytes);
+    const named = /^(?:\xef\xbb\xbf)?\s*<\?xml[^>]*?encoding\s*=\s*["']([\w-]+)["']/i.exec(start)?.[1]
+        || /<meta\b[^>]*?charset\s*=\s*["']?([\w-]+)/i.exec(start)?.[1];
+    // What a file names is not always what it is written in, so UTF-8 that reads without a mistake wins.
+    for (const way of [marked || 'utf-8', named, 'windows-1252']) {
+        try {
+            if (way) return new TextDecoder(way, { fatal: true }).decode(bytes);
+        } catch {
+            // The next way is tried.
+        }
     }
+    return new TextDecoder().decode(bytes);
 }
 
-const plain = (name: string) => {
+// plain
+// Writes a file's name in the one way that names of the same file share.
+export const plain = (name: string) => {
     let text = name;
     try {
         text = decodeURIComponent(name);

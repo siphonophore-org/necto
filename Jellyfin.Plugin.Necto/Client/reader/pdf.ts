@@ -82,14 +82,14 @@ export async function openPdf({ source, worker, data, password }: PdfOptions): P
         if (failure) throw failure;
         return { problem: 'damaged', cause: error };
     }
-    const facing = await pdf.getPageLayout().catch(() => '');
+    const [facing, wishes] = await Promise.all([pdf.getPageLayout().catch(() => ''), pdf.getViewerPreferences().catch(() => null)]);
     return {
-        kind: 'pages', format: 'pdf', count: pdf.numPages, rightToLeft: false,
+        kind: 'pages', format: 'pdf', count: pdf.numPages, rightToLeft: wishes?.get('Direction') === 'R2L',
         pairsFrom: /Left$/.test(facing) ? 0 : 1,
         alone: () => false,
         leaf: async page => {
             try {
-                return pdfLeaf(pdf, await pdf.getPage(page + 1));
+                return pdfLeaf(pdf, await pdf.getPage(page + 1), page);
             } catch (error) {
                 throw failure ?? error;
             }
@@ -123,16 +123,23 @@ async function entriesOf(pdf: PDFDocumentProxy, items: Outline[] | null, depth =
     return lists.flat().filter(entry => entry.name);
 }
 
+// namedPage
+// Finds the page a link by name leads to, such as the next one, or null.
+export function namedPage(name: string | undefined, page: number, count: number): number | null {
+    const found = { NextPage: page + 1, PrevPage: page - 1, FirstPage: 0, LastPage: count - 1 }[name ?? ''] ?? -1;
+    return found >= 0 && found < count ? found : null;
+}
+
 // pdfLeaf
 // One page of a PDF, drawn as sharp as it is shown.
-async function pdfLeaf(pdf: PDFDocumentProxy, page: PDFPageProxy): Promise<Leaf> {
+async function pdfLeaf(pdf: PDFDocumentProxy, page: PDFPageProxy, index: number): Promise<Leaf> {
     const whole = page.getViewport({ scale: 1 });
     const links: { box: number[]; to: Link }[] = [];
     // Links are not worth waiting for, and a broken one never stops its page.
-    page.getAnnotations().then(async (notes: { subtype: string; rect: number[]; url?: string; dest?: string | unknown[] }[]) => {
+    page.getAnnotations().then(async (notes: { subtype: string; rect: number[]; url?: string; action?: string; dest?: string | unknown[] }[]) => {
         for (const note of notes) {
             if (note.subtype !== 'Link') continue;
-            const to = note.url ? null : await pageOf(pdf, note.dest ?? null);
+            const to = note.url ? null : namedPage(note.action, index, pdf.numPages) ?? await pageOf(pdf, note.dest ?? null);
             const [x1, y1, x2, y2] = note.rect as [number, number, number, number];
             const [left, top] = whole.convertToViewportPoint(x1, y1) as [number, number];
             const [right, bottom] = whole.convertToViewportPoint(x2, y2) as [number, number];

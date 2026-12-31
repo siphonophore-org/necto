@@ -223,7 +223,7 @@ export function readerView(id) {
         if (!now || (!moved && !done)) return Promise.resolve();
         moved = false;
         const mark = bookMark(book, now, done, new Date().toISOString());
-        keepPlace(id, { ticks: mark.PlaybackPositionTicks, spot: now.spot });
+        keepPlace(id, { ticks: mark.PlaybackPositionTicks, spot: now.spot, page: done ? undefined : now.page });
         return sendMark(id, mark);
     }
 
@@ -372,6 +372,7 @@ export function readerView(id) {
             title.textContent = item.Name;
             const opened = await engine.openBook(source, {
                 pdf: () => import(PDF), pdfWorker: PDF_WORKER, pdfData: async () => (await fetch(PDF_DATA)).blob(),
+                unread: t('LoadFailed'),
                 password: wrong => (closed ? null : askWord(t('BookPassword'), wrong))
             });
             if (closed) {

@@ -27,7 +27,20 @@ test('a book keeps its own letters until the reader picks others', () => {
     assert.match(chosen, /font-family: Georgia/);
     assert.match(chosen, /line-height: 1\.85/);
     assert.match(chosen, /color-scheme: dark/);
+    // What was made for paper never runs over the edge of the screen.
+    assert.match(chosen, /body \{ inline-size: auto !important/);
+    assert.match(chosen, /overflow-wrap: break-word/);
     // Only a chapter that scrolls leaves room for the buttons at its ends.
     assert.doesNotMatch(chosen, /padding-bottom/);
     assert.match(lettersOf({ ...look, scroll: true }), /padding-bottom: 88px/);
+});
+
+test('a page the phone takes back is put back, and turns wait for each other', () => {
+    const text = read('text');
+    // A cancelled finger and a pinch leave the page where it was dragged to, which the view does not mend by itself.
+    assert.match(text, /'touchcancel', \(\) => \{\s+touch = null;\s+settle\(\);/);
+    assert.match(text, /if \(own\.apart\) \{\s+settle\(\);/);
+    assert.match(text, /renderer\.snap\(0, 0\)/);
+    // Everything that moves the reader goes through the queue, so two chapters never load at once.
+    for (const move of ['view.goTo(event.detail.href)', 'turnOnce(step)', '(step > 0 ? renderer.nextSection() : renderer.prevSection())']) assert.ok(text.includes('queue(() => ' + move), move);
 });

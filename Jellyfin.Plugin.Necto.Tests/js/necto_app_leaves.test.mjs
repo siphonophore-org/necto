@@ -71,6 +71,17 @@ test('a book with pages keeps its page as Jellyfin counts it', () => {
     assert.equal(bookPlace(book, { PlaybackPositionTicks: 220000, Played: true }).page, 0);
 });
 
+test('a comic opens on its first page until it was started, wherever other clients count that page', () => {
+    // The first page here is the third there.
+    const book = { kind: 'pages', count: 5, pageAt: ticks => [2, 3, 0, 1, 4][ticks / 10000] };
+    assert.equal(bookPlace(book, null, null).page, 0);
+    assert.equal(bookPlace(book, { PlaybackPositionTicks: 20000 }).page, 0);
+    // Only this device can tell a page that counts as none there from a book that was not started.
+    assert.equal(bookPlace(book, { PlaybackPositionTicks: 0 }, { ticks: 0, page: 2 }).page, 2);
+    assert.equal(bookPlace(book, { PlaybackPositionTicks: 10000 }, { ticks: 0, page: 2 }).page, 3);
+    assert.equal(bookPlace(book, { Played: true }, { ticks: 0, page: 4 }).page, 0);
+});
+
 test('a flowing book opens at its exact line only while no other client moved it', () => {
     const book = { kind: 'text' };
     const { PlaybackPositionTicks: ticks } = bookMark(book, { share: 0.42 }, false, 'now');

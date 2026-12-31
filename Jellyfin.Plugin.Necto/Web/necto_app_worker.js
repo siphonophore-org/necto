@@ -23,7 +23,7 @@ self.addEventListener('fetch', event => {
 // isAsset
 // Tells the page's own scripts, stylesheet, icon, and manifest from the calls it makes, which are never kept.
 function isAsset(url) {
-    return /^(page\.css|(page|core|splash|player|downloads|media|query|icons|style|fade|poster|buttons|items|blocks|requests|server|template|form|charts|services|system|bookmarks|watch|reader|leaves|pages|text|prose)\.js|manifest\.webmanifest|icon(-apple|-maskable)?\.png)$/.test(url.href.split(/[?#]/)[0].slice(PAGE.length)) && url.href.startsWith(PAGE);
+    return /^(page\.css|(page|core|splash|player|downloads|media|query|icons|style|fade|poster|buttons|items|blocks|requests|server|template|form|charts|services|system|bookmarks|watch|reader|leaves|pages|text|prose|fit)\.js|manifest\.webmanifest|icon(-apple|-maskable)?\.png)$/.test(url.href.split(/[?#]/)[0].slice(PAGE.length)) && url.href.startsWith(PAGE);
 }
 
 // isLazy

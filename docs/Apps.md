@@ -304,7 +304,9 @@ A book opens on the page where it was left. It reads **PDF**, **EPUB**, and **CB
 * Pinch or double tap to enlarge a page of a PDF or a comic. In a book of text, a pinch changes the text size.
 * The slider under the page moves through the book, and **Contents** lists its chapters. A link or a chapter leaves a button that leads back.
 * **Reading options** sets the background, text size, font, line spacing, and margins of a book of text, and the layout, page size, page turn, and colors of a book with pages. They hold for every book on the device.
-* A comic marked as manga, and a book in a language written that way, read from right to left. **Direction** changes it for one book.
+* A comic marked as manga, and a PDF or a book of text marked the same way, read from right to left. **Direction** changes it for one book.
+* Pictures, tables, and code in a book of text are made to fit the screen. On a dark background, a black drawing without a background of its own is shown in light colors.
+* A page that is damaged says so, and the pages around it still open.
 * A PDF with a password asks for it. A book with a store's copy protection does not open.
 * CBR, CB7, MOBI, and AZW3 files do not open. Convert them to CBZ or EPUB.
 

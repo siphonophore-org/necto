@@ -29,7 +29,8 @@ for (const name of readdirSync(folder).filter(n => /^necto_apps?(_.+)?\.js$/.tes
 }
 
 test('every picture of an item goes through the shared frame', () => {
-    for (const name of readdirSync(folder).filter(n => /^necto_app_\w+\.js$/.test(n) && n !== 'necto_app_poster.js' && !BUNDLES.includes(n))) {
+    // The fit script changes the pictures inside a book, which belong to no item.
+    for (const name of readdirSync(folder).filter(n => /^necto_app_\w+\.js$/.test(n) && !['necto_app_poster.js', 'necto_app_fit.js'].includes(n) && !BUNDLES.includes(n))) {
         const found = read(name).match(/h\('img'|<img|createElement\('img'|new Image\(|backgroundImage|(?<!function )\bfillFrame\(/);
         assert.equal(found?.[0], undefined, name + ' draws a picture of its own. Use frame or art from necto_app_poster.js.');
     }

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { crc32 } from 'node:zlib';
-import { formatOf, fromBlob, fromServer, openBook, quiet, scalable } from '../../Jellyfin.Plugin.Necto/Web/necto_app_engine.js';
+import { decode, formatOf, fromBlob, fromServer, mendLinks, mendPackage, onePicture, openBook, plain, quiet, scalable, scalableIn, whole } from '../../Jellyfin.Plugin.Necto/Web/necto_app_engine.js';
 
 const bytesOf = text => new TextEncoder().encode(text);
 
@@ -94,4 +94,53 @@ test('a server that sends the whole file is read once', async () => {
 test('a book follows the text size and never runs a script', () => {
     assert.equal(scalable('p { font-size: 24px } b { font-size:6pt }'), 'p { font-size: 1.5rem } b { font-size:0.5rem }');
     assert.equal(quiet('<p>a</p><script>alert(1)</script><svg:script href="x"/><p>b</p>'), '<p>a</p><p>b</p>');
+});
+
+test('a zip with stray bytes before it opens as one', () => {
+    assert.equal(formatOf(bytesOf('JUNK' + 'PK\x03\x04' + 'rest')), 'zip');
+    assert.equal(formatOf(bytesOf('Rar!\x1a\x07')), null);
+});
+
+test('text that is not UTF-8 is read in the encoding it names, or in the usual one for old books', () => {
+    const latin = text => Uint8Array.from(text, sign => sign.charCodeAt(0));
+    assert.equal(decode(bytesOf('Caf\u00e9')), 'Caf\u00e9');
+    assert.match(decode(latin('<?xml version="1.0" encoding="iso-8859-1"?><p>Caf\u00e9</p>')), /Caf\u00e9/);
+    assert.match(decode(latin('<html><meta charset="windows-1251"><p>\u00cf</p>')), /\u041f/);
+    assert.equal(decode(latin('Caf\u00e9')), 'Caf\u00e9');
+    // A file that names the wrong one is read as what it is.
+    assert.match(decode(bytesOf('<?xml version="1.0" encoding="iso-8859-1"?><p>Caf\u00e9</p>')), /Caf\u00e9/);
+});
+
+test('a package that names no order gets the one its pages are listed in', () => {
+    const items = '<item id="a" href="a.html" media-type="text/html"/><item id="n" href="nav.xhtml" properties="nav"/><item id="p" href="p.jpg"/>';
+    assert.match(mendPackage('<package><manifest>' + items + '</manifest><spine/></package>'), /<\/manifest><spine><itemref idref="a"\/><\/spine><\/package>/);
+    const good = '<package><manifest>' + items + '</manifest><spine><itemref idref="a"/></spine></package>';
+    assert.equal(mendPackage(good), good);
+});
+
+test('an address in the wrong case leads to its file, and every other one stays as it is', () => {
+    const known = new Map(['OEBPS/img/Cover 1.jpg', 'OEBPS/text/two.xhtml'].map(name => [plain(name), name]));
+    const mend = text => mendLinks(text, 'OEBPS/text/one.xhtml', known);
+    assert.equal(mend('<img src="../IMG/cover%201.JPG"/>'), '<img src="/OEBPS/img/Cover%201.jpg"/>');
+    assert.equal(mend('<a href="Two.xhtml#part">'), '<a href="/OEBPS/text/two.xhtml#part">');
+    assert.equal(mend('p { background: url("../IMG/cover 1.jpg") }'), 'p { background: url("/OEBPS/img/Cover%201.jpg") }');
+    for (const same of ['<img src="../img/Cover%201.jpg"/>', '<a href="#here">', '<a href="https://example.com/A.jpg">', '<img src="data:image/png;base64,AA"/>', '<img src="lost.jpg"/>', '<img src="%"/>'])
+        assert.equal(mend(same), same);
+});
+
+test('a picture in several sizes keeps its plain one', () => {
+    assert.equal(onePicture('<picture><source srcset="a.jpg 2x"/><img src="b.jpg" srcset="a.jpg 2x" sizes="100vw"/></picture>'), '<picture><img src="b.jpg"/></picture>');
+    assert.equal(onePicture('<source srcset="a.jpg"></source><img srcset="a.jpg 1x"/>'), '<img srcset="a.jpg 1x"/>');
+});
+
+test('a page gets the head and the body it lost', () => {
+    assert.equal(whole('<html><p>Text</p></html>'), '<html><head><title></title></head><body><p>Text</p></body></html>');
+    const good = '<html xmlns="x"><head><title>T</title></head><body/></html>';
+    assert.equal(whole(good), good);
+});
+
+test('sizes inside a page follow the reader too, and its words are left alone', () => {
+    Object.assign(globalThis, { innerWidth: 400, innerHeight: 800 });
+    assert.equal(scalableIn('<p style="font-size: 32px; height: 50vh; width: 100dvw">font-size: 32px, 50vh</p>'), '<p style="font-size: 2rem; height: 400px; width: 400px">font-size: 32px, 50vh</p>');
+    assert.equal(scalableIn('<style>p { font-size: 12pt }</style>'), '<style>p { font-size: 1rem }</style>');
 });

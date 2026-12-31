@@ -162,13 +162,14 @@ export function bookMark(book, now, done, when) {
 // Inputs
 // book [object]: The book, as the engine opened it.
 // data [object]: The viewer's marks on it, as Jellyfin keeps them.
-// own [object]: ticks and spot, as this device kept them, or nothing.
+// own [object]: ticks with page or spot, as this device kept them, or nothing.
 //
 // Output
 // [object]: page, or share and spot.
 export function bookPlace(book, data, own) {
     const ticks = data?.Played ? 0 : data?.PlaybackPositionTicks || 0;
-    if (book.kind === 'pages') return { page: clamp(book.pageAt(ticks), 0, book.count - 1) };
+    // No ticks is a book that was not started, though a comic's first picture can stand elsewhere in the order other clients count.
+    if (book.kind === 'pages') return { page: clamp(!data?.Played && own?.ticks === ticks && own.page !== undefined ? own.page : ticks && book.pageAt(ticks), 0, book.count - 1) };
     return { share: clamp(ticks / WHOLE, 0, 1), spot: ticks > 0 && own?.ticks === ticks ? own.spot : undefined };
 }
 

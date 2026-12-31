@@ -113,6 +113,8 @@ async function pictureLeaf(archive: Archive, name: string): Promise<Leaf> {
     const picture = document.createElement('img');
     picture.alt = '';
     picture.draggable = false;
+    // A page is drawn on white, which shows where its picture is clear.
+    picture.style.background = '#fff';
     picture.src = address;
     try {
         await picture.decode();
