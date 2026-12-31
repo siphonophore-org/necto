@@ -20,17 +20,17 @@ self.addEventListener('fetch', event => {
     else if (isLazy(url)) event.respondWith(openLazy(request));
 });
 
-// isAsset
-// Tells the page's own scripts, stylesheet, icon, and manifest from the calls it makes, which are never kept.
-function isAsset(url) {
-    return /^(page\.css|(page|core|splash|player|downloads|media|query|icons|style|fade|poster|buttons|items|blocks|requests|server|template|form|charts|services|system|bookmarks|watch|reader|leaves|pages|text|prose|fit)\.js|manifest\.webmanifest|icon(-apple|-maskable)?\.png)$/.test(url.href.split(/[?#]/)[0].slice(PAGE.length)) && url.href.startsWith(PAGE);
-}
+// nameOf
+// Reads the name of a file beside the page, or nothing for any other address.
+const nameOf = url => (url.href.startsWith(PAGE) ? url.href.slice(PAGE.length).split(/[?#]/)[0] : '');
 
 // isLazy
 // Tells the large files only a book needs. They are kept once one was read.
-function isLazy(url) {
-    return url.href.startsWith(PAGE) && /^((engine|pdf|pdfworker)\.js|pdfdata\.zip)$/.test(url.href.split(/[?#]/)[0].slice(PAGE.length));
-}
+const isLazy = url => /^((engine|pdf|pdfworker|unpack)\.js|pdfdata\.zip)$/.test(nameOf(url));
+
+// isAsset
+// Tells the page's own scripts, stylesheet, icon, and manifest from the calls it makes, which are never kept.
+const isAsset = url => !isLazy(url) && /^([a-z]+\.(js|css)|manifest\.webmanifest|icon(-apple|-maskable)?\.png)$/.test(nameOf(url));
 
 // openPage
 // Answers with the kept page and fetches a newer one behind it.

@@ -1,14 +1,14 @@
 // necto_app_blocks.js
 // The blocks a screen is made of. Each is drawn from its settings, with a refresh that reads what it shows again.
 
-import { HttpError, PREVIEW, ROOT, appear, bus, go, h, icon, iconButton, isStill, layout, length, progressBar, server, session, size, t } from './core.js?v={{VERSION}}';
-import { deleteDownload, isRunning, isWaiting, resumeDownload, saved, stateOf } from './downloads.js?v={{VERSION}}';
-import { TICKS, bookItem, booksOf, isBooks, isMixed, isRead, mixed, shuffled } from './media.js?v={{VERSION}}';
-import { placeOf } from './player.js?v={{VERSION}}';
-import { learnPosters } from './fade.js?v={{VERSION}}';
-import { art, frame, logoOf } from './poster.js?v={{VERSION}}';
+import { PREVIEW, ROOT, HttpError, appear, bus, go, h, icon, iconButton, isStill, layout, length, progressBar, server, session, size, t } from './core.js?v={{VERSION}}';
 import { appButton, askDelete, asking, filled } from './buttons.js?v={{VERSION}}';
+import { deleteDownload, isRunning, isWaiting, resumeDownload, saved, stateOf } from './downloads.js?v={{VERSION}}';
+import { learnPosters } from './fade.js?v={{VERSION}}';
 import { blank, card, failed, letterOf, prepareToPlay, setOffline, waiting } from './items.js?v={{VERSION}}';
+import { TICKS, bookItem, booksOf, isBooks, isMixed, isRead, mixed, shuffled } from './media.js?v={{VERSION}}';
+import { placeOf } from './places.js?v={{VERSION}}';
+import { art, frame, logoOf } from './poster.js?v={{VERSION}}';
 import { plainOf } from './prose.js?v={{VERSION}}';
 import { IMAGES, PAGE_SIZE, backdropOf, blockOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, safeLink, shapeOf, startsWith } from './query.js?v={{VERSION}}';
 import { drawRequests } from './requests.js?v={{VERSION}}';
@@ -17,7 +17,7 @@ import { drawActivity, drawBookmarks, drawClock, drawServer, drawSessions, drawT
 
 // blockHead
 // A block's heading, which opens the full list when there is one. A block without a title has none.
-export function blockHead(block, more) {
+function blockHead(block, more) {
     if (!block.Title) return null;
     const heading = h('h2', {}, block.Title);
     return more ? h('a', { className: 'head', href: '#/list/' + block.Id }, heading, icon('right')) : h('div', { className: 'head' }, heading);

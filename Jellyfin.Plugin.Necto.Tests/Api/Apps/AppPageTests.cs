@@ -18,6 +18,14 @@ public class AppPageTests
         return reader.ReadToEnd();
     }
 
+    // The page's own scripts, without the packages bundled for it.
+    private static IEnumerable<string> PageScripts()
+    {
+        const string Folder = "Jellyfin.Plugin.Necto.Web.";
+        string[] bundles = ["necto_app_server.js", "necto_app_engine.js", "necto_app_pdf.js", "necto_app_pdfworker.js", "necto_app_unpack.js"];
+        return typeof(Plugin).Assembly.GetManifestResourceNames().Where(n => n.StartsWith(Folder + "necto_app_", StringComparison.Ordinal) && n.EndsWith(".js", StringComparison.Ordinal)).Select(n => n[Folder.Length..]).Except(bundles);
+    }
+
     private static List<string> Table(string script, string name)
         => Regex.Matches(Regex.Match(script, "const " + name + @" = \{(.*?)\};", RegexOptions.Singleline).Groups[1].Value, @"(\w+): '").Select(m => m.Groups[1].Value).ToList();
 
@@ -28,9 +36,9 @@ public class AppPageTests
 
         // A key with no text comes back as the key.
         Assert.DoesNotContain(strings.Values, v => v != "AirPlay" && Regex.IsMatch(v, "^[A-Z][a-z]+([A-Z][a-z]+)+$"));
-        var script = string.Concat(new[] { "page", "items", "blocks", "requests", "core", "player", "downloads", "poster", "buttons", "form", "charts", "services", "system", "bookmarks", "watch", "reader", "pages", "text" }.Select(f => Read("necto_app_" + f + ".js")));
+        var script = string.Concat(PageScripts().Select(Read));
         var used = Regex.Matches(script, @"\bt\(([^;\n]*)").SelectMany(m => Regex.Matches(m.Value, @"'([A-Z][A-Za-z]+)'")).Select(m => m.Groups[1].Value)
-            .Where(k => !Enum.TryParse<BlockType>(k, out _) || strings.ContainsKey(k)).Except(["App", "Book", "Whole", "Fill", "Episode", "QuotaExceededError", "LongText", "PlayPause"]).Distinct().ToList();
+            .Where(k => !Enum.TryParse<BlockType>(k, out _) || strings.ContainsKey(k)).Except(["App", "Book", "Whole", "Fill", "Episode", "QuotaExceededError", "LongText", "PlayPause", "Text", "Sides", "Keep", "Cut", "Split", "Shift", "Gray", "None", "Space", "Home", "End", "Enter", "Esc"]).Distinct().ToList();
         Assert.True(used.Count > 20);
         Assert.DoesNotContain(used, k => !strings.ContainsKey(k));
         Assert.DoesNotContain(strings.Keys, k => !script.Contains("'" + k + "'", StringComparison.Ordinal));

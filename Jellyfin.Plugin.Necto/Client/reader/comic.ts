@@ -3,6 +3,7 @@
 
 import type { Archive } from './archive';
 import { typeIn, typeOf } from './images';
+import { trimOf } from './trim';
 import { PAGE_TICKS } from './types';
 import type { Entry, Leaf, PagesBook } from './types';
 
@@ -97,7 +98,7 @@ export async function openComic(archive: Archive): Promise<PagesBook | null> {
     return {
         kind: 'pages', format: 'comic', count: pages.length, rightToLeft, pairsFrom: 1,
         alone: () => false,
-        leaf: page => pictureLeaf(archive, pages[page] as string),
+        leaf: (page, trim) => pictureLeaf(archive, pages[page] as string, trim),
         ...placesIn(archive.names, pages),
         contents: async () => (contents.length ? contents : chaptersIn(pages)),
         close: () => archive.close()
@@ -105,11 +106,12 @@ export async function openComic(archive: Archive): Promise<PagesBook | null> {
 }
 
 // pictureLeaf
-// One page that is a picture.
-async function pictureLeaf(archive: Archive, name: string): Promise<Leaf> {
+// One page that is a picture, whole or without its borders.
+async function pictureLeaf(archive: Archive, name: string, trim = false): Promise<Leaf> {
     const bytes = await archive.bytes(name);
     if (!bytes) throw new Error('The page is missing.');
-    const address = URL.createObjectURL(new Blob([bytes], { type: typeIn(bytes) || typeOf(name) || '' }));
+    const file = new Blob([bytes], { type: typeIn(bytes) || typeOf(name) || '' });
+    const address = URL.createObjectURL(file);
     const picture = document.createElement('img');
     picture.alt = '';
     picture.draggable = false;
@@ -125,11 +127,21 @@ async function pictureLeaf(archive: Archive, name: string): Promise<Leaf> {
             throw error;
         }
     }
+    // A drawing may name no size of its own.
+    const [width, height] = [picture.naturalWidth || 1000, picture.naturalHeight || 1500];
+    const cut = trim ? await trimOf(file, width, height) : null;
+    if (cut) {
+        const share = (part: number, of: number) => part / of * 100 + '%';
+        Object.assign(picture.style, { position: 'absolute', maxWidth: 'none', width: share(1, cut.width), height: share(1, cut.height), left: share(-cut.left, cut.width), top: share(-cut.top, cut.height) });
+    }
     return {
-        // A drawing may name no size of its own.
-        width: picture.naturalWidth || 1000,
-        height: picture.naturalHeight || 1500,
-        draw: async host => { if (picture.parentNode !== host) host.replaceChildren(picture); },
+        width: width * (cut?.width ?? 1),
+        height: height * (cut?.height ?? 1),
+        draw: async host => {
+            if (host.querySelector('img')?.src === address) return;
+            // The two halves of a split page each show the picture.
+            host.replaceChildren(picture.isConnected ? picture.cloneNode() : picture);
+        },
         linkAt: () => null,
         close: () => {
             URL.revokeObjectURL(address);

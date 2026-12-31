@@ -5,6 +5,8 @@ declare module 'foliate-js/epub.js' {
     export interface Section {
         id: string;
         load: () => Promise<string>;
+        /** The page itself, for a chapter so long that it is shown in parts. */
+        loadContent?: () => Promise<string | undefined>;
         unload: () => void;
         createDocument: () => Promise<Document>;
         size: number;
@@ -28,6 +30,7 @@ declare module 'foliate-js/epub.js' {
 
     export class EPUB {
         constructor(loader: {
+            entries: { filename: string }[];
             loadText: (name: string) => Promise<string | null>;
             loadBlob: (name: string, type?: string) => Promise<Blob | null>;
             getSize: (name: string) => number;

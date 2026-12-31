@@ -17,6 +17,8 @@ const OPEN_WAYS = ['http://www.idpf.org/2008/embedding', 'http://ns.adobe.com/pd
 const XML_NAMES = ['amp', 'lt', 'gt', 'quot', 'apos'];
 const XHTML = 'application/xhtml+xml';
 const PAGE_FILE = /\.x?html?$/i;
+// The bytes of a chapter that foliate-js shows in parts.
+const LONG = 512 * 1024;
 const FIXED_WIDTH = 1000;
 const FIXED_HEIGHT = 1400;
 
@@ -166,6 +168,7 @@ export async function openEpub(archive: Archive, unread = ''): Promise<Book> {
     if (await isProtected(archive)) throw new ReaderError('protected');
     let known: Map<string, string> | null = null;
     const book = new EPUB({
+        entries: archive.names.map(filename => ({ filename })),
         loadText: async name => {
             if (name === CONTAINER) return readContainer(archive);
             const text = await archive.text(name);
@@ -258,14 +261,14 @@ function textBook(book: EPUB, close: () => void, unread: string): TextBook {
         else if (alone) then((picture: Blob) => pageAround('<img alt="" src="' + addressOf(picture) + '"/>'));
         if (alone) detail.type = XHTML + ';charset=utf-8';
     };
+    const sorry = pageAround('<p>' + unread.replace(/[<&]/g, sign => (sign === '<' ? '&lt;' : '&amp;')) + '</p>');
     for (const section of book.sections) {
-        const load = section.load;
+        const { load, loadContent } = section;
         // The reader would stand still at a chapter that does not load, so a page says so instead.
-        section.load = async () => {
-            view?.dispatchEvent(new CustomEvent('opening'));
-            const address = await load().catch(() => null);
-            return address || addressOf(new Blob([pageAround('<p>' + unread.replace(/[<&]/g, sign => (sign === '<' ? '&lt;' : '&amp;')) + '</p>')], { type: XHTML }));
-        };
+        section.load = async () => await load().catch(() => null) || addressOf(new Blob([sorry], { type: XHTML }));
+        // Only a chapter shown in parts is read as text. Read that way, a page loses the strict rules it was written by.
+        if (loadContent && section.size > LONG) section.loadContent = () => loadContent().catch(() => sorry);
+        else delete section.loadContent;
     }
     let view: (HTMLElement & { open: (book: EPUB) => Promise<void>; close: () => void }) | null = null;
     return {

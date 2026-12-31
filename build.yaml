@@ -2,7 +2,7 @@
 name: "Necto"
 guid: "a8b5ecb0-fc00-428b-85e8-74b85820166d"
 imageUrl: "https://raw.githubusercontent.com/siphonophore-org/siphonophore/main/brand/necto/catalog.svg"
-version: "12.4.6.4"
+version: "12.4.6.5"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Tools to keep your Jellyfin server reachable, secure and healthy."
@@ -19,8 +19,14 @@ artifacts:
 - "Certes.dll"
 - "BouncyCastle.Cryptography.dll"
 changelog:
+  added:
+  - "Books apps open CBR, CB7, and CBT comics"
+  - "Reading options cut a comic's borders, split wide pages, shift page pairs, turn pages without motion, and set brightness, gray, and warm colors"
+  - "A small picture shows the page under your finger on the slider, and the next book in a series is offered at the end of one"
+  - "The players have a mute button, and a list of keyboard shortcuts under the ? key, as does the reader"
   changed:
-  - "An app icon with only a symbol and a color has round corners in a browser's tab. Save an app again to give it the new icon"
-  fixed:
-  - "The favorite and watched buttons on an item's page in an app could disappear until the page was opened again. They stay"
-  - "A downloaded book or film could open at an old place when the server was out of reach, and then save that place over the right one. A download keeps the latest place"
+  - "The audiobook and music player stacks the cover over the controls on every screen tall enough for it"
+  - "Pages follow your finger, leave at its speed, and can be caught while they move. EPUB chapters load ahead, and the scroll layout runs through the whole book"
+  - "One push of a wheel or a trackpad turns one page, and only a tap on the margins turns one. Tap to turn makes the sides wider"
+  - "A book is downloaded when you open it and read from the device. It opens at the latest place the server has, or at the one kept on the device when the server is out of reach"
+  - "A comic in the scroll layout has no gaps between its pages"

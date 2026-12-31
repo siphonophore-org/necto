@@ -1,27 +1,25 @@
 // necto_app_text.js
 // Shows a book of flowing text in the reader's own letters and colors. The text is laid out for the screen, so it has no fixed pages.
 
-import { h, icon, isStill, t } from './core.js?v={{VERSION}}';
+import { h, isStill, t } from './core.js?v={{VERSION}}';
+import { hidesPointer } from './controls.js?v={{VERSION}}';
 import { fitChapter, prepare } from './fit.js?v={{VERSION}}';
-import { clamp, shareAt, spotAt, zoneOf } from './leaves.js?v={{VERSION}}';
+import { clamp, releaseOf, shareAt, spotAt, wheelTurns, zoneOf } from './leaves.js?v={{VERSION}}';
 
 const SLOP = 10;
 const TAP = 400;
-const TURN_PAUSE = 350;
-// The turns that wait while a page moves.
-const MOST_WAITING = 3;
-// The room over and under a chapter that scrolls, in pixels, where its buttons stand clear of the text.
-const ENDS = 88;
-// How far past the end of a chapter a finger pulls to open the next, where the text scrolls.
-const PULL = 70;
-// How far a finger goes across to turn a page.
+// The room over and under each chapter that scrolls, in pixels.
+const ENDS = 32;
+// How far past the end of the book a finger pulls to finish it, where the text scrolls.
+const PAST_END = 70;
+// How far a finger goes across to turn past the last page.
 const SWIPE = 30;
-// How often a page that was let go is looked at, in milliseconds, and how many times at most.
-const LOOK = 60;
-const MOST_LOOKS = 160;
+// WebKit moves long chapters smoothly on the graphics chip, where other browsers stand still for a moment.
+const IS_WEBKIT = typeof GestureEvent !== 'undefined';
 const FONTS = { Serif: 'Georgia, "Times New Roman", serif', Sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' };
 const LINES = { Tight: 1.35, Medium: 1.55, Loose: 1.85 };
-const MARGINS = { Narrow: ['5%', '20px'], Medium: ['9%', '32px'], Wide: ['16%', '48px'] };
+// The room beside the text, between two pages, and over and under them.
+const MARGINS = { Narrow: ['12px', '5%', '20px'], Medium: ['20px', '7%', '32px'], Wide: ['36px', '10%', '48px'] };
 
 // SIZES
 // The text sizes a reader picks from, in percent.
@@ -38,7 +36,7 @@ export function sizeBeside(size, step) {
 // Writes the stylesheet that dresses a book's own pages.
 //
 // Inputs
-// look [object]: size in percent, font, line, scroll, and dark, with color, link, and whether the book keeps its own colors as original.
+// look [object]: size in percent, font, line, scroll, motion, taps, and dark, with color, link, and whether the book keeps its own colors as original.
 //
 // Output
 // [string]: The stylesheet.
@@ -54,6 +52,7 @@ export function lettersOf({ size, font, line, scroll, color, link, dark }) {
         // A width made for paper would run over the edge of the screen, where its text is lost.
         + 'body { inline-size: auto !important; min-inline-size: 0 !important; padding-inline: 0 !important; float: none !important; }\n'
         + 'body *:not(img, svg, svg *, video, math, math *, table, tbody, thead, tfoot, tr, td, th) { max-inline-size: 100% !important; min-inline-size: 0 !important; text-wrap-mode: wrap !important; }\n'
+        + 'html.resting, html.resting * { cursor: none !important; }\n'
         + 'pre { white-space: pre-wrap !important; }\n'
         + (scroll ? 'body { padding-top: ' + ENDS + 'px !important; padding-bottom: ' + ENDS + 'px !important; }\n' : '')
         + own + spaced;
@@ -72,109 +71,69 @@ export function lettersOf({ size, font, line, scroll, color, link, dark }) {
 // [Promise<object>]: element, turn, goTo, step, set, and close.
 export async function textView(book, options) {
     let { look } = options;
-    let turned = 0;
     let pulled = 0;
     let closed = false;
     const view = await book.open();
-    const before = h('button', { type: 'button', className: 'chip chapter before', hidden: true, onclick: () => openChapter(-1) }, icon('right'), h('span', {}, t('PreviousChapter')));
-    const after = h('button', { type: 'button', className: 'chip chapter after', hidden: true, onclick: () => openChapter(1) }, h('span', {}), icon('right'));
-    const element = h('div', { className: 'flowing' }, view, before, after);
+    // The last page of a book that scrolls ends with the way out.
+    const done = h('div', { className: 'finish', slot: 'end-page' }, h('button', { type: 'button', className: 'button', onclick: () => options.onEnd(1) }, t('Done')));
+    view.append(done);
+    const element = h('div', { className: 'flowing' }, view);
+    const snap = view.renderer.snap;
+    // A book in vertical lines keeps the paginator's own rule, which already waits for half a page or a flick.
+    view.renderer.snap = (vx, vy, dx, dy, dt) => {
+        const chapter = view.renderer.getContents()[0]?.doc;
+        if (chapter && getComputedStyle(chapter.body).writingMode.startsWith('vertical')) return snap.call(view.renderer, vx, vy, dx, dy, dt);
+        const [speed, far] = Math.abs(dx) > Math.abs(dy) ? releaseOf(vx, dx, view.renderer.size) : [0, 0];
+        return snap.call(view.renderer, speed, 0, far, 0, 1);
+    };
 
     function dress() {
         const { renderer } = view;
-        const [gap, margin] = MARGINS[look.margin];
-        renderer.toggleAttribute('animated', !isStill());
-        renderer.setAttribute('gap', gap);
-        renderer.setAttribute('margin', margin);
-        renderer.setAttribute('max-inline-size', Math.round(7.2 * clamp(look.size, 90, 160)) + 'px');
-        renderer.setAttribute('flow', look.scroll ? 'scrolled' : 'paginated');
+        const [side, gap, ends] = MARGINS[look.margin];
+        const wanted = {
+            gap, 'margin-left': side, 'margin-right': side, 'margin-top': ends, 'margin-bottom': ends,
+            'max-inline-size': Math.round(7.2 * clamp(look.size, 90, 160)) + 'px', flow: look.scroll ? 'scrolled' : 'paginated'
+        };
+        renderer.toggleAttribute('animated', !isStill() && look.motion !== 'None');
+        renderer.toggleAttribute('gpu-composite', IS_WEBKIT);
+        renderer.toggleAttribute('end-page', !!look.scroll);
         renderer.setStyles(lettersOf(look));
+        // Each of these lays the text out again, so only what changed is written.
+        for (const [name, value] of Object.entries(wanted)) if (renderer.getAttribute(name) !== value) renderer.setAttribute(name, value);
         element.classList.toggle('scrolls', !!look.scroll);
         fit();
-        drawEnds();
     }
 
     // fit
     // Fits the chapter on screen to its room.
     const fit = () => view.renderer.getContents().forEach(({ doc }) => fitChapter(doc, look.dark));
 
-    // drawEnds
-    // Offers the chapter before and the one after at the ends of a chapter that scrolls.
-    function drawEnds() {
-        const { renderer } = view;
-        // A chapter has no length until it is loaded.
-        const scrolls = look.scroll && renderer.getContents().length > 0;
-        before.hidden = !scrolls || renderer.start > ENDS / 2 || renderer.atStart;
-        after.hidden = !scrolls || renderer.viewSize - renderer.end > ENDS / 2;
-        if (scrolls) after.firstChild.textContent = t(renderer.atEnd ? 'Done' : 'NextChapter');
-    }
-
-    // openChapter
-    // Opens the chapter before or after this one at its start. After the last one, the book is finished.
-    function openChapter(step) {
-        const { renderer } = view;
-        if (step > 0 && renderer.atEnd) options.onEnd(step);
-        else queue(() => (step > 0 ? renderer.nextSection() : renderer.prevSection())).catch(() => undefined);
-    }
-
-    // queue
-    // Moves through the book one step at a time. A chapter that is still loading when another is asked for would never answer, and the reader would stand still.
-    let last = Promise.resolve();
-    let steps = 0;
-    let loading = false;
-    function queue(step) {
-        steps++;
-        const own = last.then(() => (closed ? undefined : step()));
-        last = own.catch(() => undefined).then(() => { steps--; });
-        return own;
-    }
-
     // turn
-    // Turns the page once the turns before it are done, so quick taps each count.
-    let waiting = 0;
+    // Turns the page. A quick tap takes the page on from wherever the last turn has it.
     function turn(step) {
-        if (waiting >= MOST_WAITING) return;
-        waiting++;
-        queue(() => turnOnce(step)).catch(() => undefined).finally(() => { waiting--; });
-    }
-
-    async function turnOnce(step) {
-        const { renderer } = view;
-        if (!element.isConnected) return;
-        if (step > 0 ? atLast() : renderer.atStart && !(look.scroll && renderer.start > 0)) {
-            options.onEnd(step);
-            return;
-        }
-        await (step > 0 ? view.next() : view.prev());
+        if (closed || !element.isConnected) return;
+        if (step > 0 ? atLast() : view.renderer.atStart) options.onEnd(step);
+        else (step > 0 ? view.next(undefined, { discrete: true }) : view.prev(undefined, { discrete: true })).catch(() => undefined);
     }
 
     // atLast
     // Tells whether the end of the book is on screen.
-    const atLast = () => view.renderer.atEnd && !below();
+    const atLast = () => view.renderer.atEnd;
 
     // goToShare
     // Opens the page that holds a share of the book.
-    async function goToShare(share) {
+    function goToShare(share) {
         const [index, inside] = spotAt(book.sizes, share);
         const { renderer } = view;
         // How many pages a chapter has is only known once it is laid out.
-        const target = { index, anchor: () => {
-            const pages = renderer.pages - 2;
+        return renderer.goTo({ index, anchor: () => {
+            const { pages } = renderer;
             return look.scroll || pages < 2 ? inside : clamp(Math.floor(inside * pages + 1e-6), 0, pages - 1) / (pages - 1);
-        } };
-        await renderer.goTo(target);
-        // Fitting its pictures can change how long a chapter is. A reader who has moved on by then is left alone.
-        const { viewSize, start } = renderer;
-        await new Promise(resolve => setTimeout(resolve, 60));
-        if (element.isConnected && renderer.viewSize !== viewSize && renderer.start === start && renderer.getContents()[0]?.index === index) await renderer.goTo(target);
+        } });
     }
 
-    // below
-    // Tells whether a chapter that scrolls has more text under the screen.
-    const below = () => look.scroll && view.renderer.viewSize - view.renderer.end > 2;
-
     // feel
-    // Follows the fingers in a chapter or beside it, before the view does. The view drags its page along and lets it land, and everything else is done here.
+    // Follows the fingers in a chapter or beside it, before the view does. The view drags its page along and lets it land, and taps, pinches, and the end of the book are done here.
     //
     // Inputs
     // target [EventTarget]: What is touched.
@@ -182,19 +141,16 @@ export async function textView(book, options) {
     // tap [function]: Takes a tap, and answers whether it did.
     function feel(target, across, tap) {
         const apart = event => Math.hypot(event.touches[0].clientX - event.touches[1].clientX, event.touches[0].clientY - event.touches[1].clientY);
-        const take = event => event.stopImmediatePropagation();
         let touch = null;
         target.addEventListener('touchstart', event => {
-            touch = event.touches.length === 1 ? { x: across(event.touches[0]), y: event.touches[0].screenY, time: event.timeStamp, moved: false, busy: steps > 0 && !look.scroll }
+            touch = event.touches.length === 1 ? { x: across(event.touches[0]), y: event.touches[0].screenY, time: event.timeStamp, moved: false, last: atLast() }
                 : event.touches.length === 2 ? { apart: Math.max(apart(event), 1), moved: true } : null;
-            // The page under the finger is still on its way.
-            if (touch?.busy) take(event);
         }, { capture: true, passive: true });
         target.addEventListener('touchmove', event => {
             if (!touch) return;
             if (touch.apart) {
                 event.preventDefault();
-                take(event);
+                event.stopImmediatePropagation();
                 if (event.touches.length < 2) return;
                 const by = apart(event) / touch.apart;
                 if (by < 1.18 && by > 0.85) return;
@@ -204,70 +160,35 @@ export async function textView(book, options) {
             }
             const finger = event.touches[0];
             if (Math.hypot(across(finger) - touch.x, finger.screenY - touch.y) > SLOP) touch.moved = true;
-            if (!touch.busy) return;
-            event.preventDefault();
-            take(event);
         }, { capture: true, passive: false });
-        // A tap is taken before the text does, which would settle the page it is on.
+        // What a touch does waits until the view has let go of the page.
         target.addEventListener('touchend', event => {
             const own = touch;
             if (event.touches.length) return;
             touch = null;
             if (!own) return;
             if (own.apart) {
-                settle();
+                setTimeout(settle);
                 return;
             }
             const finger = event.changedTouches[0];
             if (!own.moved) {
-                if (event.timeStamp - own.time < TAP && tap?.(event, own.x)) {
-                    event.preventDefault();
-                    take(event);
-                }
+                if (event.timeStamp - own.time < TAP && tap?.(event, own.x)) event.preventDefault();
                 return;
             }
             const [right, down] = [across(finger) - own.x, own.y - finger.screenY];
-            if (look.scroll) {
-                if (down > PULL && !below()) turn(1);
-                else if (down < -PULL && view.renderer.start <= 0) turn(-1);
-                return;
-            }
-            // A page that was brought back to where it was stays, whatever speed the view has seen last.
-            if (!own.busy && Math.max(Math.abs(right), Math.abs(down)) <= SWIPE) {
-                take(event);
-                settle();
-                return;
-            }
-            const step = Math.abs(right) > SWIPE && Math.abs(right) > Math.abs(down) ? (right < 0) === !book.rightToLeft ? 1 : -1 : 0;
-            if (own.busy || (step > 0 && atLast())) {
-                take(event);
-                if (step) turn(step);
-            } else queue(land).catch(() => undefined);
+            const on = look.scroll ? down > PAST_END : Math.abs(right) > SWIPE && Math.abs(right) > Math.abs(down) && (right < 0) === !book.rightToLeft;
+            if (own.last && on) setTimeout(() => turn(1));
         }, true);
         target.addEventListener('touchcancel', () => {
+            if (touch?.apart) setTimeout(settle);
             touch = null;
-            settle();
         }, true);
     }
 
     // settle
-    // Puts back a page that was dragged and never let go, such as when the phone takes the finger or a second one comes down.
-    const settle = () => queue(() => {
-        if (!look.scroll && view.renderer.getContents().length) view.renderer.snap(0, 0);
-        return land();
-    }).catch(() => undefined);
-
-    // land
-    // Waits until the view has let a page go that a finger moved, and has opened the chapter it led to.
-    async function land() {
-        let [before, still] = [-1, 0];
-        for (let i = 0; i < MOST_LOOKS && still < 2; i++) {
-            await new Promise(resolve => setTimeout(resolve, LOOK));
-            const now = loading || closed ? -1 : view.renderer.start;
-            still = now === before && !loading ? still + 1 : 0;
-            before = now;
-        }
-    }
+    // Puts back a page that a second finger stopped on its way.
+    const settle = () => { if (!closed && !look.scroll && view.renderer.getContents().length) view.renderer.snap(0, 0, 0, 0, 1); };
 
     // listen
     // Follows the fingers, the mouse, and the keys inside a chapter, which is a page of its own.
@@ -277,18 +198,19 @@ export async function textView(book, options) {
         const tap = (event, x) => {
             if (event.target.closest?.('a[href], audio, video, button, input, select, textarea') || doc.getSelection()?.toString()) return false;
             const box = element.getBoundingClientRect();
-            const zone = look.scroll ? 0 : zoneOf(x - box.left, box.width, book.rightToLeft);
-            if (zone) turn(zone);
-            else options.onTap(event.type === 'click' ? 'mouse' : 'touch');
+            const zone = look.scroll ? 0 : zoneOf(x - box.left, box.width, book.rightToLeft, look.taps);
+            setTimeout(() => (zone ? turn(zone) : options.onTap(event.type === 'click' ? 'mouse' : 'touch')));
             return true;
         };
         feel(doc.defaultView, across, tap);
         doc.addEventListener('click', event => tap(event, across(event)));
         doc.addEventListener('wheel', wheel, { passive: false });
+        hidesPointer(doc, doc.documentElement);
         doc.addEventListener('keydown', options.onKey);
         doc.addEventListener('gesturestart', event => event.preventDefault());
     }
 
+    const rolling = wheelTurns();
     function wheel(event) {
         if (event.ctrlKey) {
             event.preventDefault();
@@ -298,12 +220,11 @@ export async function textView(book, options) {
             pulled = 0;
             return;
         }
-        const down = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX * (book.rightToLeft ? -1 : 1) : event.deltaY;
-        if (look.scroll && (down > 0 ? below() : view.renderer.start > 0)) return;
+        // Text that scrolls is moved by the browser.
+        if (look.scroll) return;
         event.preventDefault();
-        if (event.timeStamp - turned < TURN_PAUSE || Math.abs(down) < 8) return;
-        turned = event.timeStamp;
-        turn(down > 0 ? 1 : -1);
+        const step = rolling(Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX * (book.rightToLeft ? -1 : 1) : event.deltaY, event.timeStamp);
+        if (step) turn(step);
     }
 
     view.addEventListener('load', event => {
@@ -312,12 +233,10 @@ export async function textView(book, options) {
     });
     // The chapter has its layout by now, and has not been moved to the reader's place yet.
     view.renderer.addEventListener('create-overlayer', event => {
-        loading = false;
         fitChapter(event.detail.doc, look.dark);
         // The book's own letters can come later, and are wider or narrower than the ones that stood in for them.
         event.detail.doc.fonts?.ready.then(() => { if (!closed) fit(); });
     });
-    view.addEventListener('opening', () => { loading = true; });
     const room = new ResizeObserver(fit);
     room.observe(element);
     view.addEventListener('external-link', event => {
@@ -327,11 +246,9 @@ export async function textView(book, options) {
     view.addEventListener('link', event => {
         event.preventDefault();
         options.onJump();
-        queue(() => view.goTo(event.detail.href)).catch(() => undefined);
+        view.goTo(event.detail.href);
     });
-    view.renderer.addEventListener('scroll', drawEnds);
     view.renderer.addEventListener('relocate', event => {
-        drawEnds();
         const { index, fraction, size } = event.detail;
         const { cfi, tocItem } = view.lastLocation || {};
         const end = atLast();
@@ -340,9 +257,9 @@ export async function textView(book, options) {
     // The room beside the text turns pages too.
     feel(element, finger => finger.clientX);
     element.addEventListener('click', event => {
-        if (event.target.closest('.chapter')) return;
+        if (event.target.closest('.finish')) return;
         const box = element.getBoundingClientRect();
-        const zone = look.scroll ? 0 : zoneOf(event.clientX - box.left, box.width, book.rightToLeft);
+        const zone = look.scroll ? 0 : zoneOf(event.clientX - box.left, box.width, book.rightToLeft, look.taps);
         if (zone) turn(zone); else options.onTap(event.pointerType);
     });
     element.addEventListener('wheel', wheel, { passive: false });
@@ -351,18 +268,20 @@ export async function textView(book, options) {
         element,
         // start
         // Opens the place the reader left, once the text has a room to be laid out in.
-        start: () => queue(async () => {
+        start: async () => {
             dress();
             if (options.spot) await view.init({ lastLocation: options.spot }).catch(() => undefined);
             // A place in a file the book no longer has opens its share of the book instead.
             if (!view.lastLocation) await goToShare(options.share || 0);
-        }),
+        },
         turn,
-        step: direction => turn(direction),
-        goTo: place => queue(() => (place.href ? view.goTo(place.href) : place.spot ? view.goTo(place.spot) : goToShare(place.share))),
+        // step
+        // Moves on by a screen, for a key.
+        step: direction => (look.scroll && !atLast() ? view[direction > 0 ? 'next' : 'prev'](element.clientHeight * 0.85) : turn(direction)),
+        goTo: async place => (place.href ? view.goTo(place.href) : place.spot ? view.goTo(place.spot) : goToShare(place.share)),
         set: next => {
             look = { ...look, ...next };
-            queue(dress).catch(() => undefined);
+            if (view.renderer) dress();
         },
         close: () => {
             closed = true;

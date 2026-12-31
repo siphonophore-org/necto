@@ -51,6 +51,12 @@ test('a newer place on the server wins over one that waited', async () => {
     assert.equal(placeOf('book'), 700);
 });
 
+test('a place that waited does not hide a newer one the server just sent', () => {
+    keepMark('book', mark(400, 2));
+    assert.equal(withMark({ Id: 'book', UserData: mark(700, 3) }).UserData.PlaybackPositionTicks, 700);
+    assert.equal(withMark({ Id: 'book', UserData: mark(100, 1) }).UserData.PlaybackPositionTicks, 400);
+});
+
 test('a slow answer does not undo a place saved meanwhile', async () => {
     server.items = async () => {
         await sendMark('book', mark(900, 4));

@@ -1,7 +1,7 @@
 // necto_app_downloads.js
 // What is kept on the device: downloaded films, music, and books, and what was watched while the server was out of reach.
 
-import { HttpError, readJson, server, session, size, t, tell, toast } from './core.js?v={{VERSION}}';
+import { HttpError, PREVIEW, readJson, server, session, size, t, tell, toast } from './core.js?v={{VERSION}}';
 import { KEPT_RATES, TICKS, keptProfile, playsSound, trackNames } from './media.js?v={{VERSION}}';
 
 const CHUNK = 8 * 1024 * 1024;
@@ -15,7 +15,9 @@ const can = type => !!document.createElement('video').canPlayType(type);
 export let saved = new Map();
 
 let database = null;
-let running = null;
+// What is being downloaded, by its id, with the way to stop it.
+const running = new Map();
+let working = false;
 let waiting = [];
 let keepsBlobs = true;
 // The addresses of downloaded files and covers, made once and used until the download is deleted.
@@ -23,7 +25,7 @@ const files = new Map();
 const covers = new Map();
 
 export const fileOf = id => files.get(id) || null;
-export const isRunning = id => running?.id === id;
+export const isRunning = id => running.has(id);
 export const isWaiting = id => waiting.some(job => job.id === id);
 export const percentOf = record => (record.total ? Math.min(Math.floor(record.bytes / record.total * 100), 99) : 0);
 
@@ -144,7 +146,7 @@ export async function blobOf(id) {
 // Deletes everything this viewer keeps on the device.
 export async function clearDevice() {
     waiting = [];
-    running?.abort.abort();
+    running.forEach(job => job.abort.abort());
     localStorage.removeItem(marksKey());
     if (!database) return;
     const { name } = database;
@@ -170,7 +172,7 @@ export function download(jobs) {
     }
     waiting.push(...jobs.filter(job => !isRunning(job.id) && !isWaiting(job.id) && !saved.get(job.id)?.complete));
     tell('downloads');
-    if (!running) work();
+    if (!working) work();
 }
 
 export const resumeDownload = id => download([saved.get(id)]);
@@ -178,29 +180,65 @@ export const resumeDownload = id => download([saved.get(id)]);
 // work
 // Downloads what is waiting, one at a time.
 async function work() {
+    working = true;
     navigator.storage?.persist?.();
     let lock = null;
     while (waiting.length) {
         const job = waiting.shift();
-        const abort = new AbortController();
-        running = { id: job.id, abort };
-        const record = saved.get(job.id) || { cover: null, bytes: 0, total: 0, complete: false, whole: true, ...job };
-        saved.set(job.id, record);
-        tell('downloads');
         // The screen stays on, since a phone stops an app it puts away. The lock is lost whenever the app is left, so each download takes a new one.
         if (!lock || lock.released) lock = await navigator.wakeLock?.request('screen').catch(() => null);
         try {
-            await fetchRecord(record, abort.signal);
+            await run(job);
         } catch (error) {
-            if (!abort.signal.aborted) {
+            if (!error.stopped) {
                 waiting = [];
-                toast(error.name === 'NotSupportedError' ? t('CannotKeep', record.item.Name) : t(error.name === 'QuotaExceededError' ? 'NoRoom' : 'DownloadFailed'));
+                toast(error.name === 'NotSupportedError' ? t('CannotKeep', job.item.Name) : t(error.name === 'QuotaExceededError' ? 'NoRoom' : 'DownloadFailed'));
             }
         }
-        running = null;
-        tell('downloads');
     }
+    working = false;
     lock?.release().catch(() => undefined);
+}
+
+// run
+// Downloads one thing. A second call for the same one waits for the first.
+function run(job) {
+    if (running.has(job.id)) return running.get(job.id).done;
+    const abort = new AbortController();
+    const record = saved.get(job.id) || { cover: null, bytes: 0, total: 0, complete: false, whole: true, ...job };
+    saved.set(job.id, record);
+    const done = fetchRecord(record, abort.signal).catch(error => {
+        throw Object.assign(new Error(error.message, { cause: error }), { name: error.name, stopped: abort.signal.aborted });
+    }).finally(() => {
+        if (running.get(job.id)?.abort === abort) running.delete(job.id);
+        tell('downloads');
+    });
+    running.set(job.id, { abort, done });
+    tell('downloads');
+    return done;
+}
+
+// canKeep
+// Tells whether this viewer may download, and the browser keeps what they do.
+export const canKeep = () => !!database && !!session.canDownload && !PREVIEW;
+
+// fetchNow
+// Downloads something at once, beside whatever else is downloading. One there is no room for leaves nothing behind.
+export async function fetchNow(job) {
+    waiting = waiting.filter(other => other.id !== job.id);
+    navigator.storage?.persist?.();
+    // One that lost its file is downloaded from the start.
+    const record = saved.get(job.id);
+    if (record?.complete) Object.assign(record, { complete: false, bytes: 0 });
+    try {
+        await run(record || job);
+    } catch (error) {
+        if (error.name === 'QuotaExceededError') {
+            await deleteDownload(job.id);
+            toast(t('NoRoom'));
+        }
+        throw error;
+    }
 }
 
 // fetchRecord
@@ -378,7 +416,7 @@ export async function deleteAll() {
 // Deletes a download with its files and its cover.
 export async function deleteDownload(id) {
     waiting = waiting.filter(job => job.id !== id);
-    if (running?.id === id) running.abort.abort();
+    running.get(id)?.abort.abort();
     const record = saved.get(id);
     saved.delete(id);
     if (covers.has(id)) URL.revokeObjectURL(covers.get(id));
@@ -481,10 +519,10 @@ export function dropMark(id, at) {
 export const hasMarks = () => Object.keys(readJson(marksKey()) || {}).length > 0;
 
 // withMark
-// Puts a kept mark on an item, so a film continues from it.
+// Puts a kept mark on an item, so a film or a book continues from it. One the item was opened after, on another device, is out of date.
 export function withMark(item) {
     const mark = (readJson(marksKey()) || {})[item.Id];
-    return mark ? placed(item, mark) : item;
+    return mark && !(Date.parse(item.UserData?.LastPlayedDate) > Date.parse(mark.LastPlayedDate)) ? placed(item, mark) : item;
 }
 
 // syncMarks

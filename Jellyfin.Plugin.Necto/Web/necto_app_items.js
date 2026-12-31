@@ -1,15 +1,16 @@
 // necto_app_items.js
 // How an item is drawn anywhere in an app, what stands in for one, and reading and playing it.
 
-import { HttpError, ROOT, go, goBack, h, icon, server, t } from './core.js?v={{VERSION}}';
+import { ROOT, HttpError, go, goBack, h, icon, server, t } from './core.js?v={{VERSION}}';
 import { openFiles, saved, withMark } from './downloads.js?v={{VERSION}}';
 import { TICKS, bookItem, bookWork, isFilm, isRead, isSong, musicWork, startOf } from './media.js?v={{VERSION}}';
-import { isPlaying, placeOf, playWork, position } from './player.js?v={{VERSION}}';
-import { readBookNow } from './reader.js?v={{VERSION}}';
-import { playFilm } from './watch.js?v={{VERSION}}';
+import { placeOf } from './places.js?v={{VERSION}}';
+import { isPlaying, playWork, position } from './player.js?v={{VERSION}}';
 import { art, frame } from './poster.js?v={{VERSION}}';
 import { proseOf } from './prose.js?v={{VERSION}}';
 import { captionOf, imageOf, safeLink } from './query.js?v={{VERSION}}';
+import { readBookNow } from './reader.js?v={{VERSION}}';
+import { playFilm } from './watch.js?v={{VERSION}}';
 
 let offline = false;
 
@@ -136,7 +137,7 @@ export function targetOf(item, found) {
 
 // readInside
 // Reads a show's seasons, a season's episodes, an album's songs, or a collection's items.
-export async function readInside(item) {
+async function readInside(item) {
     if (item.Type === 'Series') return server.seasons(item.Id);
     if (item.Type === 'Season') return server.episodes({ seriesId: item.SeriesId, seasonId: item.Id });
     if (item.Type === 'Playlist') return server.playlist(item.Id);

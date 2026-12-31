@@ -1,12 +1,15 @@
 // necto_app_player.js
 // Plays books and music inside the app, with their own player, a bar over the tabs, and the lock screen.
 
-import { HttpError, IS_IOS, ROOT, bus, choices, clock, go, goBack, h, icon, iconButton, isStill, layout, length, menuSheet, pop, progressBar, readJson, saveSettings, server, session, settings, sheet, shown, t, tell, toast } from './core.js?v={{VERSION}}';
-import { artworkOf, frame } from './poster.js?v={{VERSION}}';
+import { IS_IOS, ROOT, bus, choices, clock, go, goBack, h, icon, iconButton, isStill, layout, length, menuSheet, progressBar, saveSettings, server, session, settings, sheet, shown, t, tell, toast } from './core.js?v={{VERSION}}';
 import { bookmarkList, bookmarksOf, saveBookmark } from './bookmarks.js?v={{VERSION}}';
-import { createForm } from './form.js?v={{VERSION}}';
+import { HAS_KEYS, keySheet, loudness, paintSlider, skipButton, swapIcon, volumeOf } from './controls.js?v={{VERSION}}';
 import { coverOf, fileOf } from './downloads.js?v={{VERSION}}';
-import { TICKS, chapterAt, laterPlace, partAt, rewindAfter, shuffled } from './media.js?v={{VERSION}}';
+import { createForm } from './form.js?v={{VERSION}}';
+import { TICKS, chapterAt, partAt, rewindAfter, shuffled } from './media.js?v={{VERSION}}';
+import { keepPlace, placeOf, syncPlaces } from './places.js?v={{VERSION}}';
+import { frame } from './poster.js?v={{VERSION}}';
+import { NO_CONTROLS, announce, send, setHandlers } from './report.js?v={{VERSION}}';
 import { stopFilm, watching } from './watch.js?v={{VERSION}}';
 
 const SAVE_EVERY = 10000;
@@ -25,48 +28,7 @@ export const forwardBy = () => settings().forward || 30;
 const mini = document.getElementById('mini');
 const audio = new Audio();
 audio.preload = 'metadata';
-
-// ---- The place in a book
-
-const placesKey = () => 'necto_apps_places_' + session.userId;
-
-// placeOf
-// Picks the later of the server's place in a book and this device's own.
-export function placeOf(id, server) {
-    return laterPlace((readJson(placesKey()) || {})[id], server);
-}
-
-// keepPlace
-// Keeps a place in this browser, and notes whether the server still has to get it.
-function keepPlace(id, place, waiting) {
-    localStorage.setItem(placesKey(), JSON.stringify({ ...readJson(placesKey()), [id]: { ...place, waiting } }));
-}
-
-export const clearPlaces = () => localStorage.removeItem(placesKey());
-
-// syncPlaces
-// Sends every place the server does not have yet. It keeps the later one, so listening on another device is never undone.
-export async function syncPlaces() {
-    for (const [id, place] of Object.entries(readJson(placesKey()) || {})) {
-        if (!place.waiting) continue;
-        const { waiting, late, ...body } = place;
-        try {
-            const kept = await server.own('Necto/Books/' + id + '/Place', { method: 'PUT', data: body, params: late ? { late } : undefined, ...server.last });
-            if ((readJson(placesKey()) || {})[id]?.At === place.At) keepPlace(id, kept, false);
-        } catch (error) {
-            if (error instanceof HttpError && error.status === 404) keepPlace(id, body, false);
-            else {
-                // Jellyfin heard nothing of this listening, so the server passes it on once it is back.
-                if ((readJson(placesKey()) || {})[id]?.At === place.At) keepPlace(id, { ...body, late: true }, true);
-                return;
-            }
-        }
-    }
-}
-
-// hasPlaces
-// Tells whether the server still has to get a place.
-export const hasPlaces = () => Object.values(readJson(placesKey()) || {}).some(place => place.waiting);
+const sound = volumeOf(audio);
 
 // markBook
 // Marks a book as played or not on the server. A book in the player is closed first, so its place does not undo the mark.
@@ -147,7 +109,6 @@ export function playWork(work, at) {
 }
 
 const rewinding = away => (isBook() && layout?.Player?.Rewind !== false ? rewindAfter(away) : 0);
-const loudness = () => settings().volume ?? 1;
 
 // queueWork
 // Puts a book or an album after what plays, or plays it when nothing does.
@@ -353,44 +314,6 @@ export function save(finished = false) {
     syncPlaces();
 }
 
-// send
-// Tells Jellyfin what is playing, so its dashboard and other apps follow along. One is told after the other, since a
-// place that arrives after the end would have Jellyfin count on. A page that closes cannot wait for its turn.
-//
-// Inputs
-// kind [string]: Started, Progress, or Stopped.
-// body [object]: What plays and where.
-// closing [boolean]: Whether the page may be gone in a moment.
-//
-// Output
-// [Promise]: Settles once the server answered.
-export function send(kind, body, closing = false) {
-    const to = server;
-    if (!to) return Promise.reject(new Error('No session'));
-    const tellIt = () => ({ Started: to.started, Progress: to.progress, Stopped: to.stopped })[kind]({ CanSeek: true, ...line.body });
-    // Of the places that wait their turn, only the last one matters.
-    if (kind === 'Progress' && waiting && !closing) {
-        waiting.body = body;
-        return waiting.told;
-    }
-    const line = { body };
-    if (closing && waiting) waiting.dropped = true;
-    waiting = kind === 'Progress' && !closing ? line : null;
-    line.told = closing ? tellIt() : lastTold.then(() => {
-        if (waiting === line) waiting = null;
-        if (line.dropped) throw new Error('Told already');
-        return tellIt();
-    });
-    lastTold = Promise.allSettled([lastTold, line.told]);
-    return line.told;
-}
-let waiting = null;
-let lastTold = Promise.resolve();
-
-// allTold
-// Waits until the server heard everything about what played.
-export const allTold = () => lastTold;
-
 // report
 // Tells Jellyfin what plays and where.
 function report(kind, closing) {
@@ -443,22 +366,6 @@ function sleep() {
 const coverSource = work => coverOf(work.id) || (work.image && ROOT + work.image);
 const lineOf = () => (isBook() ? now.work.title : now.work.parts[now.part].line || now.work.title);
 
-let artwork = {};
-export const forgetArtwork = () => { artwork = {}; };
-
-// announce
-// Gives the lock screen what plays and its cover, which follows once it is ready.
-export function announce(details, source) {
-    const show = () => { navigator.mediaSession.metadata = new MediaMetadata({ ...details, artwork: artwork.address ? [{ src: artwork.address }] : [] }); };
-    if (artwork.source !== source) {
-        artwork = { source };
-        const mine = artwork;
-        if (source) artworkOf(source).then(address => { mine.address = address; if (artwork === mine) mine.show(); });
-    }
-    artwork.show = show;
-    show();
-}
-
 // describe
 // Names what plays on the lock screen, with its own chapter or song as the length to seek in.
 function describe() {
@@ -477,9 +384,6 @@ function describePosition() {
     navigator.mediaSession.setPositionState({ duration, playbackRate: now.speed, position: Math.min(Math.max(position() - start, 0), duration) });
 }
 
-// The phone's own controls, with nothing for them to do.
-export const NO_CONTROLS = { play: null, pause: null, seekbackward: null, seekforward: null, seekto: null, previoustrack: null, nexttrack: null };
-
 // takeControls
 // Answers the lock screen, headphones, and car buttons. An iPhone ignores handlers set before sound starts, so this runs each time it does.
 function takeControls() {
@@ -497,18 +401,6 @@ function takeControls() {
         nexttrack: tracks ? () => skipChapter(1) : null
     };
     setHandlers(handlers);
-}
-
-// setHandlers
-// Connects the phone's own controls.
-export function setHandlers(handlers) {
-    for (const [action, handler] of Object.entries(handlers)) {
-        try {
-            navigator.mediaSession?.setActionHandler(action, handler);
-        } catch {
-            // The browser does not know this action.
-        }
-    }
 }
 
 audio.addEventListener('loadedmetadata', () => {
@@ -626,7 +518,7 @@ export function playerView() {
         favorite: has('Favorite') && iconButton('heart', t('AddFavorite'), toggleFavorite),
         speed: book && tool('Speed', openSpeed), sleep: tool('Sleep', openSleep),
         mark: book && tool('Bookmarks', openBookmarks), repeat: !book && tool('Repeat', () => { repeats = { Off: 'All', All: 'One', One: 'Off' }[repeats]; drawPlaying(); }),
-        volume: has('Volume') && !IS_IOS && volumeSlider(() => audio.volume, value => { audio.volume = value; })
+        volume: has('Volume') && !IS_IOS && h('div', { className: 'loudness' }, sound.mute, sound.slider)
     };
     dragging = false;
     const chapters = has('Chapters') && h('button', { type: 'button', onclick: openChapters }, icon('list'), t(book ? 'Chapters' : 'Songs'));
@@ -648,14 +540,6 @@ export function playerView() {
     // What is paused has no clock of its own to fill in the title and the times.
     drawClock();
     return element;
-}
-
-// volumeSlider
-// A volume for a device whose own buttons do not set it for the page.
-export function volumeSlider(read, write) {
-    const input = h('input', { type: 'range', min: 0, max: 1, step: 0.05, className: 'volume', 'aria-label': t('Volume'), value: read(), oninput: () => { write(Number(input.value)); saveSettings({ volume: Number(input.value) }); paintSlider(input); } });
-    paintSlider(input);
-    return h('div', { className: 'loudness' }, icon('volume'), input);
 }
 
 const PULL = 110;
@@ -743,8 +627,21 @@ function openMore() {
         song && { icon: 'lyrics', label: t('Lyrics'), select: () => openLyrics(song) },
         book && { icon: 'back', label: t('SkipBackBy'), value: t('Seconds', backBy()), options: SKIPS.map(n => [t('Seconds', n), n === backBy(), () => setSkip({ back: n })]) },
         book && { icon: 'forward', label: t('SkipForwardBy'), value: t('Seconds', forwardBy()), options: SKIPS.map(n => [t('Seconds', n), n === forwardBy(), () => setSkip({ forward: n })]) },
+        HAS_KEYS && { icon: 'keys', label: t('Shortcuts'), select: openKeys },
         has('Stop') && { icon: 'stop', label: t('StopPlaying'), select: () => { stop(); if (location.hash === '#/player') goBack(); } }
     ].filter(Boolean));
+}
+
+// openKeys
+// What the keys do while the player is open.
+function openKeys() {
+    const book = isBook();
+    const [back, forward] = book ? [backBy(), forwardBy()] : [10, 10];
+    keySheet([
+        [t('Play') + ' / ' + t('Pause'), 'Space', 'K'], [t('SkipBack', back), '←'], [t('SkipForward', forward), '→'],
+        [t(book ? 'PreviousChapter' : 'Previous'), 'P'], [t(book ? 'NextChapter' : 'Next'), 'N'], ...(book ? [[t('Speed'), '[', ']']] : []),
+        ...(has('Volume') ? [[t('Volume'), '↑', '↓'], [t('Mute'), 'M']] : []), [t('Close'), 'Esc']
+    ]);
 }
 
 // setSkip
@@ -877,33 +774,6 @@ function openChapters() {
     sheet(t(isBook() ? 'Chapters' : 'Songs'), () => chapterList(now.work, seek), true);
 }
 
-// skipButton
-// A round arrow with the seconds it skips inside it.
-export function skipButton(name, label, seconds, onclick) {
-    const button = iconButton(name, label, () => {
-        onclick();
-        if (!isStill()) button.querySelector('svg').animate([{ rotate: (name === 'back' ? -50 : 50) + 'deg' }, { rotate: '0deg' }], { duration: 350, easing: 'ease-out' });
-    }, 'skip');
-    button.append(h('small', { 'aria-hidden': 'true' }, String(seconds)));
-    return button;
-}
-
-// paintSlider
-// Fills a slider up to its value.
-export function paintSlider(slider) {
-    slider.style.setProperty('--fill', (slider.max > 0 ? slider.value / slider.max * 100 : 0) + '%');
-}
-
-// swapIcon
-// Gives a button another symbol and name, and leaves it alone when they are the ones it has.
-export function swapIcon(button, name, label) {
-    if (button.title === label) return;
-    button.title = label;
-    button.setAttribute('aria-label', label);
-    button.replaceChildren(icon(name));
-    pop(button.firstChild);
-}
-
 // drawClock
 // Moves the times and the slider, wherever playback shows.
 function drawClock() {
@@ -996,7 +866,10 @@ document.addEventListener('keydown', event => {
     const [back, forward] = isBook() ? [backBy(), forwardBy()] : [10, 10];
     const act = {
         ' ': toggle, k: toggle, ArrowLeft: () => seek(position() - back), ArrowRight: () => seek(position() + forward), n: () => skipChapter(1), p: () => skipChapter(-1),
-        '[': () => isBook() && setSpeed(now.speed - 0.05), ']': () => isBook() && setSpeed(now.speed + 0.05), m: () => { audio.muted = !audio.muted; }, Escape: goBack
+        '[': () => isBook() && setSpeed(now.speed - 0.05), ']': () => isBook() && setSpeed(now.speed + 0.05),
+        // The keys change the volume only where the app shows it.
+        ...(has('Volume') && { ArrowUp: () => sound.turnUp(0.05), ArrowDown: () => sound.turnUp(-0.05), m: () => { audio.muted = !audio.muted; } }),
+        '?': openKeys, Escape: goBack
     }[key];
     if (!act) return;
     event.preventDefault();

@@ -26,7 +26,7 @@ export function setLayout(next) {
 }
 
 // bus
-// Tells the open view what changed: playing, downloads, played when a mark on the server moved, and signedOut when the server ended the sign-in.
+// Tells the open view what changed: playing, downloads, looks when the reader picked how books look, played when a mark on the server moved, and signedOut when the server ended the sign-in.
 export const bus = new EventTarget();
 export const tell = name => bus.dispatchEvent(new Event(name));
 
@@ -217,6 +217,7 @@ export function askWord(title, wrong) {
 export function sheet(title, build, stays = false) {
     const dialog = openDialog(title, {}, close => [h('div', { className: 'pinned' }, h('h2', {}, title), stays && iconButton('close', t('Close'), close)), build(close)]);
     dialog.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
+    return dialog;
 }
 
 // menuSheet

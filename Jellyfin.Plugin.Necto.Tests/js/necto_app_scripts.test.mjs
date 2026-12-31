@@ -8,7 +8,7 @@ import { test } from 'node:test';
 
 const folder = new URL('../../Jellyfin.Plugin.Necto/Web/', import.meta.url);
 // What scripts/bundle.sh makes from Client/ and its packages.
-const BUNDLES = ['server', 'engine', 'pdf', 'pdfworker'].map(name => 'necto_app_' + name + '.js');
+const BUNDLES = ['server', 'engine', 'pdf', 'pdfworker', 'unpack'].map(name => 'necto_app_' + name + '.js');
 const read = name => readFileSync(new URL(name, folder), 'utf8');
 
 for (const name of readdirSync(folder).filter(n => /^necto_apps?(_.+)?\.js$/.test(n))) {
@@ -27,6 +27,12 @@ for (const name of readdirSync(folder).filter(n => /^necto_apps?(_.+)?\.js$/.tes
         }
     });
 }
+
+test('every script the page needs is linked by it, so the worker keeps it for a start without the server', () => {
+    const linked = [...read('necto_app_page.html').matchAll(/href="(\w+\.js)\?v=/g)].map(m => m[1]).sort();
+    const own = readdirSync(folder).filter(n => /^necto_app_\w+\.js$/.test(n)).map(n => n.slice(10)).filter(n => !['page.js', 'worker.js', 'engine.js', 'pdf.js', 'pdfworker.js', 'unpack.js'].includes(n)).sort();
+    assert.deepEqual(linked, own);
+});
 
 test('every picture of an item goes through the shared frame', () => {
     // The fit script changes the pictures inside a book, which belong to no item.

@@ -1,28 +1,23 @@
 // necto_app_reader.js
-// Reads a book inside the app: a PDF, an EPUB, or a CBZ, with one set of controls on every device.
+// Reads a book inside the app: a PDF, an EPUB, or a comic, with one set of controls on every device.
 
-import { HttpError, askWord, bus, go, goBack, h, icon, iconButton, readJson, saveSettings, server, session, settings, sheet, shown, t, tell, toast } from './core.js?v={{VERSION}}';
-import { blobOf, saved, sendMark, withMark } from './downloads.js?v={{VERSION}}';
+import { askWord, bus, go, goBack, h, icon, iconButton, saveSettings, session, settings, sheet, t, tell, toast } from './core.js?v={{VERSION}}';
+import { hidesPointer, keySheet, paintSlider, swapIcon } from './controls.js?v={{VERSION}}';
+import { sendMark } from './downloads.js?v={{VERSION}}';
 import { blank, failed } from './items.js?v={{VERSION}}';
-import { bookMark, bookPlace, chapterFor } from './leaves.js?v={{VERSION}}';
+import { bookMark, bookPlace, chapterFor, placeHere } from './leaves.js?v={{VERSION}}';
+import { CHOSEN, change, look, lookSheet } from './looks.js?v={{VERSION}}';
 import { pagesView } from './pages.js?v={{VERSION}}';
-import { paintSlider, swapIcon } from './player.js?v={{VERSION}}';
-import { SIZES, sizeBeside, textView } from './text.js?v={{VERSION}}';
+import { askPlace, findBook, keepPlace, nextBook, openEngine, openFile, ownPlace } from './shelf.js?v={{VERSION}}';
+import { sizeBeside, textView } from './text.js?v={{VERSION}}';
 
 const SAVE_AFTER = 1500;
 const STEPS = 1000;
-const MOST_PLACES = 300;
-
-// The page's own files that only a book needs, read the first time one is opened.
-const LAZY = ['engine.js', 'pdf.js', 'pdfworker.js', 'pdfdata.zip'].map(name => new URL(name + '?v={{VERSION}}', document.baseURI).href);
-const [ENGINE, PDF, PDF_WORKER, PDF_DATA] = LAZY;
+// How long a finger rests on the slider before the page under it shows, in milliseconds.
+const PEEK = 60;
 
 let reading = null;
 let over = null;
-
-// keepReader
-// Reads the files a book is opened with, so a downloaded one opens without the server.
-export const keepReader = () => Promise.allSettled(LAZY.map(address => fetch(address)));
 
 // readBookNow
 // Opens a book in the reader, at the reader's place or at its start.
@@ -31,98 +26,55 @@ export function readBookNow(id, fromStart = false) {
     go('#/read/' + id);
 }
 
-// ---- What the reader chose
-
-const CHOSEN = { paper: 'App', size: 100, font: 'Book', line: 'Book', margin: 'Medium', textLayout: 'Pages', layout: 'Auto', pair: 'Auto', fit: 'Whole', motion: 'Slide', colors: 'Original' };
-const look = () => ({ ...CHOSEN, ...settings().reading });
-
-// change
-// Keeps what the reader chose for every book on this device, and shows it in the open one.
-function change(next) {
-    saveSettings({ reading: { ...look(), ...next } });
-    reading?.dress();
+// contentsSheet
+// Lists the chapters of a book.
+//
+// Inputs
+// entries [Array<object>]: The chapters, each with name, depth, and page or href.
+// current [object]: The one that is read.
+// numbered [boolean]: Whether the book has pages of its own to number them by.
+// select [function]: Takes the chapter that is picked.
+function contentsSheet(entries, current, numbered, select) {
+    sheet(t('Contents'), close => h('ol', { className: 'choices contents' }, entries.map(entry => {
+        const row = h('button', { type: 'button', disabled: numbered ? entry.page === null : !entry.href, 'aria-current': entry === current && 'true', onclick: () => { close(); select(entry); } },
+            h('span', {}, entry.name), numbered && entry.page !== null && h('span', { className: 'quiet small' }, String(entry.page + 1)));
+        row.style.setProperty('--depth', Math.min(entry.depth, 4));
+        return h('li', {}, row);
+    })), true);
 }
 
-// chips
-// A choice as a line of buttons, so what it does shows behind the sheet while it stays open.
-function chips(label, options, current, select) {
-    const row = h('div', { className: 'chips' }, options.map(([value, name]) => h('button', {
-        type: 'button', className: 'chip', 'aria-pressed': String(value === current), 'data-value': value,
-        onclick: event => {
-            [...row.children].forEach(chip => chip.setAttribute('aria-pressed', String(chip === event.currentTarget)));
-            select(value);
+// offerNext
+// Offers the next book of a series once one is finished, and answers whether the reader takes it.
+const offerNext = (finished, next) => new Promise(resolve => {
+    sheet(t('BookFinished', finished), close => h('div', { className: 'next-book' },
+        h('p', { className: 'quiet' }, t('NextBook')), h('p', {}, h('b', {}, next.Name)),
+        h('div', { className: 'actions' },
+            h('button', { type: 'button', className: 'button accent', onclick: () => { resolve(true); close(); } }, t('Read')),
+            h('button', { type: 'button', className: 'button', onclick: close }, t('Done'))))).addEventListener('close', () => resolve(false));
+});
+
+// keepAwake
+// Keeps the screen on while a book is open. The lock is lost whenever the app is left, so it is taken again.
+function keepAwake() {
+    let lock = null;
+    let ended = false;
+    const release = () => lock?.release().catch(() => undefined);
+    return {
+        take: async () => {
+            if (ended || document.hidden || (lock && !lock.released)) return;
+            lock = await navigator.wakeLock?.request('screen').catch(() => null);
+            if (ended) release();
+        },
+        end: () => {
+            ended = true;
+            release();
         }
-    }, name)));
-    return h('section', { role: 'group', 'aria-label': label }, h('h3', {}, label), row);
-}
-
-// sizeRow
-// The text size, with a button each way.
-function sizeRow() {
-    const number = h('b', { role: 'status' }, look().size + '%');
-    const step = by => () => {
-        change({ size: sizeBeside(look().size, by) });
-        number.textContent = look().size + '%';
-        [less.disabled, more.disabled] = [look().size <= SIZES[0], look().size >= SIZES.at(-1)];
     };
-    const less = h('button', { type: 'button', className: 'chip', 'aria-label': t('SmallerText'), onclick: step(-1) }, h('span', { className: 'small' }, 'A'));
-    const more = h('button', { type: 'button', className: 'chip', 'aria-label': t('LargerText'), onclick: step(1) }, h('span', { className: 'large' }, 'A'));
-    [less.disabled, more.disabled] = [look().size <= SIZES[0], look().size >= SIZES.at(-1)];
-    return h('section', { role: 'group', 'aria-label': t('TextSize') }, h('h3', {}, t('TextSize')), h('div', { className: 'chips sizes' }, less, number, more));
 }
 
 // openLook
-// How books look on this device. An open book shows only what changes it.
-export function openLook() {
-    const now = look();
-    const { book } = reading || {};
-    const named = (...names) => names.map(name => [name, t(name)]);
-    const pick = key => value => change({ [key]: value });
-    const text = !book || book.kind === 'text';
-    const pages = !book || book.kind === 'pages';
-    sheet(t('ReadingOptions'), () => h('div', { className: 'looks' }, shown([
-        text && sizeRow(),
-        chips(t('Background'), [['App', t('AsInApp')], ...named('Light', 'Sepia', 'Dark', 'Black')], now.paper, pick('paper')),
-        text && chips(t('Font'), [['Book', t('FromBook')], ...named('Serif', 'Sans')], now.font, pick('font')),
-        text && chips(t('LineSpacing'), [['Book', t('FromBook')], ...named('Tight', 'Medium', 'Loose')], now.line, pick('line')),
-        text && chips(t('Margins'), named('Narrow', 'Medium', 'Wide'), now.margin, pick('margin')),
-        text && chips(book ? t('Layout') : t('TextLayout'), named('Pages', 'Scroll'), now.textLayout, pick('textLayout')),
-        pages && chips(book ? t('Layout') : t('PageLayout'), named('Auto', 'Pages', 'Scroll'), now.layout, pick('layout')),
-        pages && chips(t('PageFit'), [['Whole', t('WholePage')], ['Fill', t('FillScreen')]], now.fit, pick('fit')),
-        pages && chips(t('PageTurn'), named('Slide', 'Flip'), now.motion, pick('motion')),
-        pages && chips(t('TwoPages'), [['Auto', t('Auto')], ['Off', t('Off')]], now.pair, pick('pair')),
-        pages && book?.format !== 'comic' && book?.format !== 'epub' && chips(t('PageColors'), named('Original', 'Dark'), now.colors, pick('colors')),
-        book?.kind === 'pages' && chips(t('Direction'), [[false, t('LeftToRight')], [true, t('RightToLeft')]], reading.rightToLeft(), value => reading.turnAround(value))
-    ])), true);
-}
-
-// ---- The place in a book
-
-const placesKey = () => 'necto_apps_reading_' + session.userId;
-export const clearReading = () => localStorage.removeItem(placesKey());
-
-// keepPlace
-// Keeps what only this device knows of a book: the exact line, and the way its pages turn. The oldest give way.
-function keepPlace(id, place) {
-    const all = { ...readJson(placesKey()) };
-    const own = { ...all[id], ...place };
-    delete all[id];
-    localStorage.setItem(placesKey(), JSON.stringify(Object.fromEntries([...Object.entries(all), [id, own]].slice(-MOST_PLACES))));
-}
-
-// ---- The view
-
-// findBook
-// Reads a book's item and its file, from the device when it is downloaded.
-async function findBook(id, engine) {
-    const record = saved.get(id);
-    const kept = record?.complete ? await blobOf(id) : null;
-    const item = await server.item(id).catch(error => {
-        if (kept && !(error instanceof HttpError)) return record.item;
-        throw error;
-    });
-    return { item: withMark(item), source: kept ? engine.fromBlob(kept) : await engine.fromServer((start, end) => server.readFile(id, start, end)) };
-}
+// Opens the choices for the open book, or for every book from the settings.
+export const openLook = () => lookSheet(reading);
 
 // readerView
 // The full screen view a book is read in.
@@ -145,10 +97,13 @@ export function readerView(id) {
     const place = h('span', { className: 'small', role: 'status' });
     const part = h('span', { className: 'quiet small part' });
     const trail = h('button', { type: 'button', className: 'chip trail', hidden: true, onclick: comeBack }, icon('replay'), h('span', {}));
-    const under = h('footer', { className: 'under', hidden: true }, trail, slider, place);
+    const glance = h('div', { className: 'glance', hidden: true });
+    const under = h('footer', { className: 'under', hidden: true }, trail, glance, slider, place);
     // On a wide screen an arrow on each side turns the page.
     const sides = ['left', 'right'].map(side => iconButton('right', '', () => view.turn((side === 'right') === rightToLeft() ? -1 : 1), 'side ' + side));
-    const element = h('section', { className: 'reader', tabIndex: -1 }, stage, ...sides, h('header', { className: 'top' }, iconButton('left', t('Back'), goBack), h('div', { className: 'text' }, title, part), list, tune, wide), under);
+    // A dark sheet over the page, for a room that is darker than the screen.
+    const dim = h('div', { className: 'dim' });
+    const element = h('section', { className: 'reader', tabIndex: -1 }, stage, dim, ...sides, h('header', { className: 'top' }, iconButton('left', t('Back'), goBack), h('div', { className: 'text' }, title, part), list, tune, wide), under);
     list.hidden = tune.hidden = true;
     // An iPhone has no full screen for a page, and an app on a home screen is always in it.
     wide.hidden = !document.fullscreenEnabled || matchMedia('(display-mode: standalone)').matches;
@@ -167,9 +122,10 @@ export function readerView(id) {
     let closed = false;
     let timer = 0;
     let hiding = 0;
-    let lock = null;
     let turned = null;
+    let peeking = 0;
 
+    const awake = keepAwake();
     const pages = () => book?.kind === 'pages';
     const rightToLeft = () => turned ?? !!book?.rightToLeft;
     const bars = on => element.classList.toggle('idle', !on);
@@ -223,7 +179,7 @@ export function readerView(id) {
         if (!now || (!moved && !done)) return Promise.resolve();
         moved = false;
         const mark = bookMark(book, now, done, new Date().toISOString());
-        keepPlace(id, { ticks: mark.PlaybackPositionTicks, spot: now.spot, page: done ? undefined : now.page });
+        keepPlace(id, { ticks: mark.PlaybackPositionTicks, spot: now.spot, page: done ? undefined : now.page, when: mark.LastPlayedDate, played: done });
         return sendMark(id, mark);
     }
 
@@ -259,25 +215,48 @@ export function readerView(id) {
         paintSlider(slider);
         const spot = pages() ? { page: Number(slider.value) } : { share: slider.value / STEPS };
         place.textContent = nameOf(spot);
-        if (pages()) part.textContent = chapterFor(entries, spot.page)?.name || '';
+        if (!pages()) return;
+        part.textContent = chapterFor(entries, spot.page)?.name || '';
+        // The page under the finger shows small over the slider, once the finger slows down.
+        glance.hidden = false;
+        clearTimeout(peeking);
+        peeking = setTimeout(() => view?.preview(spot.page, glance), PEEK);
+    }
+
+    function endPeek() {
+        clearTimeout(peeking);
+        view?.endPreview?.();
+        glance.hidden = true;
+        glance.replaceChildren();
     }
 
     function land() {
+        endPeek();
         if (pages()) {
             if (Number(slider.value) !== now.page) jump({ page: Number(slider.value) });
         } else jump({ share: slider.value / STEPS });
     }
 
     // end
-    // Finishes the book when the reader turns past its last page.
+    // Finishes the book when the reader turns past its last page, and offers the one after it.
     async function end(step) {
-        if (step < 0 || closed) return;
+        if (step < 0 || closed || !now) return;
         const saving = save(true);
-        toast(t('BookFinished', item.Name));
+        const { Name } = item;
         now = null;
-        goBack();
+        const next = await nextBook(item).catch(() => null);
         await saving;
         tell('played');
+        if (closed) return;
+        if (!next) {
+            toast(t('BookFinished', Name));
+            goBack();
+            return;
+        }
+        const chosen = await offerNext(Name, next);
+        if (closed) return;
+        if (chosen) location.replace('#/read/' + next.Id);
+        else goBack();
     }
 
     function link(found) {
@@ -287,12 +266,7 @@ export function readerView(id) {
 
     function openContents() {
         const current = pages() ? chapterFor(entries, now.page) : entries.findLast(entry => entry.href === now.href);
-        sheet(t('Contents'), close => h('ol', { className: 'choices contents' }, entries.map(entry => {
-            const row = h('button', { type: 'button', disabled: pages() ? entry.page === null : !entry.href, 'aria-current': entry === current && 'true', onclick: () => { close(); jump(pages() ? { page: entry.page } : { href: entry.href }); } },
-                h('span', {}, entry.name), pages() && entry.page !== null && h('span', { className: 'quiet small' }, String(entry.page + 1)));
-            row.style.setProperty('--depth', Math.min(entry.depth, 4));
-            return h('li', {}, row);
-        })), true);
+        contentsSheet(entries, current, pages(), entry => jump(pages() ? { page: entry.page } : { href: entry.href }));
     }
 
     // ---- How it looks
@@ -303,14 +277,20 @@ export function readerView(id) {
         const { size, font, line, margin, textLayout } = look();
         const style = getComputedStyle(element);
         const color = style.getPropertyValue('--ink').trim();
-        return { size, font, line, margin, scroll: textLayout === 'Scroll', color, link: style.getPropertyValue('--link').trim(), dark: style.colorScheme === 'dark' };
+        return { size, font, line, margin, scroll: textLayout === 'Scroll', motion: look().motion, taps: look().taps, color, link: style.getPropertyValue('--link').trim(), dark: style.colorScheme === 'dark' };
     }
 
-    const layout = () => ({ layout: look().layout, pair: look().pair, fit: look().fit, motion: look().motion, rightToLeft: rightToLeft() });
+    function layout() {
+        const { layout: way, pair, fit, motion, taps, wide: spreads, borders, gap } = look();
+        const comic = book?.format === 'comic';
+        return { layout: way, pair, fit, motion, taps, split: spreads === 'Split' && book?.format !== 'epub', trim: comic && borders === 'Cut', tight: comic && gap === 'Off', rightToLeft: rightToLeft() };
+    }
 
     function dress() {
-        const { paper, colors } = look();
+        const { paper, colors, light } = look();
         element.dataset.paper = paper;
+        element.dataset.tint = pages() ? colors : '';
+        dim.style.opacity = 1 - light / 100;
         element.toggleAttribute('data-invert', book?.format === 'pdf' && colors === 'Dark');
         slider.dir = rightToLeft() ? 'rtl' : 'ltr';
         view?.set(pages() ? layout() : letters());
@@ -337,11 +317,21 @@ export function readerView(id) {
             ArrowRight: () => view.turn(way), ArrowLeft: () => view.turn(-way), ArrowDown: () => view.step(1), ArrowUp: () => view.step(-1),
             PageDown: () => view.step(1), PageUp: () => view.step(-1), ' ': () => view.step(event.shiftKey ? -1 : 1),
             Home: () => jump(pages() ? { page: 0 } : { share: 0 }), End: () => jump(pages() ? { page: book.count - 1 } : { share: 1 }),
-            '+': () => grow(1), '=': () => grow(1), '-': () => grow(-1), 0: () => (pages() ? view.zoom(0) : change({ size: CHOSEN.size })), f: () => !wide.hidden && stretch(), Escape: goBack
+            '+': () => grow(1), '=': () => grow(1), '-': () => grow(-1), 0: () => (pages() ? view.zoom(0) : change({ size: CHOSEN.size })), Enter: () => toggle('key'), c: () => !list.hidden && openContents(), o: openLook,
+            f: () => !wide.hidden && stretch(), '?': openKeys, Escape: goBack
         }[key];
         if (!act) return;
         event.preventDefault();
         act();
+    }
+
+    // openKeys
+    // What the keys do while a book is open.
+    function openKeys() {
+        keySheet([
+            [t('Next') + ' / ' + t('Previous'), '←', '→', 'Space'], [t('PlaceInBook'), 'Home', 'End'], [t(pages() ? 'PageFit' : 'TextSize'), '+', '−', '0'],
+            [t('ShowControls'), 'Enter'], ...(list.hidden ? [] : [[t('Contents'), 'C']]), [t('ReadingOptions'), 'O'], ...(wide.hidden ? [] : [[t('Fullscreen'), 'F']]), [t('Close'), 'Esc']
+        ]);
     }
 
     // grow
@@ -353,25 +343,27 @@ export function readerView(id) {
 
     // ---- Opening
 
-    // awake
-    // Keeps the screen on. The lock is lost whenever the app is left, so it is taken again.
-    const awake = async () => {
-        if (closed || document.hidden || (lock && !lock.released)) return;
-        lock = await navigator.wakeLock?.request('screen').catch(() => null);
-        if (closed) lock?.release().catch(() => undefined);
-    };
+    // waitFor
+    // Shows how much of the book is on the device while it is downloaded.
+    function waitFor(percent) {
+        const text = t('Downloading', percent);
+        const shown = stage.querySelector('.fetching b');
+        if (shown) shown.textContent = text;
+        else stage.replaceChildren(h('div', { className: 'fetching', role: 'status' }, h('div', { className: 'spinner' }), h('b', {}, text)));
+    }
 
+    let latest = false;
     let stuck = false;
     async function open() {
         stuck = false;
         try {
-            const engine = await import(ENGINE);
-            const { item: found, source } = await findBook(id, engine);
+            const engine = await openEngine();
+            const { item: found, source, asked } = await findBook(id, engine, percent => { if (!closed && !book) waitFor(percent); });
             if (closed) return;
             item = found;
+            latest = asked;
             title.textContent = item.Name;
-            const opened = await engine.openBook(source, {
-                pdf: () => import(PDF), pdfWorker: PDF_WORKER, pdfData: async () => (await fetch(PDF_DATA)).blob(),
+            const opened = await openFile(engine, source, {
                 unread: t('LoadFailed'),
                 password: wrong => (closed ? null : askWord(t('BookPassword'), wrong))
             });
@@ -405,9 +397,9 @@ export function readerView(id) {
     // show
     // Draws the book at the reader's place.
     async function show() {
-        const own = (readJson(placesKey()) || {})[id];
+        const own = ownPlace(id);
         turned = own?.rightToLeft ?? null;
-        const at = fromStart ? { page: 0, share: 0 } : bookPlace(book, item.UserData, own);
+        const at = fromStart ? { page: 0, share: 0 } : bookPlace(book, latest ? item.UserData : placeHere(item.UserData, own), own);
         dress();
         slider.max = pages() ? Math.max(book.count - 1, 0) : STEPS;
         if (pages()) {
@@ -443,16 +435,34 @@ export function readerView(id) {
     // Picks up after the app was out of sight, where a phone ends what loads and empties what is drawn.
     function wake() {
         if (document.hidden) return;
-        awake();
+        awake.take();
         if (stuck) again();
-        else view?.wake?.();
+        else {
+            view?.wake?.();
+            catchUp();
+        }
+    }
+
+    // catchUp
+    // Goes to where the book was read to on another device while this app was out of sight, with a way back.
+    async function catchUp() {
+        if (!view || !now || moved || !item) return;
+        const { item: there, asked } = await askPlace(id, true).catch(() => ({}));
+        const own = ownPlace(id);
+        const data = there?.UserData;
+        if (!asked || closed || moved || !now || data.Played || !data.PlaybackPositionTicks || data.PlaybackPositionTicks === own?.ticks) return;
+        if (!(Date.parse(data.LastPlayedDate) > Date.parse(own?.when || item.UserData?.LastPlayedDate || 0))) return;
+        item = there;
+        keepPlace(id, { ticks: data.PlaybackPositionTicks, when: data.LastPlayedDate, spot: undefined, page: undefined, played: false });
+        jump(bookPlace(book, data, null));
+        toast(t('PlaceFromElsewhere'));
     }
     document.addEventListener('keydown', press);
     document.addEventListener('visibilitychange', wake);
     addEventListener('online', wake);
     document.addEventListener('fullscreenchange', stretched);
     reading = {
-        get book() { return book; }, dress, rightToLeft,
+        get book() { return book; }, dress, rightToLeft, openKeys,
         turnAround: value => { turned = value; keepPlace(id, { rightToLeft: value }); dress(); },
         save: () => save(),
         close: async () => {
@@ -460,12 +470,13 @@ export function readerView(id) {
             const read = now && went && now.last && !jumped;
             closed = true;
             clearTimeout(hiding);
+            endPeek();
             document.removeEventListener('keydown', press);
             document.removeEventListener('visibilitychange', wake);
             removeEventListener('online', wake);
             document.removeEventListener('fullscreenchange', stretched);
             if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
-            lock?.release().catch(() => undefined);
+            awake.end();
             const saving = save(!!read);
             view?.close();
             book?.close();
@@ -473,8 +484,9 @@ export function readerView(id) {
             if (went) tell('played');
         }
     };
+    hidesPointer(element, element);
     dress();
-    awake();
+    awake.take();
     open();
     return element;
 }
@@ -490,6 +502,7 @@ export function closeReader() {
     reading = null;
     own?.close();
 }
+bus.addEventListener('looks', () => reading?.dress());
 bus.addEventListener('signedOut', () => {
     const own = reading;
     reading = null;

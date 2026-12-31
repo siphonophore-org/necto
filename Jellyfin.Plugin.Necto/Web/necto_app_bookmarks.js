@@ -58,7 +58,7 @@ export function saveBookmark(mark) {
     return kept.marks[id];
 }
 
-export function dropBookmark(id) {
+function dropBookmark(id) {
     const kept = read();
     delete kept.marks[id];
     kept.waiting[id] = 'drop';

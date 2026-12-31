@@ -1,12 +1,14 @@
 // necto_app_watch.js
 // Plays films inside the app, with one set of controls on every device.
 
-import { IS_IOS, ROOT, clock, go, goBack, h, icon, iconButton, isStill, layout, menuSheet, saveSettings, server, settings, sheet, shown, t, tell, toast } from './core.js?v={{VERSION}}';
+import { IS_IOS, ROOT, clock, go, goBack, h, icon, iconButton, layout, menuSheet, saveSettings, server, settings, sheet, shown, t, tell, toast } from './core.js?v={{VERSION}}';
 import { appButton } from './buttons.js?v={{VERSION}}';
+import { HAS_KEYS, keySheet, loudness, paintSlider, skipButton, swapIcon, volumeOf } from './controls.js?v={{VERSION}}';
 import { coverOf, dropMark, fileOf, keepMark, openFiles, saved, withMark } from './downloads.js?v={{VERSION}}';
 import { TICKS, chapterAt, deviceProfile, markOf, skipAt, startOf, trackNames, trickplayOf } from './media.js?v={{VERSION}}';
-import { NO_CONTROLS, SPEEDS, announce, forgetArtwork, has, paintSlider, send, setHandlers, skipButton, stop, swapIcon } from './player.js?v={{VERSION}}';
+import { SPEEDS, has, stop } from './player.js?v={{VERSION}}';
 import { art, tilePicture } from './poster.js?v={{VERSION}}';
+import { NO_CONTROLS, announce, forgetArtwork, send, setHandlers } from './report.js?v={{VERSION}}';
 import { fill } from './template.js?v={{VERSION}}';
 
 const SAVE_EVERY = 10000;
@@ -22,6 +24,7 @@ const HOLD = 500;
 const LETTERS = ['Small', 'Medium', 'Large'];
 
 const video = h('video', { playsInline: true, preload: 'auto', 'x-webkit-airplay': 'allow' });
+const sound = volumeOf(video);
 let film = null;
 let prepared = null;
 
@@ -99,7 +102,7 @@ export function playFilm(item, at, queue = []) {
     stopFilm();
     film = { item, queue, options: chosen(), at, started: false, savedAt: 0, info: null, next: null, failed: false, segments: [], chapters: [], trick: null, skipped: new Set(), held: false, broken: false, retriedAt: 0, nextAt: 0, offered: false };
     video.defaultPlaybackRate = video.playbackRate = 1;
-    if (!IS_IOS) video.volume = settings().volume ?? 1;
+    if (!IS_IOS) video.volume = loudness();
     setBusy(true);
     readExtras(film);
     const mine = film;
@@ -358,8 +361,8 @@ const panel = {
         oninput: () => { draggingFilm = true; drawFilm(); showPanel(); peekAt(Number(panel.slider.value)); },
         onchange: event => { draggingFilm = false; panel.peek.hidden = true; seekFilm(Number(event.target.value)); }
     }),
-    mute: iconButton('volume', t('Mute'), () => { video.muted = !video.muted; }),
-    volume: h('input', { type: 'range', min: 0, max: 1, step: 0.05, className: 'volume', 'aria-label': t('Volume'), oninput: event => { video.muted = false; video.volume = Number(event.target.value); saveSettings({ volume: video.volume }); } }),
+    mute: sound.mute,
+    volume: sound.slider,
     airplay: iconButton('airplay', t('AirPlay'), () => video.webkitShowPlaybackTargetPicker()),
     picture: iconButton('picture', t('PictureInPicture'), togglePicture),
     full: iconButton('full', t('Fullscreen'), toggleFull)
@@ -399,10 +402,6 @@ function drawFilm() {
     panel.whole.textContent = clock(filmLength());
     slider.setAttribute('aria-valuetext', panel.at.textContent);
     swapIcon(panel.play, video.paused ? 'play' : 'pause', t(video.paused ? 'Play' : 'Pause'));
-    const silent = video.muted || !video.volume;
-    swapIcon(panel.mute, silent ? 'muted' : 'volume', t(silent ? 'Unmute' : 'Mute'));
-    panel.volume.value = video.muted ? 0 : video.volume;
-    panel.volume.style.setProperty('--fill', panel.volume.value * 100 + '%');
     swapIcon(panel.full, document.fullscreenElement ? 'small' : 'full', t(document.fullscreenElement ? 'ExitFullscreen' : 'Fullscreen'));
 }
 
@@ -503,14 +502,15 @@ document.addEventListener('keydown', event => {
     const act = {
         ' ': toggleFilm, k: toggleFilm, ArrowLeft: () => seekFilm(filmAt() - STEP), ArrowRight: () => seekFilm(filmAt() + STEP),
         j: () => seekFilm(filmAt() - STEP), l: () => seekFilm(filmAt() + STEP), n: () => film.next && playNext(), c: nextSubtitle,
-        ArrowUp: () => turnUp(0.1), ArrowDown: () => turnUp(-0.1), '<': () => stepSpeed(-1), '>': () => stepSpeed(1),
-        f: () => showsFull && toggleFull(), m: () => { video.muted = !video.muted; }, Escape: () => document.fullscreenElement || goBack()
+        ...(has('Volume') && { ArrowUp: () => sound.turnUp(0.1), ArrowDown: () => sound.turnUp(-0.1), m: () => { video.muted = !video.muted; } }),
+        '<': () => stepSpeed(-1), '>': () => stepSpeed(1),
+        f: () => showsFull && toggleFull(), '?': openKeys, Escape: () => document.fullscreenElement || goBack()
     }[key] || (/^\d$/.test(key) && (() => seekFilm(filmLength() * key / 10)));
     if (!act) return;
     event.preventDefault();
     act();
 });
-for (const name of ['timeupdate', 'durationchange', 'play', 'pause', 'seeking', 'seeked', 'volumechange']) video.addEventListener(name, drawFilm);
+for (const name of ['timeupdate', 'durationchange', 'play', 'pause', 'seeking', 'seeked']) video.addEventListener(name, drawFilm);
 video.addEventListener('pause', showPanel);
 video.addEventListener('waiting', () => setBusy(true));
 video.addEventListener('webkitplaybacktargetavailabilitychanged', event => { panel.airplay.hidden = event.availability !== 'available'; });
@@ -576,14 +576,6 @@ function nextSubtitle() {
     if (!film.info) return;
     const all = [-1, ...film.info.local ? film.info.tracks.map(track => track.index) : film.info.source.MediaStreams.filter(s => s.Type === 'Subtitle').map(s => s.Index)];
     if (all.length > 1) setSubtitle(all[(all.indexOf(film.info.subtitle) + 1) % all.length]);
-}
-
-// turnUp
-// Changes the volume by a step.
-function turnUp(by) {
-    video.muted = false;
-    video.volume = Math.min(Math.max(video.volume + by, 0), 1);
-    saveSettings({ volume: video.volume });
 }
 
 const setSpeed = speed => { video.defaultPlaybackRate = video.playbackRate = speed; };
@@ -720,6 +712,15 @@ function openInfo() {
     sheet(t('PlaybackInfo'), () => h('dl', { className: 'fact-list' }, lines.filter(([, value]) => value).map(([name, value]) => h('div', {}, h('dt', { className: 'quiet small' }, name), h('dd', {}, value)))), true);
 }
 
+// openKeys
+// What the keys do while a film is open.
+function openKeys() {
+    keySheet([
+        [t('Play') + ' / ' + t('Pause'), 'Space', 'K'], [t('SkipBack', STEP), '←', 'J'], [t('SkipForward', STEP), '→', 'L'], [t('Next'), 'N'], [t('Seek'), '0', '9'],
+        [t('Speed'), '<', '>'], [t('Subtitles'), 'C'], ...(has('Volume') ? [[t('Volume'), '↑', '↓'], [t('Mute'), 'M']] : []), [t('Fullscreen'), 'F'], [t('Close'), 'Esc']
+    ]);
+}
+
 // openOptions
 // The sound track, the subtitles, the speed, and the quality of the film.
 function openOptions() {
@@ -738,6 +739,7 @@ function openOptions() {
         has('Speed') && { icon: 'speed', label: t('Speed'), value: video.playbackRate + '×', options: SPEEDS.map(speed => [speed + '×', speed === video.playbackRate, () => setSpeed(speed)]) },
         !info.local && { icon: 'quality', label: t('Quality'), value: megabits(options.megabits), options: [null, ...QUALITIES].map(m => [megabits(m), (options.megabits || null) === m, () => restartFilm({ megabits: m })]) },
         { icon: 'fit', label: t('Picture'), value: t(settings().filled ? 'FillScreen' : 'WholePicture'), options: [false, true].map(on => [t(on ? 'FillScreen' : 'WholePicture'), !!settings().filled === on, () => { saveSettings({ filled: on }); fitFilm(); }]) },
+        HAS_KEYS && { icon: 'keys', label: t('Shortcuts'), select: openKeys },
         { icon: 'info', label: t('PlaybackInfo'), select: openInfo }
     ].filter(Boolean));
 }

@@ -1,31 +1,33 @@
 // necto_app_page.js
-// An app's page: signing in, its screens and their blocks, a block's full list, and an item's own page.
+// An app's page: signing in, its screens and their blocks, and the way from one view to the next.
 // The builder shows the same page in a frame and sends it the app being edited.
 
+import { APP, PREVIEW, ROOT, HttpError, ask, bus, connect, deviceId, h, icon, isStill, keepSession, layout, menuSheet, openSession, readJson, readRights, saveSettings, server, session, setLayout, settings, size, t } from './core.js?v={{VERSION}}';
+import { drawBlock } from './blocks.js?v={{VERSION}}';
+import { hasBookmarks, syncBookmarks } from './bookmarks.js?v={{VERSION}}';
+import { bookView, itemView, personView } from './details.js?v={{VERSION}}';
+import { clearDevice, deleteAll, hasMarks, openDownloads, saved, syncMarks } from './downloads.js?v={{VERSION}}';
+import { forgetFades } from './fade.js?v={{VERSION}}';
 import { addSymbols, textOn } from './icons.js?v={{VERSION}}';
-import { APP, HttpError, PREVIEW, ROOT, appear, ask, bus, choices, connect, deviceId, go, goBack, h, icon, iconButton, isStill, keepSession, layout, length, menuSheet, openSession, pop, progressBar, readJson, readRights, saveSettings, server, session, setLayout, settings, sheet, shown as present, size, t, toast } from './core.js?v={{VERSION}}';
+import { blank, failed, isOffline, notice, setOffline } from './items.js?v={{VERSION}}';
+import { listView } from './listing.js?v={{VERSION}}';
+import { playsIn } from './media.js?v={{VERSION}}';
+import { clearPlaces, hasPlaces, syncPlaces } from './places.js?v={{VERSION}}';
+import { SKIPS, backBy, closePlayer, drawMini, forwardBy, isPlaying, leave, playerView, revive, stop } from './player.js?v={{VERSION}}';
+import { frame } from './poster.js?v={{VERSION}}';
+import { blockOf } from './query.js?v={{VERSION}}';
+import { closeReader, openLook, readerView, saveReading } from './reader.js?v={{VERSION}}';
+import { allTold } from './report.js?v={{VERSION}}';
+import { clearReading } from './shelf.js?v={{VERSION}}';
 import { lowerSplash, raiseSplash } from './splash.js?v={{VERSION}}';
-import { clearDevice, coverOf, deleteAll, deleteDownload, download, filmJob, hasMarks, isRunning, isWaiting, openDownloads, openFiles, percentOf, readJob, resumeDownload, saved, syncMarks, withMark, workJob } from './downloads.js?v={{VERSION}}';
-import { playsIn, TICKS, bookItem, isBooks, isFilm, isMixed, isRead, musicWork, shuffled, startOf } from './media.js?v={{VERSION}}';
-import { SKIPS, allTold, backBy, chapterList, clearPlaces, closePlayer, drawMini, forwardBy, has, hasPlaces, isPlaying, leave, markBook, placeOf, playWork, playerView, queueWork, revive, stop, syncPlaces } from './player.js?v={{VERSION}}';
-import { QUALITIES, forgetPrepared, jellyfinLink, leaveFilm, playFilm, prepareFilm, readOwnFile, stopFilm, watchView, watching } from './watch.js?v={{VERSION}}';
-import { clearReading, closeReader, keepReader, openLook, readBookNow, readerView, saveReading } from './reader.js?v={{VERSION}}';
 import { applyStyle } from './style.js?v={{VERSION}}';
-import { forgetFades, learnPosters } from './fade.js?v={{VERSION}}';
-import { art, frame, logoOf } from './poster.js?v={{VERSION}}';
-import { appButton, askDelete, filled, stackWhenTight } from './buttons.js?v={{VERSION}}';
-import { blank, card, descriptionOf, failed, loading, notice, personCard, placeIn, placeName, portrait, readBook, readItem, isOffline, setOffline, settle, targetOf, waiting } from './items.js?v={{VERSION}}';
-import { bookmarkList, bookmarksOf, hasBookmarks, syncBookmarks } from './bookmarks.js?v={{VERSION}}';
 import { speak } from './template.js?v={{VERSION}}';
-import { drawBlock, readBooks, readMixed } from './blocks.js?v={{VERSION}}';
-import { IMAGES, PAGE_SIZE, authorsOf, backdropOf, blockOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, shapeOf } from './query.js?v={{VERSION}}';
+import { moving, setMoving, top, view } from './view.js?v={{VERSION}}';
+import { QUALITIES, forgetPrepared, leaveFilm, stopFilm, watchView, watching } from './watch.js?v={{VERSION}}';
 
 const MOST_KEPT = 12;
 const CATCH_UP = 30000;
-const MOST_PEOPLE = 24;
-const HAS_SIMILAR = ['Movie', 'Series', 'MusicAlbum'];
 
-const view = document.getElementById('view');
 const tabs = document.getElementById('tabs');
 const opener = document.getElementById('screens');
 opener.title = t('Menu');
@@ -34,7 +36,6 @@ opener.append(icon('menu'));
 
 let shown = null;
 let swiped = false;
-let moving = null;
 // The first view that shows, which the splash waits for.
 let seen = null;
 const first = new Promise(resolve => { seen = resolve; });
@@ -111,15 +112,6 @@ function openSettings() {
     ].filter(Boolean));
 }
 
-// top
-// A view's title bar, with a way back unless it is a screen. The way back stays in reach while the view scrolls.
-function top(title, back) {
-    return h('header', { className: 'top' + (back ? ' pinned' : '') + (back && title ? ' solid' : '') },
-        back && iconButton('left', t('Back'), goBack),
-        h('h1', {}, title),
-        !back && avatarButton());
-}
-
 // screenView
 // One screen with its blocks. One message stands for all of them when every block is empty or none could be read.
 function screenView(screen) {
@@ -141,7 +133,7 @@ function screenView(screen) {
         instead.replaceChildren(...none ? [all('empty') ? blank('empty', t('EmptyScreen'), t('EmptyScreenHint')) : failed(blocks[0].error, refresh)] : []);
     }
     const wide = screen.Blocks.some(block => block.Width && block.Width !== 'Full');
-    const element = h('div', { className: 'page' + (wide ? ' columns' : '') }, top(screen.Title), notice(), blocks.map(b => b.element), instead);
+    const element = h('div', { className: 'page' + (wide ? ' columns' : '') }, top(screen.Title, false, avatarButton()), notice(), blocks.map(b => b.element), instead);
     screen.Blocks.forEach((block, i) => { if (block.Width) blocks[i].element.dataset.width = block.Width; });
     // A block that reads itself again can become empty, or stop being so, at any time.
     element.addEventListener('blockchange', arrange);
@@ -151,519 +143,6 @@ function screenView(screen) {
         refresh,
         update: () => blocks.forEach(b => b.update?.())
     };
-}
-
-// What a full list can be sorted by, each with its name and whether it starts at the newest or the highest.
-const ORDERS = {
-    SortName: ['SortTitle', false], DateCreated: ['SortDateCreated', true], PremiereDate: ['SortPremiereDate', true], CommunityRating: ['SortCommunityRating', true],
-    DatePlayed: ['SortDatePlayed', true], PlayCount: ['SortPlayCount', true], Runtime: ['SortRuntime', false]
-};
-const BOOK_ORDERS = ['SortName', 'DateCreated', 'DatePlayed', 'Runtime'];
-const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
-// A list this long gets the letters along its edge.
-const LONG = 40;
-// A list of audiobooks and other things is put in order here, so it is read whole up to this many.
-const MOST_MIXED = 5000;
-
-// listView
-// Every item a block matches, read as the reader scrolls. The reader sorts it, narrows it, and jumps to a letter. What the block itself narrows stays so.
-function listView(block) {
-    const asked = { Sort: block.Sort === 'Random' ? 'SortName' : block.Sort, Descending: block.Descending, Watched: block.Watched, FavoritesOnly: block.FavoritesOnly, Genres: block.Genres, Letter: '' };
-    const now = { ...asked };
-    let shape = shapeOf(block);
-    const items = h('div', { className: 'grid ' + shape }, waiting(9, block.ShowTitles));
-    const problem = h('div', { className: 'problem' });
-    const end = h('div', {});
-    const tools = h('div', { className: 'sorting' });
-    const letters = h('nav', { className: 'letters', 'aria-label': t('JumpToLetter'), hidden: true });
-    const page = h('div', { className: 'page' }, top(block.Title || t('AllItems'), true), tools, h('section', { className: 'block' }, items, problem), end, letters);
-    let genres = null;
-    let turn = 0;
-    let total = Infinity;
-    let books = null;
-    let start = 0;
-    let busy = false;
-    let near = false;
-    let broken = false;
-    let long = false;
-
-    // change
-    // Reads the list from its start again after the reader changed it. The old items stay until the new ones are in.
-    function change(next) {
-        Object.assign(now, next);
-        turn++;
-        [start, total, books, busy] = [0, Infinity, null, false];
-        drawTools();
-        view.scrollTo({ top: 0 });
-        more();
-    }
-
-    function drawTools() {
-        const own = isBooks(block) || isMixed(block);
-        const narrowed = [now.Watched !== asked.Watched, now.FavoritesOnly !== asked.FavoritesOnly, now.Genres !== asked.Genres].filter(Boolean).length;
-        const orders = own ? BOOK_ORDERS : Object.keys(ORDERS);
-        tools.replaceChildren(
-            h('button', { type: 'button', className: 'chip', onclick: () => sheet(t('SortBy'), close => choices(orders.map(name => [t(ORDERS[name][0]), now.Sort === name, () => change({ Sort: name, Descending: ORDERS[name][1], Letter: '' })]), close)) }, icon('list'), h('span', {}, t(ORDERS[now.Sort][0]))),
-            h('button', { type: 'button', className: 'chip round', title: t(now.Descending ? 'Descending' : 'Ascending'), 'aria-label': t(now.Descending ? 'Descending' : 'Ascending'), onclick: () => change({ Descending: !now.Descending }) }, icon(now.Descending ? 'down' : 'up')),
-            h('button', { type: 'button', className: 'chip' + (narrowed ? ' on' : ''), onclick: openFilters }, icon('tune'), h('span', {}, narrowed ? t('FiltersOn', narrowed) : t('Filters'))),
-            ...narrowed ? [h('button', { type: 'button', className: 'chip', onclick: () => change({ Watched: asked.Watched, FavoritesOnly: asked.FavoritesOnly, Genres: asked.Genres }) }, icon('close'), h('span', {}, t('Clear')))] : []);
-        letters.hidden = now.Sort !== 'SortName' || !(long || now.Letter);
-        page.classList.toggle('lettered', !letters.hidden);
-        letters.replaceChildren(...LETTERS.map(letter => h('button', { type: 'button', 'aria-pressed': String(letter === now.Letter), onclick: () => change({ Letter: letter === now.Letter ? '' : letter }) }, letter)));
-    }
-
-    async function openFilters() {
-        // A block that names its genres offers only those, since Jellyfin matches any of the ones it is asked for.
-        genres ??= block.Genres.length ? block.Genres : ((await server.filters({ recursive: true, includeItemTypes: block.ItemTypes.length ? block.ItemTypes : ['Movie', 'Series'], parentId: block.LibraryId || undefined }).catch(() => ({}))).Genres || []).map(genre => genre.Name);
-        const watched = { All: 'All', Played: 'Watched', Unplayed: 'Unwatched', Resumable: 'Resumable' };
-        const one = now.Genres !== asked.Genres && now.Genres[0];
-        menuSheet(t('Filters'), [
-            asked.Watched === 'All' && { icon: 'done', label: t('Watched'), value: t(watched[now.Watched]), options: Object.keys(watched).map(key => [t(watched[key]), now.Watched === key, () => change({ Watched: key })]) },
-            !asked.FavoritesOnly && { icon: 'heart', label: t('Favorites'), value: t(now.FavoritesOnly ? 'Only' : 'All'), options: [false, true].map(only => [t(only ? 'Only' : 'All'), now.FavoritesOnly === only, () => change({ FavoritesOnly: only })]) },
-            genres.length > 1 && { icon: 'folder', label: t('Genre'), value: one || t('All'), options: [[t('All'), !one, () => change({ Genres: asked.Genres })], ...genres.map(genre => [genre, one === genre, () => change({ Genres: [genre] })])] }
-        ].filter(Boolean));
-    }
-
-    async function more() {
-        if (busy || start >= total) return;
-        const mine = turn;
-        const wanted = { ...block, ...now };
-        busy = true;
-        broken = false;
-        problem.replaceChildren();
-        try {
-            let answer;
-            if (isBooks(block) || isMixed(block)) {
-                books ??= isBooks(block) ? await readBooks(wanted) : await readMixed(wanted, { limit: MOST_MIXED });
-                if (mine !== turn) return;
-                answer = { Items: books.slice(start, start + PAGE_SIZE), TotalRecordCount: books.length };
-            } else {
-                answer = await server.items(itemsQuery(wanted, { start, limit: PAGE_SIZE, whole: true }));
-            }
-            if (mine !== turn) return;
-            // The first page picks the shape, and the rest keep to it.
-            if (!start && answer.Items.length) shape = fittedShape(block, answer.Items);
-            items.className = 'grid ' + shape;
-            learnPosters(answer.Items);
-            const cards = answer.Items.map(item => card(item, shape, block.ShowTitles));
-            if (start) items.append(...cards);
-            else {
-                items.replaceChildren(...cards);
-                appear(items);
-                if (!long && answer.TotalRecordCount > LONG) {
-                    long = true;
-                    drawTools();
-                }
-            }
-            start += answer.Items.length;
-            total = answer.Items.length ? answer.TotalRecordCount : start;
-            if (!start) problem.replaceChildren(blank('empty', t('EmptyScreen'), t('NothingMatches')));
-            busy = false;
-            // A tall screen can still show the end after a page, and the observer only reports a change.
-            if (near) requestAnimationFrame(() => near && more());
-        } catch (error) {
-            if (mine !== turn) return;
-            busy = false;
-            if (!session) return;
-            if (!start) items.replaceChildren();
-            problem.replaceChildren(failed(error, more));
-            broken = true;
-        }
-    }
-    drawTools();
-    new IntersectionObserver(entries => {
-        near = entries.at(-1).isIntersecting;
-        if (near && !broken) more();
-    }, { root: view, rootMargin: '800px' }).observe(end);
-    return { element: page, refresh: async () => undefined };
-}
-
-// personView
-// Someone in a cast: their picture, their life, and what they are in on this server.
-function personView(id) {
-    const body = h('div', {}, loading());
-    let drawn = false;
-    async function refresh() {
-        try {
-            const [person, films] = await Promise.all([server.item(id), server.items({ personIds: [id], recursive: true, includeItemTypes: ['Movie', 'Series', 'Book'], sortBy: ['PremiereDate', 'SortName'], sortOrder: ['Descending'], fields: ['PrimaryImageAspectRatio'], enableImageTypes: IMAGES, limit: 200 })]);
-            const day = date => new Date(date).toLocaleDateString(document.documentElement.lang || undefined, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
-            const dates = [person.PremiereDate && t('Born', day(person.PremiereDate)), person.EndDate && t('Died', day(person.EndDate)), person.ProductionLocations?.[0]].filter(Boolean);
-            learnPosters(films.Items);
-            body.replaceChildren(...present([
-                h('div', { className: 'about someone' }, portrait({ Id: person.Id, Name: person.Name, PrimaryImageTag: person.ImageTags?.Primary }), h('div', { className: 'facts' }, h('h1', {}, person.Name), dates.map(line => h('p', { className: 'quiet small' }, line))),
-                    person.Overview && descriptionOf(person.Overview)),
-                films.Items.length > 0 && h('section', { className: 'block' }, h('div', { className: 'head' }, h('h2', {}, t('AppearsIn'))), h('div', { className: 'grid poster' }, films.Items.map(film => card(film, 'poster', true))))]));
-            if (!drawn) appear(body);
-            drawn = true;
-        } catch (error) {
-            if (!session) return;
-            if (!(error instanceof HttpError)) setOffline(true);
-            if (!drawn) body.replaceChildren(failed(error, refresh));
-        }
-    }
-    return { element: h('div', { className: 'page' }, top('', true), body), refresh };
-}
-
-// itemView
-// One item: its images, facts, what is inside it, and what it can do here. A download opens without the server.
-function itemView(id) {
-    const body = h('div', {}, loading());
-    const element = h('div', { className: 'page' }, top('', true), body);
-    const more = h('div', {});
-    let update = () => undefined;
-    let drawn = false;
-    function draw(item, found) {
-        const first = !drawn;
-        drawn = true;
-        const actions = stackWhenTight(h('div', { className: 'actions' }));
-        const inside = h('section', { className: 'block', hidden: true });
-        const target = targetOf(item, found);
-        const marks = marksOf(item, server.setFavorite, server.setPlayed);
-        update = () => {
-            settle(actions, [playButtons(item, target), downloadButtons(item, target, found), marks].flat(2));
-            fillInside(item, found, inside, target);
-        };
-        update();
-        body.replaceChildren(...present([...itemParts(item, actions), inside, more]));
-        if (first) appear(body);
-    }
-    // drawMore
-    // The cast and what is like the item, which only the server knows.
-    async function drawMore(item) {
-        await still();
-        const shows = document.documentElement.dataset;
-        const people = shows.showCast === 'false' ? [] : (item.People || []).slice(0, MOST_PEOPLE);
-        const cast = people.length > 0 && h('section', { className: 'block' }, h('div', { className: 'head' }, h('h2', {}, t(isRead(item) ? 'Authors' : 'Cast'))), h('div', { className: 'row people' }, people.map(personCard)));
-        const similar = h('section', { className: 'block', hidden: true });
-        more.replaceChildren(...present([cast, similar]));
-        if (shows.showSimilar === 'false' || !HAS_SIMILAR.includes(item.Type)) return;
-        const found = await server.similar(item.Id, 12).catch(() => []);
-        if (!found.length) return;
-        const shape = item.Type === 'MusicAlbum' ? 'square' : 'poster';
-        learnPosters(found);
-        similar.replaceChildren(h('div', { className: 'head' }, h('h2', {}, t('Similar'))), h('div', { className: 'row ' + shape }, found.map(other => card(other, shape, true))));
-        similar.hidden = false;
-        appear(similar);
-    }
-    async function refresh() {
-        const record = saved.get(id);
-        if (record?.complete) {
-            await openFiles(id);
-            if (!drawn) draw(withMark(record.item), null);
-        }
-        try {
-            const { item, found } = await readItem(id);
-            if (item.Type === 'AudioBook') {
-                if (history.state?.inside) sessionStorage.setItem('necto_apps_inside', '1');
-                location.replace('#/book/' + id);
-                return;
-            }
-            if (item.Type === 'Person') {
-                location.replace('#/person/' + id);
-                return;
-            }
-            draw(withMark(item), found);
-            drawMore(item);
-            if (isFilm(item) && item.PartCount !== undefined) prepareFilm(withMark(item)).catch(() => undefined);
-        } catch (error) {
-            if (!session) return;
-            if (!(error instanceof HttpError)) setOffline(true);
-            if (!drawn) body.replaceChildren(failed(error, refresh));
-        }
-    }
-    return { element, refresh, update: () => update() };
-}
-
-// itemParts
-// An item's image, title, facts, buttons, and description.
-function itemParts(item, actions) {
-    const [title, line] = item.Type === 'Episode' || item.Type === 'Season' ? [item.Name, item.SeriesName] : captionOf(item);
-    const writers = isRead(item) ? authorsOf(item) : [];
-    const wide = ['Episode', 'Video', 'MusicVideo'].includes(item.Type);
-    const shape = wide ? 'wide' : ['MusicAlbum', 'Audio', 'Playlist'].includes(item.Type) ? 'square' : 'poster';
-    const facts = [placeName(item), item.Type !== 'Episode' && line !== String(item.ProductionYear) && item.ProductionYear, item.RunTimeTicks && !item.IsFolder && !isRead(item) && length(item.RunTimeTicks / TICKS), item.OfficialRating, item.CommunityRating && '★ ' + item.CommunityRating.toFixed(1)].filter(Boolean);
-    const named = writers.length ? h('p', {}, writers.flatMap((person, i) => [i > 0 && ', ', h('a', { href: '#/person/' + person.Id }, person.Name)])) : line && h('p', {}, line);
-    const lines = [named, h('p', { className: 'quiet small' }, facts.join(' · ')), item.Genres?.length > 0 && h('p', { className: 'quiet small' }, item.Genres.join(', '))];
-    return about(item, shape, title, lines, actions, item.Overview);
-}
-
-// about
-// The head of an item's page, in the layout the style gives it.
-//
-// Inputs
-// item [object]: The item.
-// shape [string]: The shape of its image.
-// title [string]: Its title.
-// lines [Array<HTMLElement>]: What stands under the title.
-// actions [HTMLElement]: Its buttons.
-// overview [string]: Its description, or nothing.
-//
-// Output
-// [Array<HTMLElement>]: What the page starts with.
-function about(item, shape, title, lines, actions, overview) {
-    const text = overview && descriptionOf(overview);
-    if (document.documentElement.dataset.itemPage?.startsWith('Cinematic')) return [cinema(item, shape, title, lines, actions, text)];
-    const backdrop = backdropOf(item) && frame(h('div', { className: 'backdrop' }), item, ROOT + backdropOf(item), { loading: 'eager', colors: false });
-    return [backdrop, h('div', { className: 'about' }, art(item, shape), h('div', { className: 'facts' }, h('h1', {}, title), lines), actions, text)];
-}
-
-// cinema
-// The cinematic head: the artwork across the top, fading into the page under the title. An item without a picture
-// behind it, such as a book, fills the top with its cover, and has the cover beside the title on a wide screen. The
-// layouts with a poster stand it over the artwork, or over nothing but its colors.
-function cinema(item, shape, title, lines, actions, text) {
-    const cover = coverOf(item.Id);
-    const own = imageOf(item, shape, shape === 'wide' ? 1920 : 1000);
-    const colors = document.documentElement.dataset.itemPage === 'CinematicColors';
-    const scene = !colors && (shape === 'wide' ? own : backdropOf(item));
-    // A wide image is already the artwork, so it is not shown twice.
-    const posed = colors || (document.documentElement.dataset.itemPage === 'CinematicPoster' && shape !== 'wide');
-    const sources = colors ? [] : scene ? [ROOT + scene, cover] : [cover, own && ROOT + own];
-    const heard = progressOf(item);
-    const logo = document.documentElement.dataset.tone !== 'light' && logoOf(item, title);
-    const element = h('div', { className: 'cinema ' + (scene ? 'scene' : 'cover') + (posed ? ' posed' : '') + (colors ? ' colors' : '') },
-        // The top takes the shape of a cover, so it shows whole on a phone.
-        frame(h('div', { className: 'hero' }), item, sources, { loading: 'eager', onShape: shape => !scene && element.style.setProperty('--own', shape) }),
-        (posed || !scene) && art(item, shape),
-        h('div', { className: 'words' },
-            h('div', { className: 'facts' }, h('h1', {}, logo || title), lines),
-            heard > 0 && h('div', { className: 'heard' }, progressBar(heard)),
-            actions, text));
-    if (item.PrimaryImageAspectRatio) element.style.setProperty('--own', item.PrimaryImageAspectRatio);
-    return element;
-}
-
-// playButtons
-// The buttons on an item's page, in the order the app keeps them.
-function playButtons(item, target) {
-    if (!target) return item.IsFolder ? null : jellyfinLink(item);
-    if (target.film) {
-        const film = withMark(target.film);
-        const at = startOf(film);
-        const label = t(at > 0 ? 'Resume' : 'Play') + (target.named && placeName(film) ? ' ' + placeName(film) : '');
-        const play = appButton('Play', 'play', label, () => playFilm(film, at, [...target.queue]));
-        return [
-            at > 0 ? filled(play, progressOf(film)) : play,
-            at > 0 && appButton('StartOver', 'replay', t('StartOver'), () => playFilm(film, 0, [...target.queue]))
-        ];
-    }
-    if (target.book) {
-        const { UserData } = withMark(item);
-        const going = !UserData?.Played && UserData?.PlaybackPositionTicks > 0;
-        const read = appButton('Play', 'book', t(going ? 'Resume' : 'Read'), () => readBookNow(item.Id));
-        return [
-            going ? filled(read, progressOf(withMark(item))) : read,
-            going && appButton('StartOver', 'replay', t('StartOver'), () => readBookNow(item.Id, true))
-        ];
-    }
-    const { work, songs } = target;
-    return [
-        appButton('Play', 'play', t('Play'), () => { playWork(work, isPlaying(work.id) ? undefined : 0); go('#/player'); }),
-        songs?.length > 1 && appButton('Shuffle', 'shuffle', t('Shuffle'), () => { playWork(musicWork(item, shuffled(songs), work.image), 0); go('#/player'); }),
-        queueButton(work)
-    ];
-}
-
-// queueButton
-// Puts a book or an album after the one that plays. Nothing plays before it when there is none, or when this is it.
-function queueButton(work) {
-    return isPlaying() && !isPlaying(work.id) && has('Queue') && appButton('Queue', 'queue', t('AddToQueue'), () => queueWork(work));
-}
-
-// downloadButtons
-// Starts, follows, or deletes the download of a film, an album, a book, or a season's episodes.
-function downloadButtons(item, target, found) {
-    const record = saved.get(item.Id);
-    if (isRunning(item.Id) || isWaiting(item.Id)) {
-        // How far it is shows whatever the look.
-        const progress = appButton('Download', 'download', isRunning(item.Id) ? t('Downloading', percentOf(record)) : t('DownloadWaiting'), null, 'text', (isRunning(item.Id) ? percentOf(record) : 0) + '%');
-        progress.classList.add('count');
-        progress.disabled = true;
-        return progress;
-    }
-    if (record) {
-        return [
-            !record.complete && appButton('Download', 'download', t('ResumeDownload'), () => resumeDownload(item.Id), 'both'),
-            appButton('Download', 'trash', t('DeleteDownload'), () => askDelete(record, deleteDownload))
-        ];
-    }
-    if (!session.canDownload || !target) return null;
-    const button = onclick => appButton('Download', 'download', t('Download'), PREVIEW ? () => toast(t('DownloadInPreview')) : onclick);
-    if (target.work) {
-        return button(() => {
-            download([workJob(target.work, item)]);
-            toast(t('KeepOpen'));
-        });
-    }
-    if (target.book) {
-        return button(() => {
-            download([readJob(item, imageOf(item, 'poster'))]);
-            keepReader();
-            toast(t('KeepOpen'));
-        });
-    }
-    if (item.Type === 'Season') {
-        const episodes = found.filter(i => isFilm(i) && !saved.has(i.Id) && !isWaiting(i.Id));
-        return episodes.length ? button(() => downloadFilms(episodes)) : null;
-    }
-    // A film in several files would be kept without its later parts.
-    return isFilm(item) && !(item.PartCount > 1) ? button(() => downloadFilms([item])) : null;
-}
-
-// downloadFilms
-// Puts films in line, and says when one of them is converted first.
-async function downloadFilms(films) {
-    const jobs = [];
-    for (const film of films) {
-        try {
-            const [item, { source }] = await Promise.all([server.item(film.Id), readOwnFile(film)]);
-            jobs.push(filmJob(item, source, imageOf(item, 'wide')));
-        } catch {
-            toast(t('LoadFailed'));
-            return;
-        }
-    }
-    download(jobs);
-    const other = jobs.find(job => !job.plays);
-    toast(other ? t('Converts', other.item.Name) : t('KeepOpen'));
-}
-
-// mark
-// A button that turns one of the viewer's marks on an item on or off.
-function mark(item, kind, set, on, name, label) {
-    const button = appButton(kind, name(on), label(on), async () => {
-        button.disabled = true;
-        try {
-            await set(item.Id, !on);
-            on = !on;
-            draw();
-            // A view that drew itself again has a new button in its place.
-            pop(view.querySelector('.toggle[data-mark="' + kind + '"] svg'));
-            markStale();
-        } catch {
-            if (session) toast(t('SaveFailed'));
-        }
-        button.disabled = false;
-    });
-    button.classList.add('toggle');
-    button.dataset.mark = kind;
-    function draw() {
-        button.classList.toggle('on', !!on);
-        button.title = label(on);
-        button.setAttribute('aria-label', label(on));
-        button.replaceChildren(icon(name(on)), h('span', {}, label(on)));
-    }
-    draw();
-    return button;
-}
-
-// marksOf
-// The buttons that make an item a favorite and mark it as played.
-//
-// Inputs
-// item [object]: The item.
-// setFavorite [function]: Saves whether it is a favorite, from its id and the new answer.
-// setPlayed [function]: Saves whether it was played, in the same way.
-//
-// Output
-// [Array<HTMLElement>]: The buttons.
-function marksOf(item, setFavorite, setPlayed) {
-    return [
-        mark(item, 'Favorite', setFavorite, item.UserData?.IsFavorite, on => on ? 'favorite' : 'heart', on => t(on ? 'RemoveFavorite' : 'AddFavorite')),
-        mark(item, 'Played', setPlayed, item.UserData?.Played, () => 'done', on => t(on ? 'MarkUnplayed' : 'MarkPlayed'))
-    ];
-}
-
-// fillInside
-// Shows what is inside an item: songs as a list that plays from the one tapped, and everything else as cards.
-function fillInside(item, found, section, target) {
-    if (target?.work) {
-        section.hidden = target.work.parts.length < 2;
-        settle(section, chapterList(target.work, at => { playWork(target.work, at); go('#/player'); }));
-        return;
-    }
-    // The cards never change with what plays, so they are drawn once.
-    if (!found?.length || section.childElementCount) return;
-    section.hidden = false;
-    const shape = item.Type === 'Season' ? 'wide' : 'poster';
-    section.replaceChildren(h('div', { className: 'grid ' + shape }, found.map(i => card(item.Type === 'Season' ? { ...i, SeriesName: null } : i, shape, true))));
-}
-
-// bookView
-// One audiobook, with the listener's place and marks, its chapters, and its download.
-function bookView(id) {
-    const body = h('div', {}, loading());
-    const more = h('div', {});
-    const element = h('div', { className: 'page' }, top('', true), body, more);
-    let work = null;
-    // drawMore
-    // The other books of the same author.
-    async function drawMore() {
-        if (!work.line || document.documentElement.dataset.showSimilar === 'false') return;
-        const books = await server.own('Necto/Books').catch(() => []);
-        await still();
-        const others = books.filter(book => book.Author === work.line && book.Id !== work.id).map(book => bookItem({ ...book, Place: placeOf(book.Id, book.Place) }));
-        if (!others.length) return;
-        const shape = fittedShape(blockOf({ ItemTypes: ['AudioBook'] }), others);
-        more.replaceChildren(h('section', { className: 'block' }, h('a', { className: 'head', href: '#/author/' + encodeURIComponent(work.line) }, h('h2', {}, t('MoreBy', work.line)), icon('right')),
-            h('div', { className: 'row ' + shape }, others.slice(0, 20).map(book => card(book, shape, true)))));
-    }
-    async function setFavorite(book, on) {
-        await server.own('Necto/Books/' + book + '/Favorite', { method: on ? 'PUT' : 'DELETE' });
-        work.item = { ...work.item, UserData: { ...work.item.UserData, IsFavorite: on } };
-        update();
-    }
-    async function setPlayed(book, on) {
-        work.place = await markBook(book, on);
-        update();
-    }
-    function update() {
-        if (!work) return;
-        const place = placeOf(work.id, work.place);
-        const own = isPlaying(work.id);
-        const at = placeIn(work);
-        const marks = bookmarksOf(work.id);
-        const whole = work.ticks / TICKS;
-        const item = { ...work.item, UserData: { ...work.item.UserData, Played: !own && !!place?.Finished, PlayedPercentage: at / whole * 100 } };
-        const listen = to => {
-            playWork(work, to);
-            go('#/player');
-        };
-        const play = appButton('Play', 'play', t(at > 0 ? 'Resume' : 'Play'), () => listen(isPlaying(work.id) ? undefined : placeIn(work)));
-        settle(body, [
-            ...about(item, 'square', work.title, [
-                work.line && h('p', {}, h('a', { href: '#/author/' + encodeURIComponent(work.line) }, work.line)), work.narrator && h('p', { className: 'quiet' }, t('ReadBy', work.narrator)),
-                h('p', { className: 'quiet small' }, [work.year, length(whole), item.UserData.Played ? t('Finished') : at > 0 && t('Left', length(whole - at))].filter(Boolean).join(' · '))],
-                stackWhenTight(h('div', { className: 'actions' },
-                    at > 0 ? filled(play, at / whole) : play,
-                    at > 0 && appButton('StartOver', 'replay', t('StartOver'), () => listen(0)),
-                    queueButton(work),
-                    downloadButtons({ ...work.item, Id: work.id }, { work }),
-                    marksOf(item, setFavorite, setPlayed))), work.overview),
-            marks.length > 0 && h('section', { className: 'block' }, h('div', { className: 'head' }, h('h2', {}, t('Bookmarks'))), bookmarkList(marks, false, update, mark => listen(mark.Position / TICKS))),
-            h('section', { className: 'block' }, h('div', { className: 'head' }, h('h2', {}, t('Chapters'))), chapterList(work, listen, at || null))]);
-    }
-    async function refresh() {
-        const record = saved.get(id);
-        if (record?.complete) {
-            await openFiles(id);
-            work ??= { ...record.work, item: record.item };
-            update();
-        }
-        try {
-            const first = !work;
-            work = await readBook(id);
-            await openFiles(work.id);
-            update();
-            if (first) appear(body);
-            drawMore();
-        } catch (error) {
-            if (!session) return;
-            if (!(error instanceof HttpError)) setOffline(true);
-            if (!work) body.replaceChildren(failed(error, refresh));
-        }
-    }
-    return { element, refresh, update };
 }
 
 // leaveViews
@@ -744,10 +223,6 @@ function markStale() {
     kept.forEach(entry => { if (entry !== shown) entry.stale = true; });
 }
 
-// still
-// Waits until the page stands still, so what is under the fold never slows its opening.
-const still = () => moving?.finished.catch(() => undefined);
-
 // textOf
 // Reads a name from an address, which anyone may have typed.
 function textOf(part) {
@@ -801,12 +276,13 @@ function move() {
     root.dataset.moving = opens ? 'open' : closes ? 'close' : 'view';
     // Without the bar the cover has nowhere to come from or go to, so it moves with the player.
     root.toggleAttribute('data-carry', !!isPlaying() && (closes || (opens && !document.getElementById('mini').hidden)));
-    const own = moving = document.startViewTransition(route);
+    const own = document.startViewTransition(route);
+    setMoving(own);
     own.updateCallbackDone.catch(reportError);
     own.ready.catch(() => undefined);
     own.finished.catch(() => undefined).then(() => {
         if (moving !== own) return;
-        moving = null;
+        setMoving(null);
         delete root.dataset.moving;
     });
 }
@@ -998,6 +474,7 @@ bus.addEventListener('signedOut', () => {
 });
 bus.addEventListener('playing', () => shown?.update?.());
 bus.addEventListener('downloads', () => shown?.update?.());
+bus.addEventListener('marked', markStale);
 bus.addEventListener('played', () => {
     forgetPrepared();
     markStale();

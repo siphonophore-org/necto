@@ -29,8 +29,8 @@ public sealed class AppsController : ControllerBase
 {
     private const string UserIdClaim = "Jellyfin-UserId";
 
-    // Only the page's own files run, and it only calls this server. A book's pages are frames made on the device, with styles and fonts of their own.
-    private const string ContentPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' blob:; font-src 'self' data: blob:; img-src 'self' data: blob:; "
+    // Only the page's own files run, with the unpacker of a comic as WebAssembly, and it only calls this server. A book's pages are frames made on the device, with styles and fonts of their own.
+    private const string ContentPolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' blob:; font-src 'self' data: blob:; img-src 'self' data: blob:; "
         + "connect-src 'self'; frame-src 'self' blob:; media-src 'self' blob:; object-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 
     private static readonly AppDefinition _preview = new() { Slug = AppRules.PreviewSlug, Name = "Necto" };
@@ -104,12 +104,13 @@ public sealed class AppsController : ControllerBase
     /// <param name="slug">The app's address.</param>
     /// <param name="file">The file's name.</param>
     /// <returns>The file, or not found.</returns>
-    [HttpGet("{file:regex(^(page\\.css|(page|core|splash|player|downloads|media|query|icons|style|fade|poster|buttons|items|blocks|template|form|charts|services|system|bookmarks|watch|reader|leaves|pages|text|prose|fit|requests|server|engine|pdf|pdfworker)\\.js)$)}")]
+    [HttpGet("{file:regex(^[[a-z]]+\\.(css|js)$)}")]
     [AllowAnonymous]
     [ApiExplorerSettings(IgnoreApi = true)]
     public IActionResult Asset([FromRoute] string slug, [FromRoute] string file)
     {
-        if (Find(slug) is null)
+        // Every script and stylesheet of the page is served. The worker has an address of its own.
+        if (Find(slug) is null || file == "worker.js" || !Has("necto_app_" + file))
         {
             return NotFound();
         }
@@ -296,8 +297,12 @@ public sealed class AppsController : ControllerBase
 
     private static string IconVersion(AppDefinition app) => app.Updated.Ticks.ToString("x", System.Globalization.CultureInfo.InvariantCulture);
 
+    private static string ResourceOf(string file) => typeof(Plugin).Namespace + ".Web." + file;
+
+    private static bool Has(string file) => typeof(Plugin).Assembly.GetManifestResourceInfo(ResourceOf(file)) is not null;
+
     private static Stream Open(string file)
-        => typeof(Plugin).Assembly.GetManifestResourceStream(typeof(Plugin).Namespace + ".Web." + file)
+        => typeof(Plugin).Assembly.GetManifestResourceStream(ResourceOf(file))
             ?? throw new InvalidOperationException("The plugin was built without " + file + ".");
 
     private static string Read(string file)

@@ -30,7 +30,7 @@ const TYPING = 400;
 //
 // Output
 // [Promise<object>]: Ok, Error, and Items, Data, or Parts.
-export function runCall(id, row, values) {
+function runCall(id, row, values) {
     const data = { Row: row || null, Values: values || null };
     // The builder's app may not be saved yet, so the call goes with all of it.
     return PREVIEW ? server.own('Necto/Apps/Try', { method: 'POST', data: { App: layout.Whole, CallId: id, ...data }, timeout: PATIENCE })
@@ -51,7 +51,7 @@ function readCall(id) {
 
 // scopeOf
 // What the texts of a tile are read from: the answer itself, or its rows and how many there are.
-export function scopeOf(answer) {
+function scopeOf(answer) {
     if (answer.Items) return { items: answer.Items, count: answer.Items.length, first: answer.Items[0] };
     return answer.Data !== null && typeof answer.Data === 'object' ? answer.Data : { value: answer.Data };
 }
@@ -147,7 +147,7 @@ async function rowsOf(id, values, row) {
 // Inputs
 // action [object]: The button, as the app keeps it.
 // row [object]: The row it is on, or nothing.
-export async function runAction(action, row) {
+async function runAction(action, row) {
     const scope = row || {};
     if (action.Does === 'Screen') {
         if (action.ScreenId) go('#/screen/' + action.ScreenId);

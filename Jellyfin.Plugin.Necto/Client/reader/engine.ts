@@ -5,13 +5,15 @@ import { decode, openArchive, plain } from './archive';
 import type { Archive } from './archive';
 import { openComic } from './comic';
 import { isEpub, mendLinks, mendPackage, onePicture, openEpub, quiet, scalable, scalableIn, whole } from './epub';
+import { isPacked, openPacked } from './packed';
 import type { openPdf } from './pdf';
 import { fromBlob, fromServer } from './source';
 import type { Source } from './source';
+import { bordersOf } from './trim';
 import { ReaderError } from './types';
 import type { Book } from './types';
 
-export { decode, fromBlob, fromServer, mendLinks, mendPackage, onePicture, plain, quiet, ReaderError, scalable, scalableIn, whole };
+export { bordersOf, decode, fromBlob, fromServer, mendLinks, mendPackage, onePicture, plain, quiet, ReaderError, scalable, scalableIn, whole };
 
 export interface Loading {
     /** Loads the bundle that opens a PDF. */
@@ -22,6 +24,8 @@ export interface Loading {
     pdfData: () => Promise<Blob>;
     /** Asks the reader for a password, which is null when they give up. */
     password: (wrong: boolean) => Promise<string | null>;
+    /** The address of what unpacks a CBR, a CB7, or a CBT. */
+    unpacker: string;
     /** What a chapter says that cannot be read. */
     unread?: string;
 }
@@ -31,9 +35,10 @@ const HEAD = 1024;
 
 // formatOf
 // Tells a book's format from its first bytes.
-export function formatOf(bytes: Uint8Array): 'pdf' | 'zip' | null {
+export function formatOf(bytes: Uint8Array): 'pdf' | 'zip' | 'packed' | null {
     const text = String.fromCharCode(...bytes.subarray(0, HEAD));
     if (text.startsWith('PK\x03\x04') || text.startsWith('PK\x05\x06') || text.startsWith('PK00PK')) return 'zip';
+    if (isPacked(bytes)) return 'packed';
     if (text.includes('%PDF-')) return 'pdf';
     return text.includes('PK\x03\x04') ? 'zip' : null;
 }
@@ -70,9 +75,9 @@ export async function openBook(source: Source, loading: Loading): Promise<Book> 
         if ('problem' in answer) throw new ReaderError(answer.problem, answer.cause);
         return answer;
     }
-    if (format !== 'zip') throw new ReaderError('format');
-    const archive = await openArchive(source);
-    if (isEpub(archive)) return openEpub(archive, loading.unread);
+    if (!format) throw new ReaderError('format');
+    const archive = format === 'packed' ? await openPacked(source, loading.unpacker) : await openArchive(source);
+    if (format === 'zip' && isEpub(archive)) return openEpub(archive, loading.unread);
     const comic = await openComic(archive);
     if (!comic) throw new ReaderError(archive.names.length ? 'format' : 'damaged');
     return comic;

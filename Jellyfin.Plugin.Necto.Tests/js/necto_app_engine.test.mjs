@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { crc32 } from 'node:zlib';
-import { decode, formatOf, fromBlob, fromServer, mendLinks, mendPackage, onePicture, openBook, plain, quiet, scalable, scalableIn, whole } from '../../Jellyfin.Plugin.Necto/Web/necto_app_engine.js';
+import { bordersOf, decode, formatOf, fromBlob, fromServer, mendLinks, mendPackage, onePicture, openBook, plain, quiet, scalable, scalableIn, whole } from '../../Jellyfin.Plugin.Necto/Web/necto_app_engine.js';
 
 const bytesOf = text => new TextEncoder().encode(text);
 
@@ -98,7 +98,6 @@ test('a book follows the text size and never runs a script', () => {
 
 test('a zip with stray bytes before it opens as one', () => {
     assert.equal(formatOf(bytesOf('JUNK' + 'PK\x03\x04' + 'rest')), 'zip');
-    assert.equal(formatOf(bytesOf('Rar!\x1a\x07')), null);
 });
 
 test('text that is not UTF-8 is read in the encoding it names, or in the usual one for old books', () => {
@@ -143,4 +142,33 @@ test('sizes inside a page follow the reader too, and its words are left alone', 
     Object.assign(globalThis, { innerWidth: 400, innerHeight: 800 });
     assert.equal(scalableIn('<p style="font-size: 32px; height: 50vh; width: 100dvw">font-size: 32px, 50vh</p>'), '<p style="font-size: 2rem; height: 400px; width: 400px">font-size: 32px, 50vh</p>');
     assert.equal(scalableIn('<style>p { font-size: 12pt }</style>'), '<style>p { font-size: 1rem }</style>');
+});
+
+test('a RAR, a 7-Zip, and a TAR are told from their bytes', () => {
+    const raw = text => Uint8Array.from(text, sign => sign.charCodeAt(0));
+    assert.equal(formatOf(raw('Rar!\x1a\x07\x01\x00')), 'packed');
+    assert.equal(formatOf(raw('7z\xbc\xaf\x27\x1c')), 'packed');
+    assert.equal(formatOf(raw('page.jpg'.padEnd(257, '\0') + 'ustar')), 'packed');
+});
+
+// picture
+// Draws a page of one color with a darker part in it, and answers with its points.
+function picture(width, height, [left, top, right, bottom], paper = 255) {
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) data.fill(x >= left && x < right && y >= top && y < bottom ? 120 : paper, (y * width + x) * 4, (y * width + x) * 4 + 4);
+    }
+    return data;
+}
+
+test('the empty borders of a page are found, whatever their color', () => {
+    for (const paper of [255, 0]) {
+        const left = bordersOf(picture(100, 200, [10, 20, 90, 190], paper), 100, 200);
+        // One line of the border stays, since it can hold the edge of the drawing.
+        assert.deepEqual([left.left, left.top].map(part => Math.round(part * 1000)), [90, 95]);
+        assert.deepEqual([left.width, left.height].map(part => Math.round(part * 1000)), [820, 860]);
+    }
+    assert.equal(bordersOf(picture(100, 200, [0, 0, 100, 200]), 100, 200), null);
+    // An empty page is meant to be empty.
+    assert.equal(bordersOf(picture(100, 200, [0, 0, 0, 0]), 100, 200), null);
 });

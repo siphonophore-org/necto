@@ -20,7 +20,7 @@ bundle "$CLIENT/server.ts" "$WEB/necto_app_server.js" \
 # foliate-js also opens formats and has tools the reader does not use, which stay out.
 bundle "$CLIENT/reader/engine.ts" "$WEB/necto_app_engine.js" \
   --external:./vendor/zip.js --external:./vendor/fflate.js --external:./comic-book.js --external:./fb2.js --external:./mobi.js --external:./pdf.js --external:./fixed-layout.js --external:./search.js --external:./tts.js \
-  --banner:js="/*! Includes foliate-js (MIT, https://github.com/johnfactotum/foliate-js) and zip.js (BSD-3-Clause, https://github.com/gildas-lormeau/zip.js).
+  --banner:js="/*! Includes foliate-js (MIT, https://github.com/readest/foliate-js) and zip.js (BSD-3-Clause, https://github.com/gildas-lormeau/zip.js).
 
 $(cat node_modules/foliate-js/LICENSE)
 
@@ -30,4 +30,9 @@ bundle "$CLIENT/reader/pdf.ts" "$WEB/necto_app_pdf.js" \
   --banner:js='/*! Includes pdf.js (Apache-2.0, https://github.com/mozilla/pdf.js). */'
 bundle node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs "$WEB/necto_app_pdfworker.js" \
   --banner:js='/*! pdf.js (Apache-2.0, https://github.com/mozilla/pdf.js). */'
+bundle "$CLIENT/reader/unpack.worker.ts" "$WEB/necto_app_unpack.js" --loader:.wasm=binary --external:module \
+  --banner:js="/*! Includes libarchive.js (MIT, https://github.com/nika-begiashvili/libarchivejs) with libarchive (BSD-2-Clause, https://github.com/libarchive/libarchive).
+
+$(cat node_modules/libarchive.js/LICENSE)
+*/"
 node scripts/pdf-data.mjs "$WEB/necto_app_pdfdata.zip"

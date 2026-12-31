@@ -6,7 +6,7 @@
 
 * Serves each app at `/app/{address}/`, for the groups that give it.
 * Shows items from your libraries in grids and rows, narrowed by type, genre, year, rating, and more.
-* Plays films, episodes, music, and audiobooks inside the app, opens PDF, EPUB, and CBZ books, and downloads all of them to the phone.
+* Plays films, episodes, music, and audiobooks inside the app, opens PDF and EPUB books and CBZ, CBR, CB7, and CBT comics, and downloads all of them to the phone.
 * Draws each app in a style of its own, from its colors and fonts to its corners and tab bar.
 * Shows and controls other services on your network, such as a downloader, with lists, forms, and buttons.
 * Shows what plays on the server, its drives, its tasks, and its activity to administrators.
@@ -288,34 +288,41 @@ The bar over the tabs shows what plays, and opens the player. **Stop** in either
 
 * **Music** plays an album or a playlist in order or shuffled, and goes on while the phone is locked.
 * **Audiobooks** show their chapters, whether a book is one file or many. MP3, MP4, and other files with the same album in one folder are one book. An **M4B** is a whole book, unless its name has a part number, such as **Part 1**. Two editions in one folder are two books, and one with a mark in its file name, such as **[Full Cast]**, shows it after the title. Under the chapter's slider, a bar shows the whole book with one piece for each chapter. The player's list stays open as you pick from it, until you close it. A book keeps its place and speed on the server, skips 30 seconds ahead or 15 back, and has a sleep timer. A viewer marks a place with **Bookmarks** and a note of their own. A viewer picks other skip lengths in the app's **Settings**.
-* **Films and episodes** continue where they were left, with their sound tracks, subtitles, speed, and quality to pick from. A timeline shows the chapters, and a small picture of the place under the finger when Jellyfin made them. A double tap on a side skips, and holding plays at twice the speed. On a keyboard, the space bar pauses, the arrows skip 10 seconds, F fills the screen, and M mutes. Jellyfin converts what the phone cannot play.
+* **Films and episodes** continue where they were left, with their sound tracks, subtitles, speed, and quality to pick from. A timeline shows the chapters, and a small picture of the place under the finger when Jellyfin made them. A double tap on a side skips, and holding plays at twice the speed. Jellyfin converts what the phone cannot play.
+
+With a mouse, both players show a volume slider and a mute button. With a keyboard, press **?** in either player to see its shortcuts, or open **Keyboard shortcuts** from its menu.
 
 ### Reading
 
-A book opens on the page where it was left. It reads **PDF**, **EPUB**, and **CBZ** files, told apart by what is in the file and not by its name.
+A book is downloaded when you open it, shows in **Downloads**, and is read from the device. It opens at the latest place the server has, or at the one kept on the device when the server is out of reach. An account that may not download reads from the server instead.
+
+The reader opens **PDF**, **EPUB**, **CBZ**, **CBR**, **CB7**, and **CBT** files, told apart by what is in the file and not by its name.
 
 | | |
 | :--- | :--- |
 | ![A book in an app](screenshots/App%20Reader%20Phone.png) | ![The reading options](screenshots/App%20Reader%20Options.png) |
 
-* Swipe, or tap a side of the screen, to turn the page. A wide screen has an arrow on each side for it. A tap in the middle shows or hides the bars. On a keyboard, the arrows and the space bar turn pages.
-* In the **Scroll** layout of a book of text, buttons at the top and the end of a chapter open the one before and the one after.
+* Swipe, or tap a margin, to turn the page. A tap anywhere else shows or hides the bars, and **Tap to turn** makes the margins wider. A wide screen has an arrow on each side.
+* One push of a mouse wheel or a trackpad turns one page. The arrow keys and the space bar turn pages too, and **?** shows every shortcut.
+* The **Scroll** layout of a book of text runs through the whole book, from one chapter into the next.
 * The button for full screen hides the browser around the book. An iPhone has no such button, so add the app to its home screen instead.
 * Pinch or double tap to enlarge a page of a PDF or a comic. In a book of text, a pinch changes the text size.
-* The slider under the page moves through the book, and **Contents** lists its chapters. A link or a chapter leaves a button that leads back.
-* **Reading options** sets the background, text size, font, line spacing, and margins of a book of text, and the layout, page size, page turn, and colors of a book with pages. They hold for every book on the device.
+* The slider under the page moves through the book, with a small picture of the page in a PDF or a comic, and **Contents** lists its chapters. A link or a chapter leaves a button that leads back.
+* **Reading options** sets the background, text size, font, line spacing, and margins of a book of text, and the layout, page size, page turn, brightness, and colors of a book with pages. They hold for every book on the device.
+* For a comic, they also cut the borders off its pages, split wide pages in two, and shift which pages stand side by side.
+* The end of a book offers the next one in its series.
 * A comic marked as manga, and a PDF or a book of text marked the same way, read from right to left. **Direction** changes it for one book.
 * Pictures, tables, and code in a book of text are made to fit the screen. On a dark background, a black drawing without a background of its own is shown in light colors.
 * A page that is damaged says so, and the pages around it still open.
 * A PDF with a password asks for it. A book with a store's copy protection does not open.
-* CBR, CB7, MOBI, and AZW3 files do not open. Convert them to CBZ or EPUB.
+* MOBI and AZW3 files do not open. Convert them to EPUB.
 
 The place is kept in Jellyfin, so the book goes on in another client.
 
 | Format | In Necto | In Jellyfin's web client |
 | :--- | :--- | :--- |
 | **PDF** | The same page | The same page |
-| **CBZ** | The same page | The same picture. Its page number can differ, since that client sorts files by their plain names |
+| **CBZ, CBR, CB7, CBT** | The same page | The same picture. Its page number can differ, since that client sorts files by their plain names |
 | **EPUB** | The same page on the same device, and within about a page on another | Within about a page, since that client keeps a rounded share of the book |
 
 ### Downloads
@@ -326,6 +333,21 @@ A viewer can download a film, an episode, a season, an album, a playlist, or a b
 * Keep the app open until a download finishes. A stopped one can be resumed.
 * A converted copy takes longer to start, and the app says so.
 * Deleting a download, or signing out, asks first. Signing out deletes the downloads from the device.
+
+## Powered By
+
+The reader and the players in an app are built with these open source projects.
+
+| Project | Used for | License |
+| :--- | :--- | :--- |
+| [foliate-js](https://github.com/johnfactotum/foliate-js), in [Readest's version](https://github.com/readest/foliate-js) | EPUB books | MIT |
+| [PDF.js](https://github.com/mozilla/pdf.js) | PDF books | Apache 2.0 |
+| [zip.js](https://github.com/gildas-lormeau/zip.js) | EPUB and CBZ files | BSD 3-Clause |
+| [libarchive](https://github.com/libarchive/libarchive), through [libarchive.js](https://github.com/nika-begiashvili/libarchivejs) | CBR, CB7, and CBT files | BSD 2-Clause and MIT |
+| [Jellyfin TypeScript SDK](https://github.com/jellyfin/jellyfin-sdk-typescript) | Playback, places, and everything else read from Jellyfin | MPL 2.0 |
+| [axios](https://github.com/axios/axios) | The SDK's requests | MIT |
+
+Music, audiobooks, and films play in the browser's own player.
 
 ## Share an App
 

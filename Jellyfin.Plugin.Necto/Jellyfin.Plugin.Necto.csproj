@@ -51,7 +51,7 @@
   <!-- What the apps load from Client/, bundled with the packages it uses. The bundles are listed once they are made. -->
   <ItemGroup>
     <ClientSource Include="Client\**\*.ts;..\package-lock.json;..\tsconfig.json;..\scripts\bundle.sh;..\scripts\pdf-data.mjs" />
-    <ClientBundle Include="Web\necto_app_server.js;Web\necto_app_engine.js;Web\necto_app_pdf.js;Web\necto_app_pdfworker.js;Web\necto_app_pdfdata.zip" />
+    <ClientBundle Include="Web\necto_app_server.js;Web\necto_app_engine.js;Web\necto_app_pdf.js;Web\necto_app_pdfworker.js;Web\necto_app_unpack.js;Web\necto_app_pdfdata.zip" />
   </ItemGroup>
 
   <ItemGroup>

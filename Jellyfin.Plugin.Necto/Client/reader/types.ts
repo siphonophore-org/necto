@@ -56,7 +56,8 @@ export interface PagesBook {
     pairsFrom: number;
     /** Whether a page always stands alone. */
     alone: (page: number) => boolean;
-    leaf: (page: number) => Promise<Leaf>;
+    /** Reads a page, without its empty borders when they are to be cut. */
+    leaf: (page: number, trim?: boolean) => Promise<Leaf>;
     contents: () => Promise<Entry[]>;
     /** Writes a page as the ticks Jellyfin keeps for it, which its other clients read. */
     ticksOf: (page: number) => number;

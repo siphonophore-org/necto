@@ -14,7 +14,8 @@
     "@jellyfin/sdk": "1.0.2",
     "@zip.js/zip.js": "2.27.0",
     "axios": "1.23.0",
-    "foliate-js": "github:johnfactotum/foliate-js#78914aef4466eb960965702401634c2cb348e9b1",
+    "foliate-js": "github:readest/foliate-js#de66c67396ac8cd0aee717ef529ec9deef0abe36",
+    "libarchive.js": "2.0.2",
     "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {

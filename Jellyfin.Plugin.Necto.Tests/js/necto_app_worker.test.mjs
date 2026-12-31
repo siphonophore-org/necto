@@ -75,9 +75,9 @@ test('what only a book needs is kept once one was read, and follows an update', 
     const worker = start();
     await worker.send('install');
     assert.ok(![...worker.kept.keys()].some(url => url.includes('engine.js')));
-    for (const file of ['engine.js', 'pdf.js', 'pdfworker.js', 'pdfdata.zip']) await worker.file(file + '?v=one');
+    for (const file of ['engine.js', 'pdf.js', 'pdfworker.js', 'pdfdata.zip', 'unpack.js']) await worker.file(file + '?v=one');
     worker.server.version = 'two';
     await worker.open();
     worker.server.up = false;
-    for (const file of ['engine.js', 'pdf.js', 'pdfworker.js', 'pdfdata.zip']) assert.equal(await (await worker.file(file + '?v=two')).text(), 'file ' + SCOPE + file + '?v=two');
+    for (const file of ['engine.js', 'pdf.js', 'pdfworker.js', 'pdfdata.zip', 'unpack.js']) assert.equal(await (await worker.file(file + '?v=two')).text(), 'file ' + SCOPE + file + '?v=two');
 });
