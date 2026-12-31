@@ -262,3 +262,13 @@ test('a list finds its own look from one row', () => {
     assert.deepEqual(listsOf({ a: { b: [{ c: 1 }, { c: 2 }] }, tags: ['x'] }), [{ path: 'a.b', count: 2 }]);
     assert.deepEqual(pathsOf({ a: { b: 1 }, 'x.y': 2, c: [1] }), [{ path: 'a.b', value: 1 }, { path: 'c', value: [1] }]);
 });
+
+test('the Books template opens on what is being read and lists every book', () => {
+    const app = newApp('Shelf', [], 'Books', tr);
+    assert.equal(app.Symbol, 'book');
+    const blocks = app.Screens.flatMap(screen => screen.Blocks);
+    assert.deepEqual([blocks[0].Type, blocks[0].Feed], ['NowPlaying', 'Reading']);
+    assert.ok(blocks.some(block => block.Type === 'PosterGrid' && block.ItemTypes.join() === 'Book'));
+    assert.ok(blocks.some(block => block.Type === 'Downloads'));
+    assert.ok(blocks.every(block => block.ItemTypes.every(type => type === 'Book')));
+});

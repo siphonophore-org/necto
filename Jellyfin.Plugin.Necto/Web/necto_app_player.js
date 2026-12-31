@@ -11,6 +11,8 @@ import { stopFilm, watching } from './watch.js?v={{VERSION}}';
 
 const SAVE_EVERY = 10000;
 export const SPEEDS = [0.75, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
+// How long what plays may stay silent before it loads again, for a slow network too.
+const REVIVES = 10000;
 const SLOWEST = 0.5;
 const FASTEST = 3;
 const SLEEPS = [5, 10, 15, 30, 45, 60, 90, 120];
@@ -198,6 +200,21 @@ export function resume() {
     now.pausedAt = 0;
     if (back && audio.readyState) audio.currentTime = Math.max(audio.currentTime - back, 0);
     audio.play().catch(() => drawPlaying());
+    revive();
+}
+
+let reviving = 0;
+// revive
+// Loads what plays again when no sound comes, since a phone can lose it while the app is out of sight.
+export function revive() {
+    const { work } = now;
+    const at = audio.currentTime;
+    clearTimeout(reviving);
+    reviving = setTimeout(() => {
+        if (now.work !== work || !playing() || !navigator.onLine || audio.currentTime !== at || Date.now() - now.retriedAt < 30000) return;
+        now.retriedAt = Date.now();
+        loadPart(position(), true);
+    }, REVIVES);
 }
 
 // pause
@@ -233,6 +250,7 @@ function seek(at) {
 // skipChapter
 // Moves to the next or the previous chapter.
 function skipChapter(step) {
+    if (!now.work) return;
     const { chapters } = now.work;
     const at = position();
     const index = chapterAt(chapters, at);
@@ -284,6 +302,7 @@ export function stop(keeps = false) {
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
+    setHandlers(NO_CONTROLS);
     drawPlaying();
 }
 
@@ -305,12 +324,15 @@ function failed() {
     if (!now.work || now.broken) return;
     const part = now.work.parts[now.part];
     now.target = position();
+    const plays = playing();
     if (audio.error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED && !now.converted.has(part.id)) {
         now.converted.add(part.id);
-        loadPart(now.target, true);
+        loadPart(now.target, plays);
         return;
     }
     now.broken = true;
+    // What is paused stays quiet, and loads again when it is played.
+    if (!plays) return;
     if (now.started && Date.now() - now.retriedAt > 30000) {
         now.retriedAt = Date.now();
         loadPart(now.target, true);
@@ -325,7 +347,7 @@ function failed() {
 // save
 // Keeps the place in a book on this device at once, and sends it to the server.
 export function save(finished = false) {
-    if (!isBook() || !now.started) return;
+    if (!session || !isBook() || !now.started) return;
     now.savedAt = Date.now();
     keepPlace(now.work.id, { Position: Math.round(position() * TICKS), Finished: finished, Speed: now.speed, At: new Date().toISOString() }, true);
     syncPlaces();
@@ -455,6 +477,9 @@ function describePosition() {
     navigator.mediaSession.setPositionState({ duration, playbackRate: now.speed, position: Math.min(Math.max(position() - start, 0), duration) });
 }
 
+// The phone's own controls, with nothing for them to do.
+export const NO_CONTROLS = { play: null, pause: null, seekbackward: null, seekforward: null, seekto: null, previoustrack: null, nexttrack: null };
+
 // takeControls
 // Answers the lock screen, headphones, and car buttons. An iPhone ignores handlers set before sound starts, so this runs each time it does.
 function takeControls() {
@@ -498,8 +523,18 @@ audio.addEventListener('seeked', () => {
     describePosition();
 });
 audio.addEventListener('timeupdate', () => {
-    if (!now.work || now.target !== null || audio.readyState === 0) return;
+    if (!now.work || audio.readyState === 0) return;
     const part = now.work.parts[now.part];
+    if (now.target !== null) {
+        // An iPhone can drop a move to a place, which is then asked for again.
+        if (audio.seeking || !playing()) return;
+        const inside = now.target - startsAt(part);
+        if (Math.abs(audio.currentTime - inside) > 2 && inside < audio.duration - 1) {
+            audio.currentTime = inside;
+            return;
+        }
+        now.target = null;
+    }
     // A file can run a little longer than Jellyfin measured, and still belongs to its own chapter.
     now.last = startsAt(part) + Math.min(audio.currentTime, Math.max(part.ticks / TICKS - 0.1, 0));
     // An iPhone in the background can end the app's sound with the file, so the next file starts just before.
@@ -508,6 +543,7 @@ audio.addEventListener('timeupdate', () => {
 });
 audio.addEventListener('playing', () => {
     now.started = true;
+    now.pausedAt = 0;
     takeControls();
     describe();
     report(now.reported === now.work?.parts[now.part].id ? 'Progress' : 'Started');
@@ -579,7 +615,7 @@ export function playerView() {
     const book = isBook();
     const tool = (name, act) => has(name) && h('button', { type: 'button', onclick: act });
     parts = {
-        chapter: h('h1'), line: h('p', { className: 'quiet' }), at: h('span'), left: h('span'), whole: h('p', { className: 'quiet small' }),
+        work, chapter: h('h1'), line: h('p', { className: 'quiet' }), at: h('span'), left: h('span'), whole: h('p', { className: 'quiet small' }),
         all: book && work.chapters.length > 1 && chapterBar(work.chapters), count: h('span'),
         slider: h('input', {
             type: 'range', min: 0, step: 1, 'aria-label': t('Seek'),
@@ -609,6 +645,8 @@ export function playerView() {
         h('div', { className: 'tools' }, parts.speed, parts.repeat, parts.sleep, parts.mark, chapters));
     closeOnSwipe(element);
     drawPlaying();
+    // What is paused has no clock of its own to fill in the title and the times.
+    drawClock();
     return element;
 }
 
@@ -909,6 +947,11 @@ function setTool(button, name, label, on) {
 // Shows whether something plays, on the player, in the bar, and to the view that is open.
 function drawPlaying() {
     if ('mediaSession' in navigator && !watching()) navigator.mediaSession.playbackState = !now.work ? 'none' : playing() ? 'playing' : 'paused';
+    // The next book or album in line brings its own cover, chapters, and buttons.
+    if (parts && now.work && parts.work !== now.work) {
+        document.querySelector('.player')?.replaceWith(playerView());
+        return;
+    }
     if (parts && now.work) {
         swapIcon(parts.play, playing() ? 'pause' : 'play', t(playing() ? 'Pause' : 'Play'));
         if (parts.speed) setTool(parts.speed, 'speed', now.speed + '×', now.speed !== 1);
@@ -928,7 +971,7 @@ let bar = null;
 // drawMini
 // The bar over the tabs that shows what plays, on every view but the players.
 export function drawMini() {
-    mini.hidden = !now.work || !session || ['#/player', '#/watch'].includes(location.hash);
+    mini.hidden = !now.work || !session || ['#/player', '#/watch'].includes(location.hash) || location.hash.startsWith('#/read/');
     // What it shows stays while it slides away.
     if (mini.hidden) return;
     // It is built once for what plays, so no button is replaced under a finger.

@@ -289,6 +289,10 @@ The plugin runs in Jellyfin's process. Its threads, memory, disk, and database a
 
 * An app's page loads only `necto_app_*.js` and its stylesheet, never Stolon, which only its sign-in takes. Every call to Jellyfin goes through `Client/server.ts` on Jellyfin's TypeScript SDK.
 * The build needs Node.js. `scripts/bundle.sh` type checks and bundles `Client/server.ts` into `Web/necto_app_server.js`, which is never committed.
+* `scripts/bundle.sh` also bundles the reader's engines from `Client/reader/`: `necto_app_engine.js` for EPUB and CBZ, and `necto_app_pdf.js`, `necto_app_pdfworker.js`, and `necto_app_pdfdata.zip` for PDF. They are large, so a page loads them only when a book opens, the worker keeps them from then on, and a downloaded book fetches them at once.
+* A new `necto_app_*.js` goes in the worker's `isAsset`, the file names `AppsController.Asset` takes, the page's `modulepreload` links, `PluginTests`, and `AppPageTests` when it shows strings. A script that is missing from the worker opens at home and leaves a blank page away from it.
+* `necto_app_reader.js` holds the reader's bars, options, and places, `necto_app_pages.js` draws books with pages, `necto_app_text.js` books of text, and `necto_app_leaves.js` the sums both use. The sums touch no page, so test them alone.
+* An app is closed, put away, and brought back at any moment. Clean up before the page changes, wake what stopped on `pageshow` and `visibilitychange`, and drop what an answer brings when its view is gone.
 * An app never holds HTML, CSS, or a script an administrator wrote. Add a choice or a range instead.
 * A style setting goes in `AppStyle`, `StyleChoices`, and `AppRules.Tidy`, and with the same names and limits in `necto_app_style.js`. A test compares them. Its field goes in `createStyleFields`, which Settings and the builder share. Its first choice looks like a new app.
 * Style an app's page with the custom properties at the top of `necto_app_page.css`, never a fixed color, so every theme reads.

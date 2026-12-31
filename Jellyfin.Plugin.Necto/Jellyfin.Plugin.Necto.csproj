@@ -48,22 +48,24 @@
     <InternalsVisibleTo Include="Jellyfin.Plugin.Necto.Tests" />
   </ItemGroup>
 
+  <!-- What the apps load from Client/, bundled with the packages it uses. The bundles are listed once they are made. -->
+  <ItemGroup>
+    <ClientSource Include="Client\**\*.ts;..\package-lock.json;..\tsconfig.json;..\scripts\bundle.sh;..\scripts\pdf-data.mjs" />
+    <ClientBundle Include="Web\necto_app_server.js;Web\necto_app_engine.js;Web\necto_app_pdf.js;Web\necto_app_pdfworker.js;Web\necto_app_pdfdata.zip" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- Every file served to the browser -->
     <None Remove="Web\**\*" />
-    <EmbeddedResource Include="Web\**\*" Exclude="Web\necto_app_server.js" />
+    <EmbeddedResource Include="Web\**\*" Exclude="@(ClientBundle)" />
   </ItemGroup>
 
-  <!-- What the apps call the server with is bundled from Client/ with Jellyfin's TypeScript SDK, so it is listed once the bundle has run. -->
-  <ItemGroup>
-    <ClientSource Include="Client\**\*.ts;..\package-lock.json;..\tsconfig.json;..\scripts\bundle.sh" />
-  </ItemGroup>
-  <Target Name="BundleClient" BeforeTargets="AssignTargetPaths" Inputs="@(ClientSource)" Outputs="Web\necto_app_server.js">
+  <Target Name="BundleClient" BeforeTargets="AssignTargetPaths" Inputs="@(ClientSource)" Outputs="@(ClientBundle)">
     <Exec Command="bash &quot;$(MSBuildProjectDirectory)/../scripts/bundle.sh&quot;" />
   </Target>
   <Target Name="IncludeClient" AfterTargets="BundleClient" BeforeTargets="AssignTargetPaths">
     <ItemGroup>
-      <EmbeddedResource Include="Web\necto_app_server.js" />
+      <EmbeddedResource Include="@(ClientBundle)" />
     </ItemGroup>
   </Target>
 
@@ -471,6 +473,8 @@
     <JellyfinString Include="OptionRandom" />
     <JellyfinString Include="Play" />
     <JellyfinString Include="PlayCount" />
+    <JellyfinString Include="LabelTextSize" Case="sentence" />
+    <JellyfinString Include="Original" />
     <JellyfinString Include="PlaybackRate" Case="sentence" />
     <JellyfinString Include="Played" />
     <JellyfinString Include="Playlists" />

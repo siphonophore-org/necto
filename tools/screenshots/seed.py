@@ -39,20 +39,22 @@ def save_config(api, cfg):
 
 
 def libraries(api):
-    """Movies and Shows, scanned so Issues has items."""
+    """Movies and Shows, scanned so Issues has items, and Books for the reader."""
     have = {f['Name'] for f in api.get('/Library/VirtualFolders')}
-    for name, kind, path in (('Movies', 'movies', '/media/movies'), ('Shows', 'tvshows', '/media/shows')):
+    for name, kind, path in (('Movies', 'movies', '/media/movies'), ('Shows', 'tvshows', '/media/shows'), ('Books', 'books', '/media/books')):
         if name in have:
             continue
         query = urllib.parse.urlencode({'name': name, 'collectionType': kind, 'paths': path, 'refreshLibrary': 'true'})
         api.post('/Library/VirtualFolders?' + query, {'LibraryOptions': {'EnableRealtimeMonitor': False, 'MetadataSavers': [], 'TypeOptions': []}})
+    # Adding a library stops the scan of the one before, so all of them are scanned once more.
+    api.post('/Library/Refresh')
     end = time.time() + 120
     while time.time() < end:
-        items = api.get('/Items?Recursive=true&IncludeItemTypes=Movie,Episode')['Items']
-        if len(items) >= 6:
+        items = api.get('/Items?Recursive=true&IncludeItemTypes=Movie,Episode,Book')['Items']
+        if len(items) >= 7:
             return items
         time.sleep(3)
-    return api.get('/Items?Recursive=true&IncludeItemTypes=Movie,Episode')['Items']
+    return api.get('/Items?Recursive=true&IncludeItemTypes=Movie,Episode,Book')['Items']
 
 
 def users(api, state):

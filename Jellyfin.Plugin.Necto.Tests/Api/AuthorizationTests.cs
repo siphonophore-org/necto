@@ -20,7 +20,7 @@ public class AuthorizationTests
     private static readonly Type[] UserPageControllers = { typeof(Jellyfin.Plugin.Necto.Api.Requests.RequestsController), typeof(Jellyfin.Plugin.Necto.Api.Security.SecurityController), typeof(Jellyfin.Plugin.Necto.Api.Notifications.PushController), typeof(Jellyfin.Plugin.Necto.Api.Invites.MemberInvitesController), typeof(Jellyfin.Plugin.Necto.Api.Apps.AppsController), typeof(Jellyfin.Plugin.Necto.Api.Apps.BooksController) };
 
     // An app's page, scripts, and icons, which carry only its name, color, and icon. Its screens need a sign-in.
-    private static readonly string[] AppFiles = { "Page", "Asset", "Manifest", "Worker", "Icon", "AppleIcon", "MaskableIcon" };
+    private static readonly string[] AppFiles = { "Page", "Asset", "PdfData", "Manifest", "Worker", "Icon", "AppleIcon", "MaskableIcon" };
 
     // The controllers behind the request, issue, and security pages, which signed in users who are not administrators call.
     private static readonly Type[] AppPages = { typeof(Jellyfin.Plugin.Necto.Api.Requests.RequestsController), typeof(Jellyfin.Plugin.Necto.Api.Security.SecurityController) };

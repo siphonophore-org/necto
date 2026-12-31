@@ -84,5 +84,8 @@ public enum ContinueFeed
     NextUp,
 
     /// <summary>Audiobooks the viewer started and did not finish.</summary>
-    Listening
+    Listening,
+
+    /// <summary>Books the viewer started to read and did not finish.</summary>
+    Reading
 }

@@ -6,7 +6,7 @@
 
 * Serves each app at `/app/{address}/`, for the groups that give it.
 * Shows items from your libraries in grids and rows, narrowed by type, genre, year, rating, and more.
-* Plays films, episodes, music, and audiobooks inside the app, and downloads them to the phone.
+* Plays films, episodes, music, and audiobooks inside the app, opens PDF, EPUB, and CBZ books, and downloads all of them to the phone.
 * Draws each app in a style of its own, from its colors and fonts to its corners and tab bar.
 * Shows and controls other services on your network, such as a downloader, with lists, forms, and buttons.
 * Shows what plays on the server, its drives, its tasks, and its activity to administrators.
@@ -20,7 +20,7 @@ An app holds no custom HTML, CSS, or scripts. It is made only of what the builde
 ## Build an App
 
 1. Turn on **Enable apps** in **Settings > Apps**.
-2. Open **Apps** and select **New**. Name the app, and under **Start with** pick **Audiobooks**, **Movies and shows**, **Music**, **Server status**, **Shared list**, or **Blank screen**.
+2. Open **Apps** and select **New**. Name the app, and under **Start with** pick **Audiobooks**, **Books**, **Movies and shows**, **Music**, **Server status**, **Shared list**, or **Blank screen**.
 3. Set its **Address**, **Color**, and **Symbol**. It takes the [style](#style) in **Settings > Apps**, unless you give it its own.
 4. Add screens. Each one is a tab in the app, and an app holds up to 5.
 5. Add blocks to each screen, and drag them into order. A screen holds up to 30.
@@ -103,7 +103,7 @@ A block with nothing to show is left out of its screen, heading included, in the
 | **Surprise me** | One random item that matches its filters, with a button for another |
 | **Your progress** | How many items the viewer finished, started, and has not started |
 | **Upcoming episodes** | The episodes that air next, with their days |
-| **Continue watching** | What the viewer started to watch or listen to, or the next episodes of their shows |
+| **Continue watching** | What the viewer started to watch, listen to, or read, or the next episodes of their shows |
 | **Search box** | A search with its results under it |
 | **Browse tiles** | A tile for each genre, library, collection, or author, which opens everything in it |
 | **Requests** | A search for something to request, and what the viewer requested |
@@ -124,7 +124,7 @@ A block with nothing to show is left out of its screen, heading included, in the
 | **Row of buttons** | Buttons that run something, open a screen, or open a website |
 | **Component** | One of the app's own [components](#components) |
 
-A banner shows its **Picked items** in their order, or what its filters match when none are picked. **Change by itself** moves it on every 8 seconds until someone touches it. It stays still for a viewer who asked their device for less motion. On a phone, a banner without a heading that comes first on a screen runs up behind the title.
+A banner shows its **Picked items** in their order, or what its filters match when none are picked. **Change by itself** moves it on every 8 seconds until someone touches it. After the last item comes the first, and a swipe goes round the same way. It stays still for a viewer who asked their device for less motion. On a phone, a banner without a heading that comes first on a screen runs up behind the title.
 
 A block that says what it shows, such as **Continue watching**, starts with that as its **Heading**. Change it to words of your own, or clear it to show none.
 
@@ -268,6 +268,8 @@ An app reads everything as the person signed in, so nobody sees an item they can
 
 ## In the App
 
+On a phone, and in an installed app, the app's icon covers the page for a moment while the app opens or comes back.
+
 ### Sign In
 
 An app shows its own icon, name, and color over the user and password, and offers Quick Connect while the server has it on. The picture at the top of each screen opens a menu with the settings and **Sign out**. Jellyfin lists the sign-in by the app's name and Necto's version, such as **Audiobooks on iPhone**. An installed app has its own sign-in, which every app on an Android phone shares. An iPhone keeps each one apart.
@@ -286,9 +288,35 @@ The bar over the tabs shows what plays, and opens the player. **Stop** in either
 * **Audiobooks** show their chapters, whether a book is one file or many. MP3, MP4, and other files with the same album in one folder are one book. An **M4B** is a whole book, unless its name has a part number, such as **Part 1**. Two editions in one folder are two books, and one with a mark in its file name, such as **[Full Cast]**, shows it after the title. Under the chapter's slider, a bar shows the whole book with one piece for each chapter. The player's list stays open as you pick from it, until you close it. A book keeps its place and speed on the server, skips 30 seconds ahead or 15 back, and has a sleep timer. A viewer marks a place with **Bookmarks** and a note of their own. A viewer picks other skip lengths in the app's **Settings**.
 * **Films and episodes** continue where they were left, with their sound tracks, subtitles, speed, and quality to pick from. A timeline shows the chapters, and a small picture of the place under the finger when Jellyfin made them. A double tap on a side skips, and holding plays at twice the speed. On a keyboard, the space bar pauses, the arrows skip 10 seconds, F fills the screen, and M mutes. Jellyfin converts what the phone cannot play.
 
+### Reading
+
+A book opens on the page where it was left. It reads **PDF**, **EPUB**, and **CBZ** files, told apart by what is in the file and not by its name.
+
+| | |
+| :--- | :--- |
+| ![A book in an app](screenshots/App%20Reader%20Phone.png) | ![The reading options](screenshots/App%20Reader%20Options.png) |
+
+* Swipe, or tap a side of the screen, to turn the page. A wide screen has an arrow on each side for it. A tap in the middle shows or hides the bars. On a keyboard, the arrows and the space bar turn pages.
+* In the **Scroll** layout of a book of text, buttons at the top and the end of a chapter open the one before and the one after.
+* The button for full screen hides the browser around the book. An iPhone has no such button, so add the app to its home screen instead.
+* Pinch or double tap to enlarge a page of a PDF or a comic. In a book of text, a pinch changes the text size.
+* The slider under the page moves through the book, and **Contents** lists its chapters. A link or a chapter leaves a button that leads back.
+* **Reading options** sets the background, text size, font, line spacing, and margins of a book of text, and the layout, page size, page turn, and colors of a book with pages. They hold for every book on the device.
+* A comic marked as manga, and a book in a language written that way, read from right to left. **Direction** changes it for one book.
+* A PDF with a password asks for it. A book with a store's copy protection does not open.
+* CBR, CB7, MOBI, and AZW3 files do not open. Convert them to CBZ or EPUB.
+
+The place is kept in Jellyfin, so the book goes on in another client.
+
+| Format | In Necto | In Jellyfin's web client |
+| :--- | :--- | :--- |
+| **PDF** | The same page | The same page |
+| **CBZ** | The same page | The same picture. Its page number can differ, since that client sorts files by their plain names |
+| **EPUB** | The same page on the same device, and within about a page on another | Within about a page, since that client keeps a rounded share of the book |
+
 ### Downloads
 
-A viewer can download a film, an episode, a season, an album, a playlist, or a book while their account may download. A download is the original file when the device can play it, and otherwise a copy that Jellyfin converts. It plays without the server. The place in it reaches the server every few seconds while the server is in reach, and a place kept offline is sent once it is back.
+A viewer can download a film, an episode, a season, an album, a playlist, or a book while their account may download. A book to read is always the original file. Anything else is the original when the device can play it, and otherwise a copy that Jellyfin converts. It opens without the server, and so does the app. The place in it reaches the server every few seconds while the server is in reach, and a place kept offline is sent once it is back.
 
 * Downloads need the server on HTTPS to open offline.
 * Keep the app open until a download finishes. A stopped one can be resumed.

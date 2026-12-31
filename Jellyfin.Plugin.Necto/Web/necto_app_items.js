@@ -3,8 +3,9 @@
 
 import { HttpError, ROOT, go, goBack, h, icon, server, t } from './core.js?v={{VERSION}}';
 import { openFiles, saved, withMark } from './downloads.js?v={{VERSION}}';
-import { TICKS, bookItem, bookWork, isFilm, isSong, musicWork, startOf } from './media.js?v={{VERSION}}';
+import { TICKS, bookItem, bookWork, isFilm, isRead, isSong, musicWork, startOf } from './media.js?v={{VERSION}}';
 import { isPlaying, placeOf, playWork, position } from './player.js?v={{VERSION}}';
+import { readBookNow } from './reader.js?v={{VERSION}}';
 import { playFilm } from './watch.js?v={{VERSION}}';
 import { art, frame } from './poster.js?v={{VERSION}}';
 import { captionOf, imageOf } from './query.js?v={{VERSION}}';
@@ -97,9 +98,10 @@ export function placeName(item) {
 // found [Array<object>]: What is inside it, with the next episode of a show as next, or null when the page is drawn from a download.
 //
 // Output
-// [object]: A film with the queue after it, or a work with its songs. Null when nothing here can be played.
+// [object]: A film with the queue after it, a book to read, or a work with its songs. Null when nothing here can be played.
 export function targetOf(item, found) {
     if (isFilm(item)) return { film: item, queue: [] };
+    if (isRead(item)) return { book: item };
     if (!found) return { work: saved.get(item.Id).work };
     const image = imageOf(item, 'square');
     if (isSong(item)) return { work: musicWork(item, [item], image), songs: [item] };
@@ -155,6 +157,7 @@ export async function prepareToPlay({ Id, Type }) {
         if (error instanceof HttpError || !record?.complete) throw error;
         return record;
     };
+    if (Type === 'Book') return () => readBookNow(Id);
     if (Type === 'AudioBook') {
         const work = await readBook(Id).catch(error => ({ ...kept(error).work, item: kept(error).item }));
         await openFiles(work.id);

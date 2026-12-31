@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const load = file => import('data:text/javascript;base64,' + readFileSync(new URL('../../Jellyfin.Plugin.Necto/Web/' + file, import.meta.url)).toString('base64'));
-const { backdropOf, blockOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, safeLink, shapeOf, startsWith, yearList } = await load('necto_app_query.js');
+const { authorsOf, backdropOf, blockOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, safeLink, shapeOf, startsWith, yearList } = await load('necto_app_query.js');
 const { SYMBOLS, addSymbols, findSymbols, hasSymbol, symbolOn, symbolPath, textOn } = await load('necto_app_icons.js');
 
 const block = settings => ({
@@ -133,4 +133,12 @@ test('resumable asks for what was started and not finished, alone', () => {
     const query = itemsQuery(block({ Watched: 'Resumable' }));
     assert.deepEqual([query.filters, 'isPlayed' in query], [['IsResumable'], false]);
     assert.ok(!('filters' in itemsQuery(block({ Watched: 'Played' }))));
+});
+
+test('a book asks for its author and shows it under the title', () => {
+    assert.ok(itemsQuery(block({ ItemTypes: ['Book'] })).fields.includes('People'));
+    assert.ok(!itemsQuery(block()).fields.includes('People'));
+    const item = { Name: 'Fog', Type: 'Book', People: [{ Name: 'Ada', Type: 'Author' }, { Name: 'Bo', Type: 'Editor' }] };
+    assert.deepEqual(authorsOf(item).map(person => person.Name), ['Ada']);
+    assert.equal(shapeOf(block({ Type: 'Continue', Feed: 'Reading' })), 'poster');
 });

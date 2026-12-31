@@ -164,6 +164,23 @@ shots['App Phone'] = { path: '/app/movie-night/', vp: PHONE, user: 'alex', act: 
   await p.waitForTimeout(4000);
   await userPage(p, 'App Phone.png', 900);
 } };
+const bookPath = async () => {
+  const answer = await fetch(state.url + '/Items?Recursive=true&IncludeItemTypes=Book', { headers: { Authorization: `MediaBrowser Token="${state.token}"` } });
+  return '/app/movie-night/#/read/' + (await answer.json()).Items[0].Id;
+};
+shots['App Reader Phone'] = { path: bookPath, vp: PHONE, user: 'alex', act: async (p) => {
+  await p.waitForTimeout(4500);
+  // A tap in the middle shows the bars.
+  await p.mouse.click(187, 400);
+  await p.waitForTimeout(700);
+  await userPage(p, 'App Reader Phone.png', 900);
+} };
+shots['App Reader Options'] = { path: bookPath, vp: PHONE, user: 'alex', act: async (p) => {
+  await p.waitForTimeout(3000);
+  await p.evaluate(() => document.querySelector('.reader [aria-label="Reading options"], .reader [title="Reading options"]').click());
+  await p.waitForTimeout(1000);
+  await userPage(p, 'App Reader Options.png', 900);
+} };
 
 let failed = 0;
 for (const [name, s] of Object.entries(shots)) {

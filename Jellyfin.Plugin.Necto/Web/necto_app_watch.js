@@ -5,7 +5,7 @@ import { IS_IOS, ROOT, clock, go, goBack, h, icon, iconButton, isStill, layout, 
 import { appButton } from './buttons.js?v={{VERSION}}';
 import { coverOf, dropMark, fileOf, keepMark, openFiles, saved, withMark } from './downloads.js?v={{VERSION}}';
 import { TICKS, chapterAt, deviceProfile, markOf, skipAt, startOf, trackNames, trickplayOf } from './media.js?v={{VERSION}}';
-import { SPEEDS, announce, forgetArtwork, has, paintSlider, send, setHandlers, skipButton, stop, swapIcon } from './player.js?v={{VERSION}}';
+import { NO_CONTROLS, SPEEDS, announce, forgetArtwork, has, paintSlider, send, setHandlers, skipButton, stop, swapIcon } from './player.js?v={{VERSION}}';
 import { art, tilePicture } from './poster.js?v={{VERSION}}';
 import { fill } from './template.js?v={{VERSION}}';
 
@@ -97,7 +97,7 @@ export function forgetPrepared() {
 export function playFilm(item, at, queue = []) {
     stop();
     stopFilm();
-    film = { item, queue, options: chosen(), at, started: false, savedAt: 0, info: null, next: null, failed: false, segments: [], chapters: [], trick: null, skipped: new Set(), held: false, nextAt: 0, offered: false };
+    film = { item, queue, options: chosen(), at, started: false, savedAt: 0, info: null, next: null, failed: false, segments: [], chapters: [], trick: null, skipped: new Set(), held: false, broken: false, retriedAt: 0, nextAt: 0, offered: false };
     video.defaultPlaybackRate = video.playbackRate = 1;
     if (!IS_IOS) video.volume = settings().volume ?? 1;
     setBusy(true);
@@ -143,6 +143,7 @@ function startFilm(info, at) {
     film.info = info;
     film.at = at;
     film.failed = !info.url;
+    film.broken = false;
     drawWatch();
     if (!info.url) return;
     film.target = at;
@@ -156,7 +157,7 @@ function startFilm(info, at) {
         const image = coverOf(item.Id);
         setHandlers({
             seekbackward: detail => seekFilm(filmAt() - (detail.seekOffset || STEP)), seekforward: detail => seekFilm(filmAt() + (detail.seekOffset || STEP)), seekto: detail => seekFilm(detail.seekTime),
-            previoustrack: null, nexttrack: null, play: () => video.play(), pause: () => video.pause()
+            previoustrack: null, nexttrack: null, play: () => { if (video.paused) toggleFilm(); }, pause: () => video.pause()
         });
         announce({ title: item.Name, artist: item.SeriesName || '' }, image);
     }
@@ -223,6 +224,7 @@ export function stopFilm() {
     video.removeAttribute('src');
     video.load();
     forgetArtwork();
+    setHandlers(NO_CONTROLS);
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
 }
 
@@ -242,7 +244,13 @@ video.addEventListener('loadedmetadata', () => {
     if (film?.target > 0.5) video.currentTime = film.target;
     else if (film) film.target = null;
 });
-video.addEventListener('seeked', () => { if (film) film.target = null; setBusy(false); });
+video.addEventListener('seeked', () => {
+    if (film?.target != null) {
+        film.at = video.currentTime;
+        film.target = null;
+    }
+    setBusy(false);
+});
 video.addEventListener('timeupdate', () => {
     if (!film?.started || film.target != null) return;
     film.at = video.currentTime;
@@ -269,6 +277,16 @@ video.addEventListener('ended', () => {
 });
 video.addEventListener('error', () => {
     if (!film || !video.getAttribute('src')) return;
+    // A connection that broke is tried again as it was, once the film is meant to play.
+    if (video.error?.code === MediaError.MEDIA_ERR_NETWORK) {
+        film.broken = true;
+        if (video.paused) return;
+        if (film.started && Date.now() - film.retriedAt > 30000) {
+            film.retriedAt = Date.now();
+            restartFilm({});
+            return;
+        }
+    }
     // The file itself can hold something the browser cannot play, and Jellyfin can still convert it.
     if (film.info.direct || film.info.local) restartFilm({ convert: true });
     else filmFailed();
@@ -288,7 +306,7 @@ const filmLength = () => Number.isFinite(video.duration) && video.duration > 0 ?
 // Moves a film to a place.
 function seekFilm(to) {
     if (!film?.info) return;
-    film.target = Math.min(Math.max(to, 0), Math.max(filmLength() - 1, 0));
+    film.at = film.target = Math.min(Math.max(to, 0), Math.max(filmLength() - 1, 0));
     // Without the film's details yet, it starts there once they arrive.
     if (video.readyState) video.currentTime = film.target;
     drawFilm();
@@ -298,7 +316,8 @@ function seekFilm(to) {
 // Plays or pauses a film.
 function toggleFilm() {
     if (!film?.info?.url) return;
-    if (video.paused) video.play().catch(() => undefined);
+    if (film.broken) restartFilm({});
+    else if (video.paused) video.play().catch(() => undefined);
     else video.pause();
 }
 

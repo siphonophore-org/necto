@@ -720,6 +720,116 @@ input[type="range"]::-moz-range-thumb { width: 1.125rem; height: 1.125rem; borde
 .watch .problem .actions { pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) { .watch .panel { transition: none; } .watch.busy .play::after { animation-duration: 4s; } }
 
+/* reader */
+/* The view a book is read in. Its controls lie over the page until it is tapped, and its colors are the reader's own. */
+.reader { --paper: var(--bg); --ink: var(--text); --link: var(--accent); --panel: var(--surface); position: fixed; inset: 0 0 var(--low); z-index: 4; background: var(--paper); color: var(--ink); overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.reader:focus { outline: none; }
+.reader[data-paper="Light"] { color-scheme: light; --paper: #fff; --ink: #1c1c1c; --link: #0b57a8; --quiet: rgba(0, 0, 0, 0.62); --raised: #e2e2e2; --panel: #f4f4f4; }
+.reader[data-paper="Sepia"] { color-scheme: light; --paper: #f6ecd8; --ink: #41311f; --link: #7a4a00; --quiet: rgba(65, 49, 31, 0.75); --raised: #e2d3b5; --panel: #efe2c8; }
+.reader[data-paper="Dark"] { color-scheme: dark; --paper: #1b1b1d; --ink: #d6d6d6; --link: #8fc4ff; --quiet: rgba(255, 255, 255, 0.64); --raised: #3a3a3d; --panel: #29292c; }
+.reader[data-paper="Black"] { color-scheme: dark; --paper: #000; --ink: #c8c8c8; --link: #8fc4ff; --quiet: rgba(255, 255, 255, 0.64); --raised: #303030; --panel: #1a1a1a; }
+.reader .stage { position: absolute; inset: 0; display: grid; place-items: center; }
+.reader .stage > :is(.pages, .flowing) { width: 100%; height: 100%; min-width: 0; min-height: 0; }
+.reader > :is(.top, .under) { position: absolute; inset: 0 0 auto; z-index: 2; display: flex; align-items: center; margin: 0; min-height: 0; background: color-mix(in srgb, var(--panel) 78%, transparent); -webkit-backdrop-filter: blur(1.25rem); backdrop-filter: blur(1.25rem); transition: translate 0.25s var(--glide), visibility 0.25s; }
+.reader > .top { gap: 0; padding: env(safe-area-inset-top) max(0.25rem, env(safe-area-inset-right)) 0 max(0.25rem, env(safe-area-inset-left)); }
+.reader > .top .icon { margin: 0; flex: none; }
+.reader > .top .text { flex: 1; font-size: 0.875rem; line-height: 1.2; }
+.reader > .top .part { font-size: 0.6875rem; }
+.reader > .top .part:empty { display: none; }
+.reader > .under { inset: auto 0 0; gap: 0.875rem; padding: 0 max(1rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(1rem, env(safe-area-inset-left)); }
+.reader > .under > :last-child { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.reader input { height: 2.75rem; display: block; flex: 1; min-width: 0; }
+.reader input[dir="rtl"]::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--accent) var(--fill, 0%), var(--raised) var(--fill, 0%)); }
+.reader input[dir="rtl"]::-moz-range-track { background: linear-gradient(to left, var(--accent) var(--fill, 0%), var(--raised) var(--fill, 0%)); }
+.reader.idle > .top { translate: 0 -100%; visibility: hidden; }
+.reader.idle > .under { translate: 0 100%; visibility: hidden; }
+.reader .trail { position: absolute; left: 50%; bottom: calc(100% + 0.75rem); translate: -50% 0; white-space: nowrap; background: var(--panel); color: var(--ink); box-shadow: 0 0.125rem 0.75rem rgba(0, 0, 0, 0.35); }
+@media (prefers-reduced-motion: reduce) { .reader > :is(.top, .under) { transition: none; } }
+/* The arrows that turn the page on a wide screen. A page that scrolls has none. */
+.reader > .side { position: absolute; top: 50%; translate: 0 -50%; z-index: 1; display: none; width: 3rem; height: 3rem; margin: 0; border-radius: 50%; background: color-mix(in srgb, var(--panel) 78%, transparent); color: var(--ink); opacity: 0.6; }
+.reader > .side.left { left: max(0.5rem, env(safe-area-inset-left)); }
+.reader > .side.left svg, .chapter.before svg { transform: scaleX(-1); }
+.reader > .side.right { right: max(0.5rem, env(safe-area-inset-right)); }
+.reader > .side:is(:hover, :focus-visible) { opacity: 1; }
+@media (min-width: 48rem) { .reader:not(:has(.scrolls)) > .side:not([hidden]) { display: grid; place-items: center; } }
+/* Pages that turn. Each sheet stands beside the one on screen, and moves with the finger. */
+.pages { position: relative; overflow: hidden; touch-action: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.sheets { --drag: 0px; --turn: 0; --way: 1; position: absolute; inset: 0; }
+/* A page that fills the screen is larger than its sheet, and must not lie over the next one. */
+.sheet { --at: 0; position: absolute; inset: 0; overflow: hidden; padding: inherit; display: grid; place-items: center; transform: translate3d(calc(var(--at) * 100% + var(--drag)), 0, 0); }
+.pages:not(.scrolls) .sheet { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.sheets.gliding .sheet { transition: transform 0.28s cubic-bezier(0.22, 0.8, 0.3, 1); }
+/* Pages that flip fold away over their spine. The next one lies under them, and the one before lies folded back. */
+.sheets.flips .sheet { background: var(--paper); z-index: 0; transform: none; transform-origin: calc(50% - 50% * var(--way)) 50%; backface-visibility: hidden; }
+.sheets.flips .sheet[data-side="now"] { z-index: 1; transform: perspective(500vw) rotateY(calc(min(0, var(--turn)) * var(--way) * 100deg)); }
+.sheets.flips .sheet[data-side="before"] { z-index: 2; transform: perspective(500vw) rotateY(calc((max(0, var(--turn)) - 1) * var(--way) * 100deg)); }
+.sheets.flips.gliding .sheet { transition-duration: 0.45s; }
+.spread { display: flex; will-change: transform; }
+.pages.growing .spread { transition: transform 0.25s ease-out; }
+.leaf { position: relative; flex: none; overflow: hidden; }
+.leaf.waiting, .leaf.failed { background: var(--raised); }
+.leaf .paper { position: absolute; inset: 0; }
+.leaf .paper > :is(canvas, img) { display: block; width: 100%; height: 100%; }
+.leaf .spinner { position: absolute; inset: 0; margin: auto; }
+.leaf:not(.waiting) .spinner { display: none; }
+.leaf .problem { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.5rem; padding: 1rem; text-align: center; color: var(--quiet); }
+.leaf .problem svg { width: 2.5rem; height: 2.5rem; }
+.reader[data-invert] .paper { filter: invert(0.9) hue-rotate(180deg); }
+/* Pages that scroll. The finger scrolls as it does anywhere, and two enlarge them. */
+.pages.scrolls { padding: 0; touch-action: auto; }
+.scroller { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; touch-action: pan-x pan-y; }
+.scroller:focus { outline: none; }
+.strip { --scale: 1; width: calc(min(100%, 60rem) * var(--scale)); margin: 0 auto; padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 1rem); position: relative; }
+.strip .leaf { width: 100%; margin-bottom: 0.5rem; }
+.strip .after { display: grid; place-items: center; padding: 1.5rem; }
+/* Text that flows. It keeps clear of the notch and the bar at the bottom of a phone. */
+.flowing { position: relative; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.flowing foliate-view { display: block; width: 100%; height: 100%; }
+/* The way to the next chapter, at the ends of one that scrolls. It moves clear of the controls while they show. */
+.flowing .chapter { position: absolute; left: 50%; translate: -50% 0; min-height: 2.75rem; background: var(--panel); color: var(--ink); transition: margin 0.25s var(--glide); }
+.flowing .chapter.before { top: calc(env(safe-area-inset-top) + 1.25rem); }
+.flowing .chapter.after { bottom: calc(env(safe-area-inset-bottom) + 1.25rem); }
+.reader:not(.idle) .chapter.before { margin-top: 2.5rem; }
+.reader:not(.idle) .chapter.after { margin-bottom: 2.5rem; }
+/* Two fingers enlarge the page of a book, and never the controls over it. */
+.reader > :is(.top, .under) { touch-action: none; }
+dialog:has(.looks), .looks { touch-action: pan-y; }
+/* The choices of how a book looks, which stay open while the book changes behind them. */
+.looks { display: grid; gap: 1.25rem; padding-bottom: 0.5rem; }
+.looks h3 { margin: 0 0 0.5rem; font-size: 0.875rem; font-weight: 600; color: var(--quiet); }
+.looks .chips { justify-content: flex-start; }
+.looks .chip { min-width: 2.75rem; min-height: 2.75rem; justify-content: center; }
+/* The one in use. */
+.looks .chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.looks .sizes { align-items: center; }
+.looks .sizes .chip { flex: 1; }
+.looks .sizes b { min-width: 4rem; text-align: center; font-variant-numeric: tabular-nums; }
+.looks .large { font-size: 1.5rem; line-height: 1; }
+.contents button { padding-left: calc(0.75rem + var(--depth, 0) * 1rem); }
+.contents button > :first-child { flex: 1; }
+
+/* splash */
+/* The app's icon over everything while the app opens or comes back. Rings go out from it, and it grows away once the page is ready. */
+#splash { position: fixed; inset: 0 0 var(--low); z-index: 9; width: auto; height: auto; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; overflow: hidden; display: grid; place-items: center; background: radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--accent) 34%, #101010), #101010 65%); }
+#splash[hidden] { display: none; }
+#splash > * { grid-area: 1 / 1; width: 7rem; height: 7rem; border-radius: 1.6rem; }
+#splash img { position: relative; box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.5); }
+#splash i { border: 0.125rem solid var(--accent); opacity: 0; }
+#splash.open img { animation: splash-in 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+#splash.back img { animation: splash-beat 0.6s ease-out; }
+#splash:is(.open, .back) i { animation: splash-ring 1.4s 0.25s ease-out infinite; }
+#splash:is(.open, .back) i + i { animation-delay: 0.65s; }
+#splash.leaving { animation: splash-out 0.38s ease-in both; pointer-events: none; }
+#splash.leaving img { animation: splash-grow 0.38s ease-in both; }
+/* A page whose script never starts is not left behind the icon. */
+#splash.open { animation: splash-out 0.4s 12s both; }
+@keyframes splash-in { from { scale: 0.5; opacity: 0; } }
+@keyframes splash-beat { 35% { scale: 1.12; } }
+@keyframes splash-ring { from { scale: 1; opacity: 0.8; } to { scale: 2.6; opacity: 0; } }
+@keyframes splash-out { to { opacity: 0; visibility: hidden; } }
+@keyframes splash-grow { to { scale: 1.7; } }
+@media (prefers-reduced-motion: reduce) { #splash :is(i, img) { animation: none !important; } }
+
 /* mini */
 /* The bar over the tabs that shows what plays. */
 #mini { position: absolute; inset: auto 0 0 var(--rail); z-index: 2; background: var(--surface); padding: 0 var(--edge) calc(env(safe-area-inset-bottom) + var(--tabs)); }

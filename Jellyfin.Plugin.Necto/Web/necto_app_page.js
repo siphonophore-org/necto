@@ -4,10 +4,12 @@
 
 import { addSymbols, textOn } from './icons.js?v={{VERSION}}';
 import { APP, HttpError, PREVIEW, ROOT, appear, ask, bus, choices, connect, deviceId, go, goBack, h, icon, iconButton, isStill, keepSession, layout, length, menuSheet, openSession, pop, progressBar, readJson, readRights, saveSettings, server, session, setLayout, settings, sheet, shown as present, size, t, toast } from './core.js?v={{VERSION}}';
-import { clearDevice, coverOf, deleteAll, deleteDownload, download, filmJob, hasMarks, isRunning, isWaiting, openDownloads, openFiles, percentOf, resumeDownload, saved, syncMarks, withMark, workJob } from './downloads.js?v={{VERSION}}';
-import { playsIn, TICKS, bookItem, isBooks, isFilm, musicWork, shuffled, startOf } from './media.js?v={{VERSION}}';
-import { SKIPS, allTold, backBy, chapterList, clearPlaces, closePlayer, drawMini, forwardBy, has, hasPlaces, isPlaying, leave, markBook, pause, placeOf, playWork, playerView, queueWork, stop, syncPlaces } from './player.js?v={{VERSION}}';
+import { lowerSplash, raiseSplash } from './splash.js?v={{VERSION}}';
+import { clearDevice, coverOf, deleteAll, deleteDownload, download, filmJob, hasMarks, isRunning, isWaiting, openDownloads, openFiles, percentOf, readJob, resumeDownload, saved, syncMarks, withMark, workJob } from './downloads.js?v={{VERSION}}';
+import { playsIn, TICKS, bookItem, isBooks, isFilm, isMixed, isRead, musicWork, shuffled, startOf } from './media.js?v={{VERSION}}';
+import { SKIPS, allTold, backBy, chapterList, clearPlaces, closePlayer, drawMini, forwardBy, has, hasPlaces, isPlaying, leave, markBook, placeOf, playWork, playerView, queueWork, revive, stop, syncPlaces } from './player.js?v={{VERSION}}';
 import { QUALITIES, forgetPrepared, jellyfinLink, leaveFilm, playFilm, prepareFilm, readOwnFile, stopFilm, watchView, watching } from './watch.js?v={{VERSION}}';
+import { clearReading, closeReader, keepReader, openLook, readBookNow, readerView, saveReading } from './reader.js?v={{VERSION}}';
 import { applyStyle } from './style.js?v={{VERSION}}';
 import { forgetFades, learnPosters } from './fade.js?v={{VERSION}}';
 import { art, frame, logoOf } from './poster.js?v={{VERSION}}';
@@ -15,8 +17,8 @@ import { appButton, askDelete, filled, stackWhenTight } from './buttons.js?v={{V
 import { blank, card, failed, loading, notice, personCard, placeIn, placeName, portrait, readBook, readItem, isOffline, setOffline, settle, targetOf, waiting } from './items.js?v={{VERSION}}';
 import { bookmarkList, bookmarksOf, hasBookmarks, syncBookmarks } from './bookmarks.js?v={{VERSION}}';
 import { speak } from './template.js?v={{VERSION}}';
-import { drawBlock, readBooks } from './blocks.js?v={{VERSION}}';
-import { IMAGES, PAGE_SIZE, backdropOf, blockOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, shapeOf } from './query.js?v={{VERSION}}';
+import { drawBlock, readBooks, readMixed } from './blocks.js?v={{VERSION}}';
+import { IMAGES, PAGE_SIZE, authorsOf, backdropOf, blockOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, shapeOf } from './query.js?v={{VERSION}}';
 
 const MOST_KEPT = 12;
 const CATCH_UP = 30000;
@@ -33,6 +35,9 @@ opener.append(icon('menu'));
 let shown = null;
 let swiped = false;
 let moving = null;
+// The first view that shows, which the splash waits for.
+let seen = null;
+const first = new Promise(resolve => { seen = resolve; });
 
 // signOut
 // Ends the sign-in and deletes everything this viewer keeps on the device.
@@ -43,6 +48,7 @@ async function signOut() {
     if (!session.borrowed) await server.signOut().catch(() => undefined);
     await clearDevice();
     clearPlaces();
+    clearReading();
     localStorage.removeItem('necto_apps_bookmarks_' + session.userId);
     forgetFades();
     Object.keys(localStorage).filter(key => key.startsWith('necto_apps_layout_')).forEach(key => localStorage.removeItem(key));
@@ -99,7 +105,8 @@ function openSettings() {
     menuSheet(t('Settings'), [
         plays.books && skip('back', 'SkipBackBy', 'back', backBy()),
         plays.books && skip('forward', 'SkipForwardBy', 'forward', forwardBy()),
-        (plays.films || !plays.books) && { icon: 'quality', label: t('VideoQuality'), value: named(megabits), options: [null, ...QUALITIES].map(m => [named(m), (megabits || null) === m, pick(m)]) },
+        plays.reading && { icon: 'text', label: t('ReadingOptions'), select: openLook },
+        (plays.films || !(plays.books || plays.reading)) && { icon: 'quality', label: t('VideoQuality'), value: named(megabits), options: [null, ...QUALITIES].map(m => [named(m), (megabits || null) === m, pick(m)]) },
         saved.size > 0 && { icon: 'trash', label: t('DeleteAll'), value: t('SpaceUsed', size(used)), select: async () => { if (await ask(t('AskFirst', t('DeleteAll')), t('DeleteAllDownloads'), t('DeleteAll'))) deleteAll(); } }
     ].filter(Boolean));
 }
@@ -155,6 +162,8 @@ const BOOK_ORDERS = ['SortName', 'DateCreated', 'DatePlayed', 'Runtime'];
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 // A list this long gets the letters along its edge.
 const LONG = 40;
+// A list of audiobooks and other things is put in order here, so it is read whole up to this many.
+const MOST_MIXED = 5000;
 
 // listView
 // Every item a block matches, read as the reader scrolls. The reader sorts it, narrows it, and jumps to a letter. What the block itself narrows stays so.
@@ -190,7 +199,7 @@ function listView(block) {
     }
 
     function drawTools() {
-        const own = isBooks(block);
+        const own = isBooks(block) || isMixed(block);
         const narrowed = [now.Watched !== asked.Watched, now.FavoritesOnly !== asked.FavoritesOnly, now.Genres !== asked.Genres].filter(Boolean).length;
         const orders = own ? BOOK_ORDERS : Object.keys(ORDERS);
         tools.replaceChildren(
@@ -224,8 +233,8 @@ function listView(block) {
         problem.replaceChildren();
         try {
             let answer;
-            if (isBooks(block)) {
-                books ??= await readBooks(wanted);
+            if (isBooks(block) || isMixed(block)) {
+                books ??= isBooks(block) ? await readBooks(wanted) : await readMixed(wanted, { limit: MOST_MIXED });
                 if (mine !== turn) return;
                 answer = { Items: books.slice(start, start + PAGE_SIZE), TotalRecordCount: books.length };
             } else {
@@ -276,7 +285,7 @@ function personView(id) {
     let drawn = false;
     async function refresh() {
         try {
-            const [person, films] = await Promise.all([server.item(id), server.items({ personIds: [id], recursive: true, includeItemTypes: ['Movie', 'Series'], sortBy: ['PremiereDate', 'SortName'], sortOrder: ['Descending'], fields: ['PrimaryImageAspectRatio'], enableImageTypes: IMAGES, limit: 200 })]);
+            const [person, films] = await Promise.all([server.item(id), server.items({ personIds: [id], recursive: true, includeItemTypes: ['Movie', 'Series', 'Book'], sortBy: ['PremiereDate', 'SortName'], sortOrder: ['Descending'], fields: ['PrimaryImageAspectRatio'], enableImageTypes: IMAGES, limit: 200 })]);
             const day = date => new Date(date).toLocaleDateString(document.documentElement.lang || undefined, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
             const dates = [person.PremiereDate && t('Born', day(person.PremiereDate)), person.EndDate && t('Died', day(person.EndDate)), person.ProductionLocations?.[0]].filter(Boolean);
             learnPosters(films.Items);
@@ -324,7 +333,7 @@ function itemView(id) {
         await still();
         const shows = document.documentElement.dataset;
         const people = shows.showCast === 'false' ? [] : (item.People || []).slice(0, MOST_PEOPLE);
-        const cast = people.length > 0 && h('section', { className: 'block' }, h('div', { className: 'head' }, h('h2', {}, t('Cast'))), h('div', { className: 'row people' }, people.map(personCard)));
+        const cast = people.length > 0 && h('section', { className: 'block' }, h('div', { className: 'head' }, h('h2', {}, t(isRead(item) ? 'Authors' : 'Cast'))), h('div', { className: 'row people' }, people.map(personCard)));
         const similar = h('section', { className: 'block', hidden: true });
         more.replaceChildren(...present([cast, similar]));
         if (shows.showSimilar === 'false' || !HAS_SIMILAR.includes(item.Type)) return;
@@ -369,10 +378,12 @@ function itemView(id) {
 // An item's image, title, facts, buttons, and description.
 function itemParts(item, actions) {
     const [title, line] = item.Type === 'Episode' || item.Type === 'Season' ? [item.Name, item.SeriesName] : captionOf(item);
+    const writers = isRead(item) ? authorsOf(item) : [];
     const wide = ['Episode', 'Video', 'MusicVideo'].includes(item.Type);
     const shape = wide ? 'wide' : ['MusicAlbum', 'Audio', 'Playlist'].includes(item.Type) ? 'square' : 'poster';
-    const facts = [placeName(item), item.Type !== 'Episode' && line !== String(item.ProductionYear) && item.ProductionYear, item.RunTimeTicks && !item.IsFolder && length(item.RunTimeTicks / TICKS), item.OfficialRating, item.CommunityRating && '★ ' + item.CommunityRating.toFixed(1)].filter(Boolean);
-    const lines = [line && h('p', {}, line), h('p', { className: 'quiet small' }, facts.join(' · ')), item.Genres?.length > 0 && h('p', { className: 'quiet small' }, item.Genres.join(', '))];
+    const facts = [placeName(item), item.Type !== 'Episode' && line !== String(item.ProductionYear) && item.ProductionYear, item.RunTimeTicks && !item.IsFolder && !isRead(item) && length(item.RunTimeTicks / TICKS), item.OfficialRating, item.CommunityRating && '★ ' + item.CommunityRating.toFixed(1)].filter(Boolean);
+    const named = writers.length ? h('p', {}, writers.flatMap((person, i) => [i > 0 && ', ', h('a', { href: '#/person/' + person.Id }, person.Name)])) : line && h('p', {}, line);
+    const lines = [named, h('p', { className: 'quiet small' }, facts.join(' · ')), item.Genres?.length > 0 && h('p', { className: 'quiet small' }, item.Genres.join(', '))];
     return about(item, shape, title, lines, actions, item.Overview);
 }
 
@@ -436,6 +447,15 @@ function playButtons(item, target) {
             at > 0 && appButton('StartOver', 'replay', t('StartOver'), () => playFilm(film, 0, [...target.queue]))
         ];
     }
+    if (target.book) {
+        const { UserData } = withMark(item);
+        const going = !UserData?.Played && UserData?.PlaybackPositionTicks > 0;
+        const read = appButton('Play', 'book', t(going ? 'Resume' : 'Read'), () => readBookNow(item.Id));
+        return [
+            going ? filled(read, progressOf(withMark(item))) : read,
+            going && appButton('StartOver', 'replay', t('StartOver'), () => readBookNow(item.Id, true))
+        ];
+    }
     const { work, songs } = target;
     return [
         appButton('Play', 'play', t('Play'), () => { playWork(work, isPlaying(work.id) ? undefined : 0); go('#/player'); }),
@@ -472,6 +492,13 @@ function downloadButtons(item, target, found) {
     if (target.work) {
         return button(() => {
             download([workJob(target.work, item)]);
+            toast(t('KeepOpen'));
+        });
+    }
+    if (target.book) {
+        return button(() => {
+            download([readJob(item, imageOf(item, 'poster'))]);
+            keepReader();
             toast(t('KeepOpen'));
         });
     }
@@ -639,9 +666,18 @@ function bookView(id) {
     return { element, refresh, update };
 }
 
+// leaveViews
+// Ends the players and the reader on screen, before something else takes their place.
+function leaveViews() {
+    stopFilm();
+    closePlayer();
+    closeReader();
+}
+
 // drawSignIn
 // Shows Stolon's sign-in in the app's look. It is only read here, so an app someone is signed in to stays light and opens offline.
 async function drawSignIn() {
+    leaveViews();
     shown = null;
     kept.clear();
     tabs.hidden = true;
@@ -683,6 +719,7 @@ async function drawSignIn() {
             }
         });
         view.replaceChildren(h('div', { className: 'signin' }, screen.element));
+        seen();
     } catch {
         drawMessage('offline', t('NoServer'), t('Retry'), () => location.reload());
     }
@@ -691,6 +728,8 @@ async function drawSignIn() {
 // drawMessage
 // Fills the page with one sentence and what the reader can do about it.
 function drawMessage(symbol, text, label, action) {
+    leaveViews();
+    seen();
     shown = null;
     kept.clear();
     tabs.hidden = true;
@@ -733,7 +772,7 @@ function findView() {
         // A tile's address holds its block, what it stands for, its name, and the kind of item in it.
         const [from, value, name, type] = rest.split('/').map(textOf);
         const block = all.find(b => b.Id === from);
-        const own = block?.BrowseBy === 'Libraries' ? { LibraryId: value, ItemTypes: type ? [type] : [] } : { Genres: [value], ItemTypes: block?.ItemTypes || [], LibraryId: block?.LibraryId };
+        const own = block?.BrowseBy === 'Libraries' ? { LibraryId: value, ItemTypes: type ? type.split(',') : [] } : { Genres: [value], ItemTypes: block?.ItemTypes || [], LibraryId: block?.LibraryId };
         if (block) return { key: location.hash, build: () => listView(blockOf({ ...own, Title: name })) };
     }
     if (kind === 'person') return { key: location.hash, build: () => personView(id) };
@@ -779,15 +818,21 @@ function route() {
     document.querySelector('dialog[open]')?.close();
     if (shown) shown.scroll = view.scrollTop;
     if (location.hash !== '#/watch') stopFilm();
+    // A player with nothing in it gives way to the first screen, and its address too, so the next one opens again.
+    if ((location.hash === '#/player' && !isPlaying()) || (location.hash === '#/watch' && !watching())) history.replaceState(history.state, '', '#/');
     closePlayer();
-    const full = { '#/player': isPlaying() && playerView, '#/watch': watching() && watchView }[location.hash];
+    closeReader();
+    const [, book] = /^#\/read\/([\w-]+)$/.exec(location.hash) || [];
+    const full = book ? () => readerView(book) : { '#/player': isPlaying() && playerView, '#/watch': watching() && watchView }[location.hash];
     if (full) {
         // Its own controls follow what plays, so it has nothing to read again.
         shown = { full: true, player: location.hash === '#/player', refresh: async () => undefined };
         tabs.hidden = true;
         view.replaceChildren(full());
         view.scrollTo(0, 0);
+        if (book && !PREVIEW) view.firstChild.focus({ preventScroll: true });
         drawMini();
+        seen();
         return;
     }
     const next = findView();
@@ -813,6 +858,7 @@ function route() {
         entry.stale = false;
         entry.ready = entry.refresh();
     } else entry.update?.();
+    seen(entry.ready);
 }
 
 // drawTabs
@@ -851,6 +897,7 @@ function useLayout(next) {
     if (!next.Screens.length) {
         tabs.hidden = true;
         view.replaceChildren(h('div', { className: 'page' }, blank('empty', t('EmptyScreen'))));
+        seen();
         return;
     }
     route();
@@ -942,10 +989,10 @@ addEventListener('pagehide', () => {
     if (!session) return;
     leave(true);
     leaveFilm(true);
+    saveReading();
 });
 bus.addEventListener('signedOut', () => {
-    pause();
-    stopFilm();
+    stop();
     drawSignIn();
     drawMini();
 });
@@ -956,22 +1003,39 @@ bus.addEventListener('played', () => {
     markStale();
     shown?.refresh();
 });
-document.addEventListener('visibilitychange', () => {
+
+// putAway
+// Saves every place as the app goes out of sight.
+function putAway() {
     if (!session || PREVIEW) return;
-    if (document.hidden) {
-        leave(false);
-        leaveFilm(false);
+    leave(false);
+    leaveFilm(false);
+    saveReading();
+    // A film can go on in its own small window.
+    if (!watching()) raiseSplash();
+}
+
+// comeBack
+// Reads again what is on screen, since something may have been played elsewhere.
+function comeBack() {
+    if (!session || PREVIEW) {
+        lowerSplash(null, 'back');
         return;
     }
-    // Something may have been played in Jellyfin since.
+    revive();
     forgetPrepared();
     kept.forEach(entry => { entry.stale = true; });
     if (shown) {
         shown.stale = false;
-        shown.refresh();
+        shown.ready = shown.refresh();
     }
+    lowerSplash(shown?.ready, 'back');
     readLayout();
-});
+}
+document.addEventListener('visibilitychange', () => (document.hidden ? putAway() : comeBack()));
+// A page the browser kept whole is shown again without a word of its visibility on some phones.
+addEventListener('pageshow', event => { if (event.persisted && !document.hidden) comeBack(); });
+addEventListener('focus', () => { if (!document.hidden) lowerSplash(shown?.ready, 'back'); });
 
 speak(document.documentElement.lang);
 history.scrollRestoration = 'manual';
@@ -979,3 +1043,4 @@ if (!PREVIEW) navigator.serviceWorker?.register('sw.js', { scope: './' }).catch(
 applyStyle(null, APP.color, textOn);
 if (openSession()) begin();
 else drawSignIn();
+lowerSplash(first, 'open');

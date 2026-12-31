@@ -9,6 +9,7 @@ const FILMS = ['Movie', 'Episode', 'Video', 'MusicVideo'];
 const FINISHED = 0.9;
 
 export const isFilm = item => FILMS.includes(item.Type) && item.LocationType !== 'Virtual';
+export const isRead = item => item.Type === 'Book';
 export const isSong = item => SOUND.includes(item.Type) && item.LocationType !== 'Virtual';
 
 // bookWork
@@ -128,6 +129,32 @@ export function rewindAfter(away) {
 // Tells whether a block shows audiobooks alone, which are drawn as whole books and not as files.
 export function isBooks(block) {
     return ['Continue', 'NowPlaying'].includes(block.Type) ? block.Feed === 'Listening' : block.ItemTypes.length === 1 && block.ItemTypes[0] === 'AudioBook';
+}
+
+// isMixed
+// Tells whether a block shows audiobooks among other things, which are read apart so the audiobooks stay whole.
+export function isMixed(block) {
+    return !['Continue', 'NowPlaying'].includes(block.Type) && block.ItemTypes.length > 1 && block.ItemTypes.includes('AudioBook');
+}
+
+// mixed
+// Puts audiobooks among a block's other items: by name when the block is sorted so, and otherwise in turns, so neither hides the other.
+//
+// Inputs
+// block [object]: The block.
+// books [Array<object>]: The audiobooks, in the block's order.
+// others [Array<object>]: The other items, in the block's order.
+// term [string]: What the viewer searches for, whose best matches come first.
+//
+// Output
+// [Array<object>]: Every item.
+export function mixed(block, books, others, term = '') {
+    if (!term && block.Sort === 'SortName') {
+        const way = block.Descending ? -1 : 1;
+        const name = item => item.SortName || item.Name;
+        return [...books, ...others].sort((a, b) => way * name(a).localeCompare(name(b), undefined, { numeric: true, sensitivity: 'base' }));
+    }
+    return Array.from({ length: Math.max(books.length, others.length) }, (_, i) => [books[i], others[i]]).flat().filter(Boolean);
 }
 
 // booksOf
@@ -301,7 +328,8 @@ export function keptProfile(kind) {
     };
 }
 
-const SOUNDS = ['Audio', 'MusicAlbum', 'MusicArtist', 'AudioBook'];
+// What an item can be without being a film.
+const NO_FILMS = ['Audio', 'MusicAlbum', 'MusicArtist', 'AudioBook', 'Book'];
 
 // The blocks that never lead to something to play.
 const PLAYS_NOTHING = ['Text', 'Links', 'Downloads', 'Requests', 'Component', 'Rows', 'Form', 'Lights', 'Values', 'Chart', 'Actions', 'Sessions', 'Server', 'Tasks', 'Activity', 'Clock'];
@@ -313,18 +341,20 @@ const PLAYS_NOTHING = ['Text', 'Links', 'Downloads', 'Requests', 'Component', 'R
 // layout [object]: The app's screens and components.
 //
 // Output
-// [object]: films and books, each a boolean.
+// [object]: films, books for audiobooks, and reading, each a boolean.
 export function playsIn(layout) {
     const blocks = [...layout.Screens.flatMap(screen => screen.Blocks), ...(layout.Components || []).flatMap(component => component.Pieces.map(piece => piece.Block).filter(Boolean))];
-    const has = { films: false, books: false };
+    const has = { films: false, books: false, reading: false };
     for (const block of blocks) {
         if (PLAYS_NOTHING.includes(block.Type)) continue;
         if (block.Type === 'Bookmarks') { has.books = true; continue; }
-        if (block.Type === 'Browse' && ['Libraries', 'Collections'].includes(block.BrowseBy)) has.films = has.books = true;
+        if (block.Type === 'Browse' && ['Libraries', 'Collections'].includes(block.BrowseBy)) has.films = has.books = has.reading = true;
         else if (isBooks(block) || block.Type === 'Browse' && block.BrowseBy === 'Authors') has.books = true;
+        else if (['Continue', 'NowPlaying'].includes(block.Type) && block.Feed === 'Reading') has.reading = true;
         else {
             if (block.ItemTypes.includes('AudioBook')) has.books = true;
-            if (!block.ItemTypes.length || block.ItemTypes.some(type => !SOUNDS.includes(type))) has.films = true;
+            if (block.ItemTypes.includes('Book')) has.reading = true;
+            if (!block.ItemTypes.length || block.ItemTypes.some(type => !NO_FILMS.includes(type))) has.films = true;
         }
     }
     return has;

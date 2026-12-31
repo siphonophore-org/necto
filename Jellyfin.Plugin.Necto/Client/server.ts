@@ -121,7 +121,7 @@ export function connect({ root, token, userId, client, refused }: Connection) {
         setFavorite: (itemId: string, on: boolean) => data(on ? getUserDataApi(api).markFavoriteItem({ itemId, userId }) : getUserDataApi(api).unmarkFavoriteItem({ itemId, userId })),
         setPlayed: (itemId: string, on: boolean) => data(on ? getUserDataApi(api).markPlayedItem({ itemId, userId }) : getUserDataApi(api).markUnplayedItem({ itemId, userId })),
         userData: (itemId: string) => data(getUserDataApi(api).getItemUserData({ itemId, userId })),
-        saveUserData: (itemId: string, updateUserItemDataDto: UpdateUserItemDataDto) => data(getUserDataApi(api).updateItemUserData({ itemId, userId, updateUserItemDataDto })),
+        saveUserData: (itemId: string, updateUserItemDataDto: UpdateUserItemDataDto) => data(getUserDataApi(api).updateItemUserData({ itemId, userId, updateUserItemDataDto }, last)),
 
         playbackInfo: (itemId: string, playbackInfoDto: PlaybackInfoDto) => data(getMediaInfoApi(api).getPostedPlaybackInfo({ itemId, userId, playbackInfoDto })),
         started: (playbackStartInfo: PlaybackStartInfo) => data(getSessionApi(api).reportPlaybackStart({ playbackStartInfo }, last)),
@@ -140,6 +140,14 @@ export function connect({ root, token, userId, client, refused }: Connection) {
         openDownload: async (itemId: string, start: number, signal: AbortSignal) => {
             const answer = await getLibraryApi(api).getDownload({ itemId }, { signal, timeout: 0, responseType: 'stream', headers: start ? { Range: 'bytes=' + start + '-' } : {} });
             return { body: answer.data as unknown as ReadableStream<Uint8Array>, partial: answer.status === 206 };
+        },
+        // readFile
+        // Reads a part of an item's own file, from a byte up to another. Reading is not a download, so everyone who may open the item may do it.
+        readFile: async (itemId: string, start: number, end: number, signal?: AbortSignal) => {
+            const answer = await getLibraryApi(api).getFile({ itemId }, { signal, timeout: LONG_PATIENCE, responseType: 'arraybuffer', headers: { Range: 'bytes=' + start + '-' + (end - 1) } });
+            const bytes = new Uint8Array(answer.data as unknown as ArrayBuffer);
+            const total = Number(/\/(\d+)$/.exec(String(answer.headers['content-range'] || ''))?.[1]);
+            return { bytes, total: total || bytes.length, partial: answer.status === 206 && total > 0 };
         },
         // openConverted
         // Opens a copy Jellyfin makes for this device while it is read, from the address it gave for it. Its size is not known before its end.

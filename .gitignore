@@ -43,3 +43,7 @@ site/
 # The apps' client, bundled at build time
 node_modules/
 Jellyfin.Plugin.Necto/Web/necto_app_server.js
+Jellyfin.Plugin.Necto/Web/necto_app_engine.js
+Jellyfin.Plugin.Necto/Web/necto_app_pdf.js
+Jellyfin.Plugin.Necto/Web/necto_app_pdfworker.js
+Jellyfin.Plugin.Necto/Web/necto_app_pdfdata.zip

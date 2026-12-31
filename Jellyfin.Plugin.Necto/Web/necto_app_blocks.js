@@ -3,13 +3,13 @@
 
 import { HttpError, PREVIEW, ROOT, appear, bus, go, h, icon, iconButton, isStill, layout, length, progressBar, server, session, size, t } from './core.js?v={{VERSION}}';
 import { deleteDownload, isRunning, isWaiting, resumeDownload, saved, stateOf } from './downloads.js?v={{VERSION}}';
-import { TICKS, bookItem, booksOf, isBooks, shuffled } from './media.js?v={{VERSION}}';
+import { TICKS, bookItem, booksOf, isBooks, isMixed, isRead, mixed, shuffled } from './media.js?v={{VERSION}}';
 import { placeOf } from './player.js?v={{VERSION}}';
 import { learnPosters } from './fade.js?v={{VERSION}}';
 import { art, frame, logoOf } from './poster.js?v={{VERSION}}';
 import { appButton, askDelete, asking, filled } from './buttons.js?v={{VERSION}}';
 import { blank, card, failed, prepareToPlay, setOffline, waiting } from './items.js?v={{VERSION}}';
-import { IMAGES, PAGE_SIZE, backdropOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, safeLink, shapeOf, startsWith } from './query.js?v={{VERSION}}';
+import { IMAGES, PAGE_SIZE, backdropOf, blockOf, captionOf, fittedShape, imageOf, itemsQuery, progressOf, safeLink, shapeOf, startsWith } from './query.js?v={{VERSION}}';
 import { drawRequests } from './requests.js?v={{VERSION}}';
 import { drawActions, drawChartBlock, drawFormBlock, drawLights, drawRows, drawValues } from './services.js?v={{VERSION}}';
 import { drawActivity, drawBookmarks, drawClock, drawServer, drawSessions, drawTasks } from './system.js?v={{VERSION}}';
@@ -93,11 +93,28 @@ export async function readBooks(block, term) {
     return booksOf(block, files.Items, books.map(book => ({ ...book, Place: placeOf(book.Id, book.Place) })), term).filter(book => !block.Author || book.Author === block.Author).filter(book => !block.Letter || startsWith(book.Title, block.Letter)).map(bookItem);
 }
 
+// others
+// The part of a mixed block that is not audiobooks.
+const others = block => ({ ...block, ItemTypes: block.ItemTypes.filter(type => type !== 'AudioBook') });
+
+// readMixed
+// Reads what a block with audiobooks and other things matches, with each audiobook whole.
+//
+// Inputs
+// block [object]: The block.
+// range [object]: term for a search, limit for each kind, and extra for what else to ask of the other items.
+export async function readMixed(block, { term = '', limit = block.Limit, extra = {} } = {}) {
+    const [books, rest] = await Promise.all([readBooks(block, term), server.items({ ...itemsQuery(others(block), { term, limit }), ...extra })]);
+    return mixed(block, block.Sort === 'Random' ? shuffled(books) : books, rest.Items, term);
+}
+
 // readItems
 // Reads the items a block shows on its screen.
 async function readItems(block) {
     if (isBooks(block)) return (await readBooks(block)).slice(0, block.Limit);
+    if (isMixed(block)) return (await readMixed(block)).slice(0, block.Limit);
     if (!['Continue', 'NowPlaying'].includes(block.Type)) return (await server.items(itemsQuery(block))).Items;
+    if (block.Feed === 'Reading') return (await server.items({ ...itemsQuery({ ...blockOf({ ItemTypes: ['Book'], Watched: 'Resumable', Sort: 'DatePlayed', Descending: true }), LibraryId: block.LibraryId, Limit: block.Limit }) })).Items;
     const query = { limit: block.Limit, enableImageTypes: IMAGES, parentId: block.LibraryId || undefined };
     return block.Feed === 'NextUp' ? server.nextUp({ enableResumable: false, ...query }) : server.resumable(query);
 }
@@ -164,7 +181,7 @@ function drawSearch(block) {
             return;
         }
         try {
-            const found = isBooks(block) ? await readBooks(block, term) : (await server.items(itemsQuery(block, { term, limit: PAGE_SIZE }))).Items;
+            const found = isBooks(block) ? await readBooks(block, term) : isMixed(block) ? await readMixed(block, { term, limit: PAGE_SIZE }) : (await server.items(itemsQuery(block, { term, limit: PAGE_SIZE }))).Items;
             if (mine !== turn) return;
             const fitted = fittedShape(block, found);
             items.className = 'grid ' + fitted;
@@ -199,7 +216,7 @@ function drawDownloads(block) {
         items.replaceChildren(...records.map(record => {
             const [title, line] = captionOf(record.item);
             return h('div', { className: 'line' },
-                h('a', { href: (record.kind === 'book' ? '#/book/' : '#/item/') + record.id }, art({ ...record.item, UserData: null }, record.kind === 'film' ? 'wide' : 'square'),
+                h('a', { href: (record.kind === 'book' ? '#/book/' : '#/item/') + record.id }, art({ ...record.item, UserData: null }, { film: 'wide', read: 'poster' }[record.kind] || 'square'),
                     h('div', { className: 'text' }, h('b', {}, title), line && h('span', { className: 'quiet small' }, line), h('span', { className: 'quiet small' }, stateOf(record)))),
                 !record.complete && !isRunning(record.id) && !isWaiting(record.id) && iconButton('download', t('ResumeDownload'), () => resumeDownload(record.id)),
                 iconButton('trash', t('DeleteDownload'), () => askDelete(record, deleteDownload)));
@@ -216,7 +233,8 @@ const TURN = 8000;
 // readFeatured
 // Reads the items of a banner: the ones picked by hand, in their order, or what its filters match.
 async function readFeatured(block) {
-    const images = { fields: ['PrimaryImageAspectRatio', 'Overview', 'Genres'], enableImageTypes: [...IMAGES, 'Logo'] };
+    const images = { fields: ['PrimaryImageAspectRatio', 'Overview', 'Genres', 'People'], enableImageTypes: [...IMAGES, 'Logo'] };
+    if (!block.ItemIds?.length && isMixed(block)) return (await readMixed(block, { extra: images })).slice(0, block.Limit);
     if (!block.ItemIds?.length) return isBooks(block) ? (await readBooks(block)).slice(0, block.Limit) : (await server.items({ ...itemsQuery(block), ...images })).Items;
     const { Items } = await server.items({ ids: block.ItemIds, ...images });
     // A picked audiobook may be one file of a split book, which shows as the whole book.
@@ -241,7 +259,7 @@ function playNow(item, page) {
     let start = null;
     let ready = null;
     const prepare = () => { start ??= prepareToPlay(item).catch(() => () => go(page)); start.then(play => { ready = play; }); };
-    const element = appButton('Play', 'play', t(item.UserData?.PlayedPercentage > 0 ? 'Resume' : 'Play'), () => { if (ready) ready(); else { prepare(); start.then(play => play()); } });
+    const element = appButton('Play', 'play', t(item.UserData?.PlayedPercentage > 0 ? 'Resume' : isRead(item) ? 'Read' : 'Play'), () => { if (ready) ready(); else { prepare(); start.then(play => play()); } });
     return { element, prepare };
 }
 
@@ -268,7 +286,7 @@ function slide(item) {
 }
 
 // drawFeatured
-// A banner that shows one item at a time. It moves on by itself until someone touches it, and never for a viewer who asked for less motion.
+// A banner that shows one item at a time and goes round without an end. It moves on by itself until someone touches it, and never for a viewer who asked for less motion.
 function drawFeatured(block) {
     const track = h('div', { className: 'slides' }, h('div', { className: 'slide waiting' }, h('div', { className: 'art' })));
     const dots = h('div', { className: 'dots', hidden: true });
@@ -279,12 +297,21 @@ function drawFeatured(block) {
     let timer = 0;
     let touched = false;
     let last = '';
-    const current = () => Math.round(track.scrollLeft / Math.max(track.clientWidth, 1));
-    const show = index => track.scrollTo({ left: index * track.clientWidth, behavior: isStill() ? 'auto' : 'smooth' });
+    let here = 0;
+    let held = false;
+    // A copy of the last slide stands before the first, and one of the first after the last, so the banner turns either way without running back.
+    const loops = () => slides.length > 1;
+    const put = (spot, behavior) => track.scrollTo({ left: spot * track.clientWidth, behavior });
+    const show = index => put(index + (loops() ? 1 : 0), isStill() ? 'instant' : 'smooth');
+    const settleOn = index => put(index + (loops() ? 1 : 0), 'instant');
     function mark() {
-        const at = Math.min(current(), slides.length - 1);
-        [...dots.children].forEach((dot, i) => dot.toggleAttribute('aria-current', i === at));
-        slides[at]?.prepare();
+        if (held || !track.clientWidth || !slides.length) return;
+        const spot = Math.round(track.scrollLeft / track.clientWidth);
+        here = loops() ? (spot - 1 + slides.length) % slides.length : 0;
+        // A copy gives way to the slide it stands for, which looks the same.
+        if (loops() && (spot < 1 || spot > slides.length)) settleOn(here);
+        [...dots.children].forEach((dot, i) => dot.toggleAttribute('aria-current', i === here));
+        slides[here].prepare();
     }
     function start() {
         clearTimeout(timer);
@@ -292,14 +319,20 @@ function drawFeatured(block) {
         timer = setTimeout(() => {
             // A banner that left the screen stops, and starts again when its screen opens.
             if (!element.isConnected) return;
-            if (!document.hidden) show((current() + 1) % slides.length);
+            if (!document.hidden) show(here + 1);
             start();
         }, TURN);
     }
     const stop = () => { touched = true; clearTimeout(timer); };
     for (const name of ['pointerdown', 'wheel', 'focusin']) element.addEventListener(name, stop, { passive: true });
     let settling = 0;
-    track.addEventListener('scroll', () => { clearTimeout(settling); settling = setTimeout(mark, 80); }, { passive: true });
+    const settle = () => { clearTimeout(settling); settling = setTimeout(mark, 80); };
+    track.addEventListener('scroll', settle, { passive: true });
+    // The banner stays put under a finger.
+    track.addEventListener('touchstart', () => { held = true; }, { passive: true });
+    for (const name of ['touchend', 'touchcancel']) track.addEventListener(name, () => { held = false; settle(); }, { passive: true });
+    // A banner loses its place when its screen closes or the page changes width.
+    new ResizeObserver(() => track.clientWidth && slides.length && settleOn(here)).observe(track);
     async function refresh() {
         try {
             const found = await readFeatured(block);
@@ -311,7 +344,10 @@ function drawFeatured(block) {
             if (now !== last) {
                 last = now;
                 slides = found.map(slide);
-                track.replaceChildren(...slides);
+                const copy = item => Object.assign(slide(item), { inert: true, ariaHidden: 'true' });
+                track.replaceChildren(...loops() ? [copy(found.at(-1)), ...slides, copy(found[0])] : slides);
+                here = Math.min(here, Math.max(slides.length - 1, 0));
+                settleOn(here);
                 appear(track);
                 dots.hidden = slides.length < 2;
                 dots.replaceChildren(...found.map((item, i) => h('button', { type: 'button', 'aria-label': captionOf(item)[0], onclick: () => show(i) })));
@@ -335,15 +371,26 @@ function drawFeatured(block) {
 // ---- Browse
 
 // The items a library's tile opens, by the kind of library.
-const LIBRARY_TYPES = { movies: 'Movie', tvshows: 'Series', music: 'MusicAlbum', books: 'AudioBook', boxsets: 'BoxSet', playlists: 'Playlist', musicvideos: 'MusicVideo', homevideos: 'Video' };
+const LIBRARY_TYPES = { movies: 'Movie', tvshows: 'Series', music: 'MusicAlbum', boxsets: 'BoxSet', playlists: 'Playlist', musicvideos: 'MusicVideo', homevideos: 'Video' };
+
+// bookTypes
+// Tells whether a library of books holds ones to read, ones to hear, or both.
+async function bookTypes(parentId) {
+    const some = async type => (await server.items({ parentId, recursive: true, includeItemTypes: [type], limit: 1, enableTotalRecordCount: false, enableImages: false })).Items.length > 0;
+    const [read, heard] = await Promise.all([some('Book'), some('AudioBook')]);
+    return [heard && 'AudioBook', read && 'Book'].filter(Boolean).join() || 'Book';
+}
 
 // readTiles
 // Reads what a Browse block has a tile for, each with its name, the address it opens, and its image or nothing.
 async function readTiles(block) {
     const into = (value, name, type = '') => ['#/in', block.Id, ...[value, name, type].map(encodeURIComponent)].join('/');
     switch (block.BrowseBy) {
-        case 'Libraries':
-            return (await server.views()).map(view => ({ Id: view.Id, Name: view.Name, href: into(view.Id, view.Name, LIBRARY_TYPES[view.CollectionType] || ''), image: imageOf(view, 'wide') }));
+        case 'Libraries': {
+            const views = await server.views();
+            const types = new Map(await Promise.all(views.map(async view => [view.Id, view.CollectionType === 'books' ? await bookTypes(view.Id) : LIBRARY_TYPES[view.CollectionType] || ''])));
+            return views.map(view => ({ Id: view.Id, Name: view.Name, href: into(view.Id, view.Name, types.get(view.Id)), image: imageOf(view, 'wide') }));
+        }
         case 'Collections':
             return (await server.items({ ...itemsQuery({ ...block, ItemTypes: ['BoxSet'], Sort: 'SortName', Watched: 'All', Genres: [], Tags: [] }), limit: undefined })).Items.map(item => ({ Id: item.Id, Name: item.Name, ImageBlurHashes: item.ImageBlurHashes, href: '#/item/' + item.Id, image: imageOf(item, 'wide') }));
         case 'Authors':
@@ -440,8 +487,10 @@ const pageOf = item => (item.Type === 'AudioBook' ? '#/book/' : '#/item/') + ite
 // Says how far the viewer is in an item: what is left of it, or that it is finished.
 function howFar(item) {
     const share = progressOf(item);
-    const book = item.Type === 'AudioBook';
+    const book = item.Type === 'AudioBook' || isRead(item);
     if (item.UserData?.Played) return t(book ? 'Finished' : 'Watched');
+    // Jellyfin counts a book's pages where a film has its time.
+    if (isRead(item)) return share > 0 ? t('ReadShare', Math.max(Math.floor(share * 100), 1)) : '';
     return share > 0 && item.RunTimeTicks ? t('Left', length(item.RunTimeTicks / TICKS * (1 - share))) : item.RunTimeTicks && !item.IsFolder ? length(item.RunTimeTicks / TICKS) : '';
 }
 
@@ -476,6 +525,7 @@ function drawSurprise(block) {
     let picks = [];
     const read = async () => {
         if (isBooks(block)) return shuffled(await readBooks(block)).slice(0, PICKS);
+        if (isMixed(block)) return shuffled((await readMixed({ ...block, Sort: 'Random', Limit: PICKS })).slice(0, PICKS));
         return (await server.items(itemsQuery({ ...block, Sort: 'Random', Limit: PICKS }))).Items;
     };
     const host = h('div', {});
@@ -517,6 +567,7 @@ function drawList(block) {
 // Counts the items a block matches.
 async function countOf(block, only = {}) {
     if (isBooks(block)) return (await readBooks({ ...block, ...only })).length;
+    if (isMixed(block)) return (await Promise.all([{ ...block, ItemTypes: ['AudioBook'] }, others(block)].map(part => countOf(part, only)))).reduce((sum, count) => sum + count, 0);
     return (await server.items(itemsQuery({ ...block, ...only }, { limit: 0, whole: true }))).TotalRecordCount || 0;
 }
 

@@ -28,9 +28,9 @@ public class AppPageTests
 
         // A key with no text comes back as the key.
         Assert.DoesNotContain(strings.Values, v => v != "AirPlay" && Regex.IsMatch(v, "^[A-Z][a-z]+([A-Z][a-z]+)+$"));
-        var script = string.Concat(new[] { "page", "items", "blocks", "requests", "core", "player", "downloads", "poster", "buttons", "form", "charts", "services", "system", "bookmarks", "watch" }.Select(f => Read("necto_app_" + f + ".js")));
+        var script = string.Concat(new[] { "page", "items", "blocks", "requests", "core", "player", "downloads", "poster", "buttons", "form", "charts", "services", "system", "bookmarks", "watch", "reader", "pages", "text" }.Select(f => Read("necto_app_" + f + ".js")));
         var used = Regex.Matches(script, @"\bt\(([^;\n]*)").SelectMany(m => Regex.Matches(m.Value, @"'([A-Z][A-Za-z]+)'")).Select(m => m.Groups[1].Value)
-            .Where(k => !Enum.TryParse<BlockType>(k, out _) || strings.ContainsKey(k)).Except(["Episode", "QuotaExceededError", "LongText", "PlayPause"]).Distinct().ToList();
+            .Where(k => !Enum.TryParse<BlockType>(k, out _) || strings.ContainsKey(k)).Except(["App", "Book", "Whole", "Fill", "Episode", "QuotaExceededError", "LongText", "PlayPause"]).Distinct().ToList();
         Assert.True(used.Count > 20);
         Assert.DoesNotContain(used, k => !strings.ContainsKey(k));
         Assert.DoesNotContain(strings.Keys, k => !script.Contains("'" + k + "'", StringComparison.Ordinal));

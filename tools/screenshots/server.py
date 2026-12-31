@@ -143,6 +143,29 @@ def media(state):
         script.append('mkdir -p "/media/shows/Fieldnotes/Season 01"')
         script.append('[ -f "/media/shows/Fieldnotes/Season 01/Fieldnotes %s.mkv" ] || /usr/lib/jellyfin-ffmpeg/ffmpeg -loglevel error -f lavfi -i testsrc=size=320x180:rate=24 -t 3 -c:v libx264 "/media/shows/Fieldnotes/Season 01/Fieldnotes %s.mkv"' % (ep, ep))
     docker('exec', NAME, 'sh', '-c', '\n'.join(script))
+    book(state)
+
+
+def book(state):
+    """One book of flowing text, written for the kit, so the reader has something to open."""
+    lines = ['The lamp was lit at half past four, an hour before the fog came in over the reef.', 'I heard the first bell from the harbor and answered it with ours.',
+             'No boat passed the point until morning, though twice I thought I saw one.', 'The keeper before me wrote that the sea is loudest when it is nearly still. I did not believe it until tonight.']
+    chapters = ['The lamp', 'Fog', 'A boat at dawn']
+    page = lambda title, body: '<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>%s</title></head><body>%s</body></html>' % (title, body)
+    path = os.path.join(STATE, 'The Lighthouse Log.epub')
+    with zipfile.ZipFile(path, 'w') as z:
+        z.writestr('mimetype', 'application/epub+zip')
+        z.writestr('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        for i, name in enumerate(chapters):
+            text = ''.join('<p>%s</p>' % ' '.join(lines[(n + k + i) % 4] for k in range(3)) for n in range(12))
+            z.writestr('c%d.xhtml' % i, page(name, '<h1>%s</h1>%s' % (name, text)))
+        z.writestr('nav.xhtml', '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>%s</ol></nav></body></html>'
+                   % ''.join('<li><a href="c%d.xhtml">%s</a></li>' % (i, name) for i, name in enumerate(chapters)))
+        z.writestr('book.opf', '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">necto-shots-book</dc:identifier>'
+                   '<dc:title>The Lighthouse Log</dc:title><dc:creator>Mara Quill</dc:creator><dc:language>en</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>%s</manifest><spine>%s</spine></package>'
+                   % (''.join('<item id="c%d" href="c%d.xhtml" media-type="application/xhtml+xml"/>' % (i, i) for i in range(3)), ''.join('<itemref idref="c%d"/>' % i for i in range(3))))
+    docker('exec', NAME, 'mkdir', '-p', '/media/books/The Lighthouse Log')
+    docker('cp', path, '%s:/media/books/The Lighthouse Log/The Lighthouse Log.epub' % NAME)
 
 
 def up():

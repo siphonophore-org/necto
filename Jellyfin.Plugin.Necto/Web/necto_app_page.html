@@ -16,10 +16,15 @@
     <!-- The page's imports, named here so the worker keeps them too. -->
     <link rel="modulepreload" href="server.js?v={{VERSION}}">
     <link rel="modulepreload" href="core.js?v={{VERSION}}">
+    <link rel="modulepreload" href="splash.js?v={{VERSION}}">
     <link rel="modulepreload" href="downloads.js?v={{VERSION}}">
     <link rel="modulepreload" href="media.js?v={{VERSION}}">
     <link rel="modulepreload" href="player.js?v={{VERSION}}">
     <link rel="modulepreload" href="watch.js?v={{VERSION}}">
+    <link rel="modulepreload" href="reader.js?v={{VERSION}}">
+    <link rel="modulepreload" href="leaves.js?v={{VERSION}}">
+    <link rel="modulepreload" href="pages.js?v={{VERSION}}">
+    <link rel="modulepreload" href="text.js?v={{VERSION}}">
     <link rel="modulepreload" href="query.js?v={{VERSION}}">
     <link rel="modulepreload" href="icons.js?v={{VERSION}}">
     <link rel="modulepreload" href="style.js?v={{VERSION}}">
@@ -37,6 +42,8 @@
     <link rel="modulepreload" href="bookmarks.js?v={{VERSION}}">
 </head>
 <body data-app="{{ID}}" data-name="{{NAME}}" data-version="{{RELEASE}}" data-color="{{COLOR}}" data-icon="icon.png?v={{ICON}}">
+    <!-- The icon that covers the page while it opens. -->
+    <div id="splash" class="open" style="--accent: {{COLOR}}" aria-hidden="true"><i></i><i></i><img src="icon.png?v={{ICON}}" alt=""></div>
     <!-- The strings the script shows, in the reader's language. -->
     <script type="application/json" id="strings">{{STRINGS}}</script>
     <main id="view" tabindex="-1"></main>

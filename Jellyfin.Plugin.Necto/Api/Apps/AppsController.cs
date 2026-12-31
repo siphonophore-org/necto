@@ -29,9 +29,9 @@ public sealed class AppsController : ControllerBase
 {
     private const string UserIdClaim = "Jellyfin-UserId";
 
-    // Only the page's own files run, and it only calls this server.
-    private const string ContentPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
-        + "connect-src 'self'; media-src 'self' blob:; object-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+    // Only the page's own files run, and it only calls this server. A book's pages are frames made on the device, with styles and fonts of their own.
+    private const string ContentPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' blob:; font-src 'self' data: blob:; img-src 'self' data: blob:; "
+        + "connect-src 'self'; frame-src 'self' blob:; media-src 'self' blob:; object-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 
     private static readonly AppDefinition _preview = new() { Slug = AppRules.PreviewSlug, Name = "Necto" };
     private static readonly string _version = typeof(Plugin).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..12];
@@ -104,7 +104,7 @@ public sealed class AppsController : ControllerBase
     /// <param name="slug">The app's address.</param>
     /// <param name="file">The file's name.</param>
     /// <returns>The file, or not found.</returns>
-    [HttpGet("{file:regex(^(page\\.css|(page|core|player|downloads|media|query|icons|style|fade|poster|buttons|items|blocks|template|form|charts|services|system|bookmarks|watch|requests|server)\\.js)$)}")]
+    [HttpGet("{file:regex(^(page\\.css|(page|core|splash|player|downloads|media|query|icons|style|fade|poster|buttons|items|blocks|template|form|charts|services|system|bookmarks|watch|reader|leaves|pages|text|requests|server|engine|pdf|pdfworker)\\.js)$)}")]
     [AllowAnonymous]
     [ApiExplorerSettings(IgnoreApi = true)]
     public IActionResult Asset([FromRoute] string slug, [FromRoute] string file)
@@ -114,12 +114,27 @@ public sealed class AppsController : ControllerBase
             return NotFound();
         }
 
-        // An address with this version always holds the same file, so a phone keeps it.
-        Response.Headers.CacheControl = Request.Query["v"] == _version ? "public, max-age=31536000, immutable" : "public, max-age=3600";
-        Response.Headers.XContentTypeOptions = "nosniff";
+        KeepVersion();
         return Content(
             _assets.GetOrAdd(file, static name => Read("necto_app_" + name).Replace("{{VERSION}}", _version, StringComparison.Ordinal)),
             file.EndsWith(".css", StringComparison.Ordinal) ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8");
+    }
+
+    /// <summary>Serves the fonts and decoders some PDF files need, as one archive.</summary>
+    /// <param name="slug">The app's address.</param>
+    /// <returns>The archive, or not found.</returns>
+    [HttpGet("pdfdata.zip")]
+    [AllowAnonymous]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    public IActionResult PdfData([FromRoute] string slug)
+    {
+        if (Find(slug) is null)
+        {
+            return NotFound();
+        }
+
+        KeepVersion();
+        return File(Open("necto_app_pdfdata.zip"), "application/zip");
     }
 
     /// <summary>Serves the manifest that lets a phone install the app.</summary>
@@ -248,6 +263,13 @@ public sealed class AppsController : ControllerBase
 
         Response.Headers.CacheControl = "no-store";
         return Ok(await _caller.RunAsync(app, found.Service, found.Call, request, viewer, StolonTranslations.RequestLanguage(Request), cancellationToken).ConfigureAwait(false));
+    }
+
+    // An address with this version always holds the same file, so a phone keeps it.
+    private void KeepVersion()
+    {
+        Response.Headers.CacheControl = Request.Query["v"] == _version ? "public, max-age=31536000, immutable" : "public, max-age=3600";
+        Response.Headers.XContentTypeOptions = "nosniff";
     }
 
     private IActionResult ServeIcon(string slug, IconKind kind)

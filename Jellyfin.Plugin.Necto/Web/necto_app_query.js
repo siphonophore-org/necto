@@ -30,7 +30,8 @@ export function itemsQuery(block, { start = 0, limit = block.Limit, term = '', w
         includeItemTypes: block.ItemTypes.length ? block.ItemTypes : ['Movie', 'Series'],
         startIndex: start,
         limit,
-        fields: ['PrimaryImageAspectRatio'],
+        // Jellyfin keeps a book's author with the people in it.
+        fields: block.ItemTypes.includes('Book') ? ['PrimaryImageAspectRatio', 'People'] : ['PrimaryImageAspectRatio'],
         enableImageTypes: IMAGES,
         collapseBoxSetItems: false,
         enableTotalRecordCount: whole
@@ -98,7 +99,7 @@ export function yearList(from, to) {
 // Output
 // [string]: poster, square, or wide.
 export function shapeOf(block) {
-    if (block.Type === 'Continue') return block.Feed === 'Listening' ? 'square' : 'wide';
+    if (block.Type === 'Continue') return { Listening: 'square', Reading: 'poster' }[block.Feed] || 'wide';
     if (block.Shape !== 'Auto') return block.Shape.toLowerCase();
     const types = block.ItemTypes;
     if (types.length && types.every(t => SQUARE.includes(t))) return 'square';
@@ -163,6 +164,10 @@ export function backdropOf(item) {
     return id && tag ? 'Items/' + id + '/Images/Backdrop?maxWidth=1920&quality=80&tag=' + encodeURIComponent(tag) : null;
 }
 
+// authorsOf
+// Lists who wrote a book.
+export const authorsOf = item => (item.People || []).filter(person => person.Type === 'Author');
+
 // captionOf
 // Writes the two lines under an item.
 //
@@ -176,6 +181,7 @@ export function captionOf(item) {
         const place = item.ParentIndexNumber != null && item.IndexNumber != null ? 'S' + item.ParentIndexNumber + ':E' + item.IndexNumber + ' ' : '';
         return item.SeriesName ? [item.SeriesName, place + item.Name] : [place + item.Name, ''];
     }
+    if (item.Type === 'Book' && authorsOf(item).length) return [item.Name, authorsOf(item).map(person => person.Name).join(', ')];
     if (item.AlbumArtist || item.Artists?.length) return [item.Name, item.AlbumArtist || item.Artists.join(', ')];
     return [item.Name, item.ProductionYear ? String(item.ProductionYear) : ''];
 }

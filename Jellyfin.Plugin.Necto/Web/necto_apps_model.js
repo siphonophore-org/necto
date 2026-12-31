@@ -89,7 +89,7 @@ export const SORTS = {
 };
 export const SHAPES = { Auto: 'Auto', Poster: 'Poster', Square: 'AppsShapeSquare', Wide: 'AppsShapeWide' };
 export const WATCHED = { All: 'All', Played: 'Watched', Unplayed: 'AppsOptionUnwatched', Resumable: 'AppsOptionResumable' };
-export const FEEDS = { Resume: 'ContinueWatching', NextUp: 'NextUp', Listening: 'HeaderContinueListening' };
+export const FEEDS = { Resume: 'ContinueWatching', NextUp: 'NextUp', Listening: 'HeaderContinueListening', Reading: 'HeaderContinueReading' };
 
 // BUTTONS
 // The buttons on an item's page, with the key of each one's name.
@@ -105,7 +105,7 @@ const NEW_LOOKS = {
 // TEMPLATES
 // What a new app can start from, with the key of each one's name.
 export const TEMPLATES = {
-    Audiobooks: 'HeaderAudioBooks', MoviesAndShows: 'MoviesAndShows', Music: 'Music', Server: 'AppsBlockServer', SharedList: 'AppsPresetRecords', Blank: 'AppsTemplateBlank'
+    Audiobooks: 'HeaderAudioBooks', Books: 'Books', MoviesAndShows: 'MoviesAndShows', Music: 'Music', Server: 'AppsBlockServer', SharedList: 'AppsPresetRecords', Blank: 'AppsTemplateBlank'
 };
 
 // slugFrom
@@ -244,6 +244,12 @@ function templateLook(template, tr) {
                 screen(tr('Home'), 'home', newBlock('NowPlaying', { Feed: 'Listening' }), newest(['AudioBook']), newBlock('Surprise', { ItemTypes: ['AudioBook'], Watched: 'Unplayed' }), newBlock('Progress', { ItemTypes: ['AudioBook'] })),
                 screen(tr('Books'), 'book', newBlock('Continue', { Feed: 'Listening' }), all('AudioBook')),
                 search(['AudioBook']), downloads()
+            ] };
+        case 'Books':
+            return { Color: '#c99a00', Symbol: 'book', Screens: [
+                screen(tr('Home'), 'home', newBlock('NowPlaying', { Feed: 'Reading' }), newest(['Book']), newBlock('Surprise', { ItemTypes: ['Book'], Watched: 'Unplayed' }), newBlock('Progress', { ItemTypes: ['Book'] })),
+                screen(tr('Books'), 'book', newBlock('Continue', { Feed: 'Reading' }), all('Book')),
+                search(['Book']), downloads()
             ] };
         case 'MoviesAndShows':
             return { Color: '#00a4dc', Symbol: 'movie', Screens: [

@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bookItem, bookWork, booksOf, chapterAt, deviceProfile, isBooks, isFilm, keptProfile, laterPlace, markOf, musicWork, partAt, playsIn, playsSound, rewindAfter, shuffled, skipAt, startOf, TICKS, trackNames, trickplayOf } from '../../Jellyfin.Plugin.Necto/Web/necto_app_media.js';
+import { bookItem, bookWork, booksOf, chapterAt, deviceProfile, isBooks, isFilm, isMixed, keptProfile, laterPlace, markOf, mixed, musicWork, partAt, playsIn, playsSound, rewindAfter, shuffled, skipAt, startOf, TICKS, trackNames, trickplayOf } from '../../Jellyfin.Plugin.Necto/Web/necto_app_media.js';
 
 const song = (id, seconds) => ({ Id: id, Name: 'Song ' + id, Type: 'Audio', RunTimeTicks: seconds * TICKS, Artists: ['Band'] });
 const block = settings => ({ Type: 'PosterGrid', ItemTypes: ['AudioBook'], Watched: 'All', Sort: 'SortName', Descending: false, ...settings });
@@ -106,10 +106,11 @@ test('a file of sound is kept as it is only when the device plays it', () => {
 
 test('settings follow what an app plays', () => {
     const app = (...blocks) => ({ Screens: [{ Blocks: blocks.map(block => ({ ItemTypes: [], ...block })) }] });
-    assert.deepEqual(playsIn(app({ Type: 'Continue', Feed: 'Listening' }, { Type: 'PosterGrid', ItemTypes: ['AudioBook'] }, { Type: 'Downloads' })), { films: false, books: true });
-    assert.deepEqual(playsIn(app({ Type: 'PosterRow', ItemTypes: ['Movie'] })), { films: true, books: false });
-    assert.deepEqual(playsIn(app({ Type: 'Browse', BrowseBy: 'Libraries' })), { films: true, books: true });
-    assert.deepEqual(playsIn({ ...app({ Type: 'PosterRow', ItemTypes: ['Audio'] }), Components: [{ Pieces: [{ Block: null }, { Block: { Type: 'Continue', Feed: 'NextUp', ItemTypes: [] } }] }] }), { films: true, books: false });
+    assert.deepEqual(playsIn(app({ Type: 'Continue', Feed: 'Listening' }, { Type: 'PosterGrid', ItemTypes: ['AudioBook'] }, { Type: 'Downloads' })), { films: false, books: true, reading: false });
+    assert.deepEqual(playsIn(app({ Type: 'PosterRow', ItemTypes: ['Movie'] })), { films: true, books: false, reading: false });
+    assert.deepEqual(playsIn(app({ Type: 'Browse', BrowseBy: 'Libraries' })), { films: true, books: true, reading: true });
+    assert.deepEqual(playsIn({ ...app({ Type: 'PosterRow', ItemTypes: ['Audio'] }), Components: [{ Pieces: [{ Block: null }, { Block: { Type: 'Continue', Feed: 'NextUp', ItemTypes: [] } }] }] }), { films: true, books: false, reading: false });
+    assert.deepEqual(playsIn(app({ Type: 'Continue', Feed: 'Reading' }, { Type: 'PosterGrid', ItemTypes: ['Book'] })), { films: false, books: false, reading: true });
 });
 
 test('jumping back in offers only the books under way, the last heard first', () => {
@@ -135,4 +136,16 @@ test('the pictures of a timeline come in the size closest to what is shown', () 
     const size = Width => ({ Width, Height: Width / 2, TileWidth: 10, TileHeight: 10, ThumbnailCount: 50, Interval: 10000 });
     assert.equal(trickplayOf({}), null);
     assert.deepEqual(trickplayOf({ Trickplay: { m: { 160: size(160), 300: size(300), 900: size(900) } } }), { source: 'm', width: 300, shown: [300, 150], across: 10, down: 10, count: 50, every: 10 });
+});
+
+test('audiobooks stand whole among the other things a block shows', () => {
+    const both = block({ ItemTypes: ['AudioBook', 'Book'] });
+    assert.ok(isMixed(both));
+    assert.ok(!isMixed(block()) && !isMixed(block({ ItemTypes: ['Book', 'Movie'] })) && !isMixed({ ...both, Type: 'Continue', Feed: 'Reading' }));
+    const [heard, read] = [['Beta', 'Delta 10'], ['Alpha', 'Delta 2', 'Echo']].map(names => names.map(Name => ({ Name })));
+    const named = items => items.map(item => item.Name);
+    assert.deepEqual(named(mixed(both, heard, read)), ['Alpha', 'Beta', 'Delta 2', 'Delta 10', 'Echo']);
+    assert.deepEqual(named(mixed({ ...both, Descending: true }, heard, read)), ['Echo', 'Delta 10', 'Delta 2', 'Beta', 'Alpha']);
+    // Any other order takes turns, and so does a search, whose best matches come first.
+    for (const found of [mixed({ ...both, Sort: 'DateCreated' }, heard, read), mixed(both, heard, read, 'a')]) assert.deepEqual(named(found), ['Beta', 'Alpha', 'Delta 10', 'Delta 2', 'Echo']);
 });

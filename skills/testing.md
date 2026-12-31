@@ -91,6 +91,7 @@ node --test 'Jellyfin.Plugin.Necto.Tests/js/*.test.mjs'
 ```
 
 * The scripts an app's page loads, `necto_app_*.js`, are plain modules. Their tests import them from their text and need no fake DOM.
+* The worker keeps an app only in a browser that runs service workers, which the desktop app's browser pane does not. Test opening without the server in Chromium through Playwright, on a port of its own that forwards to Jellyfin and can be closed.
 * Name each test as a sentence about the behavior.
 * Test logic, not layout. Move logic out of event handlers into exported functions so a test can call them.
 * The tests load Stolon's bundle from `../stolon/dist/`, or from `STOLON_ROOT` when it is set. Keep that checkout on the Stolon version the csproj names.

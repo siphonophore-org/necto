@@ -186,6 +186,27 @@ export function ask(title, text, label) {
     });
 }
 
+// askWord
+// Asks for a password.
+//
+// Inputs
+// title [string]: What it opens.
+// wrong [boolean]: Whether the last one was refused.
+//
+// Output
+// [Promise<string>]: What was typed, or null when the viewer left.
+export function askWord(title, wrong) {
+    return new Promise(resolve => {
+        let word = null;
+        const input = h('input', { className: 'field', type: 'password', autocomplete: 'off', 'aria-label': t('Password'), placeholder: t('Password'), autofocus: true });
+        openDialog(title, { className: 'ask', autofocus: false, onclose: () => resolve(word) }, close => h('form', { onsubmit: event => { event.preventDefault(); word = input.value; close(); } },
+            h('h2', {}, title), wrong && h('p', { className: 'quiet', role: 'alert' }, t('WrongPassword')), input,
+            h('div', { className: 'answers' },
+                h('button', { type: 'button', className: 'button', onclick: close }, t('Cancel')),
+                h('button', { type: 'submit', className: 'button primary' }, t('Open')))));
+    });
+}
+
 // sheet
 // Opens a list from the bottom of the screen that closes on a choice or a tap outside it.
 //

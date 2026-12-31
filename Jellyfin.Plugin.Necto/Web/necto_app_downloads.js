@@ -131,6 +131,13 @@ export async function openFiles(id) {
     }
 }
 
+// blobOf
+// Reads a finished download's file as one blob, for a reader that opens it itself.
+export async function blobOf(id) {
+    const record = saved.get(id);
+    return record?.complete ? new Blob(await store('chunks', 'readonly', s => s.getAll(chunkRange(record.files[0].id)))) : null;
+}
+
 // clearDevice
 // Deletes everything this viewer keeps on the device.
 export async function clearDevice() {
@@ -242,6 +249,8 @@ async function fetchRecord(record, signal) {
 // Finds the size and the type of a file, or how big its copy will be when this device does not play it as it is.
 async function describe(record, file, signal) {
     let { convert, ticks } = file;
+    // A book is kept as it is, and only its bytes are read here.
+    if (record.kind === 'read') return { size: (await server.readFile(file.id, 0, 1, signal)).total, type: 'application/octet-stream' };
     if (record.kind !== 'film') {
         const item = await server.item(file.id);
         convert = !playsSound(can, item.MediaSources?.[0]);
@@ -392,6 +401,12 @@ export function workJob(work, item) {
     return { id: work.id, kind: work.kind, item, work, image: work.image, files: work.parts.map(part => ({ id: part.id })) };
 }
 
+// readJob
+// A download of a book to read.
+export function readJob(item, image) {
+    return { id: item.Id, kind: 'read', item, image, files: [{ id: item.Id }] };
+}
+
 // filmJob
 // A download of a film.
 //
@@ -431,9 +446,13 @@ export function keepMark(id, mark) {
 
 // dropMark
 // Forgets a mark once the server has it.
-export function dropMark(id) {
+//
+// Inputs
+// id [string]: The item.
+// at [string]: When the mark that was sent was made, so a later one stays. Nothing drops any.
+export function dropMark(id, at) {
     const marks = readJson(marksKey());
-    if (!marks?.[id]) return;
+    if (!marks?.[id] || (at && marks[id].LastPlayedDate !== at)) return;
     delete marks[id];
     localStorage.setItem(marksKey(), JSON.stringify(marks));
 }
@@ -457,11 +476,28 @@ export async function syncMarks() {
         try {
             const there = await server.userData(id);
             if (!there?.LastPlayedDate || Date.parse(there.LastPlayedDate) < Date.parse(mark.LastPlayedDate)) await server.saveUserData(id, mark);
-            dropMark(id);
+            dropMark(id, mark.LastPlayedDate);
         } catch (error) {
             if (!(error instanceof HttpError)) return;
             // The film left the server, so there is nothing to tell it.
             if (error.status === 404) dropMark(id);
         }
     }
+}
+
+let sending = Promise.resolve();
+
+// sendMark
+// Keeps a mark and sends it at once, after the ones before it, so the server ends with the last. Without the server it waits here.
+export function sendMark(id, mark) {
+    keepMark(id, mark);
+    sending = sending.then(async () => {
+        try {
+            await server.saveUserData(id, mark);
+            dropMark(id, mark.LastPlayedDate);
+        } catch (error) {
+            if (error instanceof HttpError && error.status === 404) dropMark(id);
+        }
+    });
+    return sending;
 }

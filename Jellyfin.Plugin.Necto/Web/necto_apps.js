@@ -48,7 +48,7 @@ const LOGO_GROUND = '#101010';
 const LOGO_SIZES = { Icon: 1, AppleIcon: 0.8, MaskableIcon: 0.66 };
 const MOST_FOUND = 48;
 // What can be picked by hand for a banner, a picture, or a button.
-const PICKED_TYPES = ['Movie', 'Series', 'BoxSet', 'Playlist', 'MusicAlbum', 'AudioBook', 'MusicVideo', 'Video'];
+const PICKED_TYPES = ['Movie', 'Series', 'BoxSet', 'Playlist', 'MusicAlbum', 'AudioBook', 'Book', 'MusicVideo', 'Video'];
 // How the key of each usual symbol's name starts.
 const SYMBOL_KEY = 'AppsSymbol';
 const ICON_STYLES = { Jellyfin: 'LabelJellyfin', Symbol: 'AppsLabelSymbol' };
