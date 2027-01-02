@@ -24,7 +24,7 @@ import {
 } from './configurationpage?name=necto_shared.js';
 import {
     ALIGNS, BLOCK_TYPES, BROWSE, BUTTONS, FEEDS, GROUNDS, ITEM_TYPES, LAYOUTS, LOOKS, MOST_BLOCKS, MOST_COMPONENTS, MOST_ITEMS, MOST_PIECES, MOST_SCREENS, PIECES, PIECE_BLOCKS, PIECE_SIZES, REQUESTS, SHAPES, SLUG, SORTS, STYLES,
-    TARGETS, TEMPLATES, WATCHED, buttonsOf, copyApp, copyComponent, headingOf, newApp, newBlock, newComponent, newId, newPiece, openersOf, opensNothing, readServiceFile, readShared, shareApp
+    TARGETS, TEMPLATES, WATCHED, aboutComponent, buttonsOf, copyApp, copyComponent, headingOf, newApp, newBlock, newComponent, newId, newPiece, openersOf, opensNothing, readServiceFile, readShared, shareApp
 } from './configurationpage?name=necto_apps_model.js';
 import { createLiveEditors } from './configurationpage?name=necto_apps_live.js';
 import { ADMIN_TYPES, LIVE_TYPES, MOST_SERVICES, SESSIONS, callsOf, newCall, newPlayer, newService, startList } from './configurationpage?name=necto_apps_services.js';
@@ -132,6 +132,12 @@ function cardOf(block) {
     if ((block.Type.startsWith('Poster') || ['List', 'Surprise'].includes(block.Type)) && block.Watched !== 'All') parts.push(t.tr(WATCHED[block.Watched]));
     return { icon: kind.icon, title: block.Title || t.tr(kind.name), subtitle: parts.filter(Boolean).join(' · ') || t.tr('AppsHelpBlockEmpty') };
 }
+
+// How the sentences about a component are written.
+const SENTENCES = {
+    format: (key, ...values) => t.format(key, ...values),
+    join: parts => new Intl.ListFormat(document.documentElement.lang || undefined).format(parts)
+};
 
 // describePiece
 // Writes the card a piece of a component has: its words or its kind.
@@ -649,22 +655,22 @@ export default function (view) {
     async function chooseBlock() {
         const many = app.Components.length >= MOST_COMPONENTS;
         const made = BLOCK_TYPES.find(kind => kind.type === 'Component').icon;
+        const about = (component, from) => aboutComponent(component, from.Screens, SENTENCES);
+        const used = new Set(app.Screens.flatMap(item => item.Blocks.map(block => block.ComponentId)));
         const type = await live.pickBlock([
-            ...app.Components.map(component => {
-                const places = app.Screens.filter(item => item.Blocks.some(block => block.ComponentId === component.Id)).map(item => describeScreen(item).title);
-                return {
-                    value: 'own:' + component.Id, label: component.Name, icon: made,
-                    about: places.length ? t.format('AppsAboutShownComponent', places.join(', ')) : t.tr('AppsAboutUnusedComponent'),
-                    remove: !places.length && { value: 'drop:' + component.Id, label: t.format('DeleteName', component.Name) }
-                };
-            }),
+            [t.tr('AppsGroupComponents'), [
+                ...app.Components.map(component => ({
+                    value: 'own:' + component.Id, label: component.Name, icon: made, about: about(component, app),
+                    remove: !used.has(component.Id) && { value: 'drop:' + component.Id, label: t.format('DeleteName', component.Name) }
+                })),
+                { value: 'new:', label: t.tr('AppsButtonNewComponent'), icon: 'add', about: t.tr('AppsAboutComponent'), disabled: many }
+            ]],
             // A component of another app is copied, so an edit here never changes that app.
-            ...apps.filter(other => other.Id !== app.Id).flatMap(other => (other.Components || []).map(component => ({ value: 'copy:' + component.Id, label: component.Name, icon: 'content_copy', about: t.format('AppsAboutCopiedComponent', other.Name), disabled: many }))),
-            { value: 'new:', label: t.tr('AppsButtonNewComponent'), icon: 'add', about: t.tr('AppsAboutComponent'), disabled: many }
+            ...apps.filter(other => other.Id !== app.Id && other.Components?.length).map(other => [t.format('AppsGroupComponentsFrom', other.Name), other.Components.map(component => ({ value: 'copy:' + component.Id, label: component.Name, icon: 'content_copy', about: about(component, other), disabled: many }))])
         ]);
         if (type?.startsWith('drop:')) {
             const component = app.Components.find(entry => entry.Id === type.slice(5));
-            await deleteComponent(component, t.tr('AppsAboutUnusedComponent'));
+            await deleteComponent(component, t.tr('AppsConfirmDeleteUnused'));
             chooseBlock();
         } else if (type) addBlock(type);
     }

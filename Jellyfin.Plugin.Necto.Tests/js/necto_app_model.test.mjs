@@ -9,7 +9,7 @@ const read = file => readFileSync(new URL('../../Jellyfin.Plugin.Necto/Web/' + f
 const address = script => 'data:text/javascript;base64,' + Buffer.from(script).toString('base64');
 // A script made from its text cannot import by a path, so the one the model takes from is put in its place.
 const load = file => import(address(['necto_app_style.js', 'necto_apps_services.js'].reduce((script, other) => script.replace('./configurationpage?name=' + other, () => address(read(other))), read(file))));
-const { BLOCK_TYPES, ITEM_TYPES, MOST_SCREENS, SLUG, TEMPLATES, buttonsOf, copyComponent, headingOf, newApp, newBlock, newComponent, newId, newPiece, openersOf, opensNothing, readShared, shareApp, slugFrom } = await load('necto_apps_model.js');
+const { BLOCK_TYPES, ITEM_TYPES, MOST_SCREENS, SLUG, TEMPLATES, aboutComponent, buttonsOf, copyComponent, headingOf, newApp, newBlock, newComponent, newId, newPiece, openersOf, opensNothing, readShared, shareApp, slugFrom } = await load('necto_apps_model.js');
 const { copyApp, readServiceFile } = await load('necto_apps_model.js');
 const { guessRow, listsOf, newCall, newService, pathsOf, readServiceText, serviceText } = await load('necto_apps_services.js');
 const { SYMBOLS } = await load('necto_app_icons.js');
@@ -155,6 +155,17 @@ test('a component from a file holds only known pieces, and never another compone
 test('a new component has a button only when there is a screen for it to open', () => {
     assert.deepEqual(newComponent('Hero', tr).Pieces.map(piece => piece.Kind), ['Heading', 'Text']);
     assert.equal(newComponent('Hero', tr, { Id: 'first' }).Pieces[2].ScreenId, 'first');
+});
+
+test('a component is explained by what it is made of and what it does', () => {
+    const strings = JSON.parse(readFileSync(new URL('../../Jellyfin.Plugin.Necto/Localization/en-us.json', import.meta.url), 'utf8'));
+    const format = (key, ...values) => (strings[key] ?? key).replace(/\{(\d)\}/g, (_, i) => values[i]);
+    const join = parts => new Intl.ListFormat('en-US').format(parts);
+    const about = (Pieces, Background = 'Panel') => aboutComponent({ Background, Pieces }, [{ Id: 'a', Title: 'Browse' }], { format, join });
+    assert.equal(about([newPiece('Greeting'), newPiece('Heading', { Text: 'Friday at eight' }), newPiece('Button', { ScreenId: 'a' }), newPiece('Button')]), 'A greeting, a heading, and 2 buttons on a panel. It says “Friday at eight” and opens Browse.');
+    assert.equal(about([newPiece('Items')], 'None'), 'A list of items, right on the page. It shows Movies.');
+    assert.equal(about([newPiece('Divider')]), 'It has no pieces yet. Add it to a screen to design it.');
+    assert.equal(about([newPiece('Symbol')], 'Color'), "An icon on the app's color. It has no words or items to show.");
 });
 
 test('a button opens nothing without its screen, its item, or a web address', () => {

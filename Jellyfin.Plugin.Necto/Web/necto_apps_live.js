@@ -590,7 +590,7 @@ export function createLiveEditors(kit) {
     // Shows every block with what it is for, and gives the one selected.
     //
     // Inputs
-    // more [Array<object>]: The components that can be added, each { value, label, icon, about, disabled }, with a remove of { value, label } on one that can be deleted.
+    // more [Array<Array>]: The components that can be added, as groups of a title and its tiles, each { value, label, icon, about, disabled }, with a remove of { value, label } on one that can be deleted.
     //
     // Output
     // [Promise<string>]: The block's kind or the component's value, or null.
@@ -613,7 +613,7 @@ export function createLiveEditors(kit) {
             const kind = BLOCK_TYPES.find(entry => entry.type === type);
             return { value: type, label: t.tr(kind.name), icon: kind.icon, about: t.tr(`AppsAbout${type}`) };
         })]);
-        kinds.push([t.tr('AppsGroupComponents'), more]);
+        kinds.push(...more);
         function draw() {
             const term = search.input.value.trim().toLowerCase();
             const groups = kinds.map(([title, tiles]) => [title, tiles.filter(tile => (tile.label + ' ' + (tile.about || '')).toLowerCase().includes(term))]).filter(([, tiles]) => tiles.length);

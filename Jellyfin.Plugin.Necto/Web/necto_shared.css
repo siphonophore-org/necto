@@ -323,7 +323,7 @@
 /* Example: <div class="necto-apps-kinds"><button type="button" class="necto-apps-kind"><span class="material-icons">schedule</span><span><b>Clock</b></span></button></div> */
 .necto-apps-kinds {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
     grid-auto-rows: 1fr;
     gap: var(--stolon-gap-narrow);
 }

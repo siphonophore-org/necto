@@ -199,6 +199,41 @@ export function newComponent(name, tr, screen) {
     };
 }
 
+// What each kind of piece is called in a sentence, for one of them and for more.
+const PIECE_WORDS = {
+    Greeting: ['AppsPartGreeting', 'AppsPartGreeting'], Heading: ['AppsPartHeading', 'AppsPartHeadings'], Text: ['AppsPartText', 'AppsPartText'], Symbol: ['AppsPartIcon', 'AppsPartIcons'],
+    Image: ['AppsPartArtwork', 'AppsPartArtworks'], Count: ['AppsPartCount', 'AppsPartCounts'], Button: ['AppsPartButton', 'AppsPartButtons'], Items: ['AppsPartItems', 'AppsPartItemLists']
+};
+const GROUND_WORDS = { None: 'AppsAboutGroundNone', Panel: 'AppsAboutGroundPanel', Color: 'AppsAboutGroundColor', Picture: 'AppsAboutGroundPicture' };
+const LONGEST_QUOTE = 40;
+
+// aboutComponent
+// Explains a component in two sentences: what it is made of, and what it does.
+//
+// Inputs
+// component [object]: The component.
+// screens [Array<object>]: The screens of its app, which its buttons open.
+// words [object]: format, which fills in a string by its key, and join, which writes a list with its last "and".
+//
+// Output
+// [string]: The sentences.
+export function aboutComponent(component, screens, { format, join }) {
+    const of = kind => component.Pieces.filter(piece => piece.Kind === kind);
+    const made = Object.entries(PIECE_WORDS).map(([kind, [one, more]]) => [of(kind).length, one, more]).filter(([count]) => count).map(([count, one, more]) => format(count > 1 ? more : one, count));
+    if (!made.length) return format('AppsAboutNoPieces');
+    const shown = block => block.Title || (block.Type === 'Continue' ? format(FEEDS[block.Feed]) : block.ItemTypes.length ? join(block.ItemTypes.map(type => format(ITEM_TYPES[type]))) : format('Items'));
+    const quote = [...of('Heading'), ...of('Text')].map(piece => piece.Text.trim()).find(Boolean);
+    const opened = [...new Set(of('Button').map(piece => piece.Target === 'Screen' && screens.find(screen => screen.Id === piece.ScreenId)?.Title).filter(Boolean))];
+    const does = [
+        quote && format('AppsDoesSay', quote.length > LONGEST_QUOTE ? quote.slice(0, LONGEST_QUOTE).trimEnd() + '…' : quote),
+        of('Items').length && format('AppsDoesShow', join([...new Set(of('Items').map(piece => shown(piece.Block)))])),
+        of('Count').length && format('AppsDoesCount', join([...new Set(of('Count').map(piece => shown(piece.Block)))])),
+        opened.length && format('AppsDoesOpen', join(opened))
+    ].filter(Boolean);
+    const first = format(GROUND_WORDS[component.Background], join(made));
+    return first.charAt(0).toLocaleUpperCase() + first.slice(1) + ' ' + (does.length ? format('AppsAboutDoes', join(does)) : format('AppsAboutNoWords'));
+}
+
 // copyComponent
 // Copies a component into another app. A screen of the first app means nothing there, so its buttons point nowhere until one is picked.
 export function copyComponent(component, screens) {

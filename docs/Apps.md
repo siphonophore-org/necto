@@ -91,7 +91,7 @@ A **Destructive** button is red, and asks before it does anything. Deleting a do
 
 ## Blocks
 
-A block with nothing to show is left out of its screen, heading included, in the app and in the preview. The screen says it is empty only when none of its blocks have anything.
+A block with nothing to show is left out of its screen, heading included. The preview keeps it, and says that the app hides it. The screen says it is empty only when none of its blocks have anything.
 
 | Block | Shows |
 | :--- | :--- |
@@ -245,7 +245,7 @@ Necto 12.4.4 and earlier could serve custom pages at `/pages`. An app takes thei
 
 ## Components
 
-A component is a block you make yourself from pieces. Pick **New component** in the menu that adds a block, and name it. The menu then lists it for every screen of the app, and offers the components of your other apps to copy.
+A component is a block you make yourself from pieces. Pick **New component** in the menu that adds a block, and name it. The menu then lists it for every screen of the app, with what it is made of and what it does, and offers the components of your other apps to copy.
 
 | Piece | Shows |
 | :--- | :--- |
