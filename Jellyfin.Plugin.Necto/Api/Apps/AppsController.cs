@@ -211,16 +211,17 @@ public sealed class AppsController : ControllerBase
         }
 
         var screens = AppView.Screens(app, viewer.IsAdministrator);
+        var components = AppView.Components(app, viewer.IsAdministrator);
         return Ok(new AppLayout(
             app.Name,
             app.Color,
             screens,
-            app.Components ?? [],
+            components,
             AppRules.Tidy(app.Buttons),
             app.PlayerArt,
             AppRules.Tidy(app.Player),
             AppRules.Tidy(app.OwnStyle ? app.Style : _configuration.Read(static c => c.Apps?.Style)),
-            SymbolCatalog.For(app with { Screens = screens })));
+            SymbolCatalog.For(app with { Screens = screens, Components = components })));
     }
 
     /// <summary>

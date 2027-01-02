@@ -26,6 +26,19 @@ public static class AppView
     }
 
     /// <summary>
+    /// Leaves out the components that none of a viewer's blocks show, so what only administrators see stays on the server.
+    /// </summary>
+    /// <param name="app">The app.</param>
+    /// <param name="isAdministrator">Whether the viewer is one.</param>
+    /// <returns>The components the viewer gets.</returns>
+    public static IReadOnlyList<AppComponent> Components(AppDefinition app, bool isAdministrator)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        var shown = Screens(app, isAdministrator).SelectMany(s => s.Blocks).Where(b => b.Type == BlockType.Component).Select(b => b.ComponentId).ToHashSet();
+        return (app.Components ?? []).Where(c => shown.Contains(c.Id)).ToList();
+    }
+
+    /// <summary>
     /// Finds a call the viewer may run, which is one that something on their screens uses.
     /// </summary>
     /// <param name="app">The app.</param>

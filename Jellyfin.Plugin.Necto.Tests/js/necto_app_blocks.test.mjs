@@ -12,7 +12,23 @@ const alone = text => text.replace(/^import .*$/gm, '');
 const template = alone(read('template')).replace(/^export /gm, '');
 const { partsOf } = await load(alone(read('charts')));
 const { daysUntil, drivesOf } = await load(alone(read('system')));
-const { sorted } = await load(template + alone(read('services')).replace(/^export (?!function sorted)/gm, '').replace(/^bus\..*$/gm, '').replace(/^const text = .*$/gm, ''));
+const { keysOf, sorted } = await load(template + alone(read('services')).replace(/^export (?!function (?:sorted|keysOf))/gm, '').replace(/^bus\..*$/gm, '').replace(/^const text = .*$/gm, ''));
+
+const { stateOfAll } = await load(/export function stateOfAll[\s\S]*?\n\}/.exec(read('blocks'))[0]);
+
+test('rows that share an id, or have none, each keep a name of their own', () => {
+    const keys = keysOf([{ id: 1 }, { id: 1 }, { id: '' }, { id: '' }, {}, { id: 2 }]);
+    assert.equal(new Set(keys).size, 6);
+    // A row keeps its name when another one comes before it.
+    assert.equal(keysOf([{ id: 3 }, { id: 2 }])[1], keys[5]);
+});
+
+test('a component is empty only when every piece in it is', () => {
+    assert.equal(stateOfAll(['empty', 'empty']), 'empty');
+    assert.equal(stateOfAll(['empty', 'shown']), 'shown');
+    assert.equal(stateOfAll(['failed', 'empty']), 'failed');
+    assert.equal(stateOfAll(['failed', 'waiting']), 'waiting');
+});
 
 test('a ring names its largest parts and puts the rest together', () => {
     const points = [1, 0, 9, 2, 3, 4, 5, 6].map(value => ({ label: String(value), value }));

@@ -35,9 +35,13 @@ const MOST_DRAWN = 60;
 
 // drawBlock
 // Draws a block and answers with its element and a refresh that reads its items again.
-export function drawBlock(block) {
+//
+// Inputs
+// block [object]: The block.
+// owner [string]: Where a component's own block stands, so the preview draws one for each place that shows the component.
+export function drawBlock(block, owner = '') {
     const component = block.Type === 'Component' && layout.Components?.find(entry => entry.Id === block.ComponentId);
-    const key = PREVIEW && JSON.stringify([block, component, block.Tiles?.length || block.CallId || block.Actions?.length ? layout.Whole?.Services : null]);
+    const key = PREVIEW && JSON.stringify([owner, block, component, block.Tiles?.length || block.CallId || block.Actions?.length ? layout.Whole?.Services : null]);
     if (key && drawn.has(key)) return drawn.get(key);
     const draw = { NowPlaying: drawNowPlaying, List: drawList, Surprise: drawSurprise, Progress: drawProgress, Upcoming: drawUpcoming, PosterGrid: drawItems, PosterRow: drawItems, Continue: drawItems, Search: drawSearch, Text: drawText, Links: drawLinks, Downloads: drawDownloads, Featured: drawFeatured, Browse: drawBrowse, Requests: drawRequests, Component: drawComponent }[block.Type];
     const made = HEADED[block.Type] ? HEADED[block.Type](block, blockHead(block)) : draw ? draw(block) : { element: h('section', { hidden: true }), refresh: async () => undefined };
@@ -70,6 +74,18 @@ function drawLinks(block) {
             links.map(link => h('a', { href: safeLink(link.Url), target: '_blank', rel: 'noopener noreferrer' }, h('span', {}, link.Title), icon('right'))))),
         refresh: async () => undefined
     };
+}
+
+// sayEmpty
+// Says in the builder's preview that a block is empty, since the app would hide it.
+//
+// Output
+// [boolean]: Whether the block shows.
+function sayEmpty(problem, some) {
+    const says = PREVIEW && !some;
+    problem.hidden = !says;
+    if (says) problem.replaceChildren(blank('empty', t('NothingHere'), t('HiddenWhenEmpty')));
+    return some || says;
 }
 
 const SHARED = 2000;
@@ -147,9 +163,8 @@ function drawItems(block) {
             if (!read) appear(items);
             read = true;
             items.hidden = !found.length;
-            problem.hidden = true;
-            element.hidden = !found.length;
-            made.state = found.length ? 'shown' : 'empty';
+            element.hidden = !sayEmpty(problem, found.length > 0);
+            made.state = element.hidden ? 'empty' : 'shown';
         } catch (error) {
             if (!session) return;
             if (!(error instanceof HttpError)) setOffline(true);
@@ -207,7 +222,7 @@ function drawSearch(block) {
 // drawDownloads
 // What is downloaded on this device, which plays without the server.
 function drawDownloads(block) {
-    const items = h('div', { className: 'saved' });
+    const items = h('div', { className: 'saved downloads' });
     const note = h('div', { className: 'problem' });
     function update() {
         const records = [...saved.values()].sort((a, b) => (a.item.SeriesName || a.item.Name).localeCompare(b.item.SeriesName || b.item.Name) || (a.item.IndexNumber ?? 0) - (b.item.IndexNumber ?? 0));
@@ -217,7 +232,7 @@ function drawDownloads(block) {
         items.replaceChildren(...records.map(record => {
             const [title, line] = captionOf(record.item);
             return h('div', { className: 'line' },
-                h('a', { href: (record.kind === 'book' ? '#/book/' : '#/item/') + record.id }, art({ ...record.item, UserData: null }, { film: 'wide', read: 'poster' }[record.kind] || 'square'),
+                h('a', { href: (record.kind === 'book' ? '#/book/' : '#/item/') + record.id }, art({ ...record.item, PrimaryImageAspectRatio: record.work?.ratio || record.item.PrimaryImageAspectRatio, UserData: null }, { film: 'wide', read: 'poster' }[record.kind] || 'square'),
                     h('div', { className: 'text' }, h('b', {}, title), line && h('span', { className: 'quiet small' }, line), h('span', { className: 'quiet small' }, stateOf(record)))),
                 !record.complete && !isRunning(record.id) && !isWaiting(record.id) && iconButton('download', t('ResumeDownload'), () => resumeDownload(record.id)),
                 iconButton('trash', t('DeleteDownload'), () => askDelete(record, deleteDownload)));
@@ -311,7 +326,7 @@ function drawFeatured(block) {
         here = loops() ? (spot - 1 + slides.length) % slides.length : 0;
         // A copy gives way to the slide it stands for, which looks the same.
         if (loops() && (spot < 1 || spot > slides.length)) settleOn(here);
-        [...dots.children].forEach((dot, i) => dot.toggleAttribute('aria-current', i === here));
+        [...dots.children].forEach((dot, i) => (i === here ? dot.setAttribute('aria-current', 'true') : dot.removeAttribute('aria-current')));
         slides[here].prepare();
     }
     function start() {
@@ -337,10 +352,9 @@ function drawFeatured(block) {
     async function refresh() {
         try {
             const found = await readFeatured(block);
-            made.state = found.length ? 'shown' : 'empty';
-            element.hidden = !found.length;
+            element.hidden = !sayEmpty(problem, found.length > 0);
+            made.state = element.hidden ? 'empty' : 'shown';
             element.children[element.children.length - 2].hidden = !found.length;
-            problem.hidden = true;
             const now = JSON.stringify(found);
             if (now !== last) {
                 last = now;
@@ -417,9 +431,8 @@ function drawBrowse(block) {
             if (!read) appear(items);
             read = true;
             items.hidden = !found.length;
-            problem.hidden = true;
-            element.hidden = !found.length;
-            made.state = found.length ? 'shown' : 'empty';
+            element.hidden = !sayEmpty(problem, found.length > 0);
+            made.state = element.hidden ? 'empty' : 'shown';
         } catch (error) {
             if (!session) return;
             if (!(error instanceof HttpError)) setOffline(true);
@@ -465,9 +478,8 @@ function drawFrom(className, heading, read, draw) {
                 if (first) appear(host);
             }
             host.hidden = !some;
-            problem.hidden = true;
-            element.hidden = !some;
-            made.state = some ? 'shown' : 'empty';
+            element.hidden = !sayEmpty(problem, some);
+            made.state = element.hidden ? 'empty' : 'shown';
         } catch (error) {
             if (!session) return;
             if (!(error instanceof HttpError)) setOffline(true);
@@ -534,11 +546,16 @@ function drawSurprise(block) {
         const before = picks.shift();
         if (!picks.length) picks = (await read().catch(() => [])).filter(item => item.Id !== before?.Id);
         if (!picks.length && before) picks = [before];
-        show();
+        // The card takes its button with it, so the keyboard goes on to the next one's.
+        const typed = host.contains(document.activeElement);
+        const button = show();
+        if (typed) button.focus({ preventScroll: true });
     }
     function show() {
-        host.replaceChildren(oneCard(picks[0], appButton('Another', 'shuffle', t('Another'), another)));
+        const button = appButton('Another', 'shuffle', t('Another'), another);
+        host.replaceChildren(oneCard(picks[0], button));
         appear(host);
+        return button;
     }
     // The pick stays while the viewer goes to its page and back.
     return drawFrom('', blockHead(block), async () => {
@@ -627,8 +644,8 @@ async function pieceImage(host, id, shape, width) {
 const greeting = (hour, name) => t(hour >= 5 && hour < 12 ? 'Morning' : hour >= 12 && hour < 18 ? 'Afternoon' : 'Evening', name);
 
 // drawPiece
-// Draws one piece of a component, and answers with its element and what reads it again.
-function drawPiece(piece) {
+// Draws one piece of a component, and answers with its element and what reads it again. A piece that can be empty says so in its state.
+function drawPiece(piece, owner) {
     const size = piece.Size.toLowerCase();
     const still = element => ({ element, refresh: async () => undefined });
     switch (piece.Kind) {
@@ -645,11 +662,11 @@ function drawPiece(piece) {
         case 'Button': {
             const href = { Screen: layout.Screens.some(screen => screen.Id === piece.ScreenId) && '#/screen/' + piece.ScreenId, Item: piece.ItemId && '#/item/' + piece.ItemId, Link: safeLink(piece.Url) }[piece.Target];
             if (!piece.Text && !piece.Symbol) return still(null);
-            // A button with nowhere to go shows only while it is being made.
+            // A button with nowhere to go shows only in the preview, marked as one.
             if (!href && !PREVIEW) return still(null);
             const open = () => { if (piece.Target === 'Link') window.open(href, '_blank', 'noopener,noreferrer'); else if (href) go(href); };
             const label = piece.Text || layout.Screens.find(screen => screen.Id === piece.ScreenId)?.Title || t('Open');
-            return still(h('button', { type: 'button', className: 'piece button ' + piece.Style.toLowerCase(), 'aria-label': label, onclick: piece.Style === 'Destructive' ? asking(label, open) : open }, piece.Symbol && icon(piece.Symbol), piece.Text && h('span', {}, piece.Text)));
+            return still(h('button', { type: 'button', className: 'piece button ' + piece.Style.toLowerCase() + (href ? '' : ' nowhere'), 'aria-label': label, onclick: piece.Style === 'Destructive' ? asking(label, open) : open }, piece.Symbol && icon(piece.Symbol), piece.Text && h('span', {}, piece.Text)));
         }
         case 'Greeting': {
             const words = h('h2', { className: 'piece heading ' + size });
@@ -660,20 +677,26 @@ function drawPiece(piece) {
         case 'Count': {
             if (!piece.Block) return still(null);
             const number = h('b', { className: 'number' }, '–');
-            return {
-                element: h('div', { className: 'piece tally ' + size }, number, piece.Text && h('span', {}, piece.Text)),
-                refresh: async () => {
-                    try {
-                        number.textContent = (await countOf(piece.Block)).toLocaleString(document.documentElement.lang || undefined);
-                    } catch (error) {
-                        if (session && !(error instanceof HttpError)) setOffline(true);
-                    }
+            const problem = h('div', { role: 'status' });
+            let read = false;
+            const refresh = async () => {
+                try {
+                    number.textContent = (await countOf(piece.Block)).toLocaleString(document.documentElement.lang || undefined);
+                    read = true;
+                    problem.replaceChildren();
+                } catch (error) {
+                    if (!session) return;
+                    const away = !(error instanceof HttpError);
+                    if (away) setOffline(true);
+                    // A number that was read before stays.
+                    if (!read) problem.replaceChildren(h('p', { className: 'quiet small' }, t(away ? 'NoServer' : 'LoadFailed')), h('button', { type: 'button', className: 'button', onclick: refresh }, t('Retry')));
                 }
             };
+            return { element: h('div', { className: 'piece tally ' + size }, number, piece.Text && h('span', {}, piece.Text), problem), refresh };
         }
         case 'Items': {
             if (!piece.Block) return still(null);
-            const made = drawBlock(piece.Block);
+            const made = drawBlock(piece.Block, owner);
             made.element.classList.add('piece');
             return made;
         }
@@ -681,18 +704,25 @@ function drawPiece(piece) {
     }
 }
 
+// stateOfAll
+// Says how a component stands from its pieces. It is empty only when every piece is, and failed when nothing in it shows and a piece could not be read.
+export function stateOfAll(states) {
+    return ['shown', 'waiting', 'failed'].find(state => states.includes(state)) || 'empty';
+}
+
 // drawComponent
 // One of the app's own components, from its pieces.
 function drawComponent(block) {
     const component = layout.Components?.find(entry => entry.Id === block.ComponentId);
-    const pieces = (component?.Pieces || []).map(drawPiece).filter(piece => piece.element);
+    const pieces = (component?.Pieces || []).map((piece, i) => drawPiece(piece, block.Id + ' ' + i)).filter(piece => piece.element);
     if (!pieces.length) return { element: h('section', { className: 'block', hidden: !PREVIEW }, PREVIEW && blank('grid', t('ComponentEmpty'))), refresh: async () => undefined, state: PREVIEW ? 'shown' : 'empty' };
     const pictured = component.Background === 'Picture' && component.ItemId;
     const scene = pictured && h('div', { className: 'backing' });
     const body = h('div', { className: 'component ' + component.Layout.toLowerCase() + ' ' + component.Align.toLowerCase() + ' on-' + (component.Background === 'Picture' && !pictured ? 'panel' : component.Background.toLowerCase()) }, scene, h('div', { className: 'pieces' }, pieces.map(piece => piece.element)));
     return {
         element: h('section', { className: 'block' }, blockHead(block), body),
-        state: 'shown',
+        get state() { return stateOfAll(pieces.map(piece => piece.state || 'shown')); },
+        get error() { return pieces.find(piece => piece.error)?.error; },
         refresh: async () => { await Promise.all([scene && pieceImage(scene, component.ItemId, 'scene', 1280), ...pieces.map(piece => piece.refresh())]); },
         update: () => pieces.forEach(piece => piece.update?.())
     };

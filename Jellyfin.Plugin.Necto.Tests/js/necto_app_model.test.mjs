@@ -9,7 +9,7 @@ const read = file => readFileSync(new URL('../../Jellyfin.Plugin.Necto/Web/' + f
 const address = script => 'data:text/javascript;base64,' + Buffer.from(script).toString('base64');
 // A script made from its text cannot import by a path, so the one the model takes from is put in its place.
 const load = file => import(address(['necto_app_style.js', 'necto_apps_services.js'].reduce((script, other) => script.replace('./configurationpage?name=' + other, () => address(read(other))), read(file))));
-const { BLOCK_TYPES, ITEM_TYPES, MOST_SCREENS, SLUG, TEMPLATES, buttonsOf, copyComponent, headingOf, newApp, newBlock, newComponent, newId, newPiece, readShared, shareApp, slugFrom } = await load('necto_apps_model.js');
+const { BLOCK_TYPES, ITEM_TYPES, MOST_SCREENS, SLUG, TEMPLATES, buttonsOf, copyComponent, headingOf, newApp, newBlock, newComponent, newId, newPiece, openersOf, opensNothing, readShared, shareApp, slugFrom } = await load('necto_apps_model.js');
 const { copyApp, readServiceFile } = await load('necto_apps_model.js');
 const { guessRow, listsOf, newCall, newService, pathsOf, readServiceText, serviceText } = await load('necto_apps_services.js');
 const { SYMBOLS } = await load('necto_app_icons.js');
@@ -127,7 +127,7 @@ test('a shared app keeps the look of its buttons, and an unknown look falls back
 
 test('a shared app takes its components with it, joined to the new blocks and screens, without items of this server', () => {
     const app = newApp('Films', libraries, 'Blank', tr);
-    const component = newComponent('Hero', tr);
+    const component = newComponent('Hero', tr, { Id: 'first' });
     component.ItemId = 'abc';
     component.Pieces[2].ScreenId = app.Screens[0].Id;
     component.Pieces.push(newPiece('Image', { ItemId: 'abc' }), newPiece('Items'));
@@ -152,8 +152,28 @@ test('a component from a file holds only known pieces, and never another compone
     assert.deepEqual([made.Pieces[0].Url, made.Pieces[0].Style, made.Pieces[0].ScreenId, made.Pieces[1].Block.Type], ['', 'Destructive', null, 'PosterRow']);
 });
 
+test('a new component has a button only when there is a screen for it to open', () => {
+    assert.deepEqual(newComponent('Hero', tr).Pieces.map(piece => piece.Kind), ['Heading', 'Text']);
+    assert.equal(newComponent('Hero', tr, { Id: 'first' }).Pieces[2].ScreenId, 'first');
+});
+
+test('a button opens nothing without its screen, its item, or a web address', () => {
+    const screens = [{ Id: 'a' }];
+    const lost = settings => opensNothing(newPiece('Button', settings), screens);
+    assert.deepEqual([{}, { ScreenId: 'gone' }, { Target: 'Item', ScreenId: 'a' }, { Target: 'Link', Url: 'example.com' }].map(lost), [true, true, true, true]);
+    assert.deepEqual([{ ScreenId: 'a' }, { Target: 'Item', ItemId: 'b' }, { Target: 'Link', Url: 'https://example.com' }].map(lost), [false, false, false]);
+});
+
+test('every button that opens a screen is found, in components and blocks, but not the ones on the screen itself', () => {
+    const [piece, action, own] = [{ ScreenId: 'b' }, { ScreenId: 'b' }, { ScreenId: 'b' }];
+    const gone = { Id: 'b', Blocks: [{ Actions: [own] }] };
+    const app = { Components: [{ Pieces: [piece, { ScreenId: 'a' }] }], Screens: [{ Id: 'a', Blocks: [{ Actions: [action] }, {}] }, gone] };
+    const found = openersOf(app, gone);
+    assert.deepEqual([found.length, found[0] === piece, found[1] === action], [2, true, true]);
+});
+
 test('a component copied from another app points at no screen of that app', () => {
-    const component = newComponent('Hero', tr);
+    const component = newComponent('Hero', tr, { Id: 'first' });
     component.Pieces[2].ScreenId = 'other';
     const made = copyComponent(component, [{ Id: 'mine' }]);
     assert.notEqual(made.Id, component.Id);

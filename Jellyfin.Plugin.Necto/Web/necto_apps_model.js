@@ -172,19 +172,30 @@ export function newPiece(kind, settings) {
     return { Kind: kind, Text: '', Size: 'Medium', Symbol: kind === 'Symbol' ? 'star' : '', Shape: 'Auto', ItemId: null, Target: 'Screen', ScreenId: null, Url: '', Style: 'Primary', Block: { Items: () => newBlock('PosterRow'), Count: () => newBlock('Progress') }[kind]?.() || null, ...settings };
 }
 
+// opensNothing
+// Tells whether a button has nowhere to go, so the app leaves it out.
+export function opensNothing(piece, screens) {
+    return !{ Screen: screens.some(screen => screen.Id === piece.ScreenId), Item: !!piece.ItemId, Link: /^https?:\/\/\S+$/i.test(piece.Url) }[piece.Target];
+}
+
+// openersOf
+// Finds every button of an app that opens a screen, in its components and its blocks.
+export const openersOf = (app, screen) => [...app.Components.flatMap(component => component.Pieces), ...app.Screens.filter(other => other !== screen).flatMap(other => other.Blocks.flatMap(block => block.Actions || []))].filter(part => part.ScreenId === screen.Id);
+
 // newComponent
-// Starts a component with a heading, a text, and a button, so it shows something at once.
+// Starts a component with a heading and a text, so it shows something at once, and a button when there is a screen for it to open.
 //
 // Inputs
 // name [string]: Its name in the builder.
 // tr [function]: Reads a string by its key.
+// screen [object]: The screen its button opens, or nothing.
 //
 // Output
 // [object]: The component.
-export function newComponent(name, tr) {
+export function newComponent(name, tr, screen) {
     return {
         Id: newId(), Name: name, Layout: 'Stack', Align: 'Left', Background: 'Panel', ItemId: null,
-        Pieces: [newPiece('Heading', { Text: name }), newPiece('Text', { Text: tr('AppsNewPieceText') }), newPiece('Button', { Text: tr('StateOpen') })]
+        Pieces: [newPiece('Heading', { Text: name }), newPiece('Text', { Text: tr('AppsNewPieceText') }), ...screen ? [newPiece('Button', { Text: tr('StateOpen'), ScreenId: screen.Id })] : []]
     };
 }
 

@@ -64,7 +64,7 @@ export function art(item, shape, width) {
     const image = imageOf(item, shape, width);
     const heard = progressOf(item);
     const left = item.UserData?.UnplayedItemCount;
-    return frame(h('div', { className: 'art ' + shape }), item, [coverOf(item.Id), image && ROOT + image], { words: item.Name, whole: item.Type === 'AudioBook' },
+    return frame(h('div', { className: 'art ' + shape }), item, [coverOf(item.Id), image && ROOT + image], { words: item.Name, whole: item.Type === 'AudioBook', own: shape === 'square' && item.PrimaryImageAspectRatio },
         item.UserData?.Played ? h('div', { className: 'mark done', title: t('Watched') }, icon('done')) : left > 0 && h('div', { className: 'mark' }, left > 99 ? '99+' : String(left)),
         heard > 0 && progressBar(heard));
 }

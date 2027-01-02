@@ -24,7 +24,7 @@ import {
 } from './configurationpage?name=necto_shared.js';
 import {
     ALIGNS, BLOCK_TYPES, BROWSE, BUTTONS, FEEDS, GROUNDS, ITEM_TYPES, LAYOUTS, LOOKS, MOST_BLOCKS, MOST_COMPONENTS, MOST_ITEMS, MOST_PIECES, MOST_SCREENS, PIECES, PIECE_BLOCKS, PIECE_SIZES, REQUESTS, SHAPES, SLUG, SORTS, STYLES,
-    TARGETS, TEMPLATES, WATCHED, buttonsOf, copyApp, copyComponent, headingOf, newApp, newBlock, newComponent, newId, newPiece, readServiceFile, readShared, shareApp
+    TARGETS, TEMPLATES, WATCHED, buttonsOf, copyApp, copyComponent, headingOf, newApp, newBlock, newComponent, newId, newPiece, openersOf, opensNothing, readServiceFile, readShared, shareApp
 } from './configurationpage?name=necto_apps_model.js';
 import { createLiveEditors } from './configurationpage?name=necto_apps_live.js';
 import { ADMIN_TYPES, LIVE_TYPES, MOST_SERVICES, SESSIONS, callsOf, newCall, newPlayer, newService, startList } from './configurationpage?name=necto_apps_services.js';
@@ -135,10 +135,11 @@ function cardOf(block) {
 
 // describePiece
 // Writes the card a piece of a component has: its words or its kind.
-export function describePiece(piece) {
+export function describePiece(piece, screens) {
     const [name, icon] = PIECES[piece.Kind];
     const words = piece.Kind === 'Items' ? describeBlock(piece.Block).title : piece.Text.slice(0, 80);
-    return { icon, title: words || t.tr(name), subtitle: words ? t.tr(name) : '' };
+    const lost = piece.Kind === 'Button' && opensNothing(piece, screens);
+    return { icon, title: words || t.tr(name), subtitle: [words && t.tr(name), lost && t.tr('AppsTagOpensNothing')].filter(Boolean).join(' · ') };
 }
 
 // element
@@ -566,7 +567,7 @@ export default function (view) {
         const title = open?.querySelector('.stolon-card-item-title > span');
         const subtitle = open?.querySelector('.stolon-card-item-sub');
         if (title) title.textContent = card.title;
-        if (subtitle && card.subtitle) subtitle.textContent = card.subtitle;
+        if (subtitle) subtitle.textContent = card.subtitle || '';
     }
 
     // ---- Screens
@@ -599,7 +600,10 @@ export default function (view) {
             changed();
         });
         const remove = button('close', t.tr('AppsButtonRemoveScreen'), 'stolon-destructive', async () => {
-            if (current.Blocks.length && !await confirmDialog(t.tr('AppsConfirmRemoveScreen'), { title: t.format('TitleRemoveName', describeScreen(current).title), confirmText: t.tr('ButtonRemove'), destructive: true })) return;
+            const openers = openersOf(app, current);
+            const words = [current.Blocks.length && t.tr('AppsConfirmRemoveScreen'), openers.length && t.tr('AppsConfirmRemoveScreenButtons')].filter(Boolean).join(' ');
+            if (words && !await confirmDialog(words, { title: t.format('TitleRemoveName', describeScreen(current).title), confirmText: t.tr('ButtonRemove'), destructive: true })) return;
+            openers.forEach(part => { part.ScreenId = null; });
             app.Screens.splice(app.Screens.indexOf(current), 1);
             showScreens(0);
             changed();
@@ -646,12 +650,33 @@ export default function (view) {
         const many = app.Components.length >= MOST_COMPONENTS;
         const made = BLOCK_TYPES.find(kind => kind.type === 'Component').icon;
         const type = await live.pickBlock([
-            ...app.Components.map(component => ({ value: 'own:' + component.Id, label: component.Name, icon: made })),
+            ...app.Components.map(component => ({ value: 'own:' + component.Id, label: component.Name, icon: made, ...!isShown(component) && { about: t.tr('AppsAboutUnusedComponent'), remove: { value: 'drop:' + component.Id, label: t.format('DeleteName', component.Name) } } })),
             // A component of another app is copied, so an edit here never changes that app.
             ...apps.filter(other => other.Id !== app.Id).flatMap(other => (other.Components || []).map(component => ({ value: 'copy:' + component.Id, label: t.format('AppsMenuComponentFrom', component.Name, other.Name), icon: 'content_copy', disabled: many }))),
             { value: 'new:', label: t.tr('AppsButtonNewComponent'), icon: 'add', about: t.tr('AppsAboutComponent'), disabled: many }
         ]);
-        if (type) addBlock(type);
+        if (type?.startsWith('drop:')) {
+            const component = app.Components.find(entry => entry.Id === type.slice(5));
+            await deleteComponent(component, t.tr('AppsAboutUnusedComponent'));
+            chooseBlock();
+        } else if (type) addBlock(type);
+    }
+
+    const isShown = component => app.Screens.some(item => item.Blocks.some(block => block.ComponentId === component.Id));
+
+    // otherScreen
+    // The first screen a button on the open one can lead to.
+    const otherScreen = () => app.Screens.find(item => item !== screen);
+
+    // deleteComponent
+    // Asks, then deletes a component and every block that shows it.
+    async function deleteComponent(component, words) {
+        if (!await confirmDialog(words, { title: t.format('DeleteName', component.Name), confirmText: t.tr('Delete'), destructive: true })) return;
+        app.Components.splice(app.Components.indexOf(component), 1);
+        for (const item of app.Screens) item.Blocks = item.Blocks.filter(block => block.ComponentId !== component.Id);
+        drawBlocks(-1);
+        screens.render();
+        changed();
     }
 
     // ---- Services
@@ -718,7 +743,7 @@ export default function (view) {
             const values = await promptSidecar([{ name: 'name', label: t.tr('Name'), required: true }], { title: t.tr('AppsButtonNewComponent'), submitText: t.tr('New') });
             const name = values?.name?.trim().slice(0, 80);
             if (!name) return;
-            component = newComponent(name, key => t.tr(key));
+            component = newComponent(name, key => t.tr(key), otherScreen());
         }
         if (component && from !== 'own') app.Components.push(component);
         const block = component ? newBlock('Component', { ComponentId: component.Id }) : newBlock(type);
@@ -826,12 +851,12 @@ export default function (view) {
         const picture = itemPicker(handles, t.tr('AppsLabelArtwork'), component.ItemId ? [component.ItemId] : [], { types: PICKED_TYPES, single: true, change: ids => { component.ItemId = ids[0] || null; } });
         const follow = () => picture.classList.toggle('stolon-hidden', component.Background !== 'Picture');
         const menu = createOverflowMenu({ text: t.tr('AppsButtonAddPiece'), label: t.tr('AppsButtonAddPiece'), align: 'start', items: [], onSelect: kind => {
-            component.Pieces.push(newPiece(kind));
+            component.Pieces.push(newPiece(kind, kind === 'Button' ? { ScreenId: otherScreen()?.Id ?? null } : {}));
             draw(component.Pieces.length - 1);
             changed();
         } });
         const pieces = createSortableCardList(list, {
-            items: component.Pieces, editor: pieceEditor, render: describePiece,
+            items: component.Pieces, editor: pieceEditor, render: piece => describePiece(piece, app.Screens),
             onSelect: index => openPiece(component, component.Pieces[index], list, () => { component.Pieces.splice(index, 1); draw(-1); changed(); }),
             onMove: () => changed()
         });
@@ -853,14 +878,7 @@ export default function (view) {
                 select(handles, component, 'Background', t.tr('AppsLabelGround'), choices(GROUNDS), follow)),
             picture,
             labeled(t.tr('AppsLabelPieces'), place),
-            button('delete', t.tr('AppsButtonDeleteComponent'), 'stolon-destructive', async () => {
-                if (!await confirmDialog(t.tr('AppsConfirmDeleteComponent'), { title: t.format('DeleteName', component.Name), confirmText: t.tr('Delete'), destructive: true })) return;
-                app.Components.splice(app.Components.indexOf(component), 1);
-                for (const item of app.Screens) item.Blocks = item.Blocks.filter(block => block.ComponentId !== component.Id);
-                drawBlocks(-1);
-                screens.render();
-                changed();
-            })
+            button('delete', t.tr('AppsButtonDeleteComponent'), 'stolon-destructive', () => deleteComponent(component, t.tr('AppsConfirmDeleteComponent')))
         ];
     }
 
@@ -869,7 +887,7 @@ export default function (view) {
     function openPiece(component, piece, list, remove) {
         clear(pieceHandles, pieceEditor);
         const handles = pieceHandles;
-        const patch = () => patchCard(list, describePiece(piece));
+        const patch = () => patchCard(list, describePiece(piece, app.Screens));
         const parts = [];
         if (piece.Kind === 'Text') {
             const field = createTextareaField({ label: t.tr('LabelTypeText'), value: piece.Text, maxLength: 4000, rows: 4 });
@@ -886,11 +904,19 @@ export default function (view) {
             parts.push(itemPicker(handles, t.tr('AppsTargetItem'), piece.ItemId ? [piece.ItemId] : [], { types: PICKED_TYPES, single: true, change: ids => { piece.ItemId = ids[0] || null; } }), select(handles, piece, 'Shape', t.tr('AppsLabelShape'), choices(SHAPES)));
         }
         if (piece.Kind === 'Button') {
-            const item = itemPicker(handles, t.tr('AppsTargetItem'), piece.ItemId ? [piece.ItemId] : [], { types: PICKED_TYPES, single: true, change: ids => { piece.ItemId = ids[0] || null; } });
-            const place = select(handles, piece, 'ScreenId', t.tr('AppsLabelScreen'), [{ value: '', text: t.tr('None') }, ...app.Screens.map(entry => ({ value: entry.Id, text: entry.Title }))]);
-            const link = text(handles, piece, 'Url', { label: t.tr('LabelAddress'), placeholder: 'https://example.com', validate: value => (piece.Target !== 'Link' || /^https?:\/\/\S+$/i.test(value) ? null : t.tr('AppsErrorLinkAddress')) });
-            const follow = () => Object.entries({ Screen: place, Item: item, Link: link }).forEach(([target, field]) => field.classList.toggle('stolon-hidden', piece.Target !== target));
-            parts.push(select(handles, piece, 'Target', t.tr('AppsLabelOpens'), choices(TARGETS), follow), place, item, link, select(handles, piece, 'Style', t.tr('AppsHeaderStyle'), choices(STYLES)));
+            const warning = element('div', 'fieldDescription necto-apps-bad', t.tr('AppsHelpOpensNothing'));
+            const check = () => {
+                warning.classList.toggle('stolon-hidden', !opensNothing(piece, app.Screens));
+                patch();
+            };
+            const item = itemPicker(handles, t.tr('AppsTargetItem'), piece.ItemId ? [piece.ItemId] : [], { types: PICKED_TYPES, single: true, change: ids => { piece.ItemId = ids[0] || null; check(); } });
+            const place = select(handles, piece, 'ScreenId', t.tr('AppsLabelScreen'), [{ value: '', text: t.tr('None') }, ...app.Screens.map(entry => ({ value: entry.Id, text: entry.Title }))], check);
+            const link = text(handles, piece, 'Url', { label: t.tr('LabelAddress'), placeholder: 'https://example.com', validate: value => (piece.Target !== 'Link' || /^https?:\/\/\S+$/i.test(value) ? null : t.tr('AppsErrorLinkAddress')) }, check);
+            const follow = () => {
+                Object.entries({ Screen: place, Item: item, Link: link }).forEach(([target, field]) => field.classList.toggle('stolon-hidden', piece.Target !== target));
+                check();
+            };
+            parts.push(select(handles, piece, 'Target', t.tr('AppsLabelOpens'), choices(TARGETS), follow), place, item, link, warning, select(handles, piece, 'Style', t.tr('AppsHeaderStyle'), choices(STYLES)));
             follow();
         }
         if (['Symbol', 'Button'].includes(piece.Kind)) {

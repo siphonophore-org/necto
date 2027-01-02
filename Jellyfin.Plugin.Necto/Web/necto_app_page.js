@@ -33,6 +33,7 @@ const opener = document.getElementById('screens');
 opener.title = t('Menu');
 opener.setAttribute('aria-label', t('Menu'));
 opener.append(icon('menu'));
+tabs.setAttribute('aria-label', t('Screens'));
 
 let shown = null;
 let swiped = false;
@@ -83,8 +84,21 @@ function drawAvatars(root = view) {
 // openMenu
 // The menu under the viewer's picture, which closes on a tap anywhere else.
 function openMenu(button) {
-    const row = (name, label, select) => h('button', { type: 'button', role: 'menuitem', onclick: () => { menu.remove(); select(); } }, icon(name), label);
-    const menu = h('div', { className: 'menu', role: 'menu', popover: 'auto', 'aria-label': t('Account'), ontoggle: event => event.newState === 'closed' && menu.remove() },
+    const row = (name, label, select) => h('button', { type: 'button', role: 'menuitem', onclick: () => {
+        menu.remove();
+        // What opens next gives the keyboard back to what had it, and the row is gone by then.
+        button.focus({ preventScroll: true, focusVisible: false });
+        select();
+    } }, icon(name), label);
+    const walk = event => {
+        const rows = [...menu.querySelectorAll('button')];
+        const at = rows.indexOf(document.activeElement);
+        const to = { ArrowDown: (at + 1) % rows.length, ArrowUp: (at - 1 + rows.length) % rows.length, Home: 0, End: rows.length - 1 }[event.key];
+        if (to === undefined) return;
+        event.preventDefault();
+        rows[to].focus();
+    };
+    const menu = h('div', { className: 'menu', role: 'menu', popover: 'auto', 'aria-label': t('Account'), onkeydown: walk, ontoggle: event => event.newState === 'closed' && menu.remove() },
         session.name && h('p', { className: 'quiet small' }, session.name),
         row('tune', t('Settings'), openSettings),
         row('out', t('SignOut'), signOut));
@@ -167,6 +181,7 @@ async function drawSignIn() {
     view.replaceChildren();
     // The sign-in is the same on every app, and comes in Jellyfin's dark theme.
     applyStyle(null, APP.color, textOn);
+    document.title = APP.name;
     setLayout(null);
     try {
         const shared = ROOT + 'web/configurationpage?name=necto_stolon.';
@@ -213,6 +228,7 @@ function drawMessage(symbol, text, label, action) {
     kept.clear();
     tabs.hidden = true;
     view.replaceChildren(h('div', { className: 'page' }, blank(symbol, text, APP.name, { label, select: action })));
+    document.title = APP.name;
 }
 
 // ---- Routing
@@ -257,6 +273,14 @@ function findView() {
     if (block) return { key: location.hash, build: () => listView(block) };
     const screen = (kind === 'screen' && layout.Screens.find(s => s.Id === id)) || layout.Screens[0];
     return { key: '#/screen/' + screen.Id, screen, build: () => screenView(screen) };
+}
+
+// nameView
+// Puts the open view's name in the page's title, which a screen reader and the browser's history read out.
+function nameView() {
+    // The bar over an item has an empty heading, and the item's own comes after it.
+    const name = [...view.querySelectorAll('h1')].map(heading => heading.textContent.trim()).find(Boolean);
+    document.title = name && name !== APP.name ? name + ' · ' + APP.name : APP.name;
 }
 
 // move
@@ -308,6 +332,7 @@ function route() {
         view.scrollTo(0, 0);
         if (book && !PREVIEW) view.firstChild.focus({ preventScroll: true });
         drawMini();
+        nameView();
         seen();
         return;
     }
@@ -334,6 +359,9 @@ function route() {
         entry.stale = false;
         entry.ready = entry.refresh();
     } else entry.update?.();
+    nameView();
+    // An item's name is known once it is read.
+    Promise.resolve(entry.ready).then(() => shown === entry && nameView(), () => undefined);
     seen(entry.ready);
 }
 

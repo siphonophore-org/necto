@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Jellyfin.Plugin.Necto.Services.Apps;
 using Xunit;
 
@@ -29,5 +30,22 @@ public class AppViewTests
 
         static AppCall Call() => new() { Id = Guid.NewGuid(), Name = "C" };
         bool Runs(AppCall call, bool admin) => AppView.Find(app, call.Id, admin) is not null;
+    }
+
+    /// <summary>
+    /// What: Reads the components of an app for a member and for an administrator.
+    /// True: Each gets only the components their own screens show.
+    /// False: A member can read what a component for administrators says, or one that no screen shows.
+    /// </summary>
+    [Fact]
+    public void AViewerGetsOnlyTheComponentsTheirScreensShow()
+    {
+        var (shown, secret, unused) = (Component(), Component(), Component());
+        var app = AppRulesTests.App("a", Block(shown), Block(shown), Block(secret) with { Audience = AppAudience.Administrators }, new AppBlock { Type = BlockType.Text, ComponentId = unused.Id }) with { Components = [shown, secret, unused] };
+        Assert.Equal([shown.Id], AppView.Components(app, false).Select(c => c.Id));
+        Assert.Equal([shown.Id, secret.Id], AppView.Components(app, true).Select(c => c.Id));
+
+        static AppComponent Component() => new() { Id = Guid.NewGuid(), Name = "C" };
+        static AppBlock Block(AppComponent component) => new() { Type = BlockType.Component, ComponentId = component.Id };
     }
 }

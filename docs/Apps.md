@@ -258,7 +258,11 @@ A component is a block you make yourself from pieces. Pick **New component** in 
 | **Items** | A poster row, a poster grid, a compact list, or Continue watching, with the same filters as a block |
 | **Line** | A line between two pieces |
 
-**Layout** stacks the pieces or puts them side by side. **Background style** puts them on the page, a panel, the app's color, or an item's artwork. An edit shows everywhere the app uses the component, and **Delete component** removes it from every screen.
+**Layout** stacks the pieces or puts them side by side. **Background style** puts them on the page, a panel, the app's color, or an item's artwork. An edit shows everywhere the app uses the component, and **Delete component** removes it from every screen. A component that no screen shows stays in the menu that adds a block, with a button beside it that deletes it.
+
+A button needs a screen, an item, or a website to open. The app leaves out a button that opens nothing, and the builder marks it with **Opens nothing**. Removing a screen does this to the buttons that opened it.
+
+The app hides a component while none of its pieces has anything to show. The preview shows an empty block and says that the app hides it. People get only the components on the screens they see, so one in a block for administrators never reaches anyone else.
 
 ## Who May Open an App
 

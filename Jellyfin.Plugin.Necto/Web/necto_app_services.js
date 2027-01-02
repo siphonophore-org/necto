@@ -278,7 +278,16 @@ export function sorted(rows, { Sort, Descending }) {
     return [...rows].sort((a, b) => compare(by.get(a), by.get(b)) * (Descending ? -1 : 1));
 }
 
-const keyOf = (row, index) => text(row.record?.id ?? row.id ?? row.Id ?? row.hashString ?? row.key ?? index);
+// keysOf
+// Names each row, so a row keeps its place on the page when the list is read again. Rows that share an id, or have none, are told apart by their order.
+export function keysOf(rows) {
+    const met = new Map();
+    return rows.map(row => {
+        const id = text(row.record?.id ?? row.id ?? row.Id ?? row.hashString ?? row.key);
+        met.set(id, (met.get(id) || 0) + 1);
+        return met.get(id) + ' ' + id;
+    });
+}
 
 // createRow
 // Draws a row whose parts are only changed when what they say changes, so nothing is replaced under a finger.
@@ -364,7 +373,8 @@ export function drawRows(block, head) {
             last = now;
             return;
         }
-        const next = new Map(shown.map((row, i) => [keyOf(row, i), row]));
+        const keys = keysOf(shown);
+        const next = new Map(shown.map((row, i) => [keys[i], row]));
         for (const [key, entry] of known) {
             if (next.has(key)) continue;
             entry.element.remove();
@@ -429,15 +439,21 @@ export function drawLights(block, head) {
 // drawValues
 // Single values, each on its own tile.
 export function drawValues(block, head) {
-    const tiles = block.Tiles.map(tile => ({ tile, value: h('b', { className: 'figure' }, '–'), bar: progressBar(0) }));
-    const host = h('div', { className: 'figures' }, tiles.map(({ tile, value, bar }) => h('div', { className: 'figure-tile' }, h('span', { className: 'quiet small' }, tile.Symbol && icon(tile.Symbol), tile.Label), value, tile.Share && bar)));
+    const tiles = block.Tiles.map(tile => ({ tile, value: h('span', {}, '–'), mark: h('span', { className: 'verdict', role: 'img', hidden: true }), bar: progressBar(0) }));
+    const host = h('div', { className: 'figures' }, tiles.map(({ tile, value, mark, bar }) => h('div', { className: 'figure-tile' }, h('span', { className: 'quiet small' }, tile.Symbol && icon(tile.Symbol), tile.Label), h('b', { className: 'figure' }, value, mark), tile.Share && bar)));
     return live(block, [head, host], async () => {
         (await readTiles(block.Tiles)).forEach((answer, i) => {
-            const { tile, value, bar } = tiles[i];
+            const { tile, value, mark, bar } = tiles[i];
             const scope = answer.Ok ? scopeOf(answer) : {};
             value.textContent = answer.Ok ? fill(tile.Value, scope) || '–' : '–';
             value.title = answer.Ok ? '' : answer.Error || '';
-            value.className = 'figure ' + goodOf(tile, scope);
+            // A color alone says nothing to someone who cannot tell it apart, so a symbol and its name come with it.
+            const state = goodOf(tile, scope);
+            mark.className = 'verdict ' + state;
+            mark.hidden = !state;
+            mark.replaceChildren(...state ? [icon(state === 'good' ? 'done' : 'problem')] : []);
+            mark.title = state && t(state === 'good' ? 'Good' : 'Problem');
+            mark.setAttribute('aria-label', mark.title);
             bar.firstChild.style.width = (shareOf(tile.Share, tile.Most, scope) || 0) * 100 + '%';
         });
         return block.Tiles.length > 0 || PREVIEW;

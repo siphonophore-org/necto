@@ -354,6 +354,19 @@
     display: block;
 }
 
+/* necto-apps-kind-pair */
+/* A block to select with a button beside it that deletes it. */
+/* Example: <div class="necto-apps-kind-pair"><button type="button" class="necto-apps-kind">Hero</button><button type="button" class="necto-apps-kind" aria-label="Delete Hero"><span class="material-icons">delete</span></button></div> */
+.necto-apps-kind-pair {
+    display: flex;
+    gap: var(--stolon-gap-narrow);
+}
+
+.necto-apps-kind-pair > :first-child {
+    flex: 1;
+    min-width: 0;
+}
+
 /* necto-apps-add */
 /* The button under a list that adds to it. */
 /* Example: <div class="necto-apps-add"><button type="button">Add</button></div> */
