@@ -22,7 +22,7 @@ changelog:
   changed:
   - "The preview shows an empty block and says that the app hides it"
   - "The builder marks a button that opens nothing, and says so before it removes a screen that buttons open"
-  - "Every component in the menu that adds a block says where it shows or which app it comes from, and one that no screen shows can be deleted there"
+  - "The menu that adds a block explains every block and component in two sentences, and can delete a component that no screen shows"
   fixed:
   - "Downloads drew every audiobook's cover in a square. Each cover keeps its own shape"
   - "The app's data held the components of administrator blocks, and ones that no screen shows, for every member. Each person gets only the components on their own screens"
