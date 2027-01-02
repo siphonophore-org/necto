@@ -590,7 +590,7 @@ export function createLiveEditors(kit) {
     // Shows every block with what it is for, and gives the one selected.
     //
     // Inputs
-    // more [Array<object>]: The components that can be added, each { value, label, icon, disabled }, with a remove of { value, label } on one that can be deleted.
+    // more [Array<object>]: The components that can be added, each { value, label, icon, about, disabled }, with a remove of { value, label } on one that can be deleted.
     //
     // Output
     // [Promise<string>]: The block's kind or the component's value, or null.
@@ -627,7 +627,7 @@ export function createLiveEditors(kit) {
                     if (!tile.remove) return made;
                     const symbol = element('span', 'material-icons', 'delete');
                     symbol.setAttribute('aria-hidden', 'true');
-                    const remove = element('button', 'necto-apps-kind', symbol);
+                    const remove = element('button', 'necto-apps-kind-remove', symbol);
                     Object.assign(remove, { type: 'button', title: tile.remove.label, ariaLabel: tile.remove.label });
                     remove.addEventListener('click', () => pick(tile.remove.value));
                     return element('div', 'necto-apps-kind-pair', made, remove);

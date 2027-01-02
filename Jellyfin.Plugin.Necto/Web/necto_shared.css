@@ -280,7 +280,8 @@
 }
 
 .necto-apps-chip:focus-visible,
-.necto-apps-kind:focus-visible {
+.necto-apps-kind:focus-visible,
+.necto-apps-kind-remove:focus-visible {
     outline: 2px solid var(--stolon-accent);
     outline-offset: 2px;
 }
@@ -322,7 +323,8 @@
 /* Example: <div class="necto-apps-kinds"><button type="button" class="necto-apps-kind"><span class="material-icons">schedule</span><span><b>Clock</b></span></button></div> */
 .necto-apps-kinds {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    grid-auto-rows: 1fr;
     gap: var(--stolon-gap-narrow);
 }
 
@@ -349,22 +351,51 @@
     color: var(--stolon-accent);
 }
 
+.necto-apps-kind > :last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 .necto-apps-kind b,
 .necto-apps-kind .fieldDescription {
     display: block;
 }
 
-/* necto-apps-kind-pair */
-/* A block to select with a button beside it that deletes it. */
-/* Example: <div class="necto-apps-kind-pair"><button type="button" class="necto-apps-kind">Hero</button><button type="button" class="necto-apps-kind" aria-label="Delete Hero"><span class="material-icons">delete</span></button></div> */
-.necto-apps-kind-pair {
-    display: flex;
-    gap: var(--stolon-gap-narrow);
+/* Stolon gives every description in a dialog a field's room, which only !important takes back. */
+.necto-apps-kinds .necto-apps-kind .fieldDescription {
+    margin: 0.25rem 0 0 !important;
+    padding: 0;
 }
 
-.necto-apps-kind-pair > :first-child {
-    flex: 1;
-    min-width: 0;
+/* necto-apps-kind-pair */
+/* A block to select with a button in its corner that deletes it. It is as large as every other block. */
+/* Example: <div class="necto-apps-kind-pair"><button type="button" class="necto-apps-kind"><span><b>Hero</b></span></button><button type="button" class="necto-apps-kind-remove" aria-label="Delete Hero"><span class="material-icons">delete</span></button></div> */
+.necto-apps-kind-pair {
+    position: relative;
+    display: grid;
+}
+
+.necto-apps-kind-pair > .necto-apps-kind {
+    padding-inline-end: 3rem;
+}
+
+.necto-apps-kind-remove {
+    position: absolute;
+    top: 0.25rem;
+    inset-inline-end: 0.25rem;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 0;
+    border-radius: var(--stolon-radius-medium);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.necto-apps-kind-remove:hover {
+    color: var(--stolon-error);
 }
 
 /* necto-apps-add */

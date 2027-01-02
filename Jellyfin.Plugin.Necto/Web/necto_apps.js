@@ -650,9 +650,16 @@ export default function (view) {
         const many = app.Components.length >= MOST_COMPONENTS;
         const made = BLOCK_TYPES.find(kind => kind.type === 'Component').icon;
         const type = await live.pickBlock([
-            ...app.Components.map(component => ({ value: 'own:' + component.Id, label: component.Name, icon: made, ...!isShown(component) && { about: t.tr('AppsAboutUnusedComponent'), remove: { value: 'drop:' + component.Id, label: t.format('DeleteName', component.Name) } } })),
+            ...app.Components.map(component => {
+                const places = app.Screens.filter(item => item.Blocks.some(block => block.ComponentId === component.Id)).map(item => describeScreen(item).title);
+                return {
+                    value: 'own:' + component.Id, label: component.Name, icon: made,
+                    about: places.length ? t.format('AppsAboutShownComponent', places.join(', ')) : t.tr('AppsAboutUnusedComponent'),
+                    remove: !places.length && { value: 'drop:' + component.Id, label: t.format('DeleteName', component.Name) }
+                };
+            }),
             // A component of another app is copied, so an edit here never changes that app.
-            ...apps.filter(other => other.Id !== app.Id).flatMap(other => (other.Components || []).map(component => ({ value: 'copy:' + component.Id, label: t.format('AppsMenuComponentFrom', component.Name, other.Name), icon: 'content_copy', disabled: many }))),
+            ...apps.filter(other => other.Id !== app.Id).flatMap(other => (other.Components || []).map(component => ({ value: 'copy:' + component.Id, label: component.Name, icon: 'content_copy', about: t.format('AppsAboutCopiedComponent', other.Name), disabled: many }))),
             { value: 'new:', label: t.tr('AppsButtonNewComponent'), icon: 'add', about: t.tr('AppsAboutComponent'), disabled: many }
         ]);
         if (type?.startsWith('drop:')) {
@@ -661,8 +668,6 @@ export default function (view) {
             chooseBlock();
         } else if (type) addBlock(type);
     }
-
-    const isShown = component => app.Screens.some(item => item.Blocks.some(block => block.ComponentId === component.Id));
 
     // otherScreen
     // The first screen a button on the open one can lead to.
